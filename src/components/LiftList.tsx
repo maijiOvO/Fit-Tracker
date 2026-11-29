@@ -2,10 +2,11 @@
  * 「按动作」列表：一行看懂一个动作 —— 纪录（重量×次数）、上次练是什么时候、练了几场。
  * 走势只在详情里看（迷你折线口径是每场原值，跟详情的「历史最好」阶梯线对不上，已去掉）。
  *
- * 按部位分组（胸 肩 背 腿 核心 手臂 其他，见 partGroup.liftGroupOf），组标题吸在顶栏下面，搜索框下一排部位签点了跳到那组；
- * 组内收藏在前，其余按最近练过排。搜索时不分组，一张扁平结果。点一行直接打开详情（LiftDetailSheet）。
+ * 按部位分组（胸 肩 背 腿 核心 手臂 其他，见 partGroup.liftGroupOf），组标题吸在顶栏下面。
+ * 搜索框下一排部位签是筛选：选一个部位只列那一组，「全部」列所有组（2026-11-28 用户定：不要在长页面上跳着滚）。
+ * 组内收藏在前，其余按最近练过排。搜索时不分组、不管部位签，在全部动作里搜。点一行直接打开详情（LiftDetailSheet）。
  */
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { LIFT_GROUP_ORDER } from '../utils/partGroup';
 import { Search, Star, X } from 'lucide-react';
 import { Language } from '../../types';
@@ -28,7 +29,7 @@ interface LiftListProps {
   groupName: (group: string) => string;
 }
 
-/** 顶栏（AppHeader 吸顶）的高度：组标题吸在它下面、跳组时停在它下面 */
+/** 顶栏（AppHeader 吸顶）的高度：组标题吸在它下面 */
 const useChromeTop = () => {
   const [h, setH] = useState(0);
   useLayoutEffect(() => {
@@ -55,7 +56,8 @@ export const LiftList: React.FC<LiftListProps> = ({
   const isCn = lang === Language.CN;
   const [query, setQuery] = useState('');
   const chromeTop = useChromeTop();
-  const groupRefs = useRef(new Map<string, HTMLElement>());
+  /** 选中的部位；null ＝ 全部 */
+  const [pick, setPick] = useState<string | null>(null);
 
   const sorted = useMemo(
     () =>
@@ -80,6 +82,19 @@ export const LiftList: React.FC<LiftListProps> = ({
     }
     return LIFT_GROUP_ORDER.filter(g => by.has(g)).map(g => ({ g, lifts: by.get(g)! }));
   }, [sorted, groupOf]);
+  // 选中的那组被删空了（动作改了部位、记录删光）就回到全部
+  const on = pick !== null && groups.some(x => x.g === pick) ? pick : null;
+  const chip = (g: string | null, label: string) => (
+    <button
+      key={g ?? 'all'}
+      type="button"
+      onClick={() => setPick(g)}
+      aria-pressed={on === g}
+      className={`flex-shrink-0 min-h-[34px] px-3 rounded-chip text-xs font-bold active:opacity-70 ${on === g ? 'bg-accent text-on-accent' : 'bg-inset text-secondary'}`}
+    >
+      {label}
+    </button>
+  );
 
   return (
     <div className="ui-card px-4 py-1" data-testid="lift-list">
@@ -108,16 +123,8 @@ export const LiftList: React.FC<LiftListProps> = ({
 
       {!q && groups.length > 1 && (
         <div className="-mx-4 px-4 pt-2 pb-1 flex gap-1.5 overflow-x-auto" data-testid="lift-group-chips">
-          {groups.map(({ g }) => (
-            <button
-              key={g}
-              type="button"
-              onClick={() => groupRefs.current.get(g)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              className="flex-shrink-0 min-h-[34px] px-3 rounded-chip bg-inset text-xs font-bold text-secondary active:opacity-70"
-            >
-              {groupName(g)}
-            </button>
-          ))}
+          {chip(null, isCn ? '全部' : 'All')}
+          {groups.map(({ g }) => chip(g, groupName(g)))}
         </div>
       )}
 
@@ -127,15 +134,11 @@ export const LiftList: React.FC<LiftListProps> = ({
 
       {q
         ? shown.map(renderRow)
-        : groups.map(({ g, lifts: inGroup }) => (
+        : groups.filter(({ g }) => on === null || g === on).map(({ g, lifts: inGroup }) => (
             <section key={g} data-testid="lift-group" data-group={g || 'other'}>
               <h3
-                ref={el => {
-                  if (el) groupRefs.current.set(g, el);
-                  else groupRefs.current.delete(g);
-                }}
                 className="sticky z-10 -mx-4 px-4 pt-3 pb-1.5 bg-card border-b border-divider text-label text-tertiary"
-                style={{ top: chromeTop, scrollMarginTop: chromeTop }}
+                style={{ top: chromeTop }}
               >
                 <span className="font-semibold text-secondary">{groupName(g)}</span>
                 <span className="ml-1.5 tabular-nums">{inGroup.length}</span>
