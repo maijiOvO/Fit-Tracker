@@ -1,0 +1,130 @@
+#!/usr/bin/env node
+/**
+ * 读手机导出的诊断日志（首选项 →「导出诊断日志」，原生 DiagLog 写的），按「每次回前台」切段，每段一行，异常的标 [!]。
+ *
+ *   node scripts/diag-read.mjs <fitlog-diag-*.txt> [--all]
+ *
+ * 默认只打印异常段和它前后各一段；--all 全打。判读表见 docs/manual-check.md「锁屏回来全灰时怎么取证」。
+ * 「异常」= 出帧超过 1 秒或没出帧、探测没回话或往返超过 1 秒、页面说自己 hidden、rAF 不跑、
+ * 戳了好几下页面一点没变、渲染进程重建、回来后没下文就冷启动、上一个进程被系统结束。
+ * 段有两种开头：back to front（从后台回来）、refocus（回来后焦点被系统浮层抢走又拿回来）。
+ */
+import { readFileSync } from 'node:fs';
+
+const [file, ...flags] = process.argv.slice(2);
+if (!file) {
+  console.error('用法：node scripts/diag-read.mjs <fitlog-diag-*.txt> [--all]');
+  process.exit(1);
+}
+const all = flags.includes('--all');
+
+const LINE = /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) (.*)$/;
+const lines = readFileSync(file, 'utf8').split(/\r?\n/).map(l => l.match(LINE)).filter(Boolean).map(m => ({ at: m[1], msg: m[2] }));
+
+/** 段：从「back to front」到下一次 pause / create；冷启动单独成段 */
+const segs = [];
+let cur = null;
+const open = (at, kind) => {
+  cur = { at, kind, frame: null, noFrame: false, probes: [], sent: 0, touches: 0, backs: 0, events: [], firstTouch: null };
+  segs.push(cur);
+};
+for (const { at, msg } of lines) {
+  if (msg.startsWith('create ')) {
+    open(at, 'cold');
+    cur.events.push(msg);
+    continue;
+  }
+  if (msg === 'back to front' || msg === 'refocus') {
+    open(at, msg === 'refocus' ? 'refocus' : 'resume');
+    continue;
+  }
+  if (!cur) continue;
+  let m;
+  if ((m = msg.match(/^frame (\d+)ms$/))) cur.frame = +m[1];
+  else if (msg.startsWith('no frame')) cur.noFrame = true;
+  else if (/^probe \d+ sent/.test(msg)) cur.sent++;
+  else if ((m = msg.match(/^probe (\d+) rtt=(\d+)ms (.*)$/))) {
+    let body = null;
+    try {
+      body = JSON.parse(m[3]);
+    } catch {
+      body = { raw: m[3] };
+    }
+    cur.probes.push({ n: +m[1], rtt: +m[2], ...body });
+  } else if ((m = msg.match(/^touch \+(\d+)ms$/))) {
+    cur.touches++;
+    if (cur.firstTouch === null) cur.firstTouch = +m[1];
+  } else if (msg === 'key back') cur.backs++;
+  else if (/^(render gone|terminate|recreate|rescue skipped|prev exit|trim |no bridge)/.test(msg)) cur.events.push(msg);
+}
+
+/** 不算异常的退出：手动清后台、装新包、渲染进程用完回收 */
+const BENIGN_EXIT = /reason=(USER_REQUESTED|PACKAGE_)|SwipeUpClean|ISOLATED NOT NEEDED/;
+
+/**
+ * 只按「页面画没画、回没回话」判异常。开弹窗、按返回键、戳得多都是正常操作，单独出现不标（2026-11-28 第一份真机日志里全是这种误报）。
+ * 唯一的例外是「戳了好几下、页面一点没变」：网页在画但点不动，正是要抓的那种。
+ */
+function judge(s, next) {
+  const why = [];
+  if (s.kind !== 'cold') {
+    if (s.noFrame) why.push('6 秒没出帧');
+    else if (s.frame === null && s.sent > 0) why.push('一直没出帧');
+    else if (s.frame > 1000) why.push(`出帧慢 ${s.frame}ms`);
+    const lost = s.sent - s.probes.length;
+    if (lost > 0) why.push(`${lost}/${s.sent} 次探测没回话`);
+    const slow = s.probes.filter(p => p.rtt > 1000);
+    if (slow.length) why.push(`${slow.length} 次探测往返超 1 秒（最慢 ${Math.max(...slow.map(p => p.rtt))}ms）`);
+    if (s.probes.some(p => p.v && p.v !== 'visible')) why.push('页面说自己不在前台（visibilityState≠visible）');
+    if (s.probes.some(p => p.raf === 0)) why.push('有两次探测之间 rAF 没跑');
+    const looks = new Set(s.probes.map(p => `${p.c}|${p.fx}|${p.dlg}`));
+    if (s.touches + s.backs >= 4 && s.probes.length >= 3 && looks.size === 1) {
+      why.push(`戳了 ${s.touches} 下、返回 ${s.backs} 次，页面一点没变（中心=${s.probes[0].c}${s.probes[0].fx ? ` fixed=${s.probes[0].fx}` : ''}）`);
+    }
+    if (next?.kind === 'cold') why.push('这段之后没有正常进后台，下一条就是冷启动');
+  }
+  if (s.events.some(e => /^(render gone|terminate|recreate)/.test(e))) why.push('渲染进程被结束 / 重建');
+  if (s.kind === 'cold') {
+    const bad = s.events.filter(e => e.startsWith('prev exit') && !BENIGN_EXIT.test(e));
+    if (bad.length) why.push(`上一个进程不是你清掉的，是被系统结束的（${bad.length} 条）`);
+  }
+  return why;
+}
+
+/** ApplicationExitInfo.REASON_*（安卓 11+）：灰屏后要清后台那种，看这里分清是系统杀的、ANR、冻结还是手动清的 */
+const EXIT_REASON = ['UNKNOWN', 'EXIT_SELF', 'SIGNALED', 'LOW_MEMORY', 'CRASH', 'CRASH_NATIVE', 'ANR', 'INITIALIZATION_FAILURE', 'PERMISSION_CHANGE',
+  'EXCESSIVE_RESOURCE_USAGE', 'USER_REQUESTED（清后台 / 划掉）', 'USER_STOPPED（强行停止）', 'DEPENDENCY_DIED', 'OTHER', 'FREEZER（被冻结后杀掉）',
+  'PACKAGE_STATE_CHANGE', 'PACKAGE_UPDATED（装新包）'];
+for (const s of segs) s.events = s.events.map(e => e.replace(/reason=(\d+)/, (_, n) => `reason=${EXIT_REASON[+n] ?? n}`));
+
+const fmt = s => {
+  const rtts = s.probes.map(p => p.rtt);
+  const last = s.probes.at(-1);
+  const parts = [
+    s.at.slice(5, 19),
+    ({ cold: "冷启动", resume: "回前台", refocus: "焦点回来" })[s.kind],
+    s.kind !== "cold" ? (s.noFrame ? '无帧' : s.frame === null ? '帧?' : `帧 ${s.frame}ms`) : '',
+    s.sent ? `探测 ${s.probes.length}/${s.sent} 往返≤${rtts.length ? Math.max(...rtts) : '-'}ms` : '',
+    last ? `${last.v ?? '?'} 中心=${last.c ?? '?'}${last.fx ? ` fixed=${last.fx}` : ''}` : '',
+    s.touches || s.backs ? `触摸 ${s.touches} 返回 ${s.backs}` : '',
+  ];
+  return parts.filter(Boolean).join('  ');
+};
+
+const flagged = segs.map((s, i) => judge(s, segs[i + 1]));
+const show = new Set();
+segs.forEach((_, i) => {
+  if (all || flagged[i].length) [i - 1, i, i + 1].forEach(j => j >= 0 && j < segs.length && show.add(j));
+});
+
+console.log(`${file}\n共 ${lines.length} 行，${segs.filter(s => s.kind === 'resume').length} 次回前台，${segs.filter(s => s.kind === 'refocus').length} 次焦点回来，${segs.filter(s => s.kind === 'cold').length} 次冷启动，异常 ${flagged.filter(w => w.length).length} 段`);
+console.log('');
+let prev = -2;
+for (const i of [...show].sort((a, b) => a - b)) {
+  if (i !== prev + 1) console.log('  …');
+  const s = segs[i];
+  console.log(`${flagged[i].length ? '[!]' : '   '} ${fmt(s)}`);
+  for (const w of flagged[i]) console.log(`      - ${w}`);
+  if (flagged[i].length) for (const e of s.events) console.log(`      · ${e}`);
+  prev = i;
+}

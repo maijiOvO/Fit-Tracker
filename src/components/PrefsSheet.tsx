@@ -38,6 +38,9 @@ import { Go, Group, Line, Seg, Stack, Toggle, type Opt } from './prefsRows';
 import { useBackClose } from '../hooks/useBackClose';
 import { useSheetSwipeClose } from '../hooks/useSheetSwipeClose';
 import { plural } from '../utils/format';
+import { exportDiagLog, hasDiagLog } from '../../services/fitlogDiag';
+import { saveOutcomeText } from './data/flash';
+import { useUiOverlay } from '../contexts/UiOverlayContext';
 
 interface PrefsSheetProps {
   open: boolean;
@@ -135,6 +138,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
   const { switchUnit } = useGymSwitch();
   const isCn = lang === Language.CN;
   const t = (cn: string, en: string) => (isCn ? cn : en);
+  const { toast } = useUiOverlay();
   const titles: Record<View, string> = {
     main: t('首选项', 'Preferences'),
     backup: t('自动备份', 'Auto backup'),
@@ -412,6 +416,23 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
                 </Line>
                 {/* 点按记录是自用版查丢点击的诊断，单机版不装也不出（审查 solo-isolation#6） */}
                 {!isSolo() && <Go name={t('点按记录', 'Tap log')} onClick={() => setView('taps')} testId="prefs-open-taps" />}
+                {/* 锁屏回来灰屏的取证日志（原生 DiagLog）；同样只在自用版出 */}
+                {!isSolo() && hasDiagLog() && (
+                  <Go
+                    name={t('导出诊断日志', 'Export diagnostic log')}
+                    chevron={false}
+                    onClick={async () => {
+                      try {
+                        const { message, variant } = saveOutcomeText((await exportDiagLog()).kind, isCn, '');
+                        toast(message, variant);
+                      } catch (e) {
+                        console.error('Diag export failed:', e);
+                        toast(t('导出失败', 'Export failed'), 'error');
+                      }
+                    }}
+                    testId="prefs-export-diag"
+                  />
+                )}
               </Group>
 
               <Group title={t('外观与地区', 'Appearance & region')}>
