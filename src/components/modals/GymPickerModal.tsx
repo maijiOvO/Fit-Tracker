@@ -173,6 +173,12 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
                   {profiles[g].plateUnit === 'lbs' ? (isCn ? '磅片' : 'lb') : isCn ? '公斤片' : 'kg'}
                 </span>
               )}
+              {/* 馆档案功能之前就在用的馆没有档案：片子单位和取整都退回默认。标出来，点右边进去存一遍就有了 */}
+              {!profiles[g] && (
+                <span className="text-micro text-warning flex-shrink-0" data-testid="gym-no-profile">
+                  {isCn ? '未建档案' : 'No profile'}
+                </span>
+              )}
               {/* 11-04 前建的馆切了片子单位、各档还停在旧单位（那时不跟着换）：在列表上点出来，进编辑存一遍就能在确认页改齐 */}
               {profiles[g] && mixedCount(profiles[g]) > 0 && (
                 <span className="text-micro text-warning flex-shrink-0" data-testid="gym-mixed-units">

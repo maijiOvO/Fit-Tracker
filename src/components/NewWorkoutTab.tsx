@@ -50,7 +50,7 @@ import {
 import { usesSignedLoad } from '../utils/load';
 import { useLoadRounder } from '../hooks/useLoadRounder';
 import { haptic, H } from '../utils/haptics';
-import { ExercisePickerSheet } from './ExercisePickerSheet';
+import { ExercisePickerSheet, type NewExercisePreset } from './ExercisePickerSheet';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { altCombosByName, type LastHit } from '../utils/prefillSource';
 import { isBackdated } from '../utils/sessionDate';
@@ -116,7 +116,7 @@ export interface NewWorkoutTabProps {
   /** 本次弹层会话累计添加数 */
   sessionAdded: number;
   onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, existingId: string | null) => boolean | void;
-  onCreateCustomExercise: (prefilled?: string, preset?: { bodyPart?: string; category?: string; regions?: string[]; equipment?: string }) => void;
+  onCreateCustomExercise: (prefilled?: string, preset?: NewExercisePreset) => void;
   /** 弹层动作面板里的「部位与器材」（转发到 App 层的弹窗） */
   /** 换练法（第 8 条） */
   onSwitchVariant: (exerciseId: string, variantId: string | undefined, name?: string) => void;

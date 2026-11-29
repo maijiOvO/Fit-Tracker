@@ -40,6 +40,7 @@ import { recordTombstone } from './services/fitlogTombstones';
 import { FITLOG_SOLO_USER_ID } from './services/fitlogSolo';
 
 import {
+  BODY_PARTS,
   DEFAULT_EXERCISES,
   ExerciseCategory,
 } from './src/constants/exercises';
@@ -57,6 +58,7 @@ import { bodyPartTagFor } from './src/components/BodyPartPicker';
 import { NewWorkoutTab } from './src/components/NewWorkoutTab';
 import { DateTimePicker } from './src/components/DateTimePicker';
 import type { PlanPickerHost } from './src/components/ScheduleEditorModal';
+import type { NewExercisePreset } from './src/components/ExercisePickerSheet';
 import { AppHeader } from './src/components/AppHeader';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { undoLabelOf, useUndoGestures } from './src/hooks/useUndoGestures';
@@ -245,6 +247,8 @@ const AppWithAuthShell: React.FC = () => {
   /** 新动作的细分（第 3 条）；'' = 未细分 */
   const [newExerciseRegions, setNewExerciseRegions] = useState<string[]>([]);
   const [newExerciseBodyPart, setNewExerciseBodyPart] = useState<string>('');
+  /** 从添加动作的「热身」栏点的新建：建出来挂上热身用途 */
+  const [newExerciseWarm, setNewExerciseWarm] = useState(false);
   const [newExerciseCategory, setNewExerciseCategory] =
     useState<ExerciseCategory>('STRENGTH');
 
@@ -1066,7 +1070,7 @@ const AppWithAuthShell: React.FC = () => {
     (
       prefilledName?: string,
       onCreated?: ((ex: ExerciseDefinition) => void) | 'library',
-      preset?: { bodyPart?: string; category?: string; regions?: string[]; equipment?: string },
+      preset?: NewExercisePreset,
     ) => {
       createdExerciseTargetRef.current = onCreated ?? null;
       setNewExerciseName(prefilledName?.trim() || '');
@@ -1074,6 +1078,7 @@ const AppWithAuthShell: React.FC = () => {
       setNewExerciseEquip({ equipment: preset?.equipment ?? '' });
       // 细分：竖栏正停在哪个细分组就带上那一组（new-ex-no-part-prefill）
       setNewExerciseRegions(preset?.regions ?? []);
+      setNewExerciseWarm(!!preset?.warm);
       const cat = preset?.category;
       setNewExerciseCategory(cat === 'CARDIO' || cat === 'FREE' || cat === 'OTHER' ? cat : 'STRENGTH');
       setShowAddExerciseModal(true);
@@ -1236,6 +1241,8 @@ const AppWithAuthShell: React.FC = () => {
             ...attrsPatch(newExerciseEquip.equipment, newExerciseEquip.resistance),
             category: currentCat,
             ...(newExerciseRegions.length ? regionsPatch(newExerciseRegions) : {}),
+            // 热身栏里建的：挂在选的部位上（没选部位时同动作面板打开热身的默认），训练用途照留
+            ...(newExerciseWarm ? { warmParts: [newExerciseBodyPart || BODY_PARTS[0]] } : {}),
           };
           prefs.addCustomExercise(ex);
           // 有氧按首选项「有氧默认记录」、自由类按时长先定好记录项（不然交给计划的、动作库里看的都还是重量 × 次数）
@@ -1404,7 +1411,6 @@ const AppWithAuthShell: React.FC = () => {
                 setEditingGoal(goal);
                 setShowEditGoalModal(true);
               }}
-              customTags={prefs.customTags}
               onStartScheduledSession={handleStartScheduledSession}
               planPickerHost={planPickerHost}
             />

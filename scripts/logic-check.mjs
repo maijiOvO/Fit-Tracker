@@ -2745,6 +2745,17 @@ t('计划目标值规整（上架审查 C77）：组数 / 次数取整、小于 
   assert.deepEqual(c({ name: '卧推', targetSets: 3, targetReps: 8, targetWeight: 60 }), { name: '卧推', targetSets: 3, targetReps: 8, targetWeight: 60 });
 });
 
+// 防：计划里手打的行没有部位 / 器材、类型停在下拉框的默认 —— 开练时按力量记，计划卡片上也不显示部位
+t('计划手打的行按名字认回库里的动作：部位 / 类型 / 器材照库里的；从库里选的行、库里没有的名字原样', () => {
+  const link = L.LD.linkPlanRow;
+  const row = { id: 'a', name: '跑步', category: 'STRENGTH', targetSets: 3 };
+  assert.deepEqual(link(row, { bodyPart: 'subLegs', category: 'CARDIO', equipment: 'tagMachine' }), { ...row, category: 'CARDIO', bodyPart: 'subLegs', tags: ['tagMachine'] });
+  assert.deepEqual(link(row, { bodyPart: '', equipment: '' }), row);
+  assert.equal(link(row, undefined), row);
+  const picked = { ...row, bodyPart: 'subChest' };
+  assert.equal(link(picked, { bodyPart: 'subLegs', category: 'CARDIO' }), picked);
+});
+
 t('器材筛选只认还在器材格里的（上架审查 C98）：删掉的器材不再暗中筛人；都还在就原样返回', () => {
   assert.deepEqual([...L.liveEquips(new Set(['barbell', 'gone']), ['Barbell', 'Dumbbell'])], ['barbell']);
   const all = new Set(['barbell']);

@@ -19,7 +19,6 @@ interface PlanTabProps {
   unit: 'kg' | 'lbs';
   onAddGoal: () => void;
   onEditGoal: (goal: Goal) => void;
-  customTags: { id: string; name: string; category: 'bodyPart' | 'equipment'; parentCategory?: string }[];
   onStartScheduledSession: (scheduleId: string) => void;
   /** 计划编辑器选动作弹层用的 App 层弹窗 */
   planPickerHost: PlanPickerHost;
@@ -30,7 +29,6 @@ const PlanTab: React.FC<PlanTabProps> = ({
   unit,
   onAddGoal,
   onEditGoal,
-  customTags,
   onStartScheduledSession,
   planPickerHost,
 }) => {
@@ -87,7 +85,6 @@ const PlanTab: React.FC<PlanTabProps> = ({
         <ScheduleView
           lang={lang}
           unit={unit}
-          customTags={customTags}
           onStartScheduledSession={onStartScheduledSession}
           pickerHost={planPickerHost}
         />

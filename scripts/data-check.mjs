@@ -1332,6 +1332,16 @@ await t('导入：带器材后缀的名字记到同器材的做法，动作没�
   assert.deepEqual(r.newDefs.map(d => d.name.en), ['Preacher Curl (Dumbbell)']);
 });
 
+// 防：新建的力量动作硬写成「全身」、括号里的器材丢掉 —— 它们混在全身里像是归过类的，没人提醒去分部位
+await t('导入：新建的力量动作不写部位（落进「未分部位」），括号里认得的器材带上', () => {
+  const r = importAs(['Mystery Lift (Barbell)', 'Odd Thing']);
+  const [a, b] = r.newDefs;
+  assert.equal(a.bodyPart, '');
+  assert.match(a.equipment, /barbell/i);
+  assert.equal(b.bodyPart, '');
+  assert.equal(b.equipment, undefined);
+});
+
 // 防真机测试：Hevy 的「Pull Up」「Romanian Deadlift (Dumbbell)」认不出、每次导入都新建自定义动作；
 // 内置英文名不带器材词（Hack Squat、Close-Grip Bench Press）时带括号的名字整串比不上。后三个是对照：器材 / 动作对不上的照旧新建
 // （辅助引体的重量是辅助量，记到加重引体上会变成 +40）

@@ -991,11 +991,15 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
       const cardio = !fields.weight && !fields.reps && (fields.duration || fields.distance);
       // id 按内容哈希：同一份文件导两次 id 相同，不重复建（已导入过的同名动作在上面按名字就命中了）
       const id = `imp_${hash64(plan.source + src)}`;
+      // 力量动作不写部位：落进添加动作的「未分部位」，等用户归。写成全身就像归过类的，没人提醒。
+      // 括号里认得的器材带上（Strong / Hevy 的「… (Barbell)」）
+      const eq = SUFFIX_EQUIP[/\(([^)]*)\)\s*$/.exec(src)?.[1].trim().toLowerCase() ?? ''];
       newDefs.set(src, {
         id,
         name: { en: src, cn: src },
-        bodyPart: 'subFullBody',
+        bodyPart: cardio ? 'subFullBody' : '',
         tags: [],
+        ...(eq && !cardio ? { equipment: eq } : {}),
         category: cardio ? 'CARDIO' : 'STRENGTH',
       });
       r = { name: src, category: cardio ? 'CARDIO' : 'STRENGTH' };

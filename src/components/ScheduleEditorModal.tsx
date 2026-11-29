@@ -10,14 +10,13 @@ import { useExercisePrefs, useScheduleContext } from '../contexts';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { ExerciseCategory } from '../constants/exercises';
 import { parseWeight } from '../utils/format';
-import { cleanPlanExercise, loadCapD, PLAN_SETS_MAX } from '../utils/load';
+import { cleanPlanExercise, linkPlanRow, loadCapD, PLAN_SETS_MAX } from '../utils/load';
 import Modal, { ModalFooter } from './Modal';
-import { ExercisePickerSheet } from './ExercisePickerSheet';
+import { ExercisePickerSheet, type NewExercisePreset } from './ExercisePickerSheet';
 import { ScrubNumber } from './ScrubNumber';
 import { formatLoad } from '../utils/setWrite';
 import { readPlanDraft, writePlanDraft, type PlanDraft } from '../utils/planDrafts';
 
-type CustomTag = { id: string; name: string; category: 'bodyPart' | 'equipment'; parentCategory?: string };
 
 /**
  * 计划编辑器里的选动作弹层要用到的 App 层弹窗（和训练页弹层是同一批）。
@@ -27,7 +26,7 @@ export interface PlanPickerHost {
   onCreateCustomExercise: (
     prefilledName: string | undefined,
     onCreated: (ex: ExerciseDefinition) => void,
-    preset?: { bodyPart?: string; category?: string; regions?: string[] },
+    preset?: NewExercisePreset,
   ) => void;
   onDeleteExercise: (id: string) => void;
   onOpenNote: (name: string) => void;
@@ -37,7 +36,6 @@ export interface PlanPickerHost {
 interface ScheduleEditorModalProps {
   lang: Language;
   unit: 'kg' | 'lbs';
-  customTags: CustomTag[];
   defaultDate: string;          // 'YYYY-MM-DD'
   editingSchedule: ScheduledWorkout | null;
   onClose: () => void;
@@ -57,14 +55,13 @@ function makeId(prefix: string): string {
 const ScheduleEditorModal: React.FC<ScheduleEditorModalProps> = ({
   lang,
   unit,
-  customTags,
   defaultDate,
   editingSchedule,
   onClose,
   pickerHost,
 }) => {
   const { addSchedule, updateSchedule } = useScheduleContext();
-  const { resolveName } = useExercisePrefs();
+  const { resolveName, findExerciseDef, getTagName } = useExercisePrefs();
   const isEdit = !!editingSchedule;
   const isCn = lang === Language.CN;
 
@@ -111,13 +108,6 @@ const ScheduleEditorModal: React.FC<ScheduleEditorModalProps> = ({
     }
     return [...set];
   }, [exercises]);
-
-  const labelOf = (tagId: string) => {
-    const builtin = (translations as Record<string, Record<string, string>>)[tagId]?.[lang];
-    if (builtin) return builtin;
-    const custom = customTags.find(c => c.id === tagId);
-    return custom?.name ?? tagId;
-  };
 
   const addExercise = () => {
     setExercises(prev => [
@@ -190,7 +180,7 @@ const ScheduleEditorModal: React.FC<ScheduleEditorModalProps> = ({
   );
 
   const handleCreateCustom = useCallback(
-    (prefilledName?: string, preset?: { bodyPart?: string; category?: string; regions?: string[] }) => {
+    (prefilledName?: string, preset?: NewExercisePreset) => {
       pickerHost.onCreateCustomExercise(prefilledName, ex => {
         appendFromLibrary(ex);
         setSessionAdded(n => n + 1);
@@ -238,14 +228,15 @@ const ScheduleEditorModal: React.FC<ScheduleEditorModalProps> = ({
             ...(e.targetWeight != null ? { targetWeight: toKg(e.id, e.targetWeight) } : {}),
           }),
         )
-        .filter(e => e.name.length > 0);
+        .filter(e => e.name.length > 0)
+        .map(e => linkPlanRow(e, findExerciseDef(e.name)));
       const payload: ScheduledWorkout = {
         id: editingSchedule?.id ?? makeId('sw'),
         userId: editingSchedule?.userId ?? FITLOG_SOLO_USER_ID,
         date,
         title: title.trim() || undefined,
-        // bodyParts 不再由用户在编辑器外层勾选，统一由动作的 bodyPart 自动聚合
-        bodyParts: inferredBodyParts,
+        // bodyParts 不由用户勾选，统一由动作的 bodyPart 聚合（手打的行这时才认回库，所以按 cleaned 算）
+        bodyParts: [...new Set<string>(cleaned.flatMap(e => (e.bodyPart ? [e.bodyPart] : [])))],
         exercises: cleaned,
         notes: notes.trim() || undefined,
         // 跳过的计划改了日期＝改天再练（审查 A21）：回到「计划中」
@@ -321,7 +312,7 @@ const ScheduleEditorModal: React.FC<ScheduleEditorModalProps> = ({
                   key={id}
                   className="text-xs px-2.5 py-1 rounded-chip bg-inset text-secondary border border-divider"
                 >
-                  {labelOf(id)}
+                  {getTagName(id)}
                 </span>
               ))}
             </div>

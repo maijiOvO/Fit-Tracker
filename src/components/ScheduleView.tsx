@@ -26,12 +26,10 @@ const SWIPE_COMMIT_FRAC = 0.28;
 /** 速度阈值 px/ms */
 const SWIPE_COMMIT_VEL = 0.6;
 
-type CustomTag = { id: string; name: string; category: 'bodyPart' | 'equipment'; parentCategory?: string };
 
 interface ScheduleViewProps {
   lang: Language;
   unit: 'kg' | 'lbs';
-  customTags: CustomTag[];
   onStartScheduledSession: (scheduleId: string) => void;
   pickerHost: PlanPickerHost;
 }
@@ -83,10 +81,10 @@ function statusBadge(status: ScheduledWorkout['status'], lang: Language) {
   return { label: translations.schedulePlanned[lang], cls: 'bg-accent-soft text-accent' };
 }
 
-const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, customTags, onStartScheduledSession, pickerHost }) => {
+const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartScheduledSession, pickerHost }) => {
   const { schedules, schedulesByDate, updateSchedule, deleteSchedule } = useScheduleContext();
   // 计划里存的是排计划那天的名字；改过名后要显示现名
-  const { resolveName, findExerciseDef, attrsOf, exerciseOverrides } = useExercisePrefs();
+  const { resolveName, findExerciseDef, attrsOf, exerciseOverrides, getTagName } = useExercisePrefs();
 
   const todayKey = useToday();
   const [viewMonth, setViewMonth] = useState<Date>(() => monthOfKey(todayKey));
@@ -397,18 +395,12 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, customTags, onS
                     </div>
                     {s.bodyParts.length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1">
-                        {s.bodyParts.map(tag => {
-                          const builtin = (translations as any)[tag]?.[lang];
-                          const custom = customTags.find(c => c.id === tag)?.name;
-                          return (
-                            <span
-                              key={tag}
-                              className="text-micro font-normal px-2 py-0.5 rounded-chip bg-inset text-secondary"
-                            >
-                              {builtin || custom || tag}
-                            </span>
-                          );
-                        })}
+                        {/* 走 getTagName：跟着改名；已删的自建部位取到空名，不列 */}
+                        {s.bodyParts.map(tag => ({ tag, name: getTagName(tag) })).filter(p => p.name).map(p => (
+                          <span key={p.tag} className="text-micro font-normal px-2 py-0.5 rounded-chip bg-inset text-secondary">
+                            {p.name}
+                          </span>
+                        ))}
                       </div>
                     )}
                   </div>
@@ -523,7 +515,6 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, customTags, onS
         <ScheduleEditorModal
           lang={lang}
           unit={unit}
-          customTags={customTags}
           defaultDate={selectedDate}
           editingSchedule={editorTarget}
           onClose={() => setEditorOpen(false)}

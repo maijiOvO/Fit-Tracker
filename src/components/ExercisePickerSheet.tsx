@@ -230,7 +230,7 @@ interface ExercisePickerSheetProps {
   /** 普通态里换了部位（部位标签，如 subChest）：训练名没手动改过时跟着改 */
   onPartChange?: (bodyPart: string) => void;
   /** preset：弹层眼下停的部位 / 细分 / 有氧栏、只筛了一样的器材（「新动作」照它预填，审查 A16 / C5） */
-  onCreateCustomExercise: (prefilledName?: string, preset?: { bodyPart?: string; category?: string; regions?: string[]; equipment?: string }) => void;
+  onCreateCustomExercise: (prefilledName?: string, preset?: NewExercisePreset) => void;
   /** 从交替组「加一个动作」打开：头部写「加到 X ⇄ Y」，选的动作加进那个组 */
   targetLabel?: string | null;
   /**
@@ -270,6 +270,9 @@ interface Group {
   /** 已删除：点＝恢复 */
   deleted?: boolean;
 }
+
+/** 「新动作」的预填。warm：从「热身」栏点的新建，建出来就挂上热身用途（不然建完不在这一栏里） */
+export type NewExercisePreset = { bodyPart?: string; category?: string; regions?: string[]; equipment?: string; warm?: boolean };
 
 const warmPartsOf = (ex: ExerciseDefinition) => (ex.warmParts ?? []).map(p => p.toLowerCase());
 const isWarmOnly = (ex: ExerciseDefinition) => !!ex.warmOnly && (ex.warmParts ?? []).length > 0;
@@ -760,14 +763,15 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
 
   /**
    * 「新动作」按眼下停的那一栏预填：部位栏 → 这个部位，竖栏正停在某个细分组就带上那个细分；有氧 / 自由栏 → 那一类。
-   * 器材正好只筛了一样就带上它（整理态不按器材筛，不带）。审查 C5
+   * 器材正好只筛了一样就带上它（整理态不按器材筛，不带）。审查 C5。竖栏停在「热身」就标 warm
    */
   const createPreset = () => {
     const equipment = !arranging && equips.size === 1 ? equipIds.find(id => equips.has(id.toLowerCase())) : undefined;
     if (axis?.kind === 'cat') return { category: axis.v, equipment };
-    if (axis?.kind !== 'part') return equipment ? { equipment } : undefined;
     const g = !q ? visible[railOn] : undefined;
-    return { bodyPart: axis.v, regions: g?.region ? [g.key] : undefined, equipment };
+    const warm = g?.key === 'warm' || undefined;
+    if (axis?.kind !== 'part') return equipment || warm ? { equipment, warm } : undefined;
+    return { bodyPart: axis.v, regions: g?.region ? [g.key] : undefined, equipment, warm };
   };
   // 被器材挡住的同名动作也算「已有」，不然会再建一个同名的（C99）
   const hasExactMatch = q.length > 0 && [...results, ...blocked].some(r => normalizeSearch(resolveName(r.ex.name[lang])) === normalizeSearch(q));
