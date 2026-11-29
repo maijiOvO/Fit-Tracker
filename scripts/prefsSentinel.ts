@@ -46,6 +46,7 @@ export const PREFS_SENTINEL = {
     featuredLifts: ['EX_sentinel|', 'EX_sentinel|V_sentinel'],
     featuredMode: 'e1rm',
     inheritAltGroup: false,
+    metricDefs: { custom_哨兵项: { dir: 'down', unit: '分' } },
   } satisfies Required<AppPrefs>,
   appPrefsUpdatedMs: 1700000000005,
 } satisfies Required<FitlogSyncedPrefs>;

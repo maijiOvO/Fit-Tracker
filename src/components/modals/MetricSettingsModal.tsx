@@ -20,6 +20,8 @@ import { Modal } from '../Modal';
 import { STANDARD_METRICS } from '../../constants/exercises';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useWorkoutContext } from '../../contexts/WorkoutContext';
+import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
+import { keyedPatch, METRIC_UNIT_MAX, type MetricDir } from '../../../services/appPrefs';
 import { mergeOverride } from '../../utils/exerciseOverride';
 import { customKeysIn, recordedNames } from '../../utils/metricDefaults';
 import { regionList, variantAttrs } from '../../utils/exerciseAttrs';
@@ -80,8 +82,10 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
   // 正在改的做法（undefined＝标准）。每次打开从卡片上正用的那个开始
   const [editing, setEditing] = useState<string | undefined>(undefined);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [customOpen, setCustomOpen] = useState(false);
-  const [newCustom, setNewCustom] = useState('');
+  // 自建记录项的表单：新建（key 为空）和改已有的（名字不能改，它就是键）同一张
+  const [customForm, setCustomForm] = useState<{ key?: string; name: string; unit: string; dir: MetricDir | null } | null>(null);
+  const { appPrefs, changeAppPrefs } = useUserSettingsContext();
+  const metricDefs = appPrefs.metricDefs;
   const [shownFor, setShownFor] = useState<string | null>(null);
   const shownName = def ? resolveName(name) : name;
   const [nameDraft, setNameDraft] = useState(shownName);
@@ -91,8 +95,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
     setShownFor(openKey);
     setEditing(card?.variantId);
     setMenuOpen(false);
-    setCustomOpen(false);
-    setNewCustom('');
+    setCustomForm(null);
     // 上次重名被拒、没改就关掉的草稿不留到下一次
     setNameDraft(shownName);
   }
@@ -122,6 +125,9 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
   // 历史里记过数的自定义项：关掉以后照样列着，能点回来（审查 gap-5#8）；没记过数的错字项关掉就消失
   const historyCustoms = useMemo(() => (name ? customKeysIn(allWorkouts, resolveName, name) : []), [allWorkouts, resolveName, name]);
   const metricName = (m: string) => translations[m as keyof typeof translations]?.[lang] || m.replace('custom_', '');
+  const customKeys = Array.from(new Set([...activeMetrics, ...historyCustoms])).filter(m => m.startsWith('custom_'));
+  const dirLabel = (d: MetricDir) =>
+    d === 'up' ? (isCn ? '越大越好' : 'Higher is better') : d === 'down' ? (isCn ? '越小越好' : 'Lower is better') : isCn ? '只记录不比' : 'Just log';
 
   /* ── 名称：输入框，失焦 / 回车存（同动作面板） ── */
   useEffect(() => setNameDraft(shownName), [shownName]);
@@ -308,36 +314,87 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
             <button
               type="button"
               className="metric-chip is-add"
-              aria-expanded={customOpen}
-              onClick={() => setCustomOpen(o => !o)}
+              aria-expanded={!!customForm && !customForm.key}
+              onClick={() => setCustomForm(f => (f && !f.key ? null : { name: '', unit: '', dir: null }))}
               data-testid="settings-add-metric"
             >
               <Plus size={14} />
               {isCn ? '自定义' : 'Custom'}
             </button>
           </div>
-          {customOpen && (
+          {/* 自建记录项各自的单位和方向：没设过方向的标出来（按只记录不比算），点开补 */}
+          {customKeys.length > 0 && (
+            <div className="mt-2 flex flex-col" data-testid="settings-custom-defs">
+              {customKeys.map(k => {
+                const d = metricDefs[k];
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    className="min-h-[40px] flex items-center gap-2 text-small text-secondary text-left"
+                    onClick={() => setCustomForm({ key: k, name: metricName(k), unit: d?.unit ?? '', dir: d?.dir ?? null })}
+                  >
+                    <span className="truncate text-primary">{metricName(k)}</span>
+                    {d?.unit && <span className="text-tertiary flex-shrink-0">{d.unit}</span>}
+                    <span className={`ml-auto flex-shrink-0 ${d ? 'text-tertiary' : 'text-warning'}`}>{d ? dirLabel(d.dir) : isCn ? '未设方向' : 'No direction'}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {customForm && (
             <form
-              className="flex gap-2 mt-2"
+              className="flex flex-col gap-2 mt-2"
+              data-testid="settings-custom-form"
               onSubmit={e => {
                 e.preventDefault();
-                const n = newCustom.trim();
-                if (!n) return;
-                toggleMetric(name, `custom_${n}`);
-                setNewCustom('');
-                setCustomOpen(false);
+                const n = customForm.name.trim();
+                if (!n || !customForm.dir) return;
+                const key = customForm.key ?? `custom_${n}`;
+                const u = customForm.unit.trim();
+                changeAppPrefs(keyedPatch('metricDefs', key, { dir: customForm.dir, ...(u ? { unit: u } : {}) }));
+                if (!customForm.key && !activeMetrics.includes(key)) toggleMetric(name, key);
+                setCustomForm(null);
               }}
             >
-              <input
-                className="ui-input flex-1 min-w-0"
-                placeholder={translations.dimensionPlaceholder[lang]}
-                value={newCustom}
-                onChange={e => setNewCustom(e.target.value)}
-                aria-label={isCn ? '自定义记录项' : 'Custom metric'}
-                autoFocus
-              />
-              <button type="submit" disabled={!newCustom.trim()} className="px-3 text-small font-bold text-accent disabled:opacity-40">
-                {isCn ? '添加' : 'Add'}
+              <div className="flex gap-2">
+                <input
+                  className="ui-input flex-1 min-w-0"
+                  placeholder={translations.dimensionPlaceholder[lang]}
+                  value={customForm.name}
+                  disabled={!!customForm.key}
+                  onChange={e => setCustomForm({ ...customForm, name: e.target.value })}
+                  aria-label={isCn ? '自定义记录项' : 'Custom metric'}
+                  autoFocus={!customForm.key}
+                />
+                <input
+                  className="ui-input w-[92px] flex-shrink-0"
+                  placeholder={isCn ? '单位，可不填' : 'Unit'}
+                  maxLength={METRIC_UNIT_MAX}
+                  value={customForm.unit}
+                  onChange={e => setCustomForm({ ...customForm, unit: e.target.value })}
+                  aria-label={isCn ? '单位' : 'Unit'}
+                />
+              </div>
+              <div className="flex gap-2">
+                {(['up', 'down', 'none'] as const).map(d => (
+                  <button
+                    key={d}
+                    type="button"
+                    aria-pressed={customForm.dir === d}
+                    onClick={() => setCustomForm({ ...customForm, dir: d })}
+                    className={`metric-chip flex-1 justify-center ${customForm.dir === d ? 'is-on' : ''}`}
+                  >
+                    {dirLabel(d)}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="submit"
+                disabled={!customForm.name.trim() || !customForm.dir}
+                className="self-end px-3 min-h-[36px] text-small font-bold text-accent disabled:opacity-40"
+              >
+                {customForm.key ? (isCn ? '存好' : 'Save') : isCn ? '添加' : 'Add'}
               </button>
             </form>
           )}

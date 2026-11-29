@@ -7,6 +7,7 @@
  * 全部是纯函数，单位一律存储单位（kg / km），显示时再换算。
  */
 import type { Exercise, WorkoutSession } from '../../types';
+import type { MetricDir } from '../../services/appPrefs';
 import { signedKg } from './load';
 import { createRecordTracker, e1rmOf, prRuleFor, prSetsOf, setSpeedKmh, type PRRule, type RecordKind } from './prRecords';
 
@@ -85,14 +86,26 @@ export interface LiftSummary {
 
 /**
  * 一场里某个指标的值（存储单位）。没有可比的数据返回 null。
- * weight 按带符号的 kg；e1rm 取估算最高的那组；speed 取各组的速度（没打速度按距离 ÷ 时长算均速）；其余指标取各组最大。
+ * weight 按带符号的 kg；e1rm 取估算最高的那组；speed 取各组的速度（没打速度按距离 ÷ 时长算均速）；
+ * 其余指标取各组里最好的：越小越好的自建项取最小，别的取最大。
  */
-export function sessionMetric(s: LiftSession, metric: string): number | null {
+export function sessionMetric(s: LiftSession, metric: string, dir: MetricDir = 'up'): number | null {
   if (metric === E1RM) return s.e1rm?.value ?? null;
   if (metric === 'weight') return s.top?.kg ?? null;
   if (metric === 'reps') return s.mostReps?.reps ?? null;
   const vs = s.sets.map(set => (metric === 'speed' ? setSpeedKmh(set) : Number(set[metric]) || 0)).filter(v => v > 0);
-  return vs.length ? Math.max(...vs) : null;
+  return vs.length ? (dir === 'down' ? Math.min(...vs) : Math.max(...vs)) : null;
+}
+
+/** 全部场次里这个指标最好的一次（按方向）；只记录不比的没有 */
+export function metricBest(sessions: LiftSession[], metric: string, dir: MetricDir): { v: number; ts: number } | null {
+  if (dir === 'none') return null;
+  let best: { v: number; ts: number } | null = null;
+  for (const s of sessions) {
+    const v = sessionMetric(s, metric, dir);
+    if (v != null && (!best || (dir === 'down' ? v < best.v : v > best.v))) best = { v, ts: s.ts };
+  }
+  return best;
 }
 
 /** 这一场里决定该指标的那一组（tooltip、逐场列表用）；非力量指标没有 */
@@ -306,9 +319,12 @@ export function chartMetricsFor(lift: LiftSummary, activeMetrics: string[]): str
   return list.length ? list : ['reps'];
 }
 
-/** 这个指标有没有「最好」：记了（填过）距离的动作，时长长了多半是跑慢了，不画纪录线、不出纪录卡（审查 gap-5#4） */
-export function hasBest(lift: LiftSummary, metric: string): boolean {
-  return metric !== 'duration' || lift.rule.cardio.includes('duration');
+/**
+ * 这个指标有没有「最好」：记了（填过）距离的动作，时长长了多半是跑慢了，不画纪录线、不出纪录卡（审查 gap-5#4）；
+ * 只记录不比的自建项（RPE、心率）也没有
+ */
+export function hasBest(lift: LiftSummary, metric: string, dir: MetricDir = 'up'): boolean {
+  return dir !== 'none' && (metric !== 'duration' || lift.rule.cardio.includes('duration'));
 }
 
 export interface TrendPoint {
@@ -327,7 +343,7 @@ export interface TrendPoint {
 /**
  * 这一场在这个指标上算不算破纪录：重量 / 估算 1RM / 次数 / 距离 / 速度 / 时长按 utils/prRecords 判出来的那几种
  * （和刊末页、训练中的 PB 标一个口径，分馆也一样）；带号动作的重量图上，少用辅助的次数纪录也算（数往上走了）。
- * 自定义项没有方向设置，照旧按越大越好比。
+ * 自建项按它的方向比（rose＝往好的方向走了）；只记录不比的不标。
  */
 function isRecordOn(s: LiftSession, metric: string, rose: boolean): boolean {
   if (metric === 'weight') return s.records.includes('weight') || (s.signed && rose && s.records.includes('reps'));
@@ -338,16 +354,18 @@ function isRecordOn(s: LiftSession, metric: string, rose: boolean): boolean {
   return rose;
 }
 
-/** 逐场的值 + 阶梯纪录线。阈值很小，只挡浮点噪声 */
-export function trendPoints(sessions: LiftSession[], metric: string): TrendPoint[] {
+/** 逐场的值 + 阶梯纪录线（越小越好的往下走）。阈值很小，只挡浮点噪声。dir 只对自建项有意义，别的都是 'up' */
+export function trendPoints(sessions: LiftSession[], metric: string, dir: MetricDir = 'up'): TrendPoint[] {
   const out: TrendPoint[] = [];
-  let best = -Infinity;
+  const down = dir === 'down';
+  let best = down ? Infinity : -Infinity;
   let seen = false;
   for (const s of sessions) {
-    const v = sessionMetric(s, metric);
+    const v = sessionMetric(s, metric, dir);
     if (v == null) continue;
-    const pr = seen && isRecordOn(s, metric, v > best + 1e-6);
-    if (v > best) best = v;
+    const better = down ? v < best - 1e-6 : v > best + 1e-6;
+    const pr = seen && dir !== 'none' && isRecordOn(s, metric, better);
+    if (down ? v < best : v > best) best = v;
     out.push({ ts: s.ts, val: v, best, pr, set: sessionMetricSet(s, metric), gym: s.gym, workoutId: s.workoutId });
     seen = true;
   }
@@ -355,8 +373,8 @@ export function trendPoints(sessions: LiftSession[], metric: string): TrendPoint
 }
 
 /** workoutId → 这一场在该指标上刷新了纪录 */
-export function prSessionIds(sessions: LiftSession[], metric: string): Set<string> {
-  return new Set(trendPoints(sessions, metric).filter(p => p.pr).map(p => p.workoutId!));
+export function prSessionIds(sessions: LiftSession[], metric: string, dir: MetricDir): Set<string> {
+  return new Set(trendPoints(sessions, metric, dir).filter(p => p.pr).map(p => p.workoutId!));
 }
 
 export type ChartRange = '3m' | '6m' | '1y' | 'all';

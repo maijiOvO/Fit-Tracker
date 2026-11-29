@@ -67,7 +67,21 @@ export interface AppPrefs {
    * 从计划开练也照上次排成交替组。不写＝开。关掉只影响这两条路，「再练一次」整场复制照原样。
    */
   inheritAltGroup?: boolean;
+  /**
+   * 自建记录项的定义（2026-11-29）：键是记录项的键「custom_名字」，所有动作共用（同名＝同一个东西）。
+   * 没有这一项＝没设过：按「只记录不比」，记录项设置里标「未设方向」。按键合并，没有删除。
+   */
+  metricDefs?: Record<string, MetricDef>;
 }
+
+/** 越大越好 / 越小越好 / 只记录不比（RPE、心率：没有「最好」，不画纪录线） */
+export type MetricDir = 'up' | 'down' | 'none';
+export interface MetricDef {
+  dir: MetricDir;
+  /** 只是显示用的文字，不做换算 */
+  unit?: string;
+}
+export const METRIC_UNIT_MAX = 6;
 
 export type GymKind = 'pin' | 'loaded';
 
@@ -93,6 +107,7 @@ const APP_PREF_DEFAULTS = {
   gymRigPick: {},
   featuredMode: 'weight',
   inheritAltGroup: true,
+  metricDefs: {},
 } as const satisfies Omit<Required<AppPrefs>, 'unit' | 'lang' | 'featuredLifts'>;
 
 export type ResolvedAppPrefs = {
@@ -114,6 +129,7 @@ export type ResolvedAppPrefs = {
   featuredLifts: string[] | null;
   featuredMode: 'weight' | 'e1rm';
   inheritAltGroup: boolean;
+  metricDefs: Record<string, MetricDef>;
 };
 
 const isUnit = (u: unknown): u is 'kg' | 'lbs' => u === 'kg' || u === 'lbs';
@@ -212,6 +228,10 @@ function cleanKeyed<T>(raw: unknown, ok: (v: unknown) => v is T): Record<string,
 }
 const isGymKind = (v: unknown): v is GymKind => v === 'pin' || v === 'loaded';
 const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+const isMetricDef = (v: unknown): v is MetricDef => {
+  const d = v as MetricDef;
+  return !!d && typeof d === 'object' && (d.dir === 'up' || d.dir === 'down' || d.dir === 'none') && (d.unit === undefined || (isText(d.unit) && d.unit.length <= METRIC_UNIT_MAX));
+};
 /** 挂片式器械的自重：v / u 同 IncSpec（可为 0 或负数）；counted＝算进记录（没有＝只做参考） */
 export interface TareSpec extends IncSpec {
   counted?: boolean;
@@ -244,6 +264,7 @@ export function resolveAppPrefs(p: AppPrefs | undefined): ResolvedAppPrefs {
       : null,
     featuredMode: p?.featuredMode === 'e1rm' ? 'e1rm' : 'weight',
     inheritAltGroup: p?.inheritAltGroup !== false,
+    metricDefs: cleanKeyed(p?.metricDefs, isMetricDef),
   };
 }
 
@@ -288,13 +309,13 @@ export function invalidateAppPrefsCache(): void {
 }
 
 /**
- * 改按键表（gymKinds / gymNotes / gymTares / gymRigPick）里的一条：在**存储里的原表**上改（保留墓碑），value 为 '' 表示删除。
+ * 改按键表（gymKinds / gymNotes / gymTares / gymRigPick / metricDefs）里的一条：在**存储里的原表**上改（保留墓碑），value 为 '' 表示删除。
  * 原来没有这个键、又要删 → 不写墓碑（另一边也没有）。返回给 changeAppPrefs 的补丁。
  */
-export function keyedPatch<F extends 'gymKinds' | 'gymNotes' | 'gymTares' | 'gymRigPick'>(
+export function keyedPatch<F extends 'gymKinds' | 'gymNotes' | 'gymTares' | 'gymRigPick' | 'metricDefs'>(
   field: F,
   key: string,
-  value: string | TareSpec,
+  value: string | TareSpec | MetricDef,
 ): Pick<AppPrefs, F> {
   const raw = (readAppPrefs().appPrefs?.[field] ?? {}) as Record<string, unknown>;
   const next = { ...raw };
@@ -441,8 +462,9 @@ export function mergeAppPrefs(
     appPrefs.gyms = { ...(older ?? {}), ...(newer ?? {}) };
   }
   // 器械形式、本馆备注、空载同理按键合并（2026-10-20）；它们有删除，删除写成墓碑 ''，按键比时照样压住旧的一边。
-  // 存的几台、选的哪一台也一样（2026-11-10）：台子按「馆|器材」整张列表取新的一边，删光是空数组
-  for (const f of ['gymKinds', 'gymNotes', 'gymTares', 'gymRigs', 'gymRigPick'] as const) {
+  // 存的几台、选的哪一台也一样（2026-11-10）：台子按「馆|器材」整张列表取新的一边，删光是空数组。
+  // 自建记录项的定义同理（两台设备各定义了一个，不能互相盖掉）
+  for (const f of ['gymKinds', 'gymNotes', 'gymTares', 'gymRigs', 'gymRigPick', 'metricDefs'] as const) {
     if (!local?.[f] && !remote?.[f]) continue;
     const older = remoteWins ? local?.[f] : remote?.[f];
     const newer = remoteWins ? remote?.[f] : local?.[f];

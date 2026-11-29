@@ -10,7 +10,8 @@ import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { LIFT_GROUP_ORDER } from '../utils/partGroup';
 import { Search, Star, X } from 'lucide-react';
 import { Language } from '../../types';
-import { E1RM, type LiftSummary, chartMetricsFor, gymChoices, latestGymView, sessionMetric } from '../utils/liftHistory';
+import { E1RM, type LiftSummary, chartMetricsFor, gymChoices, latestGymView, metricBest, sessionMetric } from '../utils/liftHistory';
+import { metricDirOf } from '../utils/exerciseConfig';
 import { agoLabel, formatMetric, formatSet, gymLabel, metricUnit } from '../utils/liftDisplay';
 
 /** 动作多到要翻屏时才出搜索框 */
@@ -162,8 +163,10 @@ export const LiftList: React.FC<LiftListProps> = ({
       headline = formatSet(lift.best.weight.set, unit, lift.signed, isCn);
     } else {
       const m = metric === E1RM ? 'weight' : metric;
-      const best = Math.max(...lift.sessions.map(s => sessionMetric(s, m) ?? -Infinity));
-      headline = Number.isFinite(best) ? formatMetric(m, best, unit) : '—';
+      // 只记录不比的自建项没有「最好」：写最近一场的
+      const d = metricDirOf(m);
+      const v = d === 'none' ? sessionMetric(lift.sessions[lift.sessions.length - 1], m) : metricBest(lift.sessions, m, d)?.v;
+      headline = v != null ? formatMetric(m, v, unit) : '—';
     }
     const headUnit = lift.rule.tracksWeight && lift.best.weight
       ? (lift.signed && Math.round(lift.best.weight.value * 10) === 0 ? '' : unit)

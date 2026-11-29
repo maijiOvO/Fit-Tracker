@@ -20,10 +20,12 @@ import {
   gymChoices,
   hasBest,
   inGym,
+  metricBest,
   prSessionIds,
   sessionMetric,
   sessionMetricSet,
 } from '../utils/liftHistory';
+import { metricDirOf } from '../utils/exerciseConfig';
 import { CHART_RANGES, formatLoad, formatMetric, formatSet, gymLabel, metricLabel, metricUnit, rangeLabel, shortDate, toDisplay, trimNum } from '../utils/liftDisplay';
 import { E1RM_MAX_REPS } from '../utils/prRecords';
 import { plural } from '../utils/format';
@@ -135,7 +137,8 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
   const l = useMemo(() => (whole && gym !== undefined ? inGym(whole, gym) : whole), [whole, gym]);
   const metrics = l ? chartMetricsFor(l, activeMetrics) : [];
   const metric = preferred && metrics.includes(preferred) ? preferred : metrics[0];
-  const prIds = useMemo(() => (l && metric ? prSessionIds(l.sessions, metric) : new Set<string>()), [l, metric]);
+  const dir = metricDirOf(metric ?? '');
+  const prIds = useMemo(() => (l && metric ? prSessionIds(l.sessions, metric, dir) : new Set<string>()), [l, metric, dir]);
   const newestFirst = useMemo(() => (l ? [...l.sessions].reverse() : []), [l]);
 
   if (!l) return null;
@@ -172,12 +175,8 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
     }
   } else {
     // 非力量动作：每个指标的最好值（有氧的均速在内；记了距离的动作，时长没有「最好」）
-    for (const m of metrics.filter(m => hasBest(l, m)).slice(0, 3)) {
-      let best: { v: number; ts: number } | null = null;
-      for (const s of l.sessions) {
-        const v = sessionMetric(s, m);
-        if (v != null && (!best || v > best.v)) best = { v, ts: s.ts };
-      }
+    for (const m of metrics.filter(m => hasBest(l, m, metricDirOf(m))).slice(0, 3)) {
+      const best = metricBest(l.sessions, m, metricDirOf(m));
       if (best) cards.push({ label: labelOf(m), value: formatMetric(m, best.v, unit), unit: metricUnit(m, unit) || undefined, sub: shortDate(best.ts, isCn) });
     }
   }
@@ -187,7 +186,7 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
   const rowSummary = (s: LiftSummary['sessions'][number]) => {
     const set = sessionMetricSet(s, metric) ?? (l.rule.tracksWeight ? s.top : null);
     if (set) return formatSet(set, unit, l.signed, isCn);
-    const v = sessionMetric(s, metric);
+    const v = sessionMetric(s, metric, dir);
     return v == null ? '—' : `${formatMetric(metric, v, unit)}${metricUnit(metric, unit) && ` ${metricUnit(metric, unit)}`}`;
   };
 
@@ -271,7 +270,7 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
           {metric && <LiftTrendChart lift={l} metric={metric} label={labelOf(metric)} range={range} lang={lang} unit={unit} />}
         </Suspense>
         <p className="text-micro font-normal text-tertiary mt-1 leading-snug">
-          {!metric || hasBest(l, metric)
+          {!metric || hasBest(l, metric, dir)
             ? isCn
               ? '线：历史最好 · 点：每场最好 · 实心：破纪录'
               : 'Line: all-time best · Dot: session best · Filled: PR'

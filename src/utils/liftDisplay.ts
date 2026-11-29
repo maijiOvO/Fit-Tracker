@@ -40,11 +40,11 @@ export function metricLabel(metric: string, lang: Language): string {
 
 /**
  * 指标的单位后缀：重量类跟重量单位；距离 / 速度跟首选项的距离单位（审查 B9：原来有氧的历史不写单位）；
- * 时长写成时:分:秒，不带后缀；其余（次数、自定义）不写
+ * 时长写成时:分:秒，不带后缀；自建项写用户定的单位；次数不写
  */
 export function metricUnit(metric: string, unit: 'kg' | 'lbs'): string {
   if (isLoadMetric(metric)) return unit;
-  if (metric === 'distance' || metric === 'speed') return metricUnitLabel(metric, unit, false);
+  if (metric === 'distance' || metric === 'speed' || metric.startsWith('custom_')) return metricUnitLabel(metric, unit, false);
   return '';
 }
 
@@ -100,7 +100,7 @@ export function metricsTail(set: Pick<SetLog, 'duration' | 'distance' | 'speed'>
       if (!v) return [];
       if (m === 'duration') return [formatMetric(m, v, unit)];
       if (m === 'distance' || m === 'speed') return [`${formatMetric(m, v, unit)} ${metricUnit(m, unit)}`];
-      return [`${metricLabel(m, lang)} ${trimNum(v)}`];
+      return [`${metricLabel(m, lang)} ${trimNum(v)}${metricUnit(m, unit) && ` ${metricUnit(m, unit)}`}`];
     })
     .join(' ');
 }

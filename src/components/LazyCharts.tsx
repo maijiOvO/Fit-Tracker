@@ -12,6 +12,7 @@ import {
 import { Language, type Measurement } from '../../types';
 import { KG_TO_LBS } from '../constants';
 import { type ChartRange, type LiftSummary, hasBest, rangeStart, trendPoints } from '../utils/liftHistory';
+import { metricDirOf } from '../utils/exerciseConfig';
 import { formatSet, formatShown, metricUnit, toDisplay, trimNum } from '../utils/liftDisplay';
 import { useTheme } from '../hooks/useTheme';
 import { metricSeries } from '../utils/measurementLog';
@@ -180,7 +181,8 @@ export function LiftTrendChart({ lift, metric, label, range, lang, unit }: LiftT
   const isCn = lang === Language.CN;
   const now = Date.now();
 
-  const all = trendPoints(lift.sessions, metric).map(pt => ({
+  const dir = metricDirOf(metric);
+  const all = trendPoints(lift.sessions, metric, dir).map(pt => ({
     ...pt,
     val: pt.val == null ? null : toDisplay(metric, pt.val, unit),
     best: toDisplay(metric, pt.best, unit),
@@ -197,8 +199,8 @@ export function LiftTrendChart({ lift, metric, label, range, lang, unit }: LiftT
   // 阶梯线延到今天：最后那段平线的长度就是「多久没破纪录了」
   data.push({ ts: now, val: null, best: all[all.length - 1].best, pr: false });
 
-  // 没有「最好」的指标（记了距离的动作的时长）：不画阶梯线，线尾读数挂到最后一场的点上
-  const stair = hasBest(lift, metric);
+  // 没有「最好」的指标（记了距离的动作的时长、只记录不比的自建项）：不画阶梯线，线尾读数挂到最后一场的点上
+  const stair = hasBest(lift, metric, dir);
   const values = data.flatMap(d => (d.val == null ? (stair ? [d.best] : []) : stair ? [d.val, d.best] : [d.val]));
   const yAxis = niceAxis(values, shownStep(metric));
   const { ticks, format } = timeTicks(start, now, isCn);

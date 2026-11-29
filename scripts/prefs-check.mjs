@@ -164,6 +164,14 @@ t('空载按键合并、可以是 0 / 负数；坏值（NaN、没单位）读的
   assert.deepEqual(r.gymTares, { a: { v: 0, u: 'kg' }, e: { v: 25, u: 'lbs', counted: true } }, '算进记录的标记跟着值一起存');
 });
 
+t('自建记录项的定义：按键合并；方向不认识、单位不是字的读的时候丢掉，没设过的项读不到（＝未设方向）', () => {
+  const m = P.mergeAppPrefs({ metricDefs: { custom_RPE: { dir: 'none' } } }, 100, { metricDefs: { custom_配速: { dir: 'down', unit: '分/km' } } }, 200);
+  assert.deepEqual(m.appPrefs.metricDefs, { custom_RPE: { dir: 'none' }, custom_配速: { dir: 'down', unit: '分/km' } });
+  const r = P.resolveAppPrefs({ metricDefs: { a: { dir: 'up' }, b: { dir: 'sideways' }, c: { dir: 'down', unit: 5 }, d: '', e: { unit: '级' } } });
+  assert.deepEqual(r.metricDefs, { a: { dir: 'up' } });
+  assert.deepEqual(P.resolveAppPrefs(undefined).metricDefs, {});
+});
+
 t('keyedPatch：在存储里的原表上改（保留墓碑）；原来没有的键删除时不写墓碑', () => {
   P.writeAppPrefs({ gymNotes: { 'A|x|': '', 'A|y|': '留着' } }, 5);
   assert.deepEqual(P.keyedPatch('gymNotes', 'A|z|', '新的'), { gymNotes: { 'A|x|': '', 'A|y|': '留着', 'A|z|': '新的' } });

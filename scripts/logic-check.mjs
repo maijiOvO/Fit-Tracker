@@ -49,7 +49,7 @@ await build({
       "export { detectPRs } from './src/utils/prDetect.ts';",
       "export * as R from './src/utils/prRecords.ts';",
       "export * as LDS from './src/utils/liftDisplay.ts';",
-      "export { buildLiftSummaries, trendPoints, prSessionIds, gymChoices, inGym, latestGymView, chartMetricsFor, featuredStats, hasBest } from './src/utils/liftHistory.ts';",
+      "export { buildLiftSummaries, trendPoints, prSessionIds, gymChoices, inGym, latestGymView, chartMetricsFor, featuredStats, hasBest, sessionMetric, metricBest } from './src/utils/liftHistory.ts';",
       "export { doneWorkoutsOf, liftSummariesFor } from './src/hooks/useLiftSummaries.ts';",
       "export * as G from './src/utils/goalProgress.ts';",
       "export { moveSetToExercise, stripWorkbenchSet, toRecorded, hasUserInput, editKey } from './src/utils/workbench.ts';",
@@ -1218,6 +1218,24 @@ t('en-duplicate-renamed：中英原名相同的自建动作，旧覆盖层只写
     assert.deepEqual([r.stamps[0]?.kind, r.stamps[0]?.prev, r.stamps[0]?.next, r.stamps[0]?.unitLabel], ['duration', 60, 90, '']);
     assert.deepEqual(L.trendPoints(sumOf([...h, n], ['duration']).sessions, 'duration').map(p => p.pr), [false, true]);
     assert.equal(pr([W('h', ago(9), '', [exOf('平板支撑', [st(0, 0, { duration: 0 })])])], n, plank).stamps.length, 0);
+  });
+
+  t('自建记录项按方向比：越小越好取最小、纪录线往下走；只记录不比的没有最好、不标纪录', () => {
+    // 防的错：自建项一律按越大越好 —— 配速、心率这类数变大了反倒标 PR、「最佳」卡写着最差的一次
+    const M = ['custom_配速'];
+    const run = (wid, d, ...vs) => W(wid, ago(d), '', [exOf('跑步', vs.map(v => st(0, 0, { custom_配速: v })), { category: 'CARDIO' })]);
+    const lift = sumOf([run('a', 30, 6, 5.8), run('b', 20, 5.5), run('c', 10, 5.9)], M);
+    const k = 'custom_配速';
+    assert.deepEqual(lift.sessions.map(s => L.sessionMetric(s, k, 'down')), [5.8, 5.5, 5.9], '一场里取最小的那组');
+    assert.deepEqual(lift.sessions.map(s => L.sessionMetric(s, k, 'up')), [6, 5.5, 5.9]);
+    const down = L.trendPoints(lift.sessions, k, 'down');
+    assert.deepEqual(down.map(p => [p.best, p.pr]), [[5.8, false], [5.5, true], [5.5, false]]);
+    assert.deepEqual(L.trendPoints(lift.sessions, k, 'up').map(p => [p.best, p.pr]), [[6, false], [6, false], [6, false]]);
+    assert.deepEqual(L.trendPoints(lift.sessions, k, 'none').map(p => p.pr), [false, false, false]);
+    assert.equal(L.metricBest(lift.sessions, k, 'down').v, 5.5);
+    assert.equal(L.metricBest(lift.sessions, k, 'up').v, 6);
+    assert.equal(L.metricBest(lift.sessions, k, 'none'), null);
+    assert.deepEqual([L.hasBest(lift, k, 'down'), L.hasBest(lift, k, 'none')], [true, false]);
   });
 
   t('PR：跑步机定 5 km 越跑越快落「最快」、定 30 分钟跑更远落「最远」；跑慢了、跑短了不算，时长变长不再标纪录', () => {

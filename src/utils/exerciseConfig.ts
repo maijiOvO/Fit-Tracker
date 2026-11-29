@@ -2,7 +2,7 @@
  * 动作实例配置（负重/辅助标记、子组配置）相关的纯函数
  */
 import { Exercise } from '../../types';
-import { appPrefsNow } from '../../services/appPrefs';
+import { appPrefsNow, type MetricDir } from '../../services/appPrefs';
 
 const KM_TO_MI = 0.621371;
 
@@ -67,13 +67,16 @@ export function ledgerCols(metricCount: number, firstCol = 36): string {
 
 /**
  * 指标列对应的单位标签（按 metric 类型 + 当前单位制 + 语言返回）。
- * - reps / 自定义 → 不显示单位（避免出现「次数下面写 kg」的笑话）
+ * - 自定义 → 用户给它定的单位，没定不显示
  * - weight → kg / lbs，负重/辅助标记体现在符号上（备忘用途，不参与统计）
  * - duration → 不显示（值本身就是 h:m:s）
  *
  * 放这里而不是组件里：账本行要在数值右下角内嵌单位（§6.1 删掉了 10px 表头副行），
  * 而只读的历史视图也要显示，两边都得拿到它。
  */
+/** 这个指标往哪边算好：自建记录项看用户给它定的方向（没设过＝只记录不比），别的都是越大越好 */
+export const metricDirOf = (metric: string): MetricDir => (metric.startsWith('custom_') ? (appPrefsNow().metricDefs[metric]?.dir ?? 'none') : 'up');
+
 export function metricUnitLabel(
   metric: string,
   unit: string,
@@ -92,6 +95,7 @@ export function metricUnitLabel(
     case 'speed':
       return appPrefsNow().distUnit === 'mi' ? 'mph' : 'km/h';
     default:
-      return '';
+      // 自建记录项：用户定义时写的单位（只是文字）
+      return appPrefsNow().metricDefs[metric]?.unit ?? '';
   }
 }
