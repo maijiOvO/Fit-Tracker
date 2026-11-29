@@ -1470,7 +1470,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             initial={id ? getTagName(id) : ''}
             placeholder={isCn ? '器材名称' : 'Gear name'}
             isCn={isCn}
-            onCommit={name => (id ? renameTag(id, name) : !!addTag('equipment', name, newEquipRes))}
+            onCommit={name => (id ? renameTag(id, name) : !!addTag('equipment', name, { resistance: newEquipRes }))}
             onClose={close}
           >
             {/* 阻力：自建器材（含新建）可选，决定用它的动作默认怎么取整；内置器材只显示 */}

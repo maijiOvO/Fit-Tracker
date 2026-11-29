@@ -31,6 +31,7 @@ export interface FitlogSyncedPrefs {
     category: 'bodyPart' | 'equipment' | 'region' | 'regionLayout';
     parentCategory?: string;
     parentPart?: string;
+    broadPart?: string;
     order?: string[];
     hidden?: string[];
   }[];

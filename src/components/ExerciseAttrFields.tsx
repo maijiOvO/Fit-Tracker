@@ -71,7 +71,7 @@ export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, var
   };
   const commitNewEquip = () => {
     if (!newEquip) return;
-    const id = addTag('equipment', newEquip.name, newEquip.res);
+    const id = addTag('equipment', newEquip.name, { resistance: newEquip.res });
     if (!id) return; // 重名：addTag 已 toast，表单留着改
     set({ equipment: id, resistance: undefined });
     setNewEquip(null);

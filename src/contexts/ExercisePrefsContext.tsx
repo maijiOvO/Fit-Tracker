@@ -73,6 +73,8 @@ export interface CustomTag {
   parentCategory?: string;
   /** category='region' / 'regionLayout' 时：挂在哪个部位下（如 'subChest'） */
   parentPart?: string;
+  /** category='bodyPart'：这个自建部位归哪个内置部位（新建时必选；见 partGroupOf） */
+  broadPart?: string;
   /** regionLayout：列的顺序（细分 id）；没列到的接在后面按默认。id 为 PART_ORDER_ID 的那条存部位顺序 */
   order?: string[];
   /** regionLayout：删掉（隐藏）的系统细分。动作上的引用不动，自然回未细分；恢复即回来 */
@@ -212,8 +214,10 @@ interface ExercisePrefsContextValue {
   ) => void;
   /** 返回 false = 没改成（同类标签重名：部位之间、器材之间、同一部位的细分之间，已 toast） */
   renameTag: (id: string, newName: string) => boolean;
-  /** 新建自建部位 / 器材，返回新 id；同类重名返回 null（已 toast）。器材带默认阻力 */
-  addTag: (category: 'bodyPart' | 'equipment', name: string, resistance?: Resistance) => string | null;
+  /** 新建自建部位 / 器材，返回新 id；同类重名返回 null（已 toast）。部位带所属内置部位，器材带默认阻力 */
+  addTag: (category: 'bodyPart' | 'equipment', name: string, extra?: { broadPart?: string; resistance?: Resistance }) => string | null;
+  /** 改自建部位归哪个内置部位 */
+  setPartGroup: (id: string, broadPart: string) => void;
   /** 改自建器材的默认阻力 */
   setEquipmentResistance: (id: string, resistance: Resistance) => void;
   deleteTag: (id: string) => Promise<void>;
@@ -890,7 +894,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   );
 
   const addTag = useCallback(
-    (category: 'bodyPart' | 'equipment', name: string, resistance?: Resistance): string | null => {
+    (category: 'bodyPart' | 'equipment', name: string, extra?: { broadPart?: string; resistance?: Resistance }): string | null => {
       const n = name.trim();
       if (!n) return null;
       if (idsOfKind(category).some(t => getTagName(t) === n)) {
@@ -898,7 +902,14 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         return null;
       }
       const id = `ct_${Date.now()}`;
-      const tag: CustomTag = { id, name: n, category, ...(category === 'equipment' && resistance ? { resistance } : {}) };
+      const { broadPart, resistance } = extra ?? {};
+      const tag: CustomTag = {
+        id,
+        name: n,
+        category,
+        ...(category === 'bodyPart' && broadPart ? { broadPart } : {}),
+        ...(category === 'equipment' && resistance ? { resistance } : {}),
+      };
       setCustomTags(prev => {
         const next = [...prev, tag];
         writeJSON(LS_KEYS.customTags, next);
@@ -910,6 +921,16 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     },
     [dupToast, getTagName, idsOfKind],
   );
+
+  const setPartGroup = useCallback((id: string, broadPart: string) => {
+    setCustomTags(prev => {
+      const next = prev.map(t => (t.id === id && t.category === 'bodyPart' ? { ...t, broadPart } : t));
+      writeJSON(LS_KEYS.customTags, next);
+      return next;
+    });
+    markPrefsUpdated();
+    scheduleDebouncedFitlogPush();
+  }, []);
 
   const setEquipmentResistance = useCallback((id: string, resistance: Resistance) => {
     setCustomTags(prev => {
@@ -1587,6 +1608,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       restoreLibraryExercise,
       addTag,
       setEquipmentResistance,
+      setPartGroup,
       addCustomExercise,
       addRegionTag,
       reorderRegions,
@@ -1651,6 +1673,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       restoreLibraryExercise,
       addTag,
       setEquipmentResistance,
+      setPartGroup,
       addCustomExercise,
       addRegionTag,
       reorderRegions,

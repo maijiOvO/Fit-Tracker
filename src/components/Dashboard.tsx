@@ -10,7 +10,10 @@ import { Language, WeightEntry } from '../../types';
 import { translations } from '../../translations';
 import { formatBodyWeight, plural } from '../utils/format';
 import { CHART_RANGES, rangeLabel, shortDate } from '../utils/liftDisplay';
-import { type ChartRange } from '../utils/liftHistory';
+import { type ChartRange, type LiftSummary } from '../utils/liftHistory';
+import { liftGroupOf } from '../utils/partGroup';
+import { mergeOverride } from '../utils/exerciseOverride';
+import { DEFAULT_EXERCISES } from '../constants/exercises';
 import { LiftList } from './LiftList';
 import { FeaturedLifts } from './FeaturedLifts';
 import { dropResume, LiftDetailSheet } from './LiftDetailSheet';
@@ -88,6 +91,16 @@ const Dashboard: React.FC<DashboardProps> = ({
   // 「按动作」的逐场数据：列表、详情、趋势图共用一份口径（见 utils/liftHistory；「我的」页也用同一个钩子）。
   // 「按时间」视图里只有开着的动作详情要它：没开就不算
   const lifts = useLiftSummaries(workouts, view === 'pr' || (!!selectedPRProject && selectedPRProject !== '__WEIGHT__'));
+  // 「按动作」列表按部位分组：动作定义叠上覆盖层（改过的部位按改后的算），从库里删掉的动作历史还在、照样归组
+  const { customExercises, exerciseOverrides, customTags } = prefs;
+  const liftGroup = useMemo(() => {
+    const defs = new Map([...DEFAULT_EXERCISES, ...customExercises].map(d => [d.id, d]));
+    return (l: LiftSummary) =>
+      liftGroupOf(l.stableId, id => {
+        const d = defs.get(id);
+        return d && mergeOverride(d, exerciseOverrides[id]);
+      }, customTags);
+  }, [customExercises, exerciseOverrides, customTags]);
   const openLift =
     selectedPRProject && selectedPRProject !== '__WEIGHT__'
       ? lifts.find(l => l.key === selectedPRProject) ?? null
@@ -446,6 +459,8 @@ const Dashboard: React.FC<DashboardProps> = ({
           onToggleStar={prefs.toggleStarExercise}
           onOpen={setSelectedPRProject}
           getActiveMetrics={prefs.getActiveMetrics}
+          groupOf={liftGroup}
+          groupName={g => (g ? prefs.getTagName(g) : isCn ? '其他' : 'Other')}
         />
       )}
 

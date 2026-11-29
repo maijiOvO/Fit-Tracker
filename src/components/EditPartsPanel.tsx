@@ -1,7 +1,7 @@
 /**
  * 编辑部位（2026-10-27 添加动作重构，demo：docs/demos/picker-layout-a.html）：整理态竖栏底部「编辑部位」。
  *
- * 两屏：部位列表（改名 · 排序 · 删自建 · 新建，「细分 ›」进去）；某个部位的细分列表（改名 · 排序 · 删除 · 新建，
+ * 两屏：部位列表（改名 · 排序 · 删自建 · 新建，「细分 ›」进去；自建部位必须归到一个内置部位，新建时选、行尾可改）；某个部位的细分列表（改名 · 排序 · 删除 · 新建，
  * 删掉的系统细分在下面能恢复）。从某个部位进来直接落在它的细分屏，从「全部」进来落在部位列表。
  *
  * 点名字＝就地改名；长按一行抬起后上下拖＝排序，和训练页动作卡同一套（useCardReorder + 位置条，2026-10-27 用户定：
@@ -14,6 +14,7 @@ import { Language } from '../../types';
 import { BODY_PARTS } from '../constants/exercises';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useCardReorder } from '../hooks/useCardReorder';
+import { partGroupOf } from '../utils/partGroup';
 import { LongPressAffordance } from './LongPressAffordance';
 import { ReorderStrip } from './ReorderStrip';
 
@@ -146,6 +147,7 @@ export const EditPartsPanel: React.FC<Props> = ({ lang, startPart, countPart, co
     reorderParts,
     renameTag,
     addTag,
+    setPartGroup,
     deleteTag,
     regionsOf,
     hiddenRegionsOf,
@@ -156,6 +158,8 @@ export const EditPartsPanel: React.FC<Props> = ({ lang, startPart, countPart, co
   } = useExercisePrefs();
   const isCn = lang === Language.CN;
   const [part, setPart] = useState<string | null>(startPart);
+  /** 正在给自建部位选归属：新建的（还没建，选完才建）或已有的 */
+  const [grouping, setGrouping] = useState<{ name: string; id?: string } | null>(null);
 
   const partIds = sortParts([...BODY_PARTS, ...customTags.filter(t => t.category === 'bodyPart').map(t => t.id)]);
   const hidden = part ? hiddenRegionsOf(part) : [];
@@ -187,7 +191,39 @@ export const EditPartsPanel: React.FC<Props> = ({ lang, startPart, countPart, co
           {part && <span className="text-xs font-medium text-tertiary">{isCn ? '细分' : 'Regions'}</span>}
         </p>
 
-        {part ? (
+        {grouping ? (
+          // 自建部位必须归到一个内置部位下，按部位分组的地方（历史记录）才知道把它放哪
+          <div className="space-y-2.5" data-testid="part-group-chooser">
+            <p className="px-1 text-small text-secondary">
+              {isCn ? `「${grouping.name}」归到哪个部位` : `Which part does "${grouping.name}" belong to?`}
+            </p>
+            <div className="grid grid-cols-4 gap-1.5">
+              {sortParts(BODY_PARTS).map(p => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => {
+                    if (grouping.id) setPartGroup(grouping.id, p);
+                    else addTag('bodyPart', grouping.name, { broadPart: p });
+                    setGrouping(null);
+                  }}
+                  className={`min-h-[44px] rounded-control text-small font-bold border ${
+                    grouping.id && partGroupOf(grouping.id, customTags) === p ? 'bg-accent text-on-accent border-transparent' : 'bg-card border-divider text-primary'
+                  }`}
+                >
+                  {getTagName(p)}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setGrouping(null)}
+              className="w-full min-h-[44px] rounded-control text-small font-bold text-secondary active:bg-card-hover"
+            >
+              {isCn ? '取消' : 'Cancel'}
+            </button>
+          </div>
+        ) : part ? (
           <>
             <EditList
               key={part}
@@ -226,17 +262,32 @@ export const EditPartsPanel: React.FC<Props> = ({ lang, startPart, countPart, co
             onRename={renameTag}
             onReorder={(from, to) => reorderParts(partIds, from, to)}
             onDelete={id => void deleteTag(id)}
-            onCreate={name => !!addTag('bodyPart', name)}
+            onCreate={name => {
+              setGrouping({ name });
+              return true;
+            }}
             tail={id => (
-              <button
+              <>
+                {!BODY_PARTS.includes(id) && (
+                  <button
+                    type="button"
+                    onClick={() => setGrouping({ id, name: getTagName(id) })}
+                    className={`flex-shrink-0 min-h-[36px] px-1.5 text-xs font-bold ${partGroupOf(id, customTags) ? 'text-secondary' : 'text-warning'}`}
+                    data-testid="edit-parts-group"
+                  >
+                    {getTagName(partGroupOf(id, customTags)) || (isCn ? '未归类' : 'No group')}
+                  </button>
+                )}
+                <button
                 type="button"
                 onClick={() => setPart(id)}
                 className="flex-shrink-0 min-h-[36px] pl-2 pr-1 flex items-center text-xs font-bold text-accent"
                 data-testid="edit-parts-open"
               >
-                {isCn ? '细分' : 'Regions'}
-                <ChevronRight size={14} />
-              </button>
+                  {isCn ? '细分' : 'Regions'}
+                  <ChevronRight size={14} />
+                </button>
+              </>
             )}
           />
         )}

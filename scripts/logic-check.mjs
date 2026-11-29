@@ -42,6 +42,7 @@ await build({
       "export { findLastIn, findLastAltGroup, altCombosByName, altPartners, planRowPicks, vsLastSession, sourceCards, prefillSourceLookup, bestSetIn } from './src/utils/prefillSource.ts';",
       "export { migrateCableTags } from './src/utils/cableTagMigration.ts';",
       "export { migrateWarmRegions } from './src/utils/warmRegionMigration.ts';",
+      "export { partGroupOf, liftGroupOf, LIFT_GROUP_ORDER } from './src/utils/partGroup.ts';",
       "export { makeRounder, ownUnitOf, cardUnitOf, roundPrefill, reRoundPending, snapUntouched } from './src/hooks/useLoadRounder.ts';",
       "export * as A from './src/utils/exerciseAttrs.ts';",
       "export { mergeOverride, mergedName } from './src/utils/exerciseOverride.ts';",
@@ -456,6 +457,49 @@ t('热身迁移：主细分是热身＝只当热身；兼着热身＝训练 + �
   // 什么都没有：同一个对象
   const clean = { customExercises: [p.customExercises[2]].map(d => ({ ...d, regions: ['backMid'], variants: [] })) };
   assert.equal(L.migrateWarmRegions(clean), clean);
+});
+
+// ── 部位归哪个内置部位（partGroupOf）：按部位分组的历史记录靠它放自建部位 ──
+t('partGroupOf: 内置原样、自建看 broadPart、坏数据当其他', () => {
+  const tags = [
+    { id: 'ct_1', name: '前臂', category: 'bodyPart', broadPart: 'subArms' },
+    { id: 'ct_2', name: '老部位', category: 'bodyPart' },
+    { id: 'ct_3', name: '乱填', category: 'bodyPart', broadPart: 'ct_1' },
+    // 细分的 parentPart 不算：只有 bodyPart 标签的 broadPart 才是归属
+    { id: 'rg_1', name: '上背', category: 'region', parentPart: 'subBack', broadPart: 'subBack' },
+  ];
+  assert.equal(L.partGroupOf('subLegs', tags), 'subLegs');
+  // 防的错：自建部位的归属没读到，掉进「其他」
+  assert.equal(L.partGroupOf('ct_1', tags), 'subArms');
+  // 防的错：老数据没选过归属、远端来的值指向自建部位或不存在的部位，被当成一个大类单独成组
+  assert.equal(L.partGroupOf('ct_2', tags), '');
+  assert.equal(L.partGroupOf('ct_3', tags), '');
+  assert.equal(L.partGroupOf('rg_1', tags), '');
+  // 防的错：部位已被删，还按删前的归属归组
+  assert.equal(L.partGroupOf('ct_9', tags), '');
+  // 防的错：老数据的小写部位 id 认不出，掉进「其他」
+  assert.equal(L.partGroupOf('subchest', tags), 'subChest');
+});
+
+t('liftGroupOf: 按动作列表的分组（定义叠覆盖层、做法跟动作、其他兜底）', () => {
+  const defs = {
+    bp: { id: 'bp', bodyPart: 'subChest', category: 'STRENGTH' },
+    fa: { id: 'fa', bodyPart: 'ct_1', category: 'STRENGTH' },
+    run: { id: 'run', bodyPart: 'subLegs', category: 'CARDIO' },
+    burpee: { id: 'burpee', bodyPart: 'subFullBody' },
+    bare: { id: 'bare', category: 'STRENGTH' },
+  };
+  const tags = [{ id: 'ct_1', category: 'bodyPart', broadPart: 'subArms' }];
+  const g = id => L.liftGroupOf(id, x => defs[x], tags);
+  assert.equal(g('bp|'), 'subChest');
+  // 防的错：带做法的稳定键没拆对，做法单独掉进「其他」
+  assert.equal(g('bp|v_smith'), 'subChest');
+  // 防的错：自建部位的动作没按建时选的大类归组
+  assert.equal(g('fa|'), 'subArms');
+  // 防的错：有氧按挂的部位混进力量组（跑步机挂在腿部）；全身 / 没分部位 / 手填名 / 库里没有的没兜进「其他」
+  assert.deepEqual([g('run|'), g('burpee|'), g('bare|'), g('name:随便练练'), g('gone|')], ['', '', '', '', '']);
+  // 组序是用户定的：胸 肩 背 腿 核心 手臂 其他
+  assert.deepEqual(L.LIFT_GROUP_ORDER, ['subChest', 'subShoulder', 'subBack', 'subLegs', 'subCore', 'subArms', '']);
 });
 
 // ── 递减档取整保持方向（useLoadRounder.keepSubOrder）─────────────────
