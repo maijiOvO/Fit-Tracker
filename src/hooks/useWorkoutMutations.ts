@@ -900,6 +900,8 @@ export function useWorkoutMutations({
           // 兜底标题写的是来源那天的日期：清掉，结束时 toRecorded 按新日期重新生成（审查 C95）
           title: isDefaultTitle(src.title) ? '' : src.title || '',
           tags: src.tags ?? [],
+          // 复制过来的那场还是练这个部位：「添加动作」照样停在它
+          ...(src.focusPart ? { focusPart: src.focusPart } : {}),
           exercises,
         };
       };
@@ -1053,6 +1055,8 @@ export function useWorkoutMutations({
           ...(g ? { gym: g } : {}),
           title: target.title || (isCn ? '计划训练' : 'Planned session'),
           tags: target.bodyParts ?? [],
+          // 计划只练一个部位：当开练时选的部位；练好几个部位的不猜
+          ...(target.bodyParts?.length === 1 ? { focusPart: target.bodyParts[0] } : {}),
           notes: target.notes || '',
           fromSchedule: { scheduleId },
           exercises: normalizeGroups(exercises),

@@ -3290,6 +3290,20 @@ const benchWs = [
   oneSet('w3', 3, { name: '史密斯卧推' }, 100),
 ];
 
+t('并入：做法带走源动作生效的器材和阻力，跟目标一样才跟动作走', () => {
+  const variantOf = (s, tg) => {
+    const st = mergeIn({ customs: [{ ...idDef('T', '高位下拉'), ...tg }, { ...idDef('S', '器械高位下拉'), ...s }], overrides: {} }, 'S', 'T', 'v_m');
+    return st.customs.find(d => d.id === 'T').variants.find(v => v.id === 'v_m');
+  };
+  // 防的错：源只有旧 tags（没有 equipment 字段）时按原始字段比，当成没器材，并进来做法丢了器材（现在靠 mergeOverride 换算）
+  assert.equal(variantOf({ tags: ['tagMachine'] }, { equipment: 'tagCable', tags: ['tagCable'] }).equipment, 'tagMachine');
+  // 防的错：同器材不同阻力（挂片器械并进配重片器械）没写在做法上，历史按配重片画
+  const v = variantOf({ equipment: 'tagMachine', resistance: 'plates' }, { equipment: 'tagMachine', resistance: 'stack' });
+  assert.deepEqual([v.equipment, v.resistance], ['tagMachine', 'plates']);
+  // 器材阻力都一样：做法不写，跟着动作走
+  assert.equal(variantOf({ tags: ['tagMachine'] }, { equipment: 'tagMachine' }).equipment, undefined);
+});
+
 // 防 C33#5：源动作自带的做法和目标的同名做法拼出同一个项目键，纪录混算（宽握两场、最好 90）
 t('并入后：源自带的「宽握」和目标自己的「宽握」分开算纪录，源的标准落在并入做法上', () => {
   const I = identity(benchMerged());

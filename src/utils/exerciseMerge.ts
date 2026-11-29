@@ -174,6 +174,9 @@ export function planMerge(
   const existing = live ?? buried;
   const vid = existing?.id ?? o.newId;
   const sameRegionPart = (s.bodyPart || '').toLowerCase() === (t.bodyPart || '').toLowerCase();
+  // s / t 是叠过覆盖层的（mergeOverride 已把旧 tags 换成 equipment）。同器材不同阻力（挂片器械并进配重片器械）
+  // 也得写在做法上，不然并进来的历史按目标的阻力画
+  const ownAttrs = !!s.equipment && (s.equipment !== t.equipment || (s.resistance ?? '') !== (t.resistance ?? ''));
   const variant: ExerciseVariant = existing ?? stripUndef({
     id: vid,
     name: vName,
@@ -181,7 +184,7 @@ export function planMerge(
       ? regionList(s).length > 1 ? regionsPatch(regionList(s)) : { region: s.region }
       : {}),
     // 器材：source 的跟 target 一样就跟动作走，不一样才写在做法上
-    ...(s.equipment && s.equipment !== t.equipment ? attrsPatch(s.equipment, s.resistance) : {}),
+    ...(ownAttrs ? attrsPatch(s.equipment!, s.resistance) : {}),
   });
   // source 认得的全部名字（含曾用名、它自己并进来的旧名）都指向这个做法
   const aliases = { ...(t.variantAliases ?? {}), ...Object.fromEntries(mergeNamesOf(s).map(n => [n, vid])) };

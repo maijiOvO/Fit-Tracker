@@ -1099,6 +1099,12 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
    * 器材表（整理态竖栏底部「器材」，2026-10-20 原整理最底下）：一行一件：名字 · 阻力 · 用到它的动作数。
    * 内置器材的阻力锁定（行内带锁）；点任一行打开器材面板（改名 / 自建的改阻力、删除），末行新建。
    */
+  /**
+   * 自建器材还没设过阻力（阻力功能之前建的老器材）：用它的动作按「不计重」算、只显示裸数，
+   * 列表和面板里标黄「未设阻力」，别显示成像是选过的「不计重」
+   */
+  const resUnset = (id: string) =>
+    /^ct_/i.test(id) && !customTags.find(t => t.category === 'equipment' && t.id.toLowerCase() === id.toLowerCase())?.resistance;
   const renderEquipList = () => (
     <div className="absolute inset-0 z-10 bg-scrim flex items-end sm:items-center justify-center anim-fade" onClick={() => setEquipList(false)} data-testid="arrange-equip">
       <div
@@ -1124,7 +1130,11 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
               >
                 <span className="w-20 flex-shrink-0 truncate text-small font-semibold text-primary">{label}</span>
                 <span className="flex-1 min-w-0 truncate text-xs text-secondary flex items-center gap-1">
-                  {RESISTANCE_NAMES[res][isCn ? 'cn' : 'en']}
+                  {resUnset(id) ? (
+                    <span className="text-warning font-semibold">{isCn ? '未设阻力' : 'Load not set'}</span>
+                  ) : (
+                    RESISTANCE_NAMES[res][isCn ? 'cn' : 'en']
+                  )}
                   {locked && <Lock size={11} className="flex-shrink-0 text-tertiary" aria-label={isCn ? '随器材' : 'Set by gear'} />}
                 </span>
                 <span className="flex-shrink-0 text-xs tabular-nums text-tertiary">{n ? (isCn ? `${n} 个动作` : `${n} ex.`) : '—'}</span>
@@ -1476,7 +1486,8 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             {/* 阻力：自建器材（含新建）可选，决定用它的动作默认怎么取整；内置器材只显示 */}
             {(() => {
               const selectable = !id || custom;
-              const cur = id ? defaultResistance(id, customTags) : newEquipRes;
+              const unset = !!id && resUnset(id);
+              const cur = unset ? null : id ? defaultResistance(id, customTags) : newEquipRes;
               const resName = (r: Resistance) => RESISTANCE_NAMES[r][isCn ? 'cn' : 'en'];
               if (!selectable) {
                 return (
@@ -1489,6 +1500,11 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
               return (
                 <div className="px-1 pt-1 space-y-1.5" data-testid="equip-resistance">
                   <p className="px-1 text-label text-secondary">{isCn ? '默认阻力' : 'Default load'}</p>
+                  {unset && (
+                    <p className="px-1 text-xs text-warning">
+                      {isCn ? '还没设阻力，用它的动作现在按不计重算，只显示数字' : 'Not set yet: exercises using it show plain numbers'}
+                    </p>
+                  )}
                   <div className="grid grid-cols-3 gap-1.5">
                     {RESISTANCES.map(r => (
                       <button

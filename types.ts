@@ -344,6 +344,7 @@ export interface WorkoutSession {
   /**
    * 开练时选的部位（部位 id，如 subBack）：这一场之后每次「添加动作」默认停在这一栏（2026-10-21 用户定）。
    * 标题会被改名，不能从标题反推；没选部位（「其他」、旧数据、编辑历史）就没有。
+   * 「复制为今天」照抄来源的；按计划开练时，计划只练一个部位就用它。
    */
   focusPart?: string;
   createdAt?: string;
