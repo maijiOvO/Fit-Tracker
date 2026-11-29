@@ -605,25 +605,19 @@ export async function migrateLocalData(): Promise<boolean> {
 
   for (const goal of allG) {
     if (goal.userId !== userId) continue;
-    if (goal.title && goal.startDate && goal.dataSource && goal.progressHistory && goal.isActive !== undefined) continue;
-    const anyG = goal as Goal & { label?: string; deadline?: string };
+    if (goal.title && goal.startDate && goal.dataSource) continue;
+    const anyG = goal as Goal & { label?: string };
     const now = new Date().toISOString();
     await db.save('goals', {
       ...goal,
       title: goal.title || anyG.label || 'Untitled Goal',
-      description: goal.description || '',
       startDate: goal.startDate || goal.createdAt || now,
-      targetDate: goal.targetDate || anyG.deadline,
       dataSource: goal.dataSource || 'manual',
       autoUpdateRule: goal.autoUpdateRule,
-      progressHistory: goal.progressHistory || [],
-      isActive: goal.isActive !== undefined ? goal.isActive : true,
       createdAt: goal.createdAt || now,
       updatedAt: goal.updatedAt || now,
-      completedAt: goal.completedAt,
       category: goal.category || goal.type,
       label: anyG.label || goal.title,
-      deadline: anyG.deadline || goal.targetDate,
     } as Goal);
     wrote = true;
   }

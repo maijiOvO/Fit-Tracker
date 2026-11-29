@@ -141,8 +141,6 @@ export interface SubSetLog {
   /** 工作台专用（入册时剥掉）：同 SetLog.movedKg */
   movedKg?: number;
   reps: number;      // 独立的次数设置
-  restSeconds?: number; // 子组间休息时间（可选）
-  note?: string;     // 子组备注（可选）
   /** 母组待做时改过的格子（同 SetLog.touched，工作台专用，结束训练时剥掉） */
   touched?: Partial<Record<'weight' | 'reps', boolean>>;
   /** 带正负的负荷（2026-10 变体第二层）：这一档是辅助还是负重。不写＝跟母组同号 */
@@ -171,8 +169,6 @@ export interface Exercise {
   altGroup?: string;
   // ✅ 新增：动作的具体训练时间
   exerciseTime?: string; // ISO 8601 格式
-  // ✅ 新增：动作持续时间（可选）
-  duration?: number; // 秒数
   
   /**
    * 底稿的出处（§12.6）：预填自哪一场训练的 date（ISO）。
@@ -373,7 +369,6 @@ export interface WeightEntry {
   userId: string;
   weight: number;
   date: string;
-  unit: 'kg' | 'lbs';
   createdAt?: string;
   /** 最后一次改动（同步合并按它比；旧记录没有，退回 date） */
   updatedAt?: string;
@@ -389,7 +384,6 @@ export interface Goal {
   
   // 基本信息
   title: string;
-  description?: string;
   
   // 目标设置
   targetValue: number;
@@ -398,7 +392,6 @@ export interface Goal {
   
   // 时间设置
   startDate: string;
-  targetDate?: string;
   
   // 数据源配置
   dataSource: 'auto' | 'manual';
@@ -408,24 +401,12 @@ export interface Goal {
     exerciseName?: string; // 用于力量目标
   };
   
-  // 进度追踪
-  progressHistory: Array<{
-    date: string;
-    value: number;
-    note?: string;
-  }>;
-  
-  // 设置选项
-  isActive: boolean;
-  
   // 元数据
   createdAt: string;
   updatedAt: string;
-  completedAt?: string;
   
   // 兼容旧版本
   label?: string; // 兼容旧版本
-  deadline?: string; // 兼容旧版本
 }
 
 // 工作集合的训练「来源」：来自训练计划时记录是否照计划完成
@@ -445,7 +426,6 @@ export interface ScheduledExercise {
   targetSets?: number;
   targetReps?: number;
   targetWeight?: number;         // kg，使用时按 unit 显示
-  notes?: string;
 }
 
 export type ScheduleStatus = 'planned' | 'completed' | 'skipped';

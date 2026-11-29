@@ -127,14 +127,6 @@ export const EditGoalModal: React.FC<EditGoalModalProps> = ({
               className="ui-input"
             />
           </div>
-
-          <textarea
-            className="ui-input resize-none"
-            rows={3}
-            value={editingGoal.description || ''}
-            onChange={e => setEditingGoal({ ...editingGoal, description: e.target.value })}
-            placeholder={isCn ? '目标描述（可选）' : 'Goal description (optional)'}
-          />
         </div>
       )}
     </Modal>

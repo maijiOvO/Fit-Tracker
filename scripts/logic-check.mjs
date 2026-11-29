@@ -2521,7 +2521,7 @@ t('备份解析：坏行逐行规整或跳过，组 id 补得确定，单位语�
   assert.deepEqual(w4.exercises[0].sets, [{ id: 'e4a_s1', weight: 60, subSets: [{ id: 'e4a_s1_d1', weight: 10 }] }]);
   assert.deepEqual(w4.exercises[1].sets, []);
   assert.deepEqual(L.FB.parseBackupFile(v2File(snap)).snapshot.workouts, s.workouts, '同一份文件解析两遍，补的 id 一样（合并时不出重复）');
-  assert.deepEqual(s.weightLogs.map(b => [b.id, b.unit]), [['b1', 'lbs']]);
+  assert.deepEqual(s.weightLogs.map(b => b.id), ['b1']);
   assert.deepEqual(s.customMetrics, []);
   assert.deepEqual(s.prefs.customTags, []);
   assert.deepEqual(s.prefs.customExercises.map(d => d.name), [{ cn: '自建', en: '自建' }]);

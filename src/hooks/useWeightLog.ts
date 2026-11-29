@@ -58,7 +58,6 @@ export function useWeightLog(
       // 20~300 kg（显示单位下的等值）以外的不是体重，是手滑：输入框失焦也夹，这里是写进库前的最后一道
       weight: parseWeightToKg(clampBodyweightD(w, unit === 'lbs' ? 'lbs' : 'kg')),
       date: dateToUse,
-      unit,
       updatedAt: new Date().toISOString(),
     };
     await db.save('weightLogs', entry);

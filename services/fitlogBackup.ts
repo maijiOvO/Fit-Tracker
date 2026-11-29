@@ -305,8 +305,7 @@ function normalizeSnapshot(s: Obj): { snapshot: FitlogRemoteSnapshot; skipped: n
       skipped++;
       return [];
     }
-    // 体重一律按 kg 存，unit 只是登记时的显示单位：认不出就记 kg
-    return [{ ...b, weight, ...('unit' in b ? { unit: unitOf(b.unit) ?? 'kg' } : {}) }];
+    return [{ ...b, weight }];
   });
 
   const customMetrics = rows(s.customMetrics).flatMap(m => {
