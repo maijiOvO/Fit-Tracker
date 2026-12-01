@@ -44,7 +44,7 @@ export interface DashboardActions {
   onStartNewWorkout: () => void;
   /** 回到进行中的训练 */
   onResumeWorkout: () => void;
-  /** 结束进行中的训练（一组都没做完时＝问要不要放弃） */
+  /** 结束进行中的训练（不问；口径同训练页的结束，见 useWorkoutMutations.handleFinish） */
   onEndInProgress: () => void;
   /** 按今天的计划开练：和计划页「开始这次训练」同一条路（先选馆） */
   onStartScheduledSession: (scheduleId: string) => void;
