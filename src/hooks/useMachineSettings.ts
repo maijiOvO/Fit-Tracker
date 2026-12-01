@@ -14,7 +14,7 @@ import { keyedPatch } from '../../services/appPrefs';
 import type { Exercise, SetLog, SubSetLog } from '../../types';
 import { gymMachineKey, gymSwitchableKind, useLoadInfoOf } from './useLoadKind';
 import { oneSideKey, reRoundPending, snapUntouched, tareIn, useLoadRounder, withInc, withKind, withOneSide, withTare, type ExRounder } from './useLoadRounder';
-import { defaultProfile, distinctRigs, dropTwins, gymSpecOf, newRigId, rigInUnit, rigKind, rigListKey, rigsOf, rigsPatch, sameSpec, type IncSpec, type Rig } from '../utils/loadable';
+import { addonKey, defaultProfile, distinctRigs, dropTwins, gymSpecOf, newRigId, rigInUnit, rigKind, rigListKey, rigsOf, rigsPatch, sameSpec, type IncSpec, type Rig } from '../utils/loadable';
 import type { PlateUnit } from '../utils/plates';
 import { haptic, H } from '../utils/haptics';
 import type { MachineCtl } from '../components/PlateGlyph';
@@ -84,7 +84,6 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
     u: r.unit,
     ...(loadKind === 'pin' ? { s: r.ctx.start && r.ctx.start > 0 ? r.ctx.start : r.ctx.inc } : {}),
     ...(loadKind === 'pin' && r.ctx.end ? { e: r.ctx.end } : {}),
-    ...(loadKind === 'pin' && r.ctx.addons?.length ? { a: r.ctx.addons } : {}),
   });
   /** 旧的按动作设置收进列表（刻度一样的那台直接用） */
   const withLegacy = (): { list: Rig[]; rig?: Rig } => {
@@ -94,12 +93,12 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
     return { list: hit ? rigs : [...rigs, rig], rig };
   };
   /**
-   * 这个动作用的那台换了（切台、改刻度、删掉）：没做完、没改过的组吸到新刻度上。
+   * 这个动作用的那台换了（切台、改刻度、删掉），或者加片变了（挂几块、每块多重）：没做完、没改过的组吸到新刻度上。
    * 放在 effect 里而不是 commitRigs：同一场里别的卡选的是同一台、在那张卡上改的，这张卡也得跟着吸（审查 B8）。
    * 只认同一个馆、同一个动作下「选的哪台 / 那台的刻度」变了；换馆、换做法、切显示单位各有自己的重新取整，不在这里。
    * 没选过台时不看馆默认刻度（legacy）：它只在保存馆档案时变，那条路由 switchGym 重新取整，这里再跑一遍会叠两次（60 kg 吸成 135 lb 而不是 130）。
    */
-  const rigSig = rigKey && incKey ? [rigKey, incKey, appPrefs.gymRigPick[incKey] ?? '', picked ? JSON.stringify(picked) : ''] : null;
+  const rigSig = rigKey && incKey ? [rigKey, incKey, appPrefs.gymRigPick[incKey] ?? '', picked ? JSON.stringify(picked) : '', JSON.stringify(rounder?.ctx.addon ?? null)] : null;
   const rigSigKey = rigSig ? rigSig.join('\n') : null;
   const rigSigRef = useRef(rigSig);
   useEffect(() => {
@@ -203,8 +202,18 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
   const setStack = (step: number, start: number) => editRig({ v: step, s: start > 0 ? Math.round(start * 100) / 100 : undefined });
   /** 最重一格（2026-11-13 用户定）：null＝不设限。在馆默认上设＝另存一台（馆默认那一格存不了它） */
   const setStackEnd = (end: number | null) => editRig({ e: end !== null && end > 0 ? Math.round(end * 100) / 100 : undefined });
-  /** 加片（2026-11-18 用户定）：每块多重、几块；0 块＝没有。在馆默认上设＝另存一种（同最重一格） */
-  const setAddons = (each: number, count: number) => editRig({ a: each > 0 && count > 0 ? Array.from({ length: count }, () => Math.round(each * 100) / 100) : undefined });
+  /** 这个馆的加片（2026-11-30 用户定，loadable.AddonSpec）：每块多重、一共几块；0＝没有。全馆的配重片动作共用，按这台的单位存 */
+  const setAddons = (each: number, count: number) => {
+    if (!rounder || !gym) return;
+    haptic(H.tap);
+    changeAppPrefs(keyedPatch('gymAddons', addonKey(gym), each > 0 && count > 0 ? { v: Math.round(each * 100) / 100, u: rounder.unit, n: count } : ''));
+  };
+  /** 这个动作在这个馆用不用加片（1 / 0）：关掉时没做完、没改过的组由上面的 effect 吸回插销的格子，同换刻度 */
+  const setAddonOn = (on: boolean) => {
+    if (!incKey) return;
+    haptic(H.tap);
+    changeAppPrefs(keyedPatch('gymAddonPick', incKey, on ? 1 : 0));
+  };
 
   /**
    * ⋯「在 X，这台是 插销 / 挂片」（design-plates.md「换馆重量」A2）：库里是配重片或挂片式器械的动作才给。
@@ -275,6 +284,7 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
           onStack: rigKey && loadKind === 'pin' ? setStack : undefined,
           onStackEnd: rigKey && loadKind === 'pin' ? setStackEnd : undefined,
           onAddons: rigKey && loadKind === 'pin' ? setAddons : undefined,
+          onAddonOn: rigKey && loadKind === 'pin' ? setAddonOn : undefined,
           inc: rigKey
             ? { onSet: v => editRig({ v }) }
             : signedKey

@@ -102,7 +102,7 @@ export function useMeasurementLog(): UseMeasurementLogResult {
       setEditingMeasurementId(null);
     } catch (error: any) {
       toast(
-        (isCn ? '保存失败: ' : 'Save failed: ') + (error?.message || error),
+        (isCn ? '保存失败：' : 'Save failed: ') + (error?.message || error),
         'error',
       );
     } finally {

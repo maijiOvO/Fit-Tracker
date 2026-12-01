@@ -39,7 +39,7 @@ export const RenameModal: React.FC<RenameModalProps> = ({
       footer={
         <ModalFooter
           cancelLabel={isCn ? '取消' : 'Cancel'}
-          confirmLabel={translations.confirm[lang]}
+          confirmLabel={translations.save[lang]}
           onCancel={onClose}
           onConfirm={onConfirm}
           confirmDisabled={!value.trim() || value.trim() === placeholder}

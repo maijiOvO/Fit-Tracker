@@ -7,11 +7,12 @@
  *   - 竖栏永远列「当前这一级的下一级」：全部＝收藏 · 最近 · 热身 · 各部位；部位＝热身 · 各细分 · 未细分；
  *     有氧 / 自由没有下一级，不出竖栏。点竖栏跳到那组，滚动时竖栏跟着亮
  *   - 行：器材剪影 | 名字（做法、收藏星、兼）+ 上次成绩 · 几天前 | ＋（已加＝主色 ×N）。
- *     「上次」就是点这一行铺底稿的那一场；带细分或自己设了器材的做法有自己一行，器材筛选按行的器材
+ *     「上次」就是点这一行铺底稿的那一场。每个做法都有自己一行、紧跟在母行下面（名字后「· 做法」），
+ *     带细分的落在它那个细分组；各记各的数、各加各的卡。器材筛选按行的器材
  *   - 复合动作在它挂的每个细分里都找得到：主细分里照常排，别的细分里收在组尾「兼练 N」，点开才铺
  *   - 热身是动作自己的热身用途（warmParts），挂在哪几个部位就出现在哪几个部位的「热身」组里
  *   - 点＝添加，弹层不关：闪一下 + 头部「✓ N」+ 震动；450ms 双击防误触；长按＝动作面板。
- *     训练页里本场原来就有的（×N）再点＝关弹层、跳到那张卡（审查 C12），本次打开里刚加的再点＝取消
+ *     点几下加几张，本场已有的（×N）也一样，不拦、不当成取消
  *   - 「整理」：行右侧换成 ›、小灰字换成归类；点行＝动作面板。原来的按住拖进细分列（浮卡磁吸落位）删了：
  *     拖只表达得了「换到一列」，表达不了「同时属于几列」。全部＝待办（未分部位 · 未细分 · 已删除）；
  *     竖栏底部「编辑部位」「器材」
@@ -31,7 +32,7 @@ import { normalizeSearch } from '../utils/exerciseSearch';
 import { useExercisePickerData, PickerAxis, matchAxis, equipmentsOf, rowLastSession, browseRank } from '../hooks/useExercisePickerData';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { useGymScopedPR } from '../hooks/useLoadKind';
-import { EQ_BARBELL, RESISTANCES, RESISTANCE_NAMES, defaultResistance, resistanceSelectable, variantAttrs, type Resistance } from '../utils/exerciseAttrs';
+import { EQ_BARBELL, RESISTANCES, RESISTANCE_NAMES, defaultResistance, resistanceSelectable, type Resistance } from '../utils/exerciseAttrs';
 import { agoLabel, bestSetText, formatSet } from '../utils/liftDisplay';
 import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useLongPress } from '../hooks/useLongPress';
@@ -43,7 +44,6 @@ import { ExerciseActionPanel } from './ExerciseActionPanel';
 import { EditPartsPanel } from './EditPartsPanel';
 import { VariantModal } from './modals/VariantModal';
 import { useBackClose } from '../hooks/useBackClose';
-import { cardToRevisit } from '../utils/pickerRevisit';
 
 const NO_EQUIPS: ReadonlySet<string> = new Set();
 /** 弹层滑入 / 滑出的时长；挡板多留 50ms 盖住浏览器补发的 click */
@@ -219,19 +219,19 @@ interface ExercisePickerSheetProps {
   /** 本次弹层会话累计添加数（App 维护，含新建动作路径） */
   sessionAdded: number;
   /**
-   * 点行。返回 false＝没有加（取消本次添加 / 跳到本场已有的卡），不播添加动画；altFrom＝点的是行下面的某种交替搭配。
-   * existingId：本场里算进这一行 ×N 的最后一张卡（cardToRevisit），训练页拿它关弹层跳过去；计划编辑器不接这个参数
+   * 点行＝加一张。altFrom＝点的是行下面的某种交替搭配。
+   * warm：点的是「热身」栏里的行，加进这一场的热身区
    */
-  onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, existingId: string | null) => boolean | void;
+  onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, warm: boolean) => void;
   /** 每个动作交替做过的各种搭配（第 0 种＝点这一行带的，其余列在行下面）；只有训练页传 */
   altCombos?: Map<string, AltCombo[]>;
   /** 补加旧训练 / 补录：行上的「上次」只看这个时间之前的（同点行铺的底稿）；只有训练页传 */
   before?: string;
   /** 普通态里换了部位（部位标签，如 subChest）：训练名没手动改过时跟着改 */
   onPartChange?: (bodyPart: string) => void;
-  /** preset：弹层眼下停的部位 / 细分 / 有氧栏、只筛了一样的器材（「新动作」照它预填，审查 A16 / C5） */
+  /** preset：弹层眼下停的部位 / 细分 / 有氧栏、只筛了一样的器材（「新建动作」照它预填，审查 A16 / C5） */
   onCreateCustomExercise: (prefilledName?: string, preset?: NewExercisePreset) => void;
-  /** 从交替组「加一个动作」打开：头部写「加到 X ⇄ Y」，选的动作加进那个组 */
+  /** 从交替组「添加动作」打开：头部写「加到 X ⇄ Y」，选的动作加进那个组 */
   targetLabel?: string | null;
   /**
    * 层级：训练页是页面上的弹层（sheet）；计划编辑器是弹窗（z-modal），从它里面打开要压过它（modal-2）。
@@ -251,7 +251,7 @@ interface ExercisePickerSheetProps {
   onOpenMetrics: (name: string) => void;
 }
 
-/** 一行：动作，或带细分的做法（「高位下拉 · 宽握」落在背阔）；also＝兼练 */
+/** 一行：动作，或它的一个做法（「单手划船 · 靠上」）；also＝兼练 */
 interface Item {
   ex: ExerciseDefinition;
   v?: ExerciseVariant;
@@ -271,15 +271,12 @@ interface Group {
   deleted?: boolean;
 }
 
-/** 「新动作」的预填。warm：从「热身」栏点的新建，建出来就挂上热身用途（不然建完不在这一栏里） */
+/** 「新建动作」的预填。warm：从「热身」栏点的新建，建出来就挂上热身用途（不然建完不在这一栏里） */
 export type NewExercisePreset = { bodyPart?: string; category?: string; regions?: string[]; equipment?: string; warm?: boolean };
 
 const warmPartsOf = (ex: ExerciseDefinition) => (ex.warmParts ?? []).map(p => p.toLowerCase());
 const isWarmOnly = (ex: ExerciseDefinition) => !!ex.warmOnly && (ex.warmParts ?? []).length > 0;
 const isStrength = (ex: ExerciseDefinition) => (ex.category || 'STRENGTH') === 'STRENGTH';
-/** 有自己一行的做法（审查 C1）：带细分的（落在那个细分组）、自己设了器材的（紧跟母行，加「罗马尼亚硬拉 · 哑铃」一下就到） */
-const rowVariantsOf = (ex: ExerciseDefinition) => (ex.variants ?? []).filter(v => v.region || variantAttrs(v));
-
 export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   open,
   onClose,
@@ -620,7 +617,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   }, [axis, arranging]);
 
   // ===== 排序：「全部」页的收藏 / 最近两组；各部位组内见 browseRank =====
-  // 只按 hook 的口径算「在搜」：只打了撇号时归一化后是空的，不能把整库当搜索结果、还给出「创建「'」」（C104）
+  // 只按 hook 的口径算「在搜」：只打了撇号时归一化后是空的，不能把整库当搜索结果、还给出「新建「'」」（C104）
   const q = searching ? query.trim() : '';
   const { starredGroup, recentGroup, flatGroup, rank } = useMemo(() => {
     const starScore = new Map<string, number>(Object.entries(starredExercises).map(([k, v]) => [k.toLowerCase(), Number(v ?? 0)]));
@@ -673,29 +670,28 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
 
   // ===== 分组：竖栏的每一项 = 右边的一组 =====
   const groups = useMemo<Group[]>(() => {
-    // 器材筛选按行的实际器材（审查 C1）：母行看动作的，做法行看做法生效的（没设就跟动作走）。
-    // results 按「动作 + 各做法」的并集放进来，到这里再按行筛
+    // 器材筛选按行的实际器材：母行看动作的，做法行看做法生效的（没设就跟动作走）。
+    // results 按「动作 + 各做法」的并集放进来，到这里再按行筛；热身 / 兼练不列做法行，任一做法对得上就列（rowOk）
     const equipOk = (ex: ExerciseDefinition, vid?: string) =>
       arranging || !equips.size || equips.has(attrsOf(ex, vid).equipment.toLowerCase());
-    const items = (arr: ExerciseDefinition[]): Item[] => arr.filter(ex => equipOk(ex)).map(ex => ({ ex }));
-    /** 母行 + 紧跟着的做法行；regionIds＝细分组里：带本部位细分的做法落在自己那组，这里不重复 */
-    const rows = (arr: ExerciseDefinition[], regionIds?: ReadonlySet<string>): Item[] =>
+    const rowOk = (ex: ExerciseDefinition) => equipOk(ex) || (ex.variants ?? []).some(v => equipOk(ex, v.id));
+    const items = (arr: ExerciseDefinition[]): Item[] => arr.filter(rowOk).map(ex => ({ ex }));
+    /** 母行 + 紧跟着的各个做法行；elsewhere＝细分组里：做法带的细分是别的组的，落在那一组，这里不重复 */
+    const rows = (arr: ExerciseDefinition[], elsewhere?: (region: string) => boolean): Item[] =>
       arr.flatMap(ex => [
-        ...items([ex]),
-        ...(arranging ? [] : rowVariantsOf(ex))
-          .filter(v => !(regionIds && v.region && regionIds.has(v.region)) && equipOk(ex, v.id))
+        ...(equipOk(ex) ? [{ ex }] : []),
+        ...(arranging ? [] : (ex.variants ?? []))
+          .filter(v => !(elsewhere && v.region && elsewhere(v.region)) && equipOk(ex, v.id))
           .map(v => ({ ex, v })),
       ]);
     const inResults = new Set(results.map(r => r.ex.id));
     if (q) {
-      // 搜索：当前部位的排前面、其他的接在下面。命中做法名的那一行就是那个做法（renderRow 认 variantHitOf）；
-      // 母行器材对不上筛选时，换成器材对得上的做法行；搜中的是做法名时只看那个做法，不换成没搜中的做法
+      // 搜索：当前部位的排前面、其他的接在下面。搜中做法名的只列那个做法一行（renderRow 认 variantHitOf）；搜中动作名的照常列母行和各做法
       const hits = (arr: ExerciseDefinition[]): Item[] =>
         arr.flatMap(ex => {
           const hv = variantHitOf.get(ex.id);
-          if (equipOk(ex, hv?.id)) return [{ ex }];
-          if (hv) return [];
-          return rowVariantsOf(ex).filter(v => equipOk(ex, v.id)).map(v => ({ ex, v }));
+          if (!hv) return rows([ex]);
+          return equipOk(ex, hv.id) ? [{ ex }] : [];
         });
       const here = axis ? flatGroup.filter(ex => matchAxis(ex, axis)) : flatGroup;
       const rest = axis ? flatGroup.filter(ex => !matchAxis(ex, axis)) : [];
@@ -742,17 +738,18 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     if (!regs.length) return [warm, { key: 'all', title: axisLabel(axis), items: rows(byRank(train)) }];
     const regIds = new Set(regs.map(r => r.id));
     // 兼练可以来自别的部位（硬拉＝下背主、兼腿后侧和臀）：从整个库里找，器材筛选照样算
-    const pool = merged.filter(ex => isStrength(ex) && !isWarmOnly(ex) && equipOk(ex));
+    const pool = merged.filter(ex => isStrength(ex) && !isWarmOnly(ex) && rowOk(ex));
     return [
       warm,
       ...regs.map(({ id }) => {
         const main = byRank(train.filter(ex => isStrength(ex) && effectiveRegion(ex) === id));
-        // 带细分的做法单独一行落在自己那组（「高位下拉 · 宽握」在背阔、「· V 把」在中背）：用户找的是「练到这块肌肉的动作」
-        const variants = train.flatMap(ex => (ex.variants ?? []).filter(v => v.region === id && equipOk(ex, v.id)).map(v => ({ ex, v })));
+        const mainIds = new Set(main.map(ex => ex.id));
+        // 母行在别的组、做法带这个细分的（「高位下拉 · V 把」在中背）：单独一行落在这一组
+        const variants = train.flatMap(ex => (mainIds.has(ex.id) ? [] : (ex.variants ?? []).filter(v => v.region === id && equipOk(ex, v.id)).map(v => ({ ex, v }))));
         const also = byRank(pool.filter(ex => effectiveRegions(ex).indexOf(id) > 0));
-        return { key: id, title: getTagName(id), region: true, items: [...rows(main, regIds), ...variants, ...also.map(ex => ({ ex, also: true }))] };
+        return { key: id, title: getTagName(id), region: true, items: [...rows(main, r => r !== id && regIds.has(r)), ...variants, ...also.map(ex => ({ ex, also: true }))] };
       }),
-      { key: 'un', title: isCn ? '未细分' : 'Unassigned', items: rows(byRank(train.filter(ex => !isStrength(ex) || !effectiveRegion(ex))), regIds), todo: true },
+      { key: 'un', title: isCn ? '未细分' : 'Unassigned', items: rows(byRank(train.filter(ex => !isStrength(ex) || !effectiveRegion(ex))), r => regIds.has(r)), todo: true },
     ];
   }, [q, axis, arranging, results, flatGroup, starredGroup, recentGroup, merged, noPart, deleted, axisChips, equips, rank, variantHitOf, attrsOf, regionsOf, effectiveRegion, effectiveRegions, effectivePart, getTagName, isCn]);
 
@@ -762,7 +759,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   const totalCount = visible.reduce((n, g) => n + g.items.length, 0);
 
   /**
-   * 「新动作」按眼下停的那一栏预填：部位栏 → 这个部位，竖栏正停在某个细分组就带上那个细分；有氧 / 自由栏 → 那一类。
+   * 「新建动作」按眼下停的那一栏预填：部位栏 → 这个部位，竖栏正停在某个细分组就带上那个细分；有氧 / 自由栏 → 那一类。
    * 器材正好只筛了一样就带上它（整理态不按器材筛，不带）。审查 C5。竖栏停在「热身」就标 warm
    */
   const createPreset = () => {
@@ -778,19 +775,14 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   const selectedEquipNames = equipIds.filter(id => equips.has(id.toLowerCase())).map(getTagName).filter(Boolean);
 
   // ===== 添加 =====
-  const handlePick = (ex: ExerciseDefinition, variantId?: string, altFrom?: AltCombo) => {
+  const handlePick = (ex: ExerciseDefinition, variantId: string | undefined, altFrom: AltCombo | undefined, warm: boolean) => {
     const now = Date.now();
     const pickKey = variantId ? `${ex.id}::${variantId}` : ex.id;
-    const tapKey = altFrom ? `${pickKey}|${altFrom.ex.id}` : pickKey;
+    const tapKey = `${altFrom ? `${pickKey}|${altFrom.ex.id}` : pickKey}${warm ? '|warm' : ''}`;
     if (lastPickRef.current.id === tapKey && now - lastPickRef.current.t < 450) return;
     lastPickRef.current = { id: tapKey, t: now };
     haptic(H.pick);
-    // 本次打开里加过的再点一下＝取消这次添加、本场原来就有的＝跳过去（都在 App 里判），那一下不播「添加」的墨迹。
-    // 跳哪张和行上 ×N 同口径：母行跳过有自己一行的做法，搜索里不跳过（motherCount）
-    const cards = (currentWorkout.exercises ?? []).map(e => ({ id: e.id, key: resolveName(e.name).toLowerCase(), vid: variantIdOf(e) }));
-    const skipVids = variantId || q ? [] : rowVariantsOf(ex).map(v => v.id);
-    const existingId = cardToRevisit(cards, resolveName(ex.name[lang]).toLowerCase(), variantId, skipVids);
-    if (onPickExercise(ex, variantId, altFrom, existingId) === false) return;
+    onPickExercise(ex, variantId, altFrom, warm);
     const row = rowRefs.current.get(pickKey);
     if (row) {
       // remove → offsetWidth → add 的强制重排触发法保留（写得对，能重放同一条动画）
@@ -806,7 +798,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     onPartChange?.(axis.v);
   }, [axis, open, arranging]);
 
-  /** 打开动作面板：先收起撤销条（它会盖住面板底部的「删除」） */
+  /** 打开动作面板：先收起 toast（它会盖住面板底部的「删除」） */
   const openActionPanel = (id: string) => {
     dismissToasts();
     setMenuFor(id);
@@ -875,12 +867,9 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     return `${isCn ? '上次' : 'Last'} ${head ? `${head} · ` : ''}${agoLabel(s.ts, isCn)}`;
   };
 
-  /**
-   * 母行的 ×N：App 按动作数全部卡片（含各做法），有自己一行的做法各记在自己那行，母行减掉它们，不重复（审查 C1）。
-   * 搜索里做法行不全列，照总数写
-   */
+  /** 母行的 ×N：App 按动作数全部卡片（含各做法），做法各记在自己那行，母行减掉它们，不重复 */
   const motherCount = (ex: ExerciseDefinition, key: string) =>
-    (addedCounts[key] || 0) - (q ? 0 : rowVariantsOf(ex).reduce((n, v) => n + (addedCounts[`${key}::${v.id}`] || 0), 0));
+    (addedCounts[key] || 0) - (ex.variants ?? []).reduce((n, v) => n + (addedCounts[`${key}::${v.id}`] || 0), 0);
 
   const renderRow = (it: Item, g: Group) => {
     const { ex, also } = it;
@@ -894,9 +883,12 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
       ? classLine(ex)
       : g.warmAll
         ? `${isCn ? '挂在' : 'For'} ${(ex.warmParts ?? []).map(getTagName).join(' · ')}`
-        : lastLine(ex, vid);
+        : // 热身栏的行加的是热身卡，底稿抄上一次的热身：不写正式组的「上次 80 × 5」
+          g.key === 'warm'
+          ? classLine(ex)
+          : lastLine(ex, vid);
     // 搭配按动作名记、不分做法：只挂在母行下，做法行不再各挂一份
-    const combos = !it.v && !arranging && !g.deleted && !targetLabel && appPrefs.inheritAltGroup ? altCombos?.get(baseName)?.slice(1, 4) : undefined;
+    const combos = !it.v && !arranging && !g.deleted && g.key !== 'warm' && !targetLabel && appPrefs.inheritAltGroup ? altCombos?.get(baseName)?.slice(1, 4) : undefined;
     return (
       <React.Fragment key={`${g.key}:${pickKey}${also ? ':also' : ''}`}>
         <PickerRow
@@ -921,7 +913,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
               openActionPanel(ex.id);
               return;
             }
-            handlePick(ex, vid);
+            handlePick(ex, vid, undefined, g.key === 'warm');
           }}
           onLongPress={
             arranging || g.deleted
@@ -941,7 +933,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                 type="button"
                 className="picker-combo"
                 onClick={() => {
-                  if (!swallowed()) handlePick(ex, vid, c);
+                  if (!swallowed()) handlePick(ex, vid, c, false);
                 }}
                 data-testid="picker-alt-combo"
               >
@@ -1024,7 +1016,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     g.items.reduce((n, it) => {
       if (it.also) return n;
       const key = resolveName(it.ex.name[lang]).toLowerCase();
-      return n + ((it.v ? addedCounts[`${key}::${it.v.id}`] : addedCounts[key]) || 0);
+      return n + (it.v ? addedCounts[`${key}::${it.v.id}`] || 0 : motherCount(it.ex, key));
     }, 0);
   /** 竖栏的分隔线：全部里「热身 | 各部位」之间、部位里「热身 | 各细分」之间、未细分之前 */
   const sepBefore = (g: Group, i: number) =>
@@ -1324,7 +1316,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           <button
             type="button"
             onClick={() => onCreateCustomExercise(q || undefined, createPreset())}
-            aria-label={isCn ? '新动作' : 'New exercise'}
+            aria-label={isCn ? '新建动作' : 'New exercise'}
             // 次要样式：弹层的主操作是底部「完成」（2026-10-22 界面审查：一屏一个主操作）
             className="flex-shrink-0 w-[46px] min-h-[46px] rounded-card bg-btn text-accent flex items-center justify-center active:bg-accent-soft transition-colors"
           >
@@ -1439,7 +1431,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                 className="w-full min-h-[46px] mt-3 border border-dashed border-divider rounded-card text-accent text-small font-bold flex items-center justify-center gap-2 active:bg-card-hover transition-colors"
               >
                 <Plus size={15} strokeWidth={2.5} />
-                {isCn ? `创建「${q}」` : `Create "${q}"`}
+                {isCn ? `新建「${q}」` : `New "${q}"`}
               </button>
             )}
           </div>
@@ -1506,7 +1498,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                   <p className="px-1 text-label text-secondary">{isCn ? '默认阻力' : 'Default load'}</p>
                   {unset && (
                     <p className="px-1 text-xs text-warning">
-                      {isCn ? '还没设阻力，用它的动作现在按不计重算，只显示数字' : 'Not set yet: exercises using it show plain numbers'}
+                      {isCn ? '未设阻力：按不计重记，只显示数字' : 'Not set: shown as plain numbers'}
                     </p>
                   )}
                   <div className="grid grid-cols-3 gap-1.5">

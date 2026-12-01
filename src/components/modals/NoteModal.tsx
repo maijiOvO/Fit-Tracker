@@ -39,7 +39,7 @@ export const NoteModal: React.FC<NoteModalProps> = ({ open, lang, data, setData,
       footer={
         <ModalFooter
           cancelLabel={isCn ? '取消' : 'Cancel'}
-          confirmLabel={translations.confirm[lang]}
+          confirmLabel={translations.save[lang]}
           onCancel={onClose}
           onConfirm={onSave}
         />
@@ -53,7 +53,7 @@ export const NoteModal: React.FC<NoteModalProps> = ({ open, lang, data, setData,
             </span>
             <textarea
               className="ui-input min-h-[80px] resize-none"
-              placeholder={isCn ? '例如：凳子高度 3，挂钩第 5 孔' : 'E.g. Seat 3, hook on hole 5'}
+              placeholder={isCn ? '如：凳子高度 3，挂钩第 5 孔' : 'e.g. Seat 3, hook on hole 5'}
               value={data.gymNote ?? ''}
               onChange={e => setData({ ...data, gymNote: e.target.value })}
               autoFocus
@@ -64,7 +64,7 @@ export const NoteModal: React.FC<NoteModalProps> = ({ open, lang, data, setData,
             <span className="text-label text-secondary">{isCn ? '通用（哪个馆都显示）' : 'General (shown at every gym)'}</span>
             <textarea
               className="ui-input min-h-[80px] resize-none"
-              placeholder={isCn ? '例如：激活背阔，单侧重量' : 'E.g. Engage lats, weight per side'}
+              placeholder={isCn ? '如：激活背阔，单侧重量' : 'e.g. Engage lats, weight per side'}
               value={data.note}
               onChange={e => setData({ ...data, note: e.target.value })}
               data-testid="note-general"
@@ -74,7 +74,7 @@ export const NoteModal: React.FC<NoteModalProps> = ({ open, lang, data, setData,
       ) : (
         <textarea
           className="ui-input min-h-[120px] resize-none"
-          placeholder={isCn ? '例如：座椅高度 4，宽握...' : 'E.g. Seat height 4, wide grip...'}
+          placeholder={isCn ? '如：座椅高度 4，宽握…' : 'e.g. Seat height 4, wide grip…'}
           value={data?.note ?? ''}
           onChange={e => data && setData({ ...data, note: e.target.value })}
           autoFocus

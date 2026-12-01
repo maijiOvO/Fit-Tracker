@@ -32,6 +32,7 @@ import { TARE_MAX } from '../../services/appPrefs';
 import { ScrubNumber, listStepFn } from './ScrubNumber';
 import { STACK_PITCH } from '../utils/scrubFeel';
 import { RIG_NUM_MAX, SHORT_BAR_MAX, loadCapD } from '../utils/load';
+import { NameEdit } from './NameEdit';
 
 
 const fmt1 = (n: number) => (Math.round(n * 10) / 10).toString();
@@ -172,8 +173,10 @@ export interface MachineCtl {
   onStack?: (step: number, start: number) => void;
   /** 配重片的最重一格（null＝不设限） */
   onStackEnd?: (end: number | null) => void;
-  /** 配重片的加片：每块多重、几块（0 块＝没有） */
+  /** 这个馆的加片（全馆的配重片动作共用）：每块多重、一共几块（0 块＝没有） */
   onAddons?: (each: number, count: number) => void;
+  /** 这个动作在这个馆用不用加片 */
+  onAddonOn?: (on: boolean) => void;
   /** 一档（哑铃 / 壶铃 / 固定杠铃 / 辅助）。onReset：按动作单独设过（辅助）才有，恢复馆默认 */
   inc?: { onSet: (n: number) => void; onReset?: () => void };
   /**
@@ -437,9 +440,7 @@ export function rigLabel(r: Rig, kind: LoadKind, isCn: boolean): string {
   if (r.n) return r.n;
   const f = (n: number) => String(Math.round(n * 100) / 100);
   const u = r.u === 'lbs' ? 'lb' : 'kg';
-  // 加片写在后面：「5 + 5 lb · 加 2.5×2」
-  const add = r.a?.length ? ` · ${isCn ? '加' : 'add'} ${f(r.a[0])}${r.a.length > 1 ? `×${r.a.length}` : ''}` : '';
-  const spec = kind === 'pin' ? `${f(r.s && r.s > 0 ? r.s : r.v)} + ${f(r.v)} ${u}${add}` : `+${f(r.v)} ${u}`;
+  const spec = kind === 'pin' ? `${f(r.s && r.s > 0 ? r.s : r.v)} + ${f(r.v)} ${u}` : `+${f(r.v)} ${u}`;
   return r.id === '' ? `${isCn ? '默认' : 'Default'} · ${spec}` : spec;
 }
 
@@ -499,17 +500,19 @@ export function RigChips({ kind, isCn, list, sel, onPick, onAdd, onEdit }: {
 const RigName: React.FC<{ name: string; isCn: boolean; onName: (n: string) => void }> = ({ name, isCn, onName }) => {
   const [text, setText] = useState(name);
   return (
-    <input
-      className="stack-name"
-      value={text}
-      maxLength={12}
-      placeholder={isCn ? '不填就用刻度当名字' : 'Blank = named by its steps'}
-      aria-label={isCn ? '这一台的名字' : 'Machine name'}
-      onChange={e => setText(e.target.value)}
-      onBlur={() => onName(text.trim())}
-      onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
-      data-testid="rig-name"
-    />
+    <NameEdit isCn={isCn}>
+      <input
+        className="stack-name"
+        value={text}
+        maxLength={12}
+        placeholder={isCn ? '不填就用刻度当名字' : 'Blank = named by its steps'}
+        aria-label={isCn ? '这一台的名字' : 'Machine name'}
+        onChange={e => setText(e.target.value)}
+        onBlur={() => onName(text.trim())}
+        enterKeyHint="done"
+        data-testid="rig-name"
+      />
+    </NameEdit>
   );
 };
 
@@ -576,9 +579,8 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
   const startLabel = isCn ? '最轻一格' : 'Lightest';
   const stepLabel = isCn ? '每格' : 'Step';
   const rigs = machine.rigs;
-  // 加片在界面上按「每块一样重 × 几块」设（存的是一块一项，见 IncSpec.a）
-  const addEach = ctx.addons?.[0] ?? 0;
-  const addCount = ctx.addons?.length ?? 0;
+  const addEach = ctx.addon?.each ?? 0;
+  const addCount = ctx.addon?.max ?? 0;
   return (
     <>
       {rigs && (
@@ -587,7 +589,7 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
           <p className="stack-note" data-testid="rig-note">
             {kind === 'pin'
               ? rigs.shared
-                ? isCn ? '别的动作也在用这种配重片：改刻度会另存一种，它们不跟着变。' : 'Other exercises use this stack too: editing saves a copy, theirs stay as they are.'
+                ? isCn ? '其他动作也在用这种配重片，改刻度会另存一种。' : 'Other exercises use this stack too: editing saves a copy, theirs stay as they are.'
                 : rigs.onName
                   ? isCn ? '存在这个馆里，别的插销器械也能选。' : 'Saved to this gym; other pin-loaded exercises can pick it too.'
                   : isCn ? '改刻度会另存一种，默认还留着。' : 'Editing the steps saves a new format; the default stays.'
@@ -687,8 +689,8 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
         <>
           <div className="stack-stp" data-testid="stack-addon-row">
             <span>
-              {isCn ? '加片' : 'Add-on plates'}
-              <small className="block text-label text-tertiary">{isCn ? '另挂在摞子上的小片，每块多重' : 'Small plates hung on the stack: weight each'}</small>
+              {isCn ? '加片每块' : 'Add-on plate'}
+              <small className="block text-label text-tertiary">{isCn ? '挂在摞子上的小片 · 全馆共用' : 'Hung on the stack · whole gym'}</small>
             </span>
             <span className="stack-seg">
               <ScrubNumber
@@ -706,15 +708,36 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
               <small>{gl}</small>
             </span>
           </div>
+          {addEach > 0 && machine.onAddonOn && (
+            <div className="stack-stp">
+              <span>
+                {isCn ? '这个动作' : 'This exercise'}
+                <small className="block text-label text-tertiary">{isCn ? '用了格子更细，各组各挂各的' : 'Finer steps; each set hangs its own'}</small>
+              </span>
+              <span className="gym-seg" role="group" data-testid="stack-addon-on">
+                {([false, true] as const).map(on => (
+                  <button
+                    key={String(on)}
+                    type="button"
+                    className={`min-h-[36px] px-3 text-small font-semibold ${!!ctx.addon?.on === on ? 'seg-on' : 'text-secondary'}`}
+                    aria-pressed={!!ctx.addon?.on === on}
+                    onClick={() => !!ctx.addon?.on !== on && machine.onAddonOn!(on)}
+                  >
+                    {on ? (isCn ? '用加片' : 'Use') : isCn ? '不用' : 'Off'}
+                  </button>
+                ))}
+              </span>
+            </div>
+          )}
           {addEach > 0 && (
             <div className="stack-stp">
-              <span>{isCn ? '有几块' : 'How many'}</span>
+              <span>{isCn ? '加片有几块' : 'How many'}</span>
               <span className="gym-seg" role="group" data-testid="stack-addon-count">
                 {Array.from({ length: ADDON_MAX }, (_, i) => i + 1).map(n => (
                   <button
                     key={n}
                     type="button"
-                    className={`min-h-[36px] px-3 text-small font-semibold ${addCount === n ? 'seg-on' : 'text-secondary'}`}
+                    className={`min-h-[36px] min-w-[40px] px-3 text-small font-semibold ${addCount === n ? 'seg-on' : 'text-secondary'}`}
                     aria-pressed={addCount === n}
                     aria-label={isCn ? `${n} 块` : `${n} plates`}
                     onClick={() => addCount !== n && machine.onAddons!(addEach, n)}
@@ -800,7 +823,7 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
           <span />
           {machine.inc?.onReset && (
             <button type="button" onClick={machine.inc.onReset} data-testid="stack-reset">
-              {isCn ? '每格恢复成馆默认' : 'Use gym default step'}
+              {isCn ? '恢复馆默认' : 'Use gym default'}
             </button>
           )}
           {rigs?.onRemove && (
@@ -808,8 +831,8 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
               {kind === 'pin'
                 ? rigs.shared
                   ? isCn ? '这个动作不用这种了' : 'Stop using this format'
-                  : isCn ? '删掉这种形式' : 'Delete this format'
-                : isCn ? '删掉这一台' : 'Delete this machine'}
+                  : isCn ? '删除这种形式' : 'Delete this format'
+                : isCn ? '删除这一台' : 'Delete this machine'}
             </button>
           )}
         </div>
@@ -837,6 +860,7 @@ export function LoadHero({
   scrub,
   rounder,
   onPick,
+  onSnap,
   machine,
 }: {
   kind: LoadKind;
@@ -852,7 +876,9 @@ export function LoadHero({
   scrub?: HeroScrub;
   /** 馆档案取整器（2026-10-18）：图按「这个馆的片子 + 当前单位」画 */
   rounder: ExRounder | null;
-  onPick?: (displayValue: number) => void;
+  onPick?: (displayValue: number, opts?: { holdFollow?: boolean }) => void;
+  /** 点「改成能挂的」：这张卡里别的挂不整的组一起挪（ExerciseCard.snapHero）；不给就只改选中那组 */
+  onSnap?: (displayValue: number) => void;
   /** 这台器械在这个馆的设置（大图上方的药丸，点开是「动作设置」弹窗里「在 X」那一段）；没标馆的训练不传 */
   machine?: MachineCtl;
 }) {
@@ -860,7 +886,7 @@ export function LoadHero({
   if (kind === 'plain' || !rounder) return null;
   const ctx = rounder.ctx;
   const stackStart = ctx.start && ctx.start > 0 ? ctx.start : 0;
-  const { u, gu, toG, fmt, fmtD } = displayConv(rounder, unit);
+  const { u, gu, toG, fmt, toD, fmtD } = displayConv(rounder, unit);
   // 0＝还没填：不算「挂不整」，图上画空杠 / 空着，不给两档
   const empty = Math.abs(value) < 1e-9;
   const onGrid = empty || rounder.loadableD(value);
@@ -916,10 +942,22 @@ export function LoadHero({
     onBarChange?.(k === 'short' ? { kind: 'short', weight: shortW, unit: shortU } : { kind: k });
   const nearLabel = (n: number) => (kind === 'signed' && n < 0 ? `${isCn ? '辅助 ' : '−'}${fmt(-n)}` : fmt(n));
 
-  // 存的是一块一项、每块一样重（见 IncSpec.a）
-  const addEach = ctx.addons?.[0] ?? 0;
-  const addCount = ctx.addons?.length ?? 0;
-  const hasAddons = kind === 'pin' && addEach > 0;
+  // 加片那一行在配重片的卡上常驻（2026-11-30 用户定）：馆里还没设过加片时是一个去设置的入口
+  const addon = kind === 'pin' ? ctx.addon : undefined;
+  const setAddonOn = kind === 'pin' ? machine?.onAddonOn : undefined;
+  const hasAddons = !!setAddonOn;
+  const addEach = addon?.each ?? 0;
+  /** 这一组挂的块数（从它自己的重量拆出来）：每组各挂各的，和别的组、和别的动作都不牵连 */
+  const hungN = stack.add.length;
+  const canHang = !!onPick && !empty && onGrid;
+  /**
+   * 这一组多挂 / 少挂一块：插销不动，只改这一组。这个动作还没开加片时，多挂一块顺手开上；
+   * 开的那一下格子还是旧的，带 holdFollow 不带动后面的组（不然后面的组按没加片的格子吸，59 会被吸成 60）
+   */
+  const hang = (n: number) => {
+    if (!addon?.on) setAddonOn!(true);
+    onPick!(toD(r2(stack.pin + addEach * n)), addon?.on ? undefined : { holdFollow: true });
+  };
   const hasMachine = !!machine && (kind === 'pin' || kind === 'loaded' || kind === 'pair' || kind === 'bell' || kind === 'fixed' || kind === 'signed');
   // 设置行一律在「动作设置」弹窗里（machine.slot），药丸只负责打开它
   const openFace = () => machine?.onOpen?.();
@@ -979,22 +1017,34 @@ export function LoadHero({
         {kind === 'signed' && <SignedGlyph value={v} unit={unit} plateUnit={gu} belt={belt} />}
       </div>
       {/*
-        这一组挂了几块加片（2026-11-24 用户定：一级界面要一眼看到当前挂了几块，改它和别的改重量的键一个样）：
-        − / ＋ 就是这一组的重量减 / 加一块（插销不动），写法同底部操作条的「−5 lbs / +5 lbs」。
+        这一组挂了几块加片（2026-11-24 用户定：一级界面要一眼看到挂了几块，改它和别的改重量的键一个样；
+        2026-11-30 改成不跟着配重片形式走、常驻、各组各挂各的）：− / ＋ 是这一组少挂 / 多挂一块、插销不动，
+        写法同底部操作条的「−5 lbs / +5 lbs」。这个动作没开加片时显示「不用」，点 ＋ 就开上（loadable.AddonSpec）。
         单独占图下面一行、两头各一颗 44px 的键：原来钉在药丸排右边，挤掉药丸、键也小。
-        一共有几块、每块多重在设置和馆档案里改。
+        一共有几块、每块多重在设置和馆档案里改；馆里还没设过时右边那颗键打开设置。
       */}
-      {hasAddons && (
-        <div className="load-addon" role="group" aria-label={isCn ? '这一组挂了几块加片' : 'Add-on plates on this set'} data-testid="hero-addon-count">
-          <button type="button" disabled={!onPick || !stack.add.length} aria-label={isCn ? `少挂一块加片，减 ${fmt2(addEach)} ${u}` : `One fewer add-on, −${fmt2(addEach)} ${u}`} onClick={() => onPick!(r2(v - addEach))} data-testid="hero-addon-dec">
+      {hasAddons && addon && (
+        <div className="load-addon" role="group" aria-label={isCn ? '这一组挂几块加片' : 'Add-on plates on this set'} data-testid="hero-addon-count">
+          <button type="button" disabled={!canHang || !addon.on || hungN <= 0} aria-label={isCn ? `少挂一块加片，减 ${fmt2(addEach)} ${u}` : `One fewer add-on, −${fmt2(addEach)} ${u}`} onClick={() => hang(hungN - 1)} data-testid="hero-addon-dec">
             −{fmt2(addEach)}
           </button>
           <p>
-            <b>{isCn ? `加片 ${stack.add.length} / ${addCount} 块` : `Add-on ${stack.add.length} / ${addCount}`}</b>
+            <b>{addon.on ? (isCn ? `加片 ${hungN} / ${addon.max} 块` : `Add-on ${hungN} / ${addon.max}`) : isCn ? '加片 · 不用' : 'Add-on · off'}</b>
             <small data-testid="load-caption">{caption || (isCn ? `插销 ${fmt2(stack.pin)} ${u}` : `Pin ${fmt2(stack.pin)} ${u}`)}</small>
           </p>
-          <button type="button" disabled={!onPick || stack.add.length >= addCount || !rounder.loadableD(r2(v + addEach))} aria-label={isCn ? `多挂一块加片，加 ${fmt2(addEach)} ${u}` : `One more add-on, +${fmt2(addEach)} ${u}`} onClick={() => onPick!(r2(v + addEach))} data-testid="hero-addon-inc">
+          <button type="button" disabled={!canHang || (addon.on && hungN >= addon.max)} aria-label={isCn ? `多挂一块加片，加 ${fmt2(addEach)} ${u}` : `One more add-on, +${fmt2(addEach)} ${u}`} onClick={() => hang(addon.on ? hungN + 1 : 1)} data-testid="hero-addon-inc">
             +{fmt2(addEach)}
+          </button>
+        </div>
+      )}
+      {hasAddons && !addon && (
+        <div className="load-addon" data-testid="hero-addon-unset">
+          <p>
+            <b>{isCn ? '加片' : 'Add-on plates'}</b>
+            <small data-testid="load-caption">{caption || (isCn ? '这个馆还没设每块多重' : 'Not set for this gym yet')}</small>
+          </p>
+          <button type="button" onClick={openFace} data-testid="hero-addon-setup">
+            {isCn ? '设置' : 'Set'}
           </button>
         </div>
       )}
@@ -1017,7 +1067,7 @@ export function LoadHero({
         <div className="load-near" data-testid="load-near">
           <span>{isCn ? '改成能挂的：' : 'Snap to:'}</span>
           {[near.lo, ...(near.hi !== near.lo ? [near.hi] : [])].map((n) => (
-            <button key={n} type="button" onClick={() => onPick(n)}>
+            <button key={n} type="button" onClick={() => (onSnap ?? onPick)(n)}>
               {nearLabel(n)}
             </button>
           ))}

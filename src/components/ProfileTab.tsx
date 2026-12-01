@@ -310,7 +310,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               <Plus size={16} />
             </div>
             <span className="text-micro font-bold text-secondary">
-              {lang === Language.CN ? '新指标' : 'New metric'}
+              {lang === Language.CN ? '新建指标' : 'New metric'}
             </span>
           </button>
         </div>

@@ -17,6 +17,7 @@ import { useCardReorder } from '../hooks/useCardReorder';
 import { partGroupOf } from '../utils/partGroup';
 import { LongPressAffordance } from './LongPressAffordance';
 import { ReorderStrip } from './ReorderStrip';
+import { NameEdit } from './NameEdit';
 
 interface Props {
   lang: Language;
@@ -60,18 +61,18 @@ const EditList: React.FC<{
     if (editing.id === '' ? !v || onCreate(v) : !v || v === it?.name || onRename(editing.id, v)) setEditing(null);
   };
   const input = (
-    <input
-      className="ui-input flex-1 min-w-0 font-semibold"
-      value={editing?.draft ?? ''}
-      onChange={e => setEditing(s => s && { ...s, draft: e.target.value })}
-      onKeyDown={e => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-      }}
-      onBlur={commit}
-      autoFocus
-      onFocus={e => e.currentTarget.select()}
-      aria-label={newLabel}
-    />
+    <NameEdit isCn={isCn} className="flex-1">
+      <input
+        className="ui-input flex-1 min-w-0 font-semibold"
+        value={editing?.draft ?? ''}
+        onChange={e => setEditing(s => s && { ...s, draft: e.target.value })}
+        onBlur={commit}
+        autoFocus
+        onFocus={e => e.currentTarget.select()}
+        enterKeyHint="done"
+        aria-label={newLabel}
+      />
+    </NameEdit>
   );
   return (
     <div className="rounded-card border border-divider bg-card divide-y divide-divider overflow-hidden">

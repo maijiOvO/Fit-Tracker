@@ -67,7 +67,8 @@
 /* 馆档案表单（选馆弹层里的「编辑」/「新的馆…」） */
 .gym-form { display: flex; flex-direction: column; gap: 14px; padding-bottom: 8px; }
 .gym-field { display: flex; flex-direction: column; gap: 6px; }
-.gym-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* 行高由行自己定，不靠里面的键撑：只放一个数字框的行（最轻一格、加片每块）原来塌成 22px、和上下行挤在一起（2026-11-30 审查） */
+.gym-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
 .gym-row .gym-inc-stepper { margin: 0; }
 /* 馆档案里就地改一种存下来的刻度（2026-11-24）：缩进一条竖线；数字会有两位小数（换单位换出来的 2.25），ScrubNumber 默认只留一位的宽度 */
 .gym-rig-editor { padding-left: 12px; border-left: 1px solid var(--divider); }
@@ -234,13 +235,20 @@
 .stack-name:focus { border-color: var(--accent); }
 .stack-face { padding: 2px 14px 10px; min-height: 176px; }
 .stack-stp {
-  display: flex; align-items: center; justify-content: space-between;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 8px 0; border-top: 1px solid var(--divider); font-size: var(--fs-small); color: var(--text-secondary);
 }
+/* 左边的说明能换行、右边的控件不被挤：原来没有间距，两行的说明会顶到数字框上 */
+.stack-stp > span:first-child { min-width: 0; }
 .stack-seg {
-  display: inline-flex; align-items: center;
+  display: inline-flex; align-items: center; flex-shrink: 0; min-height: 42px;
   background: var(--bg-base); border: 1px solid var(--divider); border-radius: var(--radius-control); overflow: hidden;
 }
+/* 数字框单独用（没有 − / ＋ 键：最重一格、加片每块、器械自重）也是一个完整的控件：和带键的行一样高、数字两边留白。
+   原来高度靠两头的键撑，单独用时塌成一行字高（24px）、框贴着数字（2026-11-30 用户指出）。
+   .scrub-num 自带 -8px 的热区外扩，补 4px 正好左边留 12px */
+.stack-seg > .scrub-num:first-child { margin-left: 4px; }
+.stack-seg > small:last-child { width: auto; padding-right: 12px; }
 .stack-seg button { width: 42px; min-height: 40px; font-size: var(--fs-h2); color: var(--text-secondary); }
 .stack-seg button:active { background: var(--bg-inset); }
 .stack-seg b, .stack-seg input {
@@ -251,7 +259,7 @@
 /* 每格 / 最轻一格下方常驻的预设：点一下填进选中的那一行（.stack-stp.is-on），横划也在这几格里跳 */
 .stack-stp.is-on > span:first-child { color: var(--accent-text); font-weight: 700; }
 .stack-stp.is-on .stack-seg { border-color: var(--accent); }
-.stack-presets { display: flex; gap: 6px; align-items: center; margin-top: 4px; font: 700 var(--fs-body)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif; }
+.stack-presets { display: flex; gap: 6px; align-items: center; margin: 4px 0 12px; font: 700 var(--fs-body)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif; }
 /* 预设只排在「每格」下面，选中「最轻一格」时靠这行字说清填进哪一格 */
 .stack-presets-to { display: block; margin-top: 8px; font-size: var(--fs-label); font-weight: 600; color: var(--accent-text); }
 .stack-presets button { flex: 1; min-height: 40px; border-radius: var(--radius-control); background: var(--bg-base); border: 1px solid var(--divider); color: var(--text-secondary); }

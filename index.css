@@ -1813,6 +1813,19 @@ button {
   color: var(--text-tertiary);
 }
 .reorder-strip li.is-moving .reorder-no { color: var(--accent-text); }
+/* 训练页的分区线：线上是热身区 */
+.reorder-strip li.is-divider {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+.reorder-strip li.is-divider::before,
+.reorder-strip li.is-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--divider);
+}
 .reorder-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ScrubNumber（全站「调一个数」）：数字下一条虚线＝能左右横划改值，点一下打字 */

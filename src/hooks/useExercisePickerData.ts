@@ -267,7 +267,7 @@ export function useExercisePickerData({
     [scored, axis, activeEquips, searching, boardPart],
   );
   /**
-   * 搜索时被器材筛选挡掉的（上架审查 C99）：原来逐字同名的动作被挡住时还给「创建」，照做被拒「已经有了」或建出重复的自建动作。
+   * 搜索时被器材筛选挡掉的（上架审查 C99）：原来逐字同名的动作被挡住时还给「新建」，照做被拒「已经有了」或建出重复的自建动作。
    * 弹层据此写「另有 N 个被器材筛选挡住」并给清除筛选，判重也算上它们。
    */
   const blocked = useMemo(

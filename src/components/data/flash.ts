@@ -72,14 +72,14 @@ export function overwriteFailedText(e: unknown, isCn: boolean, what: { cn: strin
   return rolledBack
     ? isCn ? `${what.cn}失败，数据未改动` : `${what.en} failed, nothing changed`
     : isCn
-      ? `${what.cn}失败，部分数据可能已改动，可在首选项「撤销上次恢复、导入或重置」换回去`
+      ? `${what.cn}失败，部分数据可能已改动，可在首选项撤销`
       : `${what.en} failed and some data may have changed — "Undo last restore, import or reset" in Preferences puts it back`;
 }
 
 /** 覆盖恢复 / 重置的确认里那一句：工作台上有没结束的训练（或编辑旧训练没保存的改动）才说，它会跟着丢（2026-11-14 用户定） */
 export function workbenchDropNote(isCn: boolean): string {
   return isCn
-    ? '训练页上没结束的训练、没保存的修改也会一起清掉。'
+    ? '进行中的训练和未保存的修改也会清除。'
     : 'The unfinished workout on the Workout tab (and any unsaved edits) will be cleared too.';
 }
 

@@ -248,7 +248,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
                     {r.maxWeight > 0 && `${t('最重', 'max')} ${r.maxWeight}${r.maxUnit ? ` ${uLabel(r.maxUnit)}` : ''} · `}
                     {t(`${r.sets} 组`, `${r.sets} ${plural(r.sets, 'set')}`)}
                     {' · '}
-                    {r.def ? `← ${r.srcName}` : t('新建自定义动作', 'New custom exercise')}
+                    {r.def ? `← ${r.srcName}` : t('新建动作', 'New exercise')}
                   </p>
                 </div>
                 {r.needsUnit && (
@@ -294,11 +294,11 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
           <p className="text-xs text-tertiary">
             {overlap > 0 && mode === 'replace'
               ? t(
-                  `这 ${overlap} 场会换成文件里的内容，在 fitlog 里改过的也一样；其余记录不动，导入前自动存可撤销副本。`,
+                  `这 ${overlap} 场换成文件里的内容，其余记录不动。导入后可撤销。`,
                   `${overlap === 1 ? 'This workout' : `These ${overlap} workouts`} will be replaced with the file's version, including any edits made in fitlog; other records stay as they are and an undoable copy is saved first.`,
                 )
               : t(
-                  '不影响现有记录，导入前自动存可撤销副本。对错的动作之后可在动作库并入。',
+                  '不影响现有记录，导入后可撤销。',
                   'Existing records stay as they are; an undoable copy is saved first. Mismatched exercises can be merged in the library later.',
                 )}
           </p>

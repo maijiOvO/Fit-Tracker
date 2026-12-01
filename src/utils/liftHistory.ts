@@ -227,6 +227,8 @@ export function buildLiftSummaries({
   const metricsOf = new Map<string, string[]>();
   for (const w of workouts) {
     for (const ex of w.exercises ?? []) {
+      // 热身区的卡不进逐场数据：只当热身做过的动作不出现在纪录里
+      if (ex.warm) continue;
       const key = liftKey(ex);
       let lift = map.get(key);
       const sid = stableIdOf(ex);
@@ -259,6 +261,7 @@ export function buildLiftSummaries({
   for (const w of workouts) {
     const byKey = new Map<string, Exercise[]>();
     for (const ex of w.exercises ?? []) {
+      if (ex.warm) continue;
       const key = liftKey(ex);
       byKey.set(key, [...(byKey.get(key) ?? []), ex]);
     }

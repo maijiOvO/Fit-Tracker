@@ -80,7 +80,7 @@ export function buildWorkoutsCsv(workouts: WorkoutSession[], h: CsvExportHelpers
       for (const s of ex.sets ?? []) {
         if (s.ghost) continue; // 底稿行不是事实
         n++;
-        lines.push(row(base, exCols, String(n), h.isCn ? '正式' : 'Working', s, ex, undefined, w, h));
+        lines.push(row(base, exCols, String(n), ex.warm ? (h.isCn ? '热身' : 'Warm-up') : h.isCn ? '正式' : 'Working', s, ex, undefined, w, h));
         (s.subSets ?? []).forEach((sub, i) => {
           lines.push(row(base, exCols, `${n}.${i + 1}`, h.isCn ? '递减' : 'Drop', sub, ex, s, w, h));
         });

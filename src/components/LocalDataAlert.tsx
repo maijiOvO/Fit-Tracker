@@ -18,7 +18,7 @@ export const LocalDataAlert: React.FC<{ isCn: boolean }> = ({ isCn }) => {
   const onTap = () => {
     if (readFailing) return window.location.reload();
     persistCurrentWorkout();
-    toast(isCn ? '存不进本机：之后的改动先留在内存里，清理空间后会整场补存' : "Can't save on this phone: changes stay in memory and are saved once there's space", 'error');
+    toast(isCn ? '本机存储已满，清理空间后自动补存' : "Can't save on this phone: changes stay in memory and are saved once there's space", 'error');
   };
   return (
     <button

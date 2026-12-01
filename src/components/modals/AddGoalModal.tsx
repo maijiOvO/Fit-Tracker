@@ -41,7 +41,7 @@ export const AddGoalModal: React.FC<AddGoalModalProps> = ({
       footer={
         <ModalFooter
           cancelLabel={isCn ? '取消' : 'Cancel'}
-          confirmLabel={translations.confirm[lang]}
+          confirmLabel={translations.save[lang]}
           onCancel={onClose}
           onConfirm={onConfirm}
           // 没名字、目标值不是正数时按钮灰着（原来能点、点了没反应）

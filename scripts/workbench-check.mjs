@@ -464,18 +464,6 @@ t('入册口径认速度和自定义记录项（上架审查 C21）：只记速�
   assert.ok(rec[0].sets.every(x => x.seq === undefined && x.touched === undefined));
 });
 
-t('结束时的计数（上架审查 C20，2026-11-24 用户定）：sets＝会入册的组数，below＝其中还在指针下面的（填了数没点组号）；只存到指针＝只留指针以上的', () => {
-  const exs = [
-    { id: 'A', name: '卧推', sets: [{ id: 'a0', weight: 60, reps: 8 }, { id: 'a1', weight: 60, reps: 8, ghost: true }, { id: 'a2', weight: 0, reps: 0, ghost: true }] },
-    { id: 'B', name: '划船', sets: [{ id: 'b0', weight: 50, reps: 10, ghost: true }] },
-  ];
-  assert.deepEqual(W.recordTally(exs), { sets: 3, below: 2 });
-  const upTo = W.upToPointer(exs);
-  assert.deepEqual(upTo.map(e => e.sets.map(s => s.id)), [['a0'], []]);
-  assert.deepEqual(W.recordedExercises(upTo).map(e => e.id), ['A'], '指针以上一组都没有的动作不入册');
-  assert.deepEqual(W.recordTally([{ id: 'A', name: '卧推', sets: [{ id: 'a0', weight: 60, reps: 8 }] }]), { sets: 1, below: 0 }, '指针到底：不问');
-});
-
 t('换做法重铺底稿（上架审查 C43）：卡上有做完 / 改过的行就保留在原位、组数不变，不把新做法上次多出来的组接在后面；全是没动过的底稿才整套换', () => {
   const f = n => Array.from({ length: n }, (_, i) => ({ id: `f${i}`, weight: 50, reps: 5, ghost: true }));
   const done = id => ({ id, weight: 60, reps: 8 });
@@ -977,6 +965,86 @@ t('insertDoneCards：并进工作台的做过的卡插在第一张有待做行�
   // 整场都做完了：接在最后
   const full = [ex('A', [done('a1')])];
   assert.deepEqual(W.insertDoneCards(full, Z).map(e => e.id), ['A', 'Z']);
+});
+
+t('热身区：拖过分区线换区，热身卡始终排最前，交替组整组一个区', () => {
+  const ids = exs => exs.map(e => `${e.id}${e.warm ? '*' : ''}`).join(' ');
+  const A = ex('A', [[40, 10]]);
+  const B = ex('B', [[60, 8]]);
+  const C = ex('C', [[20, 12]]);
+  // 位置条：没有热身卡时分区线在第 0 行，卡是 1、2、3
+  assert.equal(W.warmCardCount([A, B, C]), 0);
+  let exs = W.moveCard([A, B, C], 2, 0);
+  assert.equal(ids(exs), 'B* A C', '第 2 行的 B 拖到线上面＝进热身区');
+  assert.equal(W.warmCardCount(exs), 1);
+  // 现在位置条是 B* | 线 | A C：A 在第 2 行，拖到第 0 行排到热身区最前
+  exs = W.moveCard(exs, 2, 0);
+  assert.equal(ids(exs), 'A* B* C');
+  // 区内换位不换区：A*(0) 拖到第 1 行
+  assert.equal(ids(W.moveCard(exs, 0, 1)), 'B* A* C');
+  // 拖回线下面＝回正式区，标记整个去掉（不留 warm:false 进库）
+  const back = W.moveCard(exs, 0, 3);
+  assert.equal(ids(back), 'B* C A');
+  assert.equal('warm' in back[2], false);
+  // 分区线自己拖不动
+  assert.equal(W.moveCard(exs, 2, 0), exs);
+  // 正式区里排序和以前一样
+  assert.equal(ids(W.moveCard([A, B, C], 1, 3)), 'B C A');
+  // 交替组整组进热身区
+  const g = [A, { ...B, altGroup: 'g' }, { ...C, altGroup: 'g' }];
+  assert.equal(ids(W.moveCard(g, 2, 0)), 'B* C* A');
+  // normalizeGroups：新加的热身卡（追加在末尾）排到热身区末尾；组跟第一个成员的区
+  assert.equal(ids(W.normalizeGroups([{ ...A, warm: true }, B, { ...C, warm: true }])), 'A* C* B');
+  assert.equal(ids(W.normalizeGroups([A, { ...B, altGroup: 'g' }, { ...C, altGroup: 'g', warm: true }])), 'A B C');
+  // 没有热身卡的旧数据原样（同一个数组，不白白换身份）
+  const old = [A, B, C];
+  assert.equal(W.warmFirst(old), old);
+});
+
+// 防：没打开的记录项也被带着变；重量被压平成同一个数；空着的组被带出一个重量；次数把原值不同的组吸进来；手改过的格子被盖掉
+t('带动后面的组（首选项按记录项打开）：重量保持差值、空着的组不跟；次数原值相同才跟；手改过的格子不跟；没打开的不跟', () => {
+  const r = id => ({ exId: 'A', setId: id });
+  const w = exs => exs[0].sets.map(s => s.weight).join(' ');
+  const reps = exs => exs[0].sets.map(s => s.reps).join(' ');
+  const F = new Set(['weight', 'reps']);
+  let exs = [ex('A', [[20, 10], [25, 10], [0, 8], [30, 10]])];
+  exs = tap(exs, 'A1').exs;
+  exs = W.applySetUpdate(exs, r('A1'), { weight: 25 }, undefined, F);
+  assert.equal(w(exs), '25 30 0 35');
+  exs = W.applySetUpdate(exs, r('A1'), { reps: 12 }, undefined, F);
+  assert.equal(reps(exs), '12 12 8 12');
+  // 被带着变的仍算没改过，之后还跟
+  assert.ok(!exs[0].sets[1].touched);
+  // 只开了重量：次数不跟
+  exs = W.applySetUpdate(exs, r('A1'), { reps: 9 }, undefined, new Set(['weight']));
+  assert.equal(reps(exs), '9 12 8 12');
+  // 手改过重量的组 2 不跟，组 4 照跟
+  exs = fill(exs, 'A2', { touched: { weight: true } });
+  exs = W.applySetUpdate(exs, r('A1'), { weight: 20 }, undefined, F);
+  assert.equal(w(exs), '20 30 0 30');
+  // 打字：中途不带，打完按总差值带一次（先经过 2、27 不能逐键带）
+  exs = W.applySetUpdate(exs, r('A1'), { weight: 2, holdFollow: true }, undefined, F);
+  exs = W.applySetUpdate(exs, r('A1'), { weight: 27, holdFollow: true }, undefined, F);
+  assert.equal(w(exs), '27 30 0 30');
+  exs = W.applySetUpdate(exs, r('A1'), { followFrom: { kg: 20 } }, undefined, F);
+  assert.equal(w(exs), '27 30 0 37');
+  // 次数打字同理：9 → 1 → 12，打完才带，带的是原来等于 9 的；原来就是 12 的组 2 不算被带
+  exs = fill(exs, 'A4', { reps: 9 });
+  exs = W.applySetUpdate(exs, r('A1'), { reps: 1, holdFollow: true }, undefined, F);
+  exs = W.applySetUpdate(exs, r('A1'), { reps: 15, holdFollow: true }, undefined, F);
+  assert.equal(reps(exs), '15 12 8 9');
+  exs = W.applySetUpdate(exs, r('A1'), { followVal: { key: 'reps', from: 9 } }, undefined, F);
+  assert.equal(reps(exs), '15 12 8 15');
+  // 自建记录项和别的一样：原值相同才跟
+  exs = exs.map(e => ({ ...e, sets: e.sets.map((s, i) => ({ ...s, custom_坡度: i === 2 ? 3 : 5 })) }));
+  exs = W.applySetUpdate(exs, r('A1'), { custom_坡度: 6 }, undefined, new Set(['custom_坡度']));
+  assert.equal(exs[0].sets.map(s => s.custom_坡度).join(' '), '6 6 3 6');
+  // 别的动作不受影响；指针上面的组不跟
+  exs = [ex('A', [[20, 10], [20, 10], [20, 10]]), ex('B', [[20, 10]])];
+  exs = tap(exs, 'A2').exs;
+  exs = W.applySetUpdate(exs, r('A2'), { weight: 30 }, undefined, F);
+  assert.equal(w(exs), '20 30 30');
+  assert.equal(exs[1].sets[0].weight, 20);
 });
 
 console.log(`== ${n} passed ==`);

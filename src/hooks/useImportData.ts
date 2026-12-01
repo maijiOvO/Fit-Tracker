@@ -61,7 +61,7 @@ export function useImportData(
     // 确认弹窗是纯文本渲染（UiOverlayContext 里就是 <p>{message}</p>），
     // markdown 的 ** 会原样显示给用户。强调只能靠措辞，不能靠标记。
     const warning = isCn
-      ? '\n\n当前数据会被整份替换，不合并（先自动存可撤销副本）。'
+      ? '\n\n当前数据将整份替换，可撤销。'
       : '\n\nThis replaces your current data entirely, no merge (an undoable copy is saved first).';
 
     const go = await confirm({

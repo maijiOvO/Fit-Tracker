@@ -17,7 +17,8 @@ import { gymMachineKey, useLoadInfoOf, type LoadInfo } from './useLoadKind';
 import { barWeight, plateUnitOf, type PlateUnit } from '../utils/plates';
 import {
   bracket,
-  addonsIn,
+  addonIn,
+  addonKey,
   endIn,
   gymSpecOf,
   incIn,
@@ -84,7 +85,7 @@ export function useLoadRounder(): RounderFor {
   const { barOf, signedLoadOf, getActiveMetrics, resolveName } = useExercisePrefs();
   const infoOf = useLoadInfoOf();
   const gyms = appPrefs.gyms;
-  const { gymOverrides, gymTares, gymRigs, gymRigPick } = appPrefs;
+  const { gymOverrides, gymTares, gymRigs, gymRigPick, gymAddons, gymAddonPick } = appPrefs;
 
   return useCallback(
     (ex, gym, unitOverride, gymsOverride, fresh) => {
@@ -125,13 +126,14 @@ export function useLoadRounder(): RounderFor {
         start: info.kind === 'pin' ? stackStart : 0,
         // 最重一格只在存下来的台上（馆默认没有）
         ...(info.kind === 'pin' && ov && endIn(ov, u) > 0 ? { end: endIn(ov, u) } : {}),
-        ...(info.kind === 'pin' && ov?.a?.length ? { addons: addonsIn(ov, u) } : {}),
+        // 加片是馆的，哪种形式都能挂；挂几块按动作记（2026-11-30）
+        ...(info.kind === 'pin' && gym && okey && gymAddons[addonKey(gym)] ? { addon: addonIn(gymAddons[addonKey(gym)], gymAddonPick[okey], u) } : {}),
         ...(info.kind === 'loaded' && okey && overrides[oneSideKey(okey)] ? { oneSide: true } : {}),
         ...(tare !== undefined ? { tare } : {}),
       };
       return makeRounder(info, u, ctx, signed, cardU);
     },
-    [unit, gyms, gymOverrides, gymTares, gymRigs, gymRigPick, barOf, signedLoadOf, getActiveMetrics, resolveName, infoOf],
+    [unit, gyms, gymOverrides, gymTares, gymRigs, gymRigPick, gymAddons, gymAddonPick, barOf, signedLoadOf, getActiveMetrics, resolveName, infoOf],
   );
 }
 

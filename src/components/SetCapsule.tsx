@@ -183,7 +183,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   const isCn = lang === Language.CN;
   const unit = rounder ? rounder.display : shownUnit;
   // 首选项：递减每档（当前单位下的数，kg / lbs 共用）。只读历史视图里也拿得到，拿不到用存储里的值
-  const { dropStep } = useContext(UserSettingsContext)?.appPrefs ?? appPrefsNow();
+  const { dropStep, followMetrics } = useContext(UserSettingsContext)?.appPrefs ?? appPrefsNow();
   // §11 坑 1：动画跑完必须摘掉入场类，否则它会盖住后续的反馈动画，
   // 且 fill:both 会把 height 钉死在 52px。
   const [entering, setEntering] = useState(isNew);
@@ -252,6 +252,14 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
     const base = typeBaseRef.current;
     typeBaseRef.current = null;
     if (base !== null && base !== rowSignedKg) onUpdate({ followFrom: { kg: base } } as SetUpdate);
+  };
+  /** 重量以外的格子：聚焦时的值，离开输入框时按它带一次后面的组（workbench 的 followVal；带不带看首选项） */
+  const typeValRef = React.useRef<{ key: string; from: number } | null>(null);
+  const commitTypedValue = () => {
+    const base = typeValRef.current;
+    typeValRef.current = null;
+    // 没改、或这一项没打开带动后面的组就不发：空发一次也会记成一步撤销
+    if (base && followMetrics.includes(base.key) && (Number((set as unknown as Record<string, unknown>)[base.key]) || 0) !== base.from) onUpdate({ followVal: base } as SetUpdate);
   };
   const subTypeBaseRef = React.useRef<{ sub: number; kg: number; sign: -1 | 1 } | null>(null);
   const commitTypedSubWeight = (subIdx: number, nowKg: number) => {
@@ -598,11 +606,12 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                     typeBaseRef.current = rowSignedKg;
                     // 号在这一刻定下：0 的组这时拿到的就是沿用上一组的号（审查 C6）
                     typeSignRef.current = rowSign;
-                  }
+                  } else typeValRef.current = { key: m, from: Number((set as unknown as Record<string, unknown>)[m]) || 0 };
                 }}
                 onBlur={() => {
                   setDraft(null);
                   if (m === 'weight') commitTypedWeight();
+                  else commitTypedValue();
                 }}
                 onKeyDown={focusNextOnEnter}
                 onChange={e => {
@@ -618,7 +627,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                   const n = text.trim() === '' ? 0 : parseTypedNum(text);
                   if (n === null) return;
                   // 次数只夹成非负整数、不设上限（跳绳会很大）；距离 / 速度按首选项的距离单位打，存回 km、km/h
-                  update({ [m]: m === 'reps' ? wholeReps(n) : distFromDisplay(m, n) });
+                  update({ [m]: m === 'reps' ? wholeReps(n) : distFromDisplay(m, n), holdFollow: true });
                 }}
               />
               {unitLabel &&

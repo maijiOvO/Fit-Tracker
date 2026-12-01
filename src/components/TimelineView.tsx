@@ -535,6 +535,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
                 >
                   <span className="font-semibold text-small text-primary truncate">
                     {liftKey(ex)}
+                    {ex.warm && <span className="ml-1.5 text-micro font-normal text-tertiary">{isCN ? '热身' : 'Warm-up'}</span>}
                   </span>
                   <span className="flex-none text-micro font-normal text-tertiary">
                     {sets.length} {isCN ? '组' : plural(sets.length, 'set')}

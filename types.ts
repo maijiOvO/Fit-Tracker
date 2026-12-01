@@ -167,6 +167,12 @@ export interface Exercise {
    * 不影响纪录 / 统计：每个动作还是各算各的。
    */
   altGroup?: string;
+  /**
+   * 热身区的卡（2026-11-29 用户定）：这一场里这张卡是热身，不是正式组。热身卡排在这一场的最前面（workbench.normalizeGroups），
+   * 不进纪录 / 最佳 / 容量（prRecords.prSetsOf），底稿只抄上一次的热身卡（prefillSource.findLastIn）。
+   * 同一个动作既热身又正式＝热身区一张卡、正式区一张卡。和动作库的热身用途（warmParts）无关：那个只管选动作时好找。
+   */
+  warm?: boolean;
   // ✅ 新增：动作的具体训练时间
   exerciseTime?: string; // ISO 8601 格式
   

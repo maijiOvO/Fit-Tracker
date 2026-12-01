@@ -111,7 +111,7 @@ const TapLogPage: React.FC<{ isCn: boolean }> = ({ isCn }) => {
   );
 };
 
-type View = 'main' | 'backup' | 'export' | 'import' | 'taps';
+type View = 'main' | 'backup' | 'export' | 'import' | 'taps' | 'follow';
 
 export const PrefsSheet: React.FC<PrefsSheetProps> = ({
   open,
@@ -145,6 +145,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
     export: t('导出', 'Export'),
     import: t('导入', 'Import'),
     taps: t('点按记录', 'Tap log'),
+    follow: t('带动后面的组', 'Carry to later sets'),
   };
 
   const theme = useTheme();
@@ -159,7 +160,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
   // 工作台上进行中的那场撤销时保留，不算进「会一起丢掉」的条数
   const { workouts, currentWorkout } = useWorkoutContext();
   const liveId = currentWorkout.id;
-  const { pinCardioMetrics, resolveName } = useExercisePrefs();
+  const { pinCardioMetrics, resolveName, exerciseMetricConfigs } = useExercisePrefs();
   useEffect(() => {
     if (!open) return;
     let alive = true;
@@ -226,6 +227,21 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
     { v: 'off', label: t('总有动效', 'Always') },
     { v: 'on', label: t('减弱', 'Reduce') },
   ];
+  /**
+   * 改一组带动后面的组（2026-11-30 用户定）：每个记录项自己开关，规则见 workbench.applySetUpdate。
+   * 自建记录项取定义过的、哪个动作在记的、已经打开的三处的并集。
+   */
+  const followOpts = [
+    { v: 'weight', label: t('重量', 'Weight'), sub: t('保持差值：这组 +5，后面的组都 +5', 'Keeps the gaps: +5 here, +5 on every later set') },
+    { v: 'reps', label: t('次数', 'Reps') },
+    { v: 'duration', label: t('时长', 'Time') },
+    { v: 'distance', label: t('距离', 'Distance') },
+    { v: 'speed', label: t('速度', 'Speed') },
+    ...[...new Set([...Object.keys(appPrefs.metricDefs), ...Object.values(exerciseMetricConfigs).flat(), ...appPrefs.followMetrics])]
+      .filter(k => k.startsWith('custom_'))
+      .map(k => ({ v: k, label: k.slice('custom_'.length) })),
+  ];
+  const followOn = followOpts.filter(o => appPrefs.followMetrics.includes(o.v)).length;
   const cardioOpts: Opt<string>[] = [
     { v: 'duration', label: t('时长', 'Time') },
     { v: 'distance', label: t('距离', 'Distance') },
@@ -321,6 +337,27 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
           className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar px-4 pt-2 space-y-8"
           style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 40px)' }}
         >
+          {view === 'follow' && (
+            <>
+              <p className="px-1 pb-2 text-label text-secondary" data-testid="prefs-follow-note">
+                {t(
+                  '改一组时，后面未做、未手改的组跟着变。重量保持差值，其余项只带动数值相同的组。',
+                  'For each metric turned on, editing a set also changes later sets of the same exercise that are not done yet and were not edited by hand. Weight keeps the gaps; the others only carry to sets that had the same value.',
+                )}
+              </p>
+              <Group>
+                {followOpts.map(o => (
+                  <Toggle
+                    key={o.v}
+                    name={o.label}
+                    on={appPrefs.followMetrics.includes(o.v)}
+                    onChange={on => changeAppPrefs({ followMetrics: on ? [...appPrefs.followMetrics, o.v] : appPrefs.followMetrics.filter(x => x !== o.v) })}
+                    testId={`prefs-follow-${o.v}`}
+                  />
+                ))}
+              </Group>
+            </>
+          )}
           {view === 'main' && (
             <>
               <Group title={t('单位与记录', 'Units & logging')}>
@@ -373,6 +410,12 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
                     testId="prefs-cardio"
                   />
                 </Stack>
+                <Go
+                  name={t('改一组带动后面的组', 'Carry edits to later sets')}
+                  value={followOn ? t(`${followOn} 项`, `${followOn} on`) : t('关', 'Off')}
+                  onClick={() => setView('follow')}
+                  testId="prefs-open-follow"
+                />
                 <Go name={t('动作库与标签', 'Library & tags')} onClick={onOpenLibrary} testId="prefs-open-library" />
               </Group>
 

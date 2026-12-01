@@ -19,7 +19,7 @@
 import type { Exercise, SetLog, SubSetLog, WorkoutSession } from '../../types';
 import { fromSignedKg, setSign, signedKg } from './load';
 import { segmentName } from './nameSegments';
-import { setActedOn, setHasValue } from './setValues';
+import { isValueKey, setActedOn, setHasValue } from './setValues';
 
 const isPending = (s: SetLog): boolean => !!s.ghost;
 
@@ -49,7 +49,23 @@ export function refillDraft(sets: SetLog[], fill: SetLog[]): SetLog[] {
   return sets.flatMap((s, i) => (setActedOn(s) ? [s] : fill[i] ? [fill[i]] : []));
 }
 
-/** 把交替组成员挪到一起（以第一个成员的位置为准），只剩一个成员的组拆掉 */
+const setWarm = (e: Exercise, warm: boolean): Exercise => {
+  if (!!e.warm === warm) return e;
+  const { warm: _w, ...rest } = e;
+  return (warm ? { ...rest, warm: true } : rest) as Exercise;
+};
+
+/** 热身区的卡排在最前（区内顺序不变）；已经排好的回同一个数组 */
+export function warmFirst(exs: Exercise[]): Exercise[] {
+  const cut = exs.findIndex(e => !e.warm);
+  if (cut < 0 || !exs.slice(cut).some(e => e.warm)) return exs;
+  return [...exs.filter(e => e.warm), ...exs.filter(e => !e.warm)];
+}
+
+/**
+ * 把交替组成员挪到一起（以第一个成员的位置为准），只剩一个成员的组拆掉；
+ * 交替组整组在一个区（跟第一个成员），热身区的卡排在最前。
+ */
 export function normalizeGroups(exs: Exercise[]): Exercise[] {
   const count = new Map<string, number>();
   for (const e of exs) if (e.altGroup) count.set(e.altGroup, (count.get(e.altGroup) ?? 0) + 1);
@@ -67,9 +83,31 @@ export function normalizeGroups(exs: Exercise[]): Exercise[] {
     }
     if (placed.has(e.altGroup)) continue;
     placed.add(e.altGroup);
-    out.push(...cleaned.filter(x => x.altGroup === e.altGroup));
+    out.push(...cleaned.filter(x => x.altGroup === e.altGroup).map(x => setWarm(x, !!e.warm)));
   }
-  return out;
+  return warmFirst(out);
+}
+
+/** 热身区有几张卡（交替组算一张）＝位置条上分界线排第几 */
+export function warmCardCount(exs: Exercise[]): number {
+  const m = byId(exs);
+  return buildCards(exs).filter(c => m.get(c.exIds[0])?.warm).length;
+}
+
+/**
+ * 拖动排序（§12.7）：from / to 是位置条上的行号 —— 每张卡一行，热身卡之后多一行分界线。
+ * 卡落在分界线上面就进热身区，下面就回正式区（交替组整组一起）；分界线自己拖不动。
+ */
+export function moveCard(exs: Exercise[], from: number, to: number): Exercise[] {
+  const m = byId(exs);
+  const cs = buildCards(exs);
+  const cut = warmCardCount(exs);
+  const order: (WorkbenchCard | null)[] = [...cs.slice(0, cut), null, ...cs.slice(cut)];
+  const [moved] = order.splice(from, 1);
+  if (!moved) return exs;
+  order.splice(to, 0, moved);
+  const line = order.indexOf(null);
+  return order.flatMap((c, i) => (c ? c.exIds.map(id => setWarm(m.get(id)!, i < line)) : []));
 }
 
 export function buildCards(exs: Exercise[]): WorkbenchCard[] {
@@ -285,16 +323,23 @@ export function tapSetNumEditing(exs: Exercise[], r: RowRef): TapResult {
  *     逐键平移会让下面的档一路跳，减到 0 以下还会被截掉，差值就丢了。
  *   - followFrom：打完（离开输入框 / 回车）。按「聚焦时的值 → 现在的值」的总差值平移一次。
  *     sub 是递减档下标，不写＝母组。
+ *   - followVal：重量以外的格子打完。按「聚焦时的值 → 现在的值」带一次后面的组（打 12 会先经过 1，逐键带会把原来是 1 的组吸进来）。
  * 横拖和 ±5 每档都是小步，不带标记，逐档实时带。
  */
 export type SetUpdate = Partial<SetLog> & {
   holdFollow?: boolean;
   followFrom?: { kg: number; sub?: number };
+  followVal?: { key: string; from: number };
 };
 
 /**
- * 改一组的值：**只改这一组，别的组一律不变**（2026-11-23 用户定，真机练下来改一组带动后面几组反而要逐组改回去）。
- * 被否过的两版：重量保持差值带动后面没改过的组（10-15，为的是上次留下的金字塔整体平移）、次数原值相同才带（11 月已先去掉）。
+ * 改一组的值：默认**只改这一组，别的组一律不变**（2026-11-23 用户定，真机练下来改一组带动后面几组反而要逐组改回去）。
+ * 首选项里按记录项打开「带动后面的组」（2026-11-30 用户定，follow＝打开了的记录项的键）之后，这个动作里后面
+ * 「在指针下面、这一格没手改过」的组跟着变，跟着变的不记 touched：
+ *   - 重量：保持差值，这组 +5 后面都 +5，原值不同的也跟（金字塔整体平移），各自带着自己的递减档；空着的组（0）不跟。
+ *   - 次数、时长、距离、速度、自建记录项：原值和这组改之前一样才跟。
+ *   - 改的是做完的组、它后面还有做完的组时一律不跟（回头改组 1 的手误不该带着组 3、4 挪）。
+ *   - 改某一档递减、只换号（辅助 ⇄ 负重）不带后面的组。
  *
  * 同一组里的递减链仍然保持差值：
  *   - 母组重量变了，它自己的递减档一起挪（60→55→50 改成 70 → 70→65→60）；档上手改过的重量不动。
@@ -308,8 +353,8 @@ export type SetUpdate = Partial<SetLog> & {
  */
 export type SnapFor = (ex: Exercise) => ((kgSigned: number) => number) | null;
 
-export function applySetUpdate(exs: Exercise[], r: RowRef, raw: SetUpdate, snapFor?: SnapFor): Exercise[] {
-  const { holdFollow, followFrom, ...updates } = raw;
+export function applySetUpdate(exs: Exercise[], r: RowRef, raw: SetUpdate, snapFor?: SnapFor, follow?: ReadonlySet<string>): Exercise[] {
+  const { holdFollow, followFrom, followVal, ...updates } = raw;
   return exs.map(e => {
     if (e.id !== r.exId) return e;
     const snap = snapFor?.(e) ?? undefined;
@@ -337,12 +382,38 @@ export function applySetUpdate(exs: Exercise[], r: RowRef, raw: SetUpdate, snapF
     const sets = [...e.sets];
     sets[i] = edited;
 
-    // 打完结算：值已经在打字时写进去了，这里只按总差值带这一组自己的递减档
+    // 带动后面的组（见上）：只动在指针下面、这一格没手改过的
+    const frozen = !before.ghost && e.sets.slice(i + 1).some(x => !x.ghost);
+    const carries = (key: string) => !!follow?.has(key) && !frozen;
+    const carryWeight = (shift: number, signed: boolean, snapF?: (kg: number) => number) => {
+      if (!shift || !carries('weight')) return;
+      for (let k = i + 1; k < sets.length; k++) {
+        const s = sets[k];
+        if (!s.ghost || s.touched?.weight || (!signed && !(Number(s.weight) > 0) && s.want === undefined)) continue;
+        sets[k] = shiftSubs(shiftRow(s, shift, e, signed, undefined, snapF), s, shift, e, signed, snapF);
+      }
+    };
+    const valueOf = (s: SetLog, key: string) => Number((s as unknown as Record<string, unknown>)[key]) || 0;
+    const carryValue = (key: string, from: number) => {
+      const to = valueOf(edited, key);
+      if (from === to || !carries(key)) return;
+      for (let k = i + 1; k < sets.length; k++) {
+        const s = sets[k];
+        if (s.ghost && !s.touched?.[key] && valueOf(s, key) === from) sets[k] = { ...s, [key]: to };
+      }
+    };
+    if (followVal) {
+      carryValue(followVal.key, followVal.from);
+      return { ...e, sets };
+    }
+
+    // 打完结算：值已经在打字时写进去了，这里只按总差值带这一组自己的递减档（和后面的组）
     if (followFrom) {
       if (followFrom.sub === undefined) {
         const signed = !!edited.bodyweightMode;
         const kg = rowKg(signed, edited, e);
         sets[i] = shiftSubs(edited, edited, kg - followFrom.kg, e, signed, typedSnap(snap, kg), followFrom.kg);
+        carryWeight(kg - followFrom.kg, signed, typedSnap(snap, kg));
       } else {
         const j = followFrom.sub;
         const sub = edited.subSets?.[j];
@@ -362,6 +433,8 @@ export function applySetUpdate(exs: Exercise[], r: RowRef, raw: SetUpdate, snapF
     const signedUpd = updates.bodyweightMode !== undefined;
     const shift = 'weight' in updates && !holdFollow ? rowKg(signedUpd, edited, e) - rowKg(signedUpd, before, e) : 0;
     if (shift) sets[i] = shiftSubs(edited, before, shift, e, signedUpd, snap);
+    carryWeight(shift, signedUpd, snap);
+    if (!holdFollow) for (const key of Object.keys(updates)) if (key !== 'weight' && isValueKey(key)) carryValue(key, valueOf(before, key));
     if (signedUpd && !('weight' in updates)) {
       // 只换号：自己的递减档保持差值跟过去（辅助 20 → 辅助 25 换成负重 20 → 负重 15），不是留在原地差出 45
       sets[i] = shiftSubs(edited, before, signedKg(edited, e) - signedKg(before, e), e, true, snap);
@@ -804,27 +877,6 @@ export function hasUserInput(exercises: Exercise[] | undefined): boolean {
   return (exercises ?? []).some(ex =>
     (ex.sets ?? []).some(s => !s.ghost || s.toFailure || touched(s.touched) || (s.subSets ?? []).some(sub => touched(sub.touched))),
   );
-}
-
-/**
- * 结束时的计数（上架审查 C20）：sets＝会入册的组数（和 recordedExercises 同一判定），below＝其中还在指针下面的组
- * （填了数、没点组号）。below > 0 时结束前问一句：全部保存，还是只存到指针（2026-11-24 用户定）。
- */
-export function recordTally(exercises: Exercise[] | undefined): { sets: number; below: number } {
-  let sets = 0;
-  let below = 0;
-  for (const ex of exercises ?? [])
-    for (const s of ex.sets ?? []) {
-      if (!willRecord(s)) continue;
-      sets++;
-      if (s.ghost) below++;
-    }
-  return { sets, below };
-}
-
-/** 只存到指针：每张卡只留指针以上的组（ghost=false）；交给 recordedExercises 后，一组都不剩的动作整个不入册 */
-export function upToPointer(exercises: Exercise[] | undefined): Exercise[] {
-  return (exercises ?? []).map(ex => ({ ...ex, sets: (ex.sets ?? []).filter(s => !s.ghost) }));
 }
 
 /** 结束训练：剥掉工作台标记；只剩一个成员的交替组拆掉 */

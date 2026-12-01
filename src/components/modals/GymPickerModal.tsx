@@ -5,15 +5,15 @@
  * 选中即落定关闭：这是个一击操作，不配确认按钮。
  *
  * 每个馆一行「编辑」：这个馆用公斤片还是磅片、有哪些片、龙门架 / 器械 / 哑铃一档多重。
- * 可以反复进（2026-10-18 用户定）。底部「新的馆…」：起名 + 填档案，存好就用这个馆。
+ * 可以反复进（2026-10-18 用户定）。底部「新建馆…」：起名 + 填档案，存好就用这个馆。
  * 已有的馆可以改名（2026-10-21 用户要的）：馆名记在每一场历史训练和这个馆每台器械的设置上，
  * 改名时一起改（App 的 onSaveProfile + services/appPrefs.ts renameGymIn；历史训练整批写、被杀能续见 services/gymRename.ts），按馆比的纪录照样连得上。
  * 改成已有的另一个馆的名字直接拦下，不做合并；新名字也不能带半角「|」（gymNameIssue）。没有删除（2026-10-21 用户定：正式版不做）。
  *
  * 开练先选馆（startMode，2026-10-21 用户定）：开新的一场先问「这场在哪个馆练」，选了 / 存了才开；
- * 一个馆都没有就直接进「新的馆」表单（新用户不用先去别处设馆）。关掉＝这次不开练。
- * 档案表单里有没存的改动时，点遮罩 / 返回键 / × 不关（提示一句），只有表单自己的「回到馆列表 / 先不练了」才放弃改动。
- * 核对单位页上返回键 / × ＝「← 回去接着改」：退回表单，草稿原样。
+ * 一个馆都没有就直接进「新建馆」表单（新用户不用先去别处设馆）。关掉＝这次不开练。
+ * 档案表单上返回键 / × 同「回到馆列表 / 先不练了」：直接走，没存的改动不留、不问（2026-11-29 用户定）。
+ * 核对单位页上返回键 / × ＝「← 返回修改」：退回表单，草稿原样。
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, MapPin, Plus } from 'lucide-react';
@@ -21,9 +21,11 @@ import { Language } from '../../../types';
 import { translations } from '../../../translations';
 import { Modal } from '../Modal';
 import { gymNameIssue, normalizeGym } from '../../utils/gyms';
-import { ADDON_EACH_MAX, ADDON_MAX, DEFAULT_FIXED_BAR_INC, DEFAULT_KETTLEBELL_INC, defaultProfile, distinctRigs, INC_CHOICES, RIG_STEPS, rigInUnit, rigsOf, rigsPatch, sameSpec, withPlateUnit, type GymProfile, type IncSpec, type Rig } from '../../utils/loadable';
+import { ADDON_EACH_MAX, ADDON_MAX, addonKey, DEFAULT_FIXED_BAR_INC, DEFAULT_KETTLEBELL_INC, defaultProfile, distinctRigs, INC_CHOICES, RIG_STEPS, rigInUnit, rigsOf, rigsPatch, sameSpec, withPlateUnit, type GymProfile, type IncSpec, type Rig } from '../../utils/loadable';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
+import { useUiOverlay } from '../../contexts/UiOverlayContext';
+import { keyedPatch } from '../../../services/appPrefs';
 import { rigLabel } from '../PlateGlyph';
 import { ScrubNumber, listStepFn } from '../ScrubNumber';
 
@@ -51,7 +53,7 @@ interface GymPickerModalProps {
   unit?: string;
   /** 存档案。isNew：新的馆（存好就用它）；renamedFrom：这次把它从这个名字改了过来 */
   onSaveProfile: (name: string, profile: GymProfile, isNew: boolean, renamedFrom?: string) => void;
-  /** 开练前选馆：标题改问「这场在哪个馆练」，没有馆就直接开「新的馆」表单，表单关掉就整个关掉 */
+  /** 开练前选馆：标题改问「这场在哪个馆练」，没有馆就直接开「新建馆」表单，表单关掉就整个关掉 */
   startMode?: boolean;
 }
 
@@ -74,9 +76,6 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
   const isCn = lang === Language.CN;
   /** 正在编辑的馆：null＝列表；''＝新的馆 */
   const [editing, setEditing] = useState<string | null>(null);
-  /** 表单里有没存的改动（GymProfileForm 报上来）；有的话点遮罩 / 返回键 / × 不关，表单里提示一句 */
-  const dirtyRef = useRef(false);
-  const [nudge, setNudge] = useState(false);
   /** 表单停在核对单位页时报上来的「退回表单」；返回键 / × 先走它 */
   const reviewBackRef = useRef<(() => void) | null>(null);
 
@@ -87,7 +86,6 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
   useEffect(() => {
     if (open) setEditing(formOnly ? '' : null);
   }, [open]);
-  useEffect(() => setNudge(false), [editing]);
 
   const commit = (gym: string | undefined) => {
     onPick(gym);
@@ -105,18 +103,16 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
     return (
       <Modal
         isOpen={open}
-        // 返回键 / ×：在核对单位页上＝「← 回去接着改」；在表单上有没存的改动就留着提示一句
-        // （表单的草稿在 GymProfileForm 里，一关就没了），没改过同「回到馆列表」
+        // 返回键 / ×：在核对单位页上＝「← 返回修改」；在表单上同「回到馆列表」
         onClose={() => {
           if (reviewBackRef.current) reviewBackRef.current();
-          else if (dirtyRef.current) setNudge(true);
           else leaveForm();
         }}
         title={editing ? (isCn ? `「${editing}」的器材` : `${editing} · gear`) : isCn ? '新的馆' : 'New gym'}
         size="sm"
         variant="sheet"
         layer="modal-2"
-        // 不给下拉关：拉走时面板先划出去，有草稿时 onClose 只是提示、并不关，面板就停在屏幕外下不来；点背景也不关
+        // 不给下拉关：拉走时面板先划出去，在核对单位页上 onClose 只是退回表单、并不关，面板就停在屏幕外下不来；点背景也不关
         dismissOnScrim={false}
         testId="gym-profile"
       >
@@ -126,13 +122,9 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
           initial={profiles[editing] ?? defaultProfile(unit === 'lbs' ? 'lbs' : 'kg')}
           taken={allGyms}
           onBack={leaveForm}
-          onDirty={d => {
-            dirtyRef.current = d;
-          }}
           onReview={back => {
             reviewBackRef.current = back;
           }}
-          unsavedHint={nudge}
           starting={formOnly}
           onSave={(name, p) => {
             onSaveProfile(name, p, !editing, editing && name !== editing ? editing : undefined);
@@ -217,7 +209,7 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
           data-testid="gym-new"
         >
           <Plus size={15} strokeWidth={2.5} className="flex-shrink-0" />
-          {isCn ? '新的馆…' : 'New gym…'}
+          {isCn ? '新建馆…' : 'New gym…'}
         </button>
       </div>
     </Modal>
@@ -228,7 +220,7 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
 
 /**
  * 这个馆存下来的刻度（gymRigs）：配重片形式（2026-11-18，loadable.rigListKey，全馆一份）和哑铃 / 壶铃 / 固定杠铃的「台」。
- * 点一行展开就地改（2026-11-24 用户定：药丸上看得到的数这里都能改——最轻一格、每格 / 每档、单位、加片）；
+ * 点一行展开就地改（2026-11-24 用户定：药丸上看得到的数这里都能改——最轻一格、每格 / 每档、单位）；
  * 别的动作还在用的形式在动作卡上删不掉（那里只是「这个动作不用了」），要删到这里来。
  * 改和删都立刻生效（不跟着表单的「保存」）：用着它的动作下次取整就按新的；删了的回到馆默认。
  * 「台」带自己的单位、档案那几行管不到它，所以也列在这里（lb 馆里一台 kg 的固定杠铃只能在这儿看见）。
@@ -238,9 +230,57 @@ const KIND_NAME: Record<string, { cn: string; en: string }> = {
   '~bell': { cn: '壶铃', en: 'Kettlebells' },
   '~fixed': { cn: '固定杠铃', en: 'Fixed barbells' },
 };
+/**
+ * 这个馆的加片（2026-11-30 用户定，loadable.AddonSpec）：另挂在配重片摞子上的小片，全馆的配重片动作共用一份，
+ * 每个动作挂几块在动作卡上拨。和存的形式一样立刻生效（不跟着表单的「保存」）；单位没设过时跟片子的单位。
+ */
+const GymAddon: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> = ({ gym, isCn, plateUnit }) => {
+  const { appPrefs, changeAppPrefs } = useUserSettingsContext();
+  const spec = appPrefs.gymAddons[addonKey(gym)];
+  const u = spec?.u ?? plateUnit;
+  const write = (v: number, n: number) => changeAppPrefs(keyedPatch('gymAddons', addonKey(gym), v > 0 && n > 0 ? { v: Math.round(v * 100) / 100, u, n } : ''));
+  const label = isCn ? '加片每块' : 'Add-on plate';
+  return (
+    <div className="gym-field" data-testid="gym-addon">
+      <span className="text-label text-secondary">{isCn ? '配重片的加片' : 'Add-on plates for stacks'}</span>
+      <div className="gym-row">
+        <span className="text-label text-secondary">{label}</span>
+        <div className="gym-inc-stepper">
+          <ScrubNumber
+            value={spec?.v ?? null}
+            onCommit={n => n !== (spec?.v ?? null) && write(n ?? 0, spec?.n ?? 1)}
+            min={0.1}
+            max={ADDON_EACH_MAX[u]}
+            stepFn={listStepFn(RIG_STEPS)}
+            steps={[1, 2, 3]}
+            allowEmpty
+            placeholder="—"
+            testId="gym-addon-each"
+            ariaLabel={label}
+          />
+          <small className="text-label text-tertiary">{u === 'kg' ? 'kg' : 'lb'}</small>
+        </div>
+      </div>
+      {spec && (
+        <div className="gym-row">
+          <span className="text-label text-secondary">{isCn ? '加片有几块' : 'How many'}</span>
+          <span className="gym-seg" role="group" data-testid="gym-addon-count">
+            {Array.from({ length: ADDON_MAX }, (_, i) => i + 1).map(c => (
+              <button key={c} type="button" className={`min-h-[34px] min-w-[40px] px-3 text-label font-semibold ${spec.n === c ? 'seg-on' : 'text-secondary'}`} aria-pressed={spec.n === c} aria-label={isCn ? `${c} 块` : `${c} plates`} onClick={() => spec.n !== c && write(spec.v, c)}>
+                {c}
+              </button>
+            ))}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+};
+
 const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> = ({ gym, isCn, plateUnit }) => {
   const { appPrefs, changeAppPrefs } = useUserSettingsContext();
   const { getTagName } = useExercisePrefs();
+  const { confirm } = useUiOverlay();
   const [open, setOpen] = useState<string | null>(null);
   const pin = { kind: 'pin' as const };
   const stacks = rigsOf(appPrefs.gymRigs, gym, pin, undefined);
@@ -283,8 +323,27 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
           {r.u !== plateUnit && (isCn ? ' · 和片子的单位不一样' : ' · differs from the plates')}
         </small>
       </button>
-      <button type="button" className="text-label font-semibold text-danger px-2 min-h-[44px]" onClick={onRemove} data-testid="gym-stack-form-remove">
-        {isCn ? '删掉' : 'Delete'}
+      <button
+        type="button"
+        className="text-label font-semibold text-danger px-2 min-h-[44px]"
+        onClick={async () => {
+          // 有动作在用才问：删了它们都回到馆默认，要一个个重新设（2026-11-30 用户定：要大量重复操作才能复原的重置留确认）
+          if (
+            n > 0 &&
+            !(await confirm({
+              message: isCn
+                ? `「${label}」有 ${n} 个动作在用。删掉后这些动作回到馆默认的刻度，要再用得一个个重新设。`
+                : `${n} ${n === 1 ? 'exercise uses' : 'exercises use'} "${label}". Deleting it puts them back on the gym default; you'd have to set each one again.`,
+              confirmLabel: isCn ? '删掉' : 'Delete',
+              danger: true,
+            }))
+          )
+            return;
+          onRemove();
+        }}
+        data-testid="gym-stack-form-remove"
+      >
+        {isCn ? '删除' : 'Delete'}
       </button>
     </div>
   );
@@ -299,12 +358,9 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
             const twins = stacks.filter(x => x.id === r.id || (!x.n && !r.n && sameSpec(x, r)));
             const n = twins.reduce((sum, x) => sum + usedBy(x.id), 0);
             const save = (list: Rig[]) => changeAppPrefs({ gymRigs: rigsPatch(appPrefs.gymRigs, gym, pin, list) });
-            // 显式给 undefined 的键（清掉最轻一格 / 加片）存之前去掉
+            // 显式给 undefined 的键（清掉最轻一格）存之前去掉
             const write = (patch: Partial<IncSpec>) =>
               save(stacks.map(x => (twins.includes(x) ? (Object.fromEntries(Object.entries({ ...x, ...patch }).filter(([, v]) => v !== undefined)) as unknown as Rig) : x)));
-            const each = r.a?.[0] ?? 0;
-            const count = r.a?.length ?? 0;
-            const addons = (w: number, c: number) => write({ a: w > 0 && c > 0 ? Array.from({ length: c }, () => r2(w)) : undefined });
             return (
               <div key={r.id} className="gym-field">
                 {head(r, rigLabel(r, 'pin', isCn), n, () => save(stacks.filter(x => !twins.includes(x))))}
@@ -316,19 +372,6 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
                     </div>
                     {num(isCn ? '最轻一格' : 'Lightest', r.s && r.s > 0 ? r.s : r.v, v => v !== null && v > 0 && write({ s: r2(v) }), r.u, 'gym-rig-start')}
                     {num(isCn ? '每格' : 'Step', r.v, v => v !== null && v > 0 && write({ v: r2(v), ...(r.s && r.s > 0 ? {} : { s: r.v }) }), r.u, 'gym-rig-step')}
-                    {num(isCn ? '加片每块' : 'Add-on plate', each || null, v => (v === null ? addons(0, 0) : addons(v, Math.max(1, count))), r.u, 'gym-rig-addon', { allowEmpty: true, placeholder: '—', max: ADDON_EACH_MAX[r.u] })}
-                    {each > 0 && (
-                      <div className="gym-row">
-                        <span className="text-label text-secondary">{isCn ? '加片有几块' : 'How many'}</span>
-                        <span className="gym-seg" role="group" data-testid="gym-rig-addon-count">
-                          {Array.from({ length: ADDON_MAX }, (_, i) => i + 1).map(c => (
-                            <button key={c} type="button" className={segBtn(count === c)} aria-pressed={count === c} aria-label={isCn ? `${c} 块` : `${c} plates`} onClick={() => count !== c && addons(each, c)}>
-                              {c}
-                            </button>
-                          ))}
-                        </span>
-                      </div>
-                    )}
                   </div>
                 )}
               </div>
@@ -379,9 +422,7 @@ function GymProfileForm({
   taken,
   onBack,
   onSave,
-  onDirty,
   onReview,
-  unsavedHint,
   starting = false,
 }: {
   isCn: boolean;
@@ -391,27 +432,37 @@ function GymProfileForm({
   taken: string[];
   onBack: () => void;
   onSave: (name: string, p: GymProfile) => void;
-  /** 有没有没存的改动（每次变了报一次，卸载时报 false） */
-  onDirty: (dirty: boolean) => void;
   /** 进 / 出核对单位页时报一次：在核对页上给「退回表单」，不在报 null（卸载时也报 null） */
   onReview: (back: (() => void) | null) => void;
-  /** 有改动时想关掉表单：提示一句 */
-  unsavedHint: boolean;
   /** 开练前一个馆都没有、直接进的这张表：存好就开练，退出就是这次先不练 */
   starting?: boolean;
 }) {
   const [p, setP] = useState<GymProfile>(() => JSON.parse(JSON.stringify(initial)));
   const [nm, setNm] = useState(name);
   const [err, setErr] = useState('');
-  /** 点了「存好」：先过一遍单位确认页（2026-11-24 用户定），那里确认了才真的存 */
+  /** 点了「下一步」：先过一遍单位确认页（2026-11-24 用户定），那里确认了才真的存 */
   const [review, setReview] = useState(false);
   useEffect(() => {
     onReview(review ? () => setReview(false) : null);
     return () => onReview(null);
   }, [review]);
 
-  const setUnit = (u: PlateUnit) => {
+  const { confirm } = useUiOverlay();
+  const setUnit = async (u: PlateUnit) => {
     if (p.plateUnit === u) return;
+    // 片子挑过（点掉过、加过自定义片）才问：换单位会清回标准片，重挑得一片片点（2026-11-30 用户定，表单没存也问）
+    const std = defaultProfile(p.plateUnit).plates;
+    const picked = p.plates.length !== std.length || p.plates.some(w => !std.includes(w));
+    if (
+      picked &&
+      !(await confirm({
+        message: isCn
+          ? `换成${u === 'kg' ? '公斤' : '磅'}片，这个馆挑好的片子（点掉的、自定义的）会全部换回${u === 'kg' ? '公斤' : '磅'}的标准片，要重新一片片挑。`
+          : `Switching to ${u === 'kg' ? 'kg' : 'lb'} plates resets the plates you picked here (removed and custom ones) to the standard ${u === 'kg' ? 'kg' : 'lb'} set.`,
+        confirmLabel: isCn ? '换' : 'Switch',
+      }))
+    )
+      return;
     // 片子表重置、跟着馆走的各档一起换单位，单独设成别的单位的那档不动（utils/loadable withPlateUnit）
     setP(withPlateUnit(p, u));
     setCu(u);
@@ -428,11 +479,6 @@ function GymProfileForm({
    */
   const [cw, setCw] = useState('');
   const [cu, setCu] = useState<PlateUnit>(initial.plateUnit);
-  const dirty = nm !== name || cw.trim() !== '' || JSON.stringify(p) !== JSON.stringify(initial);
-  useEffect(() => {
-    onDirty(dirty);
-    return () => onDirty(false);
-  }, [dirty]);
   const cwNum = Number.parseFloat(cw.replace(',', '.'));
   /** 一片最重 PLATE_MAX（馆的单位）；输入框的上限按这片自己的单位换算（kg 馆里填 lb 片最多 220） */
   const customMax = cu === p.plateUnit ? PLATE_MAX : Math.floor(cu === 'lbs' ? PLATE_MAX / KG_PER_LB : PLATE_MAX * KG_PER_LB);
@@ -599,11 +645,12 @@ function GymProfileForm({
           </button>
         )}
         {name && <SavedRigs gym={name} isCn={isCn} plateUnit={p.plateUnit} />}
+        {name && <GymAddon gym={name} isCn={isCn} plateUnit={p.plateUnit} />}
         <button type="button" className="ui-btn-primary w-full min-h-[48px] mt-2" onClick={() => onSave(normalizeGym(nm), p)} data-testid="gym-review-confirm">
-          {name ? (isCn ? '没问题，存好' : 'Looks right, save') : starting ? (isCn ? '没问题，开练' : 'Looks right, start') : isCn ? '没问题，用这个馆' : 'Looks right, use it'}
+          {name ? (isCn ? '保存' : 'Save') : starting ? (isCn ? '保存并开练' : 'Save and start') : isCn ? '保存并使用' : 'Save and use'}
         </button>
         <button type="button" className="w-full min-h-[44px] text-label text-secondary" onClick={() => setReview(false)} data-testid="gym-review-back">
-          {isCn ? '← 回去接着改' : '← Keep editing'}
+          {isCn ? '← 返回修改' : '← Back to edit'}
         </button>
       </div>
     );
@@ -621,7 +668,7 @@ function GymProfileForm({
             setNm(e.target.value);
             setErr('');
           }}
-          placeholder={isCn ? '比如：公司楼下' : 'e.g. Office gym'}
+          placeholder={isCn ? '如：公司楼下' : 'e.g. Office gym'}
           autoComplete="off"
           data-testid="gym-profile-name"
         />
@@ -660,7 +707,7 @@ function GymProfileForm({
                 type="button"
                 aria-pressed
                 onClick={() => togglePlate(w)}
-                aria-label={isCn ? `删掉自定义片 ${fmt(w)}` : `Remove custom plate ${fmt(w)}`}
+                aria-label={isCn ? `删除自定义片 ${fmt(w)}` : `Remove custom plate ${fmt(w)}`}
                 data-testid={`gym-plate-custom-${w}`}
               >
                 {sp && <i className={`plate-${sp.token}`} style={{ height: sp.dia >= 400 ? 22 : 14 }} />}
@@ -674,7 +721,7 @@ function GymProfileForm({
         <span className="text-label text-secondary">
           {isCn ? '加一种片（八角片、自带的微调片…）' : 'Add a plate (odd sizes, your own micro plates…)'}
         </span>
-        {/* 输入框吃剩下的宽度，单位和「加上」按自己的宽度排（原来 fill 的输入框占满整行，lb 被裁、「加上」竖成两行） */}
+        {/* 输入框吃剩下的宽度，单位和「添加」按自己的宽度排（原来 fill 的输入框占满整行，lb 被裁、「添加」竖成两行） */}
         <div className="flex items-center gap-2">
           <div className="flex-1 min-w-0">
             <ScrubNumber
@@ -703,7 +750,7 @@ function GymProfileForm({
             className="flex-none min-h-[36px] px-3 whitespace-nowrap text-label font-semibold text-accent disabled:text-tertiary"
             data-testid="gym-custom-add"
           >
-            {isCn ? '加上' : 'Add'}
+            {isCn ? '添加' : 'Add'}
           </button>
         </div>
         {customIn !== null && cu !== p.plateUnit && (
@@ -717,20 +764,16 @@ function GymProfileForm({
       {inc('cable', isCn ? '龙门架一档' : 'Cable machine step')}
       {inc('machine', isCn ? '固定器械一档' : 'Machine step')}
       {name && <SavedRigs gym={name} isCn={isCn} plateUnit={p.plateUnit} />}
+        {name && <GymAddon gym={name} isCn={isCn} plateUnit={p.plateUnit} />}
       {inc('dumbbell', isCn ? '哑铃一档' : 'Dumbbell step')}
       {inc('kettlebell', isCn ? '壶铃一档' : 'Kettlebell step')}
       {inc('fixedBar', isCn ? '固定杠铃一档' : 'Fixed barbell step')}
       {err && <p className="text-label text-warning">{err}</p>}
-      {unsavedHint && dirty && !err && (
-        <p className="text-label text-warning" data-testid="gym-profile-unsaved">
-          {isCn ? '改动还没存' : 'Unsaved changes'}
-        </p>
-      )}
       <button type="button" className="ui-btn-primary w-full min-h-[48px] mt-2" onClick={save} data-testid="gym-profile-save">
-        {name ? (isCn ? '存好' : 'Save') : starting ? (isCn ? '存好，开练' : 'Save and start') : isCn ? '存好，用这个馆' : 'Save and use it'}
+        {isCn ? '下一步' : 'Next'}
       </button>
       <button type="button" className="w-full min-h-[44px] text-label text-secondary" onClick={onBack}>
-        {starting ? (isCn ? '先不练了' : 'Not now') : isCn ? '← 回到馆列表' : '← Back to gyms'}
+        {starting ? (isCn ? '取消' : 'Cancel') : isCn ? '← 回到馆列表' : '← Back to gyms'}
       </button>
     </div>
   );

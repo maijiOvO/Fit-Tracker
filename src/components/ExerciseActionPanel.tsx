@@ -27,6 +27,7 @@ import { regionList } from '../utils/exerciseAttrs';
 import { recordedNames } from '../utils/metricDefaults';
 import { ExerciseAttrFields, type AttrValue } from './ExerciseAttrFields';
 import { hasRegionSection } from './RegionChooser';
+import { NameEdit } from './NameEdit';
 
 interface Props {
   ex: ExerciseDefinition;
@@ -160,17 +161,17 @@ export const ExerciseActionPanel: React.FC<Props> = ({
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-center gap-2">
-          <input
-            className="ui-input flex-1 min-w-0 font-semibold"
-            value={draft}
-            onChange={e => setDraft(e.target.value)}
-            onKeyDown={e => {
-              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-            }}
-            onBlur={commitRename}
-            aria-label={isCn ? '动作名称' : 'Exercise name'}
-            data-testid="action-panel-name"
-          />
+          <NameEdit isCn={isCn} className="flex-1">
+            <input
+              className="ui-input flex-1 min-w-0 font-semibold"
+              value={draft}
+              onChange={e => setDraft(e.target.value)}
+              onBlur={commitRename}
+              enterKeyHint="done"
+              aria-label={isCn ? '动作名称' : 'Exercise name'}
+              data-testid="action-panel-name"
+            />
+          </NameEdit>
           <button
             type="button"
             onClick={() => toggleStarExercise(name)}
@@ -253,7 +254,7 @@ export const ExerciseActionPanel: React.FC<Props> = ({
               return (
                 <div className="rounded-card border border-divider bg-card p-2 space-y-1.5" data-testid="merge-panel">
                   <div className="px-1 text-xs font-medium text-tertiary">
-                    {isCn ? `「${name}」并入哪个动作？并入后是它的一个做法，历史和纪录一起带过去` : `Merge "${name}" into which exercise? It becomes a variant there; history and records move with it.`}
+                    {isCn ? `「${name}」并入哪个动作？并入后成为它的一个做法，历史一并带过去` : `Merge "${name}" into which exercise? It becomes a variant there; history and records move with it.`}
                   </div>
                   <div className="relative">
                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-tertiary" />

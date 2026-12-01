@@ -125,32 +125,10 @@ async function acceptAppConfirm(page) {
   await dlg.waitFor({ state: 'detached', timeout: 5_000 });
 }
 
-/**
- * 训练页「结束训练」（2026-10-26 起不弹确认框）：同一键点两下 —— 第一下只上膛（按钮变「再点一次结束」、data-armed），
- * 第二下才结束。第一下弹了任何对话框都算回退到老行为。
- */
-/**
- * 结束训练。pick：指针没到底时（有填了数没点组号的组）弹「全部保存 / 只存到指针」，按它选；默认全部保存（录入了就算练了）。
- * 指针到底时不弹。返回弹没弹（上架审查 C20）。
- */
-async function endWorkout(page, pick = 'all') {
-  const btn = page.locator('[data-testid="finish-button"]');
-  await btn.click();
-  await page.locator('[data-testid="finish-button"][data-armed="true"]').waitFor({ timeout: 3_000 });
-  if (await page.locator('[role="dialog"]').isVisible().catch(() => false)) throw new Error('ending a workout should arm the button, not open a dialog');
-  await btn.click();
-  const choice = page.locator(`[data-testid="${pick === 'all' ? 'finish-save-all' : 'finish-save-to-pointer'}"]`);
-  const asked = await choice.waitFor({ timeout: 1_500 }).then(() => true, () => false);
-  if (asked) await choice.click();
-  return asked;
-}
-
-/** 点确认框里指定文案的那个按钮（确认 / 取消都走这里） */
-async function clickAppConfirm(page, labelRe) {
-  const dlg = page.locator('[role="dialog"]');
-  await dlg.waitFor({ state: 'visible', timeout: 5_000 });
-  await dlg.locator('button').filter({ hasText: labelRe }).last().click();
-  await dlg.waitFor({ state: 'detached', timeout: 5_000 });
+/** 训练页「结束训练」：点一下就结束，不弹任何对话框（2026-11-29 用户定）。弹了就算回退到老行为 */
+async function endWorkout(page) {
+  await page.locator('[data-testid="finish-button"]').click();
+  if (await page.locator('[role="dialog"]').isVisible().catch(() => false)) throw new Error('ending a workout should not open a dialog');
 }
 
 /**
@@ -198,7 +176,6 @@ async function backAndDiscard(page) {
       page.locator('[data-testid^="timeline-session-"]').evaluateAll(els => els.map(e => e.getAttribute('data-testid')).filter(t => t !== 'timeline-session-menu'));
     const before = new Set(await cardIds());
     await page.locator('[data-testid="in-progress-end"]').click();
-    await clickAppConfirm(page, /^(放弃|Discard|结束训练|End workout|全部保存|Save all)/);
     const colo = page.locator('[data-testid="workout-colophon"]');
     if (await colo.waitFor({ state: 'visible', timeout: 2_000 }).then(() => true, () => false)) {
       await colo.click();
@@ -250,7 +227,6 @@ async function resetHome(page) {
   const row = page.locator('[data-testid="in-progress"]');
   if (await row.isVisible().catch(() => false)) {
     await page.locator('[data-testid="in-progress-end"]').click();
-    await clickAppConfirm(page, /^(放弃|Discard|结束训练|End workout|全部保存|Save all)/);
     if (await colo.isVisible().catch(() => false)) await colo.click();
   }
 }
@@ -716,7 +692,7 @@ const SEEDED = {
   // 看历史、改旧训练：
   //  set-number-all-one：时间线展开后组号是 1、2、3，不是 1、1、1
   //  datepicker-stale-initial：打开日期选择器不动直接确定，日期不能变（编辑态不亮「已修改」）
-  //  edit-history-*：改的是草稿 —— 没改保存键灰着、改了不落库、进程被杀后重开回到编辑页（C28）、「放弃修改」真的丢；
+  //  edit-history-*：改的是草稿 —— 没改保存键灰着、改了不落库、进程被杀后重开回到编辑页（C28）、返回＝放弃、真的丢；
   //  「保存修改」才写库，不动日期和 finishedAt、不出刊末页（否则 10 分钟内开练会被问「继续」这场旧训练）
   'seeded-history-edit': async ({ page, card, toDashboard, menuOn, remoteWorkout, dismissToasts, remote, quiesce }) => {
     // 后面「启动接回还没落定就点开练」那一段用：带标记重开时，开头一小段时间里读 workouts 表的结果晚 800 ms 才交回，
@@ -800,9 +776,8 @@ const SEEDED = {
     if ((await repsInDb()) !== 10) throw new Error(`restoring the draft wrote it to the db (reps=${await repsInDb()})`);
 
     await page.getByRole('button', { name: /^返回$|^Back$/ }).click();
-    await clickAppConfirm(page, /^(放弃修改|Discard)$/);
     await editPage.first().waitFor({ state: 'detached', timeout: 3_000 });
-    if ((await repsInDb()) !== 10) throw new Error(`「放弃修改」kept the edit (reps=${await repsInDb()})`);
+    if ((await repsInDb()) !== 10) throw new Error(`leaving the edit kept the change (reps=${await repsInDb()})`);
     // 放弃过的草稿下次启动不能复活
     await until(async () => (await draftSlot()) === null, 'the discarded edit draft slot to be deleted');
 
@@ -862,7 +837,6 @@ const SEEDED = {
     if (!(await editPage.first().isVisible())) throw new Error('saving an emptied past workout left the edit page');
     if ((await remoteWorkout(W_DATE.id))?.exercises?.length !== 1) throw new Error('saving an emptied past workout wrote to the db');
     await page.getByRole('button', { name: /^返回$|^Back$/ }).click();
-    await clickAppConfirm(page, /^(放弃修改|Discard)$/);
     await editPage.first().waitFor({ state: 'detached', timeout: 3_000 });
     await dismissToasts();
 
@@ -994,7 +968,7 @@ const SEEDED = {
     await page.getByRole('button', { name: '记录体重', exact: true }).click();
     const dlg = page.getByRole('dialog');
     await dlg.locator('.scrub-num input').fill('176.4');
-    await dlg.getByRole('button', { name: '确定' }).click();
+    await dlg.getByRole('button', { name: '保存' }).click();
     await dlg.waitFor({ state: 'hidden', timeout: 3_000 });
     const logged = ((await remoteSnap())?.weightLogs || []).filter(w => w.id !== 'seed_w1');
     if (logged.length !== 1 || Math.abs(logged[0].weight - 80) > 0.05) throw new Error(`176.4 lbs should reach the remote as one ~80 kg entry, got ${JSON.stringify(logged)}`);
@@ -1040,7 +1014,7 @@ const SEEDED = {
     await page.getByRole('button', { name: '记录体重', exact: true }).click();
     const wDlg = page.getByRole('dialog');
     await wDlg.locator('.scrub-num input').fill('176');
-    await wDlg.getByRole('button', { name: '确定' }).click();
+    await wDlg.getByRole('button', { name: '保存' }).click();
     await wDlg.waitFor({ state: 'detached', timeout: 3_000 });
 
     await page.locator('nav button', { hasText: /训练计划|Plan/ }).click();
@@ -1202,7 +1176,7 @@ const SEEDED = {
     if (await card(wid).count()) throw new Error('emptied workout still shows on the timeline');
     if (await remoteWorkout(wid)) throw new Error('emptied workout still in the snapshot');
 
-    // 点一下加、再点一下取消、底部「完成」关弹层；底稿抄自上次 → 卡头点开看那次的几组
+    // 点一下加一张、再点再加一张（不当成取消）、底部「完成」关弹层；底稿抄自上次 → 卡头点开看那次的几组
     await startWorkout();
     await page.locator('[data-testid="open-picker-sheet"]').click();
     await search.fill('杠铃平板卧推');
@@ -1213,13 +1187,8 @@ const SEEDED = {
     await paceFrom(tapAt, PICK_DEDUPE_MS);
     // 过了去重窗口再数：一下加出两张（pointerup + click 各算一次）这时也该露出来了
     if ((await exCards.count()) !== 1) throw new Error(`one tap should add one card, got ${await exCards.count()}`);
-    await bench.click(); // 再点＝取消本次添加
-    tapAt = Date.now();
-    await until(async () => (await exCards.count()) === 0, 'the second tap to cancel the add');
-    await paceFrom(tapAt, PICK_DEDUPE_MS);
-    if ((await exCards.count()) !== 0) throw new Error(`cancel did not stick: ${await exCards.count()} card(s)`);
-    await bench.click();
-    await until(async () => (await exCards.count()) === 1, 'the third tap to add again');
+    await bench.click(); // 再点＝再加一张
+    await until(async () => (await exCards.count()) === 2, 'the second tap to add a second card');
     await page.locator('[data-testid="picker-done"]').click();
     // 弹层常驻挂载、关了只是移出屏幕 + pointer-events-none，isVisible 看不出来，查类名
     await until(() => page.evaluate(() => !!document.querySelector('[data-testid="picker-sheet"]')?.closest('.pointer-events-none')), 'the sheet to close');
@@ -1234,10 +1203,10 @@ const SEEDED = {
     await dismissToasts();
     await search.fill('');
     await search.fill('E2E自建甲');
-    await sheet.getByRole('button', { name: /创建「E2E自建甲」/ }).click();
+    await sheet.getByRole('button', { name: /新建「E2E自建甲」/ }).click();
     const dlg = page.locator('[role="dialog"]').filter({ has: page.locator('input') }).last();
     await dlg.waitFor({ state: 'visible', timeout: 3_000 });
-    await dlg.getByRole('button', { name: /^(确定|OK)$/ }).click();
+    await dlg.getByRole('button', { name: /^(保存|Save)$/ }).click();
     // 建好＝弹窗关掉；被拒的话弹窗留着
     await dlg.waitFor({ state: 'detached', timeout: 3_000 }).catch(() => {});
     if (await dlg.isVisible().catch(() => false)) throw new Error('create with a deleted name was refused');
@@ -1248,16 +1217,16 @@ const SEEDED = {
     // 卡挂到目标名下（第 17 批审查）
     await search.fill('');
     await search.fill('E2E并入丙');
-    await sheet.getByRole('button', { name: /创建「E2E并入丙」/ }).click();
+    await sheet.getByRole('button', { name: /新建「E2E并入丙」/ }).click();
     await dlg.waitFor({ state: 'visible', timeout: 3_000 });
-    await dlg.getByRole('button', { name: /^(确定|OK)$/ }).click();
+    await dlg.getByRole('button', { name: /^(保存|Save)$/ }).click();
     await dlg.waitFor({ state: 'detached', timeout: 3_000 });
     await until(async () => (await exCards.filter({ hasText: 'E2E并入丙' }).count()) === 1, 'the unmerged card to be added');
     if (await exCards.filter({ hasText: 'E2E目标乙' }).count()) throw new Error('create with an orphan merge name added a card under the target');
     if ((await readLs('fitlog_exercise_overrides'))?.[DEF_ORPHAN.id]?.mergedInto) throw new Error('create with an orphan merge name did not unmerge it');
     await page.locator('[data-testid="picker-sheet-close"]').click();
     await backAndDiscard(page);
-    return `library delete = hide + undo · emptied ${wid} dropped · tap add/cancel · same-name create restores · orphan name unmerges`;
+    return `library delete = hide + undo · emptied ${wid} dropped · tap twice adds twice · same-name create restores · orphan name unmerges`;
   },
 
   // 「继续这场」接回来的训练删光动作，不整场删（用户定）：里面是真正练过的组
@@ -1325,16 +1294,13 @@ const SEEDED = {
     };
     await pick('杠铃平板卧推');
     await pick('哑铃平板卧推');
-    await pick('哈克深蹲');
-    if ((await rows.count()) !== 3) throw new Error(`3 picks should add 3 plan rows, got ${await rows.count()}`);
-    await pick('哈克深蹲');
-    if ((await rows.count()) !== 2) throw new Error(`tapping 哈克深蹲 again should cancel it, got ${await rows.count()} rows`);
+    if ((await rows.count()) !== 2) throw new Error(`2 picks should add 2 plan rows, got ${await rows.count()}`);
     const newName = 'E2E计划新动作';
     await search.fill(newName);
-    await sheet.getByRole('button', { name: new RegExp(`创建「${newName}」`) }).click();
+    await sheet.getByRole('button', { name: new RegExp(`新建「${newName}」`) }).click();
     const dlg = page.locator('[role="dialog"]').filter({ has: page.locator('input') }).last();
     await dlg.waitFor({ state: 'visible', timeout: 3_000 });
-    await dlg.getByRole('button', { name: /^(确定|OK)$/ }).click();
+    await dlg.getByRole('button', { name: /^(保存|Save)$/ }).click();
     await until(async () => (await rows.count()) === 3, 'the created exercise to join the plan').catch(() => {});
     if (!(await rows.nth(2).locator('[data-testid="schedule-exercise-name"]').inputValue()).includes(newName)) throw new Error('created exercise did not join the plan');
     await page.locator('[data-testid="picker-done"]').click();
@@ -1421,13 +1387,12 @@ const SEEDED = {
     const review = page.locator('[data-testid="gym-profile-review"]');
     await review.waitFor({ state: 'visible', timeout: 3_000 });
     if ((await readLs('fitlog_app_prefs'))?.gyms?.[gymName]?.plateUnit !== 'kg') throw new Error('profile saved before the unit review was confirmed');
-    // 核对页上按 ×（和返回键、Esc 同一个 onClose）＝「← 回去接着改」：回到表单、草稿还在、不冒过期的「改动还没存」、什么都没存（审查 C52）。
+    // 核对页上按 ×（和返回键、Esc 同一个 onClose）＝「← 返回修改」：回到表单、草稿还在、不冒过期的「改动还没存」、什么都没存（审查 C52）。
     // review 是表单里的局部状态，弹层的 onClose 看不到它；这层接线下层测不到
     await page.locator('[data-testid="gym-profile"]').getByLabel(/^关闭$|^Close$/).click();
     await review.waitFor({ state: 'detached', timeout: 3_000 });
     await form.waitFor({ state: 'visible', timeout: 3_000 });
     if ((await form.getByRole('button', { name: /^磅片$/ }).getAttribute('aria-pressed')) !== 'true') throw new Error('× on the unit review lost the draft');
-    if (await page.locator('[data-testid="gym-profile-unsaved"]').count()) throw new Error('× on the unit review left a stale "unsaved" hint on the form');
     if ((await readLs('fitlog_app_prefs'))?.gyms?.[gymName]?.plateUnit !== 'kg') throw new Error('× on the unit review saved the profile');
     await page.locator('[data-testid="gym-profile-save"]').click();
     await review.waitFor({ state: 'visible', timeout: 3_000 });
@@ -1634,7 +1599,6 @@ const SEEDED = {
     const gymWidth = () => page.locator('[data-testid="gym-button"]').evaluate(e => e.getBoundingClientRect().width);
     const leave = async () => {
       await page.getByRole('button', { name: /^返回$|^Back$/ }).first().click();
-      if (await page.locator('[role="dialog"]').isVisible().catch(() => false)) await clickAppConfirm(page, /^(放弃修改|Discard)$/);
       await page.locator('nav').first().waitFor({ state: 'visible', timeout: 3_000 });
     };
     const sized = async w => {
@@ -1855,12 +1819,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
         throw new Error('tapping the to-do set under the pointer did not mark it done');
       });
       // 结束写库期间改一组（上架审查 C94）：结束那一行刚交给 IndexedDB，紧接着同步改次数，自动落盘不能把已结束的记录盖回未结束。
-      // 挂在 put 上而不是等时间：修之前必红（finishedAt 为空、次数变成 7）。计划铺的组有数、在指针下面，结束前会问「全部保存」
-      const fin = page.locator('[data-testid="finish-button"]');
-      await fin.click();
-      await page.locator('[data-testid="finish-button"][data-armed="true"]').waitFor({ timeout: 3_000 });
-      await fin.click();
-      await page.locator('[data-testid="finish-save-all"]').waitFor({ timeout: 3_000 });
+      // 挂在 put 上而不是等时间：修之前必红（finishedAt 为空、次数变成 7）。计划铺的组有数、在指针下面，照样入册
       await page.evaluate(() => {
         const put = IDBObjectStore.prototype.put;
         IDBObjectStore.prototype.put = function (...args) {
@@ -1873,7 +1832,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
           }
           return req;
         };
-        document.querySelector('[data-testid="finish-save-all"]').click();
+        document.querySelector('[data-testid="finish-button"]').click();
       });
       await dismissColophon(page);
 
@@ -2164,9 +2123,8 @@ async function mainFlow(browser, escapedRemoteCalls) {
       if (await page.locator('[data-testid="toast"]', { hasText: /已撤销|已重做|Undone|Redone/ }).count()) throw new Error('undo / redo still shows a toast');
 
       // 结束训练 → 首页 → 撤销：那场回到工作台，做完的组还在
-      // 第 2 组是「添加组」手加的、没点做完：指针没到底，结束时要问「全部保存 / 只存到指针」（C20，2026-11-24 用户定）
-      if (!(await endWorkout(page, 'all'))) throw new Error('a filled set below the bookmark should ask: save all or save up to the bookmark');
-      // 选全部保存：有数就入册（willRecord），刊末页数 2 组
+      // 第 2 组是「添加组」手加的、没点做完：有数就入册（willRecord），不问，刊末页数 2 组
+      await endWorkout(page);
       await page.locator('[data-testid="colophon-sets"]').waitFor({ state: 'visible', timeout: 5_000 });
       const colSets = (await page.locator('[data-testid="colophon-sets"]').innerText()).trim();
       if (colSets !== '2') throw new Error(`colophon set count ${colSets}: the hand-added pending set was dropped at finish`);
@@ -2230,7 +2188,8 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await sheet.waitFor({ state: 'visible', timeout: 5_000 });
       await sheet.locator('input[type="text"]').fill('高位下拉');
       await sheet.locator('[data-testid="picker-sheet-exercise"]').first().click();
-      // 点本场已有的那一行＝关弹层、跳到那张卡；卡还在
+      // 点本场已有的那一行＝再加一张；原来记了数的那张还在
+      await page.locator('[data-testid="picker-sheet-close"]').click();
       await until(async () => (await page.locator('[data-testid="ledger-field-weight"] input').count()) > 0, 'the recorded card to stay');
       if ((await page.locator('[data-testid="ledger-field-weight"] input').first().inputValue()) !== '40') throw new Error('the recorded set changed after tapping its row in the picker');
       await backAndDiscard(page);
@@ -2374,17 +2333,21 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await hero.locator('[data-testid="rig-chip"]').first().click();
       await page.waitForTimeout(150);
       if ((await chip.innerText()).trim() !== t1 || (await pick()) !== rig.id) throw new Error(`back to the machine: ${await chip.innerText()}`);
-      // 加片：设置里填每块多重；大图上写着这一组挂了几块，− / ＋ 就是这一组减 / 加一块（没设加片时没有这一枚）
+      // 加片是馆的、不跟着形式走：设置里填每块多重；大图下那一行常驻，写着这一组挂几块，− / ＋ 少挂 / 多挂一块；
+      // 这个动作还没开加片时写「不用」，点 ＋ 就开上（开关存 gymAddonPick）
+      //（馆里没设过时那一行是去设置的入口）
       const addn = hero.locator('[data-testid="hero-addon-count"]');
-      if (await addn.count()) throw new Error('add-on control should be hidden without add-ons');
+      if ((await addn.count()) || !(await hero.locator('[data-testid="hero-addon-unset"]').count())) throw new Error('without add-ons the row should be the setup entry');
       await chip.click();
       const addIn = face.locator('[data-testid="stack-addon-scrub"] input');
       await addIn.fill('1');
       await addIn.press('Enter');
       await page.locator('[data-testid="metric-modal-done"]').click();
       await page.waitForTimeout(200);
-      const stored = async () => Object.entries((await prefs()).gymRigs ?? {}).filter(([k]) => k.startsWith('E2E Gym|'))[0][1][0].a;
-      if (JSON.stringify(await stored()) !== '[1]') throw new Error(`add-on stored: ${JSON.stringify(await stored())}`);
+      const stored = async () => (await prefs()).gymAddons?.['E2E Gym|~addon'];
+      const hung = async () => Object.entries((await prefs()).gymAddonPick ?? {}).filter(([k]) => k.startsWith('E2E Gym|')).map(([, v]) => v).join(',');
+      if (JSON.stringify(await stored()) !== JSON.stringify({ v: 1, u: other, n: 1 })) throw new Error(`add-on stored: ${JSON.stringify(await stored())}`);
+      if ((await chip.innerText()).trim() !== t1) throw new Error(`add-ons should not change the stack chip: ${await chip.innerText()}`);
       const wIn = page.locator('[data-testid="ledger-field-weight"] input').first();
       const wNow = async () => Number(await wIn.inputValue());
       await wIn.click();
@@ -2394,13 +2357,13 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await page.waitForTimeout(150);
       const addDec = hero.locator('[data-testid="hero-addon-dec"]');
       const addInc = hero.locator('[data-testid="hero-addon-inc"]');
-      if (!/0 \/ 1/.test(await addn.innerText()) || !(await addDec.isDisabled())) throw new Error(`on the pin grid: ${await addn.innerText()}`);
+      if (!/不用|off/i.test(await addn.innerText()) || !(await addDec.isDisabled())) throw new Error(`add-ons off: ${await addn.innerText()}`);
       await addInc.click();
       await page.waitForTimeout(150);
-      if ((await wNow()) !== 11 || !/1 \/ 1/.test(await addn.innerText()) || !(await addInc.isDisabled())) throw new Error(`add-on +1: ${await wNow()} / ${await addn.innerText()}`);
+      if ((await wNow()) !== 11 || !/1 \/ 1/.test(await addn.innerText()) || !(await addInc.isDisabled()) || (await hung()) !== '1') throw new Error(`add-on +1: ${await wNow()} / ${await addn.innerText()} / hung ${await hung()}`);
       await addDec.click();
       await page.waitForTimeout(150);
-      if ((await wNow()) !== 10 || !/0 \/ 1/.test(await addn.innerText())) throw new Error(`add-on −1: ${await wNow()} / ${await addn.innerText()}`);
+      if ((await wNow()) !== 10 || !/0 \/ 1/.test(await addn.innerText()) || (await hung()) !== '1') throw new Error(`add-on −1: ${await wNow()} / ${await addn.innerText()} / hung ${await hung()}`);
       const rigNow = async () => Object.entries((await prefs()).gymRigs ?? {}).filter(([k]) => k.startsWith('E2E Gym|'))[0][1][0];
       // 卡上这台换单位再换回，每格还是 15（上架审查 C48）。下层 rigInUnit 的往返测得到，测不到的是接线：
       // setMachineUnit 若把 curSpec 拼的那份（不带换单位前的 was）交出去，切回来就按换算变成 10
@@ -2423,14 +2386,14 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await face.locator(`[data-testid="gym-machine-unit-${other}"]`).click();
       await rigSettled([15, other], 'unit back');
       await page.locator('[data-testid="metric-modal-done"]').click();
-      // 馆档案里存的形式点开就地改（立刻生效）：块数、单位；存之前的单位确认页上也列着它
+      // 馆档案里就地改（立刻生效）：加片一共几块、存的形式的单位；存之前的单位确认页上也列着形式
       await page.locator('[data-testid="gym-button"]').click();
       await page.locator('[data-testid="gym-edit-0"]').click();
       const gform = page.locator('[data-testid="gym-profile-form"]');
       await gform.locator('[data-testid="gym-rig-edit"]').first().click();
-      await gform.locator('[data-testid="gym-rig-addon-count"] button').nth(2).click();
+      await gform.locator('[data-testid="gym-addon-count"] button').nth(2).click();
       await page.waitForTimeout(150);
-      if (JSON.stringify(await stored()) !== '[1,1,1]') throw new Error(`gym form add-on count: ${JSON.stringify(await stored())}`);
+      if ((await stored())?.n !== 3) throw new Error(`gym form add-on count: ${JSON.stringify(await stored())}`);
       await gform.locator('[data-testid="gym-rig-unit"] button').nth(u0 === 'kg' ? 0 : 1).click();
       await page.waitForTimeout(150);
       if ((await rigNow()).u !== u0) throw new Error(`gym form rig unit: ${JSON.stringify(await rigNow())}`);

@@ -150,31 +150,17 @@ const ScheduleEditorModal: React.FC<ScheduleEditorModalProps> = ({
   // ===== 选动作弹层（和训练页同一个，plan-picker-legacy-library） =====
   const [pickerOpen, setPickerOpen] = useState(false);
   const [sessionAdded, setSessionAdded] = useState(0);
-  /** 本次打开里每次点选加出的行 id（按「动作::做法」分组、后进先出）：再点一下＝取消这次添加（同训练页 B2） */
-  const picksRef = useRef<Map<string, string[]>>(new Map());
 
   const openPicker = () => {
-    picksRef.current = new Map();
     setSessionAdded(0);
     setPickerOpen(true);
   };
 
+  // 点一下加一行，再点再加一行（同一个动作排两行是常事）。计划行不记做法：点做法行按动作本身加
   const handlePick = useCallback(
-    (ex: ExerciseDefinition, variantId?: string): boolean => {
-      const key = variantId ? `${ex.id}::${variantId}` : ex.id;
-      const stack = picksRef.current.get(key) ?? [];
-      const prev = stack.pop();
-      if (prev) {
-        setExercises(list => list.filter(e => e.id !== prev));
-        picksRef.current.set(key, stack);
-        setSessionAdded(n => Math.max(0, n - 1));
-        return false;
-      }
-      // 计划行不记做法：点做法小卡按动作本身加
-      stack.push(appendFromLibrary(ex));
-      picksRef.current.set(key, stack);
+    (ex: ExerciseDefinition) => {
+      appendFromLibrary(ex);
       setSessionAdded(n => n + 1);
-      return true;
     },
     [appendFromLibrary],
   );

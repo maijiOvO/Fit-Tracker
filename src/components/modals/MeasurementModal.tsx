@@ -42,10 +42,10 @@ export const MeasurementModal: React.FC<MeasurementModalProps> = ({
       // 标题说清这一下是在干什么：改哪个指标的旧记录 / 给哪个指标记一条 / 建新指标
       title={
         editingMeasurementId
-          ? isCn ? `修改${measureForm.name}` : `Edit ${measureForm.name}`
+          ? isCn ? `编辑${measureForm.name}` : `Edit ${measureForm.name}`
           : nameFixed
             ? isCn ? `记录${measureForm.name}` : `Log ${measureForm.name}`
-            : isCn ? '新指标' : 'New Metric'
+            : isCn ? '新建指标' : 'New metric'
       }
       testId="measure-modal"
       size="sm"
@@ -53,7 +53,7 @@ export const MeasurementModal: React.FC<MeasurementModalProps> = ({
       footer={
         <ModalFooter
           cancelLabel={isCn ? '取消' : 'Cancel'}
-          confirmLabel={translations.confirm[lang]}
+          confirmLabel={translations.save[lang]}
           onCancel={onClose}
           onConfirm={onSubmit}
           confirmDisabled={!measureForm.name.trim() || !measureForm.value.trim() || !measureForm.date}

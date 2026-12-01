@@ -69,7 +69,7 @@ export const BackupRow: React.FC<{ onOpen: () => void }> = ({ onOpen }) => {
         <button type="button" onClick={onOpen} className="flex-1 min-w-0 text-left" data-testid="prefs-open-backup">
           <Name
             name={t('自动备份', 'Auto backup')}
-            sub={<span data-testid="backup-status">{t('未开启 · 卸载会丢全部记录', 'Off · uninstalling loses all records')}</span>}
+            sub={<span data-testid="backup-status">{t('未开启', 'Off')}</span>}
             bad
           />
         </button>
@@ -156,7 +156,7 @@ export const BackupPage: React.FC = () => {
   // 没权限 / 目录没了：「立即备份」只会再失败一次，主按钮换成重选
   const repick = errNewer && needsRepick(status.lastError!.code);
   const head = !folder ? (
-    <Name name={t('未开启', 'Off')} sub={t('卸载会丢全部记录', 'Uninstalling loses all records')} bad />
+    <Name name={t('未开启', 'Off')} sub={t('练完自动备份到所选文件夹', 'Backs up to a folder after each workout')} bad />
   ) : errNewer ? (
     <Name name={t('上次备份失败', 'Last backup failed')} sub={backupErrorText(status.lastError!.code, isCn)} bad />
   ) : (

@@ -19,13 +19,13 @@ import { ExerciseCategory } from '../constants/exercises';
 import { detectPRs, sessionSummary, stampsInUnit, PRHit } from '../utils/prDetect';
 import { prRuleFor, prSetsOf } from '../utils/prRecords';
 import { KG_TO_LBS } from '../constants';
-import { editKey, groupExercises, hasDoneSets, isDefaultTitle, newGroupId, normalizeGroups, recordedExercises, recordTally, refillDraft, toRecorded, upToPointer } from '../utils/workbench';
+import { editKey, groupExercises, hasDoneSets, isDefaultTitle, moveCard as moveCardIn, newGroupId, normalizeGroups, recordedExercises, refillDraft, toRecorded } from '../utils/workbench';
 import { setActedOn, toGhostSets } from '../utils/setValues';
 import { useLoadRounder, roundPrefill } from './useLoadRounder';
 import { plateUnitOf } from '../utils/plates';
 import { useGymScopedPR } from './useLoadKind';
 import { fromSignedKg, signedKg, usesSignedLoad } from '../utils/load';
-import { altPartners, findLastAltGroup, findLastIn, planRowPicks, sourceCards, vsLastSession, type LastHit, type VsSet } from '../utils/prefillSource';
+import { altPartners, findLastAltGroup, findLastIn, isPristineDraftCard, planRowPicks, sourceCards, vsLastSession, type LastHit, type VsSet } from '../utils/prefillSource';
 import { sessionDurationMin } from '../utils/sessionDuration';
 import { cardSourceFor, switchedCardIdentity } from '../utils/liftIdentity';
 import { isBackdated, redateEdited, redateLiveSession, sessionsBefore } from '../utils/sessionDate';
@@ -90,11 +90,8 @@ export interface UseWorkoutMutationsResult {
   /** 刊末页数据。§9：非 PR 日也必须有收尾，所以每次结束训练都会有值。 */
   colophon: ColophonState | null;
   dismissColophon: () => void;
-  /**
-   * 结束训练。askFirst=false：训练页的「确认结束」已经是二次确认，不再弹框；
-   * 首页「进行中 → 结束」那条路（askFirst 默认 true）仍问一句。一组都没做完时两条路都问「放弃？」。
-   */
-  handleFinishWithConfirmation: (askFirst?: boolean) => Promise<void>;
+  /** 结束训练，不问（2026-11-29 用户定）：卡上有数的组全部入册；一组有数的都没有就放弃这场，不留空场在库里。编辑旧训练＝保存修改 */
+  handleFinish: () => Promise<void>;
   /** 训练页顶栏改这场的日期时间：旧训练整场平移（见 redateEdited）；训练中的场挪到那个时刻＝补录（见 redateLiveSession） */
   changeWorkoutDate: (date: Date) => void;
 
@@ -139,14 +136,17 @@ export interface UseWorkoutMutationsResult {
   /** 切换一张卡的练法（第 8 条）；undefined＝标准 */
   switchExerciseVariant: (exerciseId: string, variantId: string | undefined, name?: string) => void;
   /**
-   * 添加动作到当前训练。opts.altGroup：加进这个交替组（交替组卡的「加一个动作」）——
+   * 添加动作到当前训练。opts.altGroup：加进这个交替组（交替组卡的「添加动作」）——
    * 本场已经有这个动作的单独卡片就把那张并进来，已经在组里就不重复加。
    * opts.variantId：直接用这个做法（细分格里点的是某个做法的小卡）。
+   * opts.warm：加进热身区（从弹层的「热身」栏点的）。
    */
   addExerciseToWorkout: (
     ex: { id: string; name: { en: string; cn: string }; category?: ExerciseCategory; exerciseConfig?: any },
-    opts?: { altGroup?: string | null; variantId?: string; altFrom?: LastHit; replaceIds?: string[]; onCreated?: (ids: string[], partnerNames: string[]) => void },
+    opts?: { altGroup?: string | null; variantId?: string; warm?: boolean; altFrom?: LastHit; replaceIds?: string[]; onCreated?: (ids: string[], partnerNames: string[]) => void },
   ) => string;
+  /** 拖动排序落定：from / to 是位置条的行号（workbench.moveCard），拖过分界线就换区 */
+  moveCard: (from: number, to: number) => void;
 }
 
 export function useWorkoutMutations({
@@ -159,7 +159,7 @@ export function useWorkoutMutations({
   const workoutCtx = useWorkoutContext();
   const scheduleCtx = useScheduleContext();
   const settingsCtx = useUserSettingsContext();
-  const { confirm, choose, toast } = useUiOverlay();
+  const { confirm, toast } = useUiOverlay();
   const { resolveName, getActiveMetrics, liftKey, variantsOf, variantIdOf, mergeAliasOf, signedLoadOf, seedMetricsIfUnset, findExerciseDef, exerciseOverrides, exerciseMetricConfigs } = useExercisePrefs();
   /** 「杠铃片」馆档案：底稿按今天的馆和单位就近取整（docs/design-plates.md §3） */
   const rounderFor = useLoadRounder();
@@ -215,7 +215,7 @@ export function useWorkoutMutations({
 
   /**
    * 编辑旧训练：进来时那场的原样（存的是比较键）。工作台上改的是一份深拷贝的草稿，
-   * 库里只在「保存修改」时写（edit-history-cannot-discard）；返回时「放弃修改」就是什么都不写。
+   * 库里只在「保存修改」时写（edit-history-cannot-discard）；返回＝放弃修改，什么都不写。
    * 深拷贝是因为工作台有些改动仍是原地写对象（set-update-mutates-shared-objects），浅拷贝会连 workouts 里的原场次一起改掉。
    */
   const editOriginalRef = useRef<{ id: string; key: string } | null>(null);
@@ -398,22 +398,10 @@ export function useWorkoutMutations({
     }
   }, [currentWorkout.id, refreshFromDb, setActiveTab, setCurrentWorkout, unlinkPlanOf, workoutCtx]);
 
-  /** 结束时卡上一个有数的组都没有：问一句再放弃（「放弃训练」在确认弹窗的例外名单里） */
-  const confirmDiscard = useCallback(async () => {
-    const ok = await confirm({
-      message: isCn ? '还没有填数的组。放弃这场训练？' : 'No sets logged yet. Discard this workout?',
-      confirmLabel: isCn ? '放弃' : 'Discard',
-      cancelLabel: isCn ? '接着练' : 'Keep going',
-      danger: true,
-    });
-    if (ok) await discardCurrentWorkout();
-  }, [confirm, discardCurrentWorkout, isCn]);
-
   /**
    * 结束训练：标记 finishedAt → 写 DB → 清空 workbench → 跳转
    */
-  /** upTo＝只存到指针：指针下面填了数、没点组号的组不入册（结束前用户选的，见 handleFinishWithConfirmation） */
-  const finishWorkout = useCallback(async (upTo = false) => {
+  const finishWorkout = useCallback(async () => {
     setSaveStatus('saving');
 
     try {
@@ -423,17 +411,16 @@ export function useWorkoutMutations({
         return;
       }
 
-      const src = upTo ? { ...currentWorkout, exercises: upToPointer(currentWorkout.exercises) } : currentWorkout;
-      const cleanedExercises = recordedExercises(src.exercises);
+      const cleanedExercises = recordedExercises(currentWorkout.exercises);
 
       if (cleanedExercises.length === 0) {
         setSaveStatus('idle');
-        // 卡上一组有数的都没有：没有可入册的东西。编辑旧训练时只提示；新训练问一句要不要放弃这场（不留空场在库里）
+        // 卡上一组有数的都没有：没有可入册的东西。编辑旧训练时只提示；新训练直接放弃这场（不留空场在库里）
         if (editingWorkoutId) {
           toast(isCn ? '没有组可保存；删整场请去时间线' : 'No sets left to save — delete the whole workout from the timeline', 'info');
           return;
         }
-        await confirmDiscard();
+        await discardCurrentWorkout();
         return;
       }
 
@@ -450,7 +437,7 @@ export function useWorkoutMutations({
       // 计划关联：开练时记在这场上的 fromSchedule 为准（App 被回收后接回来的也认得），ref 兜旧数据
       const scheduleId = currentWorkout.fromSchedule?.scheduleId ?? activeScheduleIdRef.current;
       // 和自动收尾（WorkoutContext.settle*）同一个口径；上面已经判过有可入册的组
-      const finalWorkout = toRecorded(src, { isCn, scheduleId })!;
+      const finalWorkout = toRecorded(currentWorkout, { isCn, scheduleId })!;
 
       // PR 判定必须在写库【之前】算：写完之后 workouts 里就含本场了，
       // 拿它当「历史」会把自己和自己比，永远不可能破纪录。
@@ -471,7 +458,7 @@ export function useWorkoutMutations({
       const isSignedEx = (ex: Exercise) => usesSignedLoad(ex, signedLoadOf(ex));
       const vsLast = pr.stamps.length
         ? []
-        : vsLastSession(finalWorkout.exercises, {
+        : vsLastSession(finalWorkout.exercises.filter(e => !e.warm), {
             keyOf: liftKey,
             findLast: ex =>
               findLastIn(earlier, resolveName, variantIdOf, ex.name, variantIdOf(ex) ?? '', finalWorkout.id,
@@ -545,58 +532,15 @@ export function useWorkoutMutations({
     signedLoadOf,
     variantIdOf,
     gymScoped,
-    confirmDiscard,
+    discardCurrentWorkout,
     exitEditing,
   ]);
 
-  const handleFinishWithConfirmation = useCallback(async (askFirst = true) => {
-    // 卡上有数的组全部入册，不论点没点过组号（2026-11 用户定，recordedExercises）；指针没到底时先问存全部还是存到指针（见下）。
-
-    // 编辑旧训练：「保存修改」不用确认
-    if (editingWorkoutId) {
-      if (!hasUnsavedChanges) return;
-      await finishWorkout();
-      return;
-    }
-
-    // 卡上一个有数的组都没有：直接问要不要放弃这场（不留空场在库里）
-    if (recordedExercises(currentWorkout.exercises).length === 0) {
-      await confirmDiscard();
-      return;
-    }
-
-    /**
-     * 指针没到底：有填了数、没点组号的组（上架审查 C20，2026-11-24 用户定）。规则照旧「录入了就算练了」，
-     * 但结束前问一句：全部保存，还是只存到指针。指针到底（没有这种组）照旧，不问。
-     * 这一问替掉首页「结束这场训练？」那一问（它也有「接着练」），不叠两个弹窗。
-     */
-    const { sets, below } = recordTally(currentWorkout.exercises);
-    if (below > 0) {
-      const done = sets - below;
-      const pick = await choose({
-        title: isCn ? `还有 ${below} 组在指针下面` : `${below} set${below > 1 ? 's' : ''} below the bookmark`,
-        message: isCn ? '这些组填了数、还没点组号。' : "They have numbers but weren't tapped done.",
-        choices: [
-          { key: 'all', label: isCn ? `全部保存（${sets} 组）` : `Save all (${sets})`, testId: 'finish-save-all' },
-          ...(done > 0 ? [{ key: 'pointer', label: isCn ? `只存到指针（${done} 组）` : `Save up to bookmark (${done})`, testId: 'finish-save-to-pointer' }] : []),
-        ],
-        cancelLabel: isCn ? '接着练' : 'Keep going',
-      });
-      if (!pick) return;
-      await finishWorkout(pick === 'pointer');
-      return;
-    }
-
-    if (askFirst) {
-      const ok = await confirm({
-        // 2026-10-11：去掉「当前单位设置」「将被添加到历史记录」两行 —— 都是常识，每场都读一遍是噪音
-        message: isCn ? '结束这场训练？' : 'End this workout?',
-        confirmLabel: isCn ? '结束训练' : 'End workout',
-      });
-      if (!ok) return;
-    }
+  const handleFinish = useCallback(async () => {
+    // 编辑旧训练没改动：没东西可存
+    if (editingWorkoutId && !hasUnsavedChanges) return;
     await finishWorkout();
-  }, [choose, confirm, confirmDiscard, currentWorkout.exercises, editingWorkoutId, finishWorkout, hasUnsavedChanges, isCn]);
+  }, [editingWorkoutId, finishWorkout, hasUnsavedChanges]);
 
   const handleEditWorkout = useCallback(
     (workoutId: string, options?: { scrollToPicker?: boolean; focusExerciseId?: string }) => {
@@ -634,18 +578,9 @@ export function useWorkoutMutations({
       void workoutCtx.refreshFromDb();
       return;
     }
-    // 编辑旧训练：草稿从没写过库，返回＝放弃。真有改动才问一句
-    if (hasUnsavedChanges) {
-      const ok = await confirm({
-        message: isCn ? '放弃这次的修改？' : 'Discard your changes?',
-        confirmLabel: isCn ? '放弃修改' : 'Discard',
-        cancelLabel: isCn ? '继续编辑' : 'Keep editing',
-        danger: true,
-      });
-      if (!ok) return;
-    }
+    // 编辑旧训练：草稿从没写过库，返回＝放弃，不问
     exitEditing();
-  }, [confirm, editingWorkoutId, exitEditing, getPreviousTab, hasUnsavedChanges, isCn, setActiveTab, workoutCtx]);
+  }, [editingWorkoutId, exitEditing, getPreviousTab, setActiveTab, workoutCtx]);
 
   const handleDeleteWorkout = useCallback(
     async (workoutId: string) => {
@@ -727,8 +662,8 @@ export function useWorkoutMutations({
    * preferGym：先找这个馆的，没有再退回任意馆（design-plates.md「换馆重量」A）。
    */
   const findLast = useCallback(
-    (exerciseName: string, variantId?: string | null, skipWorkoutId?: string, preferGym?: string, before?: string) =>
-      findLastIn(workouts, resolveName, variantIdOf, exerciseName, variantId, skipWorkoutId, preferGym, before),
+    (exerciseName: string, variantId?: string | null, skipWorkoutId?: string, preferGym?: string, before?: string, warm?: boolean) =>
+      findLastIn(workouts, resolveName, variantIdOf, exerciseName, variantId, skipWorkoutId, preferGym, before, warm),
     [resolveName, variantIdOf, workouts],
   );
   /** 本馆优先只给器械类（配重片 / 挂片）：真重量的器材抄最近一次，哪个馆都一样（审查 A11） */
@@ -742,14 +677,14 @@ export function useWorkoutMutations({
    * 做法显式写上；上一次的做法已经删了就按标准铺、抄标准的上一次。
    */
   const pickSource = useCallback(
-    (name: string, variantId: string | undefined, skipWorkoutId?: string, preferGym?: string, before?: string) =>
+    (name: string, variantId: string | undefined, skipWorkoutId?: string, preferGym?: string, before?: string, warm?: boolean) =>
       cardSourceFor({
         name,
         variantId,
         aliasOf: mergeAliasOf,
         resolveName,
         live: vid => variantsOf(name).some(v => v.id === vid),
-        findLast: vid => findLast(name, vid, skipWorkoutId, preferGym, before),
+        findLast: vid => findLast(name, vid, skipWorkoutId, preferGym, before, warm),
         variantIdOf,
       }),
     [findLast, mergeAliasOf, resolveName, variantIdOf, variantsOf],
@@ -832,19 +767,10 @@ export function useWorkoutMutations({
         return null;
       }
 
-      // 工作台里还有没结束的一场时，复制会把它从工作台上顶掉 —— 这个没有撤销，先问一句。
+      // 工作台上还有没结束的一场：新的一场会替它结束、记进时间线（replaces），不问。
       // 先等启动接回落定、读工作台此刻的样子：渲染闭包里可能还是接回之前的空场（上架审查 C06）
       await workoutCtx.whenHydrated();
       const live = workoutCtx.getLiveWorkbench();
-      if (live) {
-        const ok = await confirm({
-          message: isCn
-            ? '有一场训练还没结束，复制会先替它结束，记进时间线。'
-            : 'A workout is still unfinished; copying will end it first and put it on the timeline.',
-          confirmLabel: isCn ? '继续复制' : 'Copy anyway',
-        });
-        if (!ok) return null;
-      }
 
       // 和 FAB 一样先选馆（App 的 startAtGym），选好再按那个馆取整铺底稿
       const make: StartMaker = (gym, gyms) => {
@@ -889,6 +815,7 @@ export function useWorkoutMutations({
               ...(from.date && from.gym ? { prefillGym: from.gym } : {}),
               ...(ex.instanceConfig ? { instanceConfig: { bodyweightMode: ex.instanceConfig.bodyweightMode } } : {}),
               ...(ex.altGroup ? { altGroup: regroup(ex.altGroup) } : {}),
+              ...(ex.warm ? { warm: true } : {}),
             };
           })
           .map(e => ({ ...e, sets: roundPrefill(e.sets, e as Exercise, rounderFor(e as Exercise, targetGym, undefined, gyms), targetGym) }))
@@ -907,7 +834,7 @@ export function useWorkoutMutations({
       };
       return { make, replaces: live?.id ?? null };
     },
-    [confirm, findLast, getActiveMetrics, isCn, mergeAliasOf, resolveName, rounderFor, toast, variantIdOf, variantsOf, workoutCtx, workouts, signedLoadOf],
+    [findLast, getActiveMetrics, isCn, mergeAliasOf, resolveName, rounderFor, toast, variantIdOf, variantsOf, workoutCtx, workouts, signedLoadOf],
   );
 
   const handleDeleteExerciseRecord = useCallback(
@@ -953,18 +880,11 @@ export function useWorkoutMutations({
     async (scheduleId: string): Promise<StartPlan | null> => {
       const target = scheduleCtx.schedules.find(s => s.id === scheduleId);
       if (!target) return null;
-      // 进行中的训练现在会一直留在工作台（不再按返回就清空），从计划开练会顶掉它：先问一句（同「复制为今天」）
+      // 工作台上还有没结束的一场：新的一场会替它结束、记进时间线（replaces），不问。
+      // 先等启动接回落定、读工作台此刻的样子：渲染闭包里可能还是接回之前的空场（上架审查 C06）
       await workoutCtx.whenHydrated();
       const live = workoutCtx.getLiveWorkbench();
-      if (live) {
-        const ok = await confirm({
-          message: isCn
-            ? '有一场训练还没结束，从计划开始会先替它结束，记进时间线。'
-            : 'A workout is still unfinished; starting the plan will end it first and put it on the timeline.',
-          confirmLabel: isCn ? '继续' : 'Continue',
-        });
-        if (!ok) return null;
-      }
+
       /**
        * 和 FAB 一样先选馆（App 的 startAtGym），选好再铺（审查 A12）。每个动作和手动添加走同一条路（buildExercise）：
        * 上一次的底稿、动作设置里的自重类型、有氧第一次加的默认记录项、上次交替做的照样排成交替组；
@@ -1064,7 +984,7 @@ export function useWorkoutMutations({
       };
       return { make, replaces: live?.id ?? null };
     },
-    [buildExercise, confirm, exerciseMetricConfigs, exerciseOverrides, findExerciseDef, findLast, isCn, liftKey, pickSource, preferGymFor, resolveName, rounderFor, scheduleCtx.schedules, seedMetricsIfUnset, variantIdOf, variantsOf, workoutCtx, workouts],
+    [buildExercise, exerciseMetricConfigs, exerciseOverrides, findExerciseDef, findLast, isCn, liftKey, pickSource, preferGymFor, resolveName, rounderFor, scheduleCtx.schedules, seedMetricsIfUnset, variantIdOf, variantsOf, workoutCtx, workouts],
   );
 
   /**
@@ -1126,6 +1046,8 @@ export function useWorkoutMutations({
       opts: {
         altGroup?: string | null;
         variantId?: string;
+        /** 加进热身区：底稿抄上一次的热身卡，不连带交替搭档 */
+        warm?: boolean;
         /** 选动作列表里点的某种搭配：按这一场带搭档，不看最近一次 */
         altFrom?: LastHit;
         /** 这次要顶掉的卡（弹层里刚加的，点另一种搭配时）：和新卡同一次写入，且不算「本场已有」 */
@@ -1180,6 +1102,7 @@ export function useWorkoutMutations({
         currentWorkout.id || undefined,
         preferGymFor(exerciseName, opts.variantId, currentWorkout.gym),
         before,
+        opts.warm,
       );
       /**
        * 第一次加进来（没配置过记录项、哪个做法都没记过）：有氧按首选项「有氧默认记录」，平板支撑这类计时动作和自由类记时长（initialMetricsOf）。
@@ -1189,7 +1112,7 @@ export function useWorkoutMutations({
        */
       const initial = seedMetricsOf(ex, exerciseName, [...workouts, currentWorkout], resolveName, exerciseMetricConfigs, appPrefsNow().cardioMetrics);
       if (initial) seedMetricsIfUnset(exerciseName, initial);
-      const newEx = buildExercise(
+      const built = buildExercise(
         src.name,
         ex.category || 'STRENGTH',
         src.last,
@@ -1197,17 +1120,18 @@ export function useWorkoutMutations({
         ex.exerciseConfig,
         src.variantId ? { id: src.variantId } : undefined,
       );
+      const newEx: Exercise = opts.warm ? { ...built, warm: true } : built;
 
       /**
        * 上次是在交替组里练的：同组的其他动作一起带进来（本场已有的并进来），按轮换排（用户定：底稿按干净的轮换重排）。
-       * 从交替组「加一个动作」进来的不带 —— 那时是往一个现成的组里加。弹层头部「连带交替搭档」关着也不带（只加这一张）。
+       * 从交替组「添加动作」进来的不带 —— 那时是往一个现成的组里加。弹层头部「连带交替搭档」关着也不带（只加这一张）。
        */
       const partnerNames: string[] = [];
       const joinIds: string[] = [];
       let gid: string | undefined = opts.altGroup ?? undefined;
       // 搭档关系看最近一次交替做的那场，不一定是上一次（上一次单练了也能把搭档找回来，2026-11-02 用户指出）；
       // 必须和选动作列表的第 0 种搭配同一个口径，否则行下面列出来的会和点行带的重复
-      const altHit = gid
+      const altHit = gid || opts.warm
         ? null
         : opts.altFrom ?? (appPrefsNow().inheritAltGroup ? findLastAltGroup(workouts, resolveName, liftKey, exerciseName, currentWorkout.id || undefined, before) : null);
       const replaced = new Set(opts.replaceIds);
@@ -1259,6 +1183,37 @@ export function useWorkoutMutations({
       return newEx.id;
     },
     [buildExercise, currentWorkout.date, currentWorkout.exercises, currentWorkout.gym, currentWorkout.id, editingWorkoutId, exerciseMetricConfigs, isCn, lang, liftKey, onPersist, pickSource, preferGymFor, resolveName, seedMetricsIfUnset, setCurrentWorkout, toast, variantIdOf, workouts],
+  );
+
+  /**
+   * 拖动排序落定（§12.7）。换了区、还全是没动过的底稿的卡，底稿换成那个区上一次的；那个区没练过就是一行空的待做
+   *（正式组的重量不借给热身，反过来也一样）。有做完 / 改过的组的卡原样带过去。
+   */
+  const moveCard = useCallback(
+    (from: number, to: number) => {
+      setCurrentWorkout((p: WorkoutSession) => {
+        const list = p.exercises ?? [];
+        const was = new Map(list.map(e => [e.id, !!e.warm]));
+        const before = editingWorkoutId || isBackdated(p) ? p.date : undefined;
+        const exercises = moveCardIn(list, from, to).map(e => {
+          if (was.get(e.id) === !!e.warm || !isPristineDraftCard(e.sets)) return e;
+          const vid = variantIdOf(e);
+          const hit = findLast(e.name, vid ?? '', p.id, preferGymFor(e.name, vid, p.gym), before, !!e.warm);
+          const fresh = buildExercise(e.name, e.category, hit, e.exerciseTime ?? p.date, undefined, vid ? { id: vid } : undefined, p.gym);
+          const { prefillFrom: _pf, prefillGym: _pg, prefillIds: _pi, ...rest } = e;
+          return {
+            ...rest,
+            sets: fresh.sets,
+            ...(fresh.prefillFrom ? { prefillFrom: fresh.prefillFrom } : {}),
+            ...(fresh.prefillGym ? { prefillGym: fresh.prefillGym } : {}),
+            ...(fresh.prefillIds ? { prefillIds: fresh.prefillIds } : {}),
+          };
+        });
+        return { ...p, exercises };
+      });
+      onPersist?.();
+    },
+    [buildExercise, editingWorkoutId, findLast, onPersist, preferGymFor, setCurrentWorkout, variantIdOf],
   );
 
   /**
@@ -1368,7 +1323,7 @@ export function useWorkoutMutations({
     hasUnsavedChanges,
     colophon,
     dismissColophon,
-    handleFinishWithConfirmation,
+    handleFinish,
     changeWorkoutDate,
     handleEditWorkout,
     handleAddExerciseToPastWorkout,
@@ -1385,6 +1340,7 @@ export function useWorkoutMutations({
     activeScheduleIdRef,
     pendingScheduleCompletion,
     addExerciseToWorkout,
+    moveCard,
     resumedWorkoutIdsRef,
   };
 }

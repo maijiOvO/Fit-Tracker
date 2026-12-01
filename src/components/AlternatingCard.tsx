@@ -6,8 +6,8 @@
  * 全场还是一个指针，在这张卡里一行一行往下走。
  *
  * 改错一律低成本、可逆（合并 / 移出 / 拆开 / 换动作都不丢数据，所以不弹确认，点错走顶栏全局撤销）：
- *   - 卡头动作名可点：左移 / 右移（只重排待做的组）、重命名、做法、备注、移出交替、从本场删除
- *   - ⋯：加一个动作（打开同一个添加动作弹层，加进这个组）、拆开
+ *   - 卡头动作名可点：左移 / 右移（只重排待做的组）、重命名、做法、备注、移出交替、删除动作
+ *   - ⋯：添加动作（打开同一个添加动作弹层，加进这个组）、拆开
  *   - 卡底按动作分开的「＋ 动作名」：新的组插到轮换里该在的位置
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -378,7 +378,7 @@ export const AlternatingCard = React.memo(function AlternatingCard({
                   data-testid="alt-add-member"
                 >
                   <Plus size={16} strokeWidth={1.75} className="text-tertiary" />
-                  {isCn ? '加一个动作' : 'Add an exercise'}
+                  {isCn ? '添加动作' : 'Add exercise'}
                 </button>
                 {/* 每个成员一行直达它的面板（做法 / 备注 / 动作设置 / 移出 / 删除）：原来只能点标题里的动作名，看不出能点（2026-11-02） */}
                 {members.map((m, i) => (
@@ -647,7 +647,7 @@ export const AlternatingCard = React.memo(function AlternatingCard({
             className={panelBtn}
           >
             <Trash2 size={16} className="text-accent" />
-            {isCn ? '从本场删除' : 'Remove from this workout'}
+            {isCn ? '删除动作' : 'Delete exercise'}
           </button>
         </Panel>
       )}

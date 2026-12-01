@@ -26,6 +26,7 @@ export type PrefillHit = LastHit & { exs: Exercise[] };
  * variantId：null / undefined＝不分做法；''＝标准做法；其余＝那个做法。
  * 一场里同一项目（名字 + 做法）可能有几张卡（计划排两行、并入上一场、复制为今天、CSV 两个外来名对到同一动作）：
  * 命中那场后把同名同做法、有做完组的卡按卡序都收进 exs，读的人合起来看（审查 C84 / gap-4#1）；挑哪一场不受影响。
+ * warm：热身区的卡只找上一次的热身卡，正式卡只找正式卡，两边的数不互相抄（热身没做过就是没有，不借正式组的重量）。
  */
 export function findLastIn(
   workouts: WorkoutSession[],
@@ -37,6 +38,7 @@ export function findLastIn(
   preferGym?: string,
   /** 只找这个时间之前的（给旧训练补加动作：底稿不能抄自那一场之后练的） */
   before?: string,
+  warm?: boolean,
 ): PrefillHit | null {
   const target = resolveName(exerciseName);
   if (!target) return null;
@@ -48,13 +50,13 @@ export function findLastIn(
     // 已经有退路了，别的馆的就不用再看
     if (fallback && w.gym !== preferGym) continue;
     for (const we of w.exercises) {
-      if (resolveName(we.name) !== target) continue;
+      if (resolveName(we.name) !== target || !!we.warm !== !!warm) continue;
       if (variantId !== null && variantId !== undefined && (variantIdOf(we) || undefined) !== (variantId || undefined)) continue;
       if (!we.sets?.some(s => !s.ghost)) continue;
       // 不分做法（variantId null）时也只收和命中那张同做法的：两种做法的数不能铺进一张卡
       const vid = variantIdOf(we) || undefined;
       const exs = w.exercises.filter(
-        e => resolveName(e.name) === target && (variantIdOf(e) || undefined) === vid && e.sets?.some(s => !s.ghost),
+        e => resolveName(e.name) === target && !!e.warm === !!warm && (variantIdOf(e) || undefined) === vid && e.sets?.some(s => !s.ghost),
       );
       const hit = { ex: we, workout: w, exs };
       if (!preferGym || w.gym === preferGym) return hit;
@@ -213,7 +215,7 @@ export function planRowPicks(
     if (grouped && r!.dupName) variantId = variantIdOf(r!.card) ?? '';
     else if (count(n) > 1) {
       const last = lastOf(names[i]);
-      const cards = last ? last.workout.exercises.filter(e => resolveName(e.name) === n && e.sets?.some(s => !s.ghost)) : [];
+      const cards = last ? last.workout.exercises.filter(e => resolveName(e.name) === n && !e.warm && e.sets?.some(s => !s.ghost)) : [];
       if (cards.length) variantId = variantIdOf(pickOf(cards, nth[i])) ?? '';
     }
     return { ...(variantId !== undefined ? { variantId } : {}), ...(grouped ? { group: r!.key } : {}) };

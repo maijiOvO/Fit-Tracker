@@ -11,7 +11,7 @@
 import { storage } from './appStorage';
 import { isDemo, isSolo } from './appEnv';
 import { Language } from '../types';
-import { ADDON_EACH_MAX, ADDON_MAX, type GymProfile, type IncSpec, type Rig } from '../src/utils/loadable';
+import { ADDON_EACH_MAX, ADDON_MAX, foldAddons, type AddonSpec, type GymProfile, type IncSpec, type Rig } from '../src/utils/loadable';
 
 export interface AppPrefs {
   unit?: 'kg' | 'lbs';
@@ -55,6 +55,10 @@ export interface AppPrefs {
   gymRigs?: Record<string, Rig[]>;
   /** 这个动作在这个馆上次用的哪一台：键同 gymOverrides，值是台子 id；'' 是「回到馆默认」的墓碑 */
   gymRigPick?: Record<string, string>;
+  /** 这个馆的加片（2026-11-30，loadable.AddonSpec）：键「馆名|~addon」，全馆的配重片动作共用；'' 是清掉的墓碑 */
+  gymAddons?: Record<string, AddonSpec | ''>;
+  /** 这个动作在这个馆挂几块加片：键同 gymOverrides；0＝不挂，'' 只在改馆名时当墓碑 */
+  gymAddonPick?: Record<string, number | ''>;
   /**
    * 「按动作」顶上的特别关注（2026-10-20）：动作的稳定键「定义 id|做法 id」，最多 4 个、按显示顺序。
    * 没设过（undefined）＝自动取三大项；设成空数组＝用户清空了。存 id 不存名字：改名、切语言都不失效。
@@ -72,6 +76,11 @@ export interface AppPrefs {
    * 没有这一项＝没设过：按「只记录不比」，记录项设置里标「未设方向」。按键合并，没有删除。
    */
   metricDefs?: Record<string, MetricDef>;
+  /**
+   * 改一组带动后面的组（2026-11-30 用户定：11-23 删掉的跟随改成每个记录项自己开关）：打开了的记录项的键
+   * （weight / reps / duration / distance / speed / custom_名字）。不写＝全关，改一组只改这一组。规则见 workbench.applySetUpdate。
+   */
+  followMetrics?: string[];
 }
 
 /** 越大越好 / 越小越好 / 只记录不比（RPE、心率：没有「最好」，不画纪录线） */
@@ -105,6 +114,9 @@ const APP_PREF_DEFAULTS = {
   gymTares: {},
   gymRigs: {},
   gymRigPick: {},
+  gymAddons: {},
+  gymAddonPick: {},
+  followMetrics: [],
   featuredMode: 'weight',
   inheritAltGroup: true,
   metricDefs: {},
@@ -125,6 +137,10 @@ export type ResolvedAppPrefs = {
   gymRigs: Record<string, Rig[]>;
   /** 墓碑已滤掉 */
   gymRigPick: Record<string, string>;
+  /** 墓碑已滤掉 */
+  gymAddons: Record<string, AddonSpec>;
+  gymAddonPick: Record<string, number>;
+  followMetrics: string[];
   /** null＝没设过，用默认（三大项） */
   featuredLifts: string[] | null;
   featuredMode: 'weight' | 'e1rm';
@@ -174,8 +190,7 @@ function withCleanWas<T extends IncSpec>(c: T): T {
   const num = (x: unknown) => (typeof x === 'number' && x > 0 ? x : undefined);
   const s = num(was.s);
   const e = num(was.e);
-  const a = Array.isArray(was.a) ? was.a.filter(x => typeof x === 'number' && x > 0 && x <= ADDON_EACH_MAX[was.u]).slice(0, ADDON_MAX) : [];
-  return { ...rest, was: { v: was.v, u: was.u, ...(s ? { s } : {}), ...(e ? { e } : {}), ...(a.length ? { a } : {}) } } as T;
+  return { ...rest, was: { v: was.v, u: was.u, ...(s ? { s } : {}), ...(e ? { e } : {}) } } as T;
 }
 /** 同步回来的档案缺字段 / 坏字段时整条丢掉（宁可用默认档位也不要拿 NaN 去取整） */
 function cleanGyms(raw: unknown): Record<string, GymProfile> {
@@ -202,7 +217,7 @@ function cleanOverrides(raw: unknown): Record<string, IncSpec> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([, c]) => isInc(c))) as Record<string, IncSpec>;
 }
-/** 台子列表：坏的那一台丢掉，别的照留；加片（a）只留正数、最多 ADDON_MAX 块，坏了就当没有 */
+/** 台子列表：坏的那一台丢掉，别的照留 */
 function cleanRigs(raw: unknown): Record<string, Rig[]> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const out: Record<string, Rig[]> = {};
@@ -210,14 +225,7 @@ function cleanRigs(raw: unknown): Record<string, Rig[]> {
     if (Array.isArray(list))
       out[k] = list
         .filter((r): r is Rig => isInc(r) && isText((r as Rig).id))
-        .map(withCleanWas)
-        .map(r => {
-          if (r.a === undefined) return r;
-          const { a, ...rest } = r;
-          // 上限按这台自己的单位（ADDON_EACH_MAX）：原来写死 50，磅片的加片 > 50 lb 填得进去、读回来就被丢（上架审查 gap-3#5）
-          const ok = Array.isArray(a) ? a.filter(x => typeof x === 'number' && x > 0 && x <= ADDON_EACH_MAX[r.u]).slice(0, ADDON_MAX) : [];
-          return ok.length ? { ...rest, a: ok } : rest;
-        });
+        .map(withCleanWas);
   return out;
 }
 
@@ -228,6 +236,12 @@ function cleanKeyed<T>(raw: unknown, ok: (v: unknown) => v is T): Record<string,
 }
 const isGymKind = (v: unknown): v is GymKind => v === 'pin' || v === 'loaded';
 const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+/** 加片：每块的上限按它自己的单位（设置的框用同一个数，框里填得进的这里都留得住，上架审查 gap-3#5） */
+const isAddon = (v: unknown): v is AddonSpec => {
+  const a = v as AddonSpec;
+  return !!a && typeof a === 'object' && isUnit(a.u) && typeof a.v === 'number' && a.v > 0 && a.v <= ADDON_EACH_MAX[a.u] && Number.isInteger(a.n) && a.n >= 1 && a.n <= ADDON_MAX;
+};
+const isAddonCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= ADDON_MAX;
 const isMetricDef = (v: unknown): v is MetricDef => {
   const d = v as MetricDef;
   return !!d && typeof d === 'object' && (d.dir === 'up' || d.dir === 'down' || d.dir === 'none') && (d.unit === undefined || (isText(d.unit) && d.unit.length <= METRIC_UNIT_MAX));
@@ -241,8 +255,10 @@ export const TARE_MAX = 500;
 const isTare = (c: unknown): c is TareSpec =>
   !!c && typeof c === 'object' && Number.isFinite((c as IncSpec).v) && Math.abs((c as IncSpec).v) <= TARE_MAX && isUnit((c as IncSpec).u);
 
-export function resolveAppPrefs(p: AppPrefs | undefined): ResolvedAppPrefs {
+export function resolveAppPrefs(raw: AppPrefs | undefined): ResolvedAppPrefs {
   const num = (v: unknown, d: number) => (typeof v === 'number' && v > 0 ? v : d);
+  // 11-30 前挂在形式上的加片先折成馆的（另一台没升级的设备同步过来的也走这里）
+  const p = raw && foldAddons(raw);
   return {
     weightStep: num(p?.weightStep, APP_PREF_DEFAULTS.weightStep),
     dropStep: num(p?.dropStep, APP_PREF_DEFAULTS.dropStep),
@@ -259,6 +275,9 @@ export function resolveAppPrefs(p: AppPrefs | undefined): ResolvedAppPrefs {
     gymTares: cleanKeyed(p?.gymTares, isTare),
     gymRigs: cleanRigs(p?.gymRigs),
     gymRigPick: cleanKeyed(p?.gymRigPick, isText),
+    gymAddons: cleanKeyed(p?.gymAddons, isAddon),
+    gymAddonPick: cleanKeyed(p?.gymAddonPick, isAddonCount),
+    followMetrics: Array.isArray(p?.followMetrics) ? p.followMetrics.filter(isText) : [],
     featuredLifts: Array.isArray(p?.featuredLifts)
       ? p.featuredLifts.filter((k): k is string => typeof k === 'string').slice(0, MAX_FEATURED)
       : null,
@@ -309,13 +328,13 @@ export function invalidateAppPrefsCache(): void {
 }
 
 /**
- * 改按键表（gymKinds / gymNotes / gymTares / gymRigPick / metricDefs）里的一条：在**存储里的原表**上改（保留墓碑），value 为 '' 表示删除。
+ * 改按键表（gymKinds / gymNotes / gymTares / gymRigPick / gymAddons / gymAddonPick / metricDefs）里的一条：在**存储里的原表**上改（保留墓碑），value 为 '' 表示删除。
  * 原来没有这个键、又要删 → 不写墓碑（另一边也没有）。返回给 changeAppPrefs 的补丁。
  */
-export function keyedPatch<F extends 'gymKinds' | 'gymNotes' | 'gymTares' | 'gymRigPick' | 'metricDefs'>(
+export function keyedPatch<F extends 'gymKinds' | 'gymNotes' | 'gymTares' | 'gymRigPick' | 'gymAddons' | 'gymAddonPick' | 'metricDefs'>(
   field: F,
   key: string,
-  value: string | TareSpec | MetricDef,
+  value: string | number | TareSpec | AddonSpec | MetricDef,
 ): Pick<AppPrefs, F> {
   const raw = (readAppPrefs().appPrefs?.[field] ?? {}) as Record<string, unknown>;
   const next = { ...raw };
@@ -350,7 +369,7 @@ export function renameGymIn(
   name: string,
   profile: GymProfile,
   renamedFrom?: string,
-): Pick<AppPrefs, 'gyms'> & Partial<Pick<AppPrefs, 'gymOverrides' | 'gymKinds' | 'gymNotes' | 'gymTares' | 'gymRigs' | 'gymRigPick'>> {
+): Pick<AppPrefs, 'gyms'> & Partial<Pick<AppPrefs, 'gymOverrides' | 'gymKinds' | 'gymNotes' | 'gymTares' | 'gymRigs' | 'gymRigPick' | 'gymAddons' | 'gymAddonPick'>> {
   const gyms: Record<string, GymProfile | ''> = { ...(raw?.gyms ?? {}), [name]: profile };
   if (!renamedFrom || renamedFrom === name) return { gyms };
   gyms[renamedFrom] = '';
@@ -381,6 +400,8 @@ export function renameGymIn(
     gymTares: rekey(raw?.gymTares) as AppPrefs['gymTares'],
     gymRigs: rigs,
     gymRigPick: rekey(raw?.gymRigPick) as AppPrefs['gymRigPick'],
+    gymAddons: rekey(raw?.gymAddons) as AppPrefs['gymAddons'],
+    gymAddonPick: rekey(raw?.gymAddonPick) as AppPrefs['gymAddonPick'],
   };
 }
 
@@ -393,7 +414,7 @@ export function renameGymIn(
 export function copyMachineKeysIn(
   raw: AppPrefs | undefined,
   moves: [string, string][],
-): Partial<Pick<AppPrefs, 'gymOverrides' | 'gymKinds' | 'gymNotes' | 'gymTares' | 'gymRigPick'>> {
+): Partial<Pick<AppPrefs, 'gymOverrides' | 'gymKinds' | 'gymNotes' | 'gymTares' | 'gymRigPick' | 'gymAddonPick'>> {
   const to = new Map(moves);
   const moved = (k: string): string | null => {
     const i = k.indexOf('|');
@@ -425,6 +446,8 @@ export function copyMachineKeysIn(
   if (t) patch.gymTares = t;
   const p = copy(raw?.gymRigPick);
   if (p) patch.gymRigPick = p;
+  const a = copy(raw?.gymAddonPick);
+  if (a) patch.gymAddonPick = a;
   return patch;
 }
 
@@ -436,7 +459,8 @@ export function gymSavePatch(name: string, profile: GymProfile, renamedFrom?: st
 /** 用户改了某项首选项：并进对象、打时间戳。推送由调用方排（scheduleDebouncedFitlogPush） */
 export function recordAppPrefs(patch: AppPrefs): void {
   const { appPrefs } = readAppPrefs();
-  writeAppPrefs({ ...(appPrefs ?? {}), ...patch }, Date.now());
+  // 顺手把 11-30 前挂在形式上的加片写成馆的：不然这次改掉 / 删掉那种形式，折出来的加片就跟着没了
+  writeAppPrefs(foldAddons({ ...(appPrefs ?? {}), ...patch }), Date.now());
 }
 
 /**
@@ -464,7 +488,7 @@ export function mergeAppPrefs(
   // 器械形式、本馆备注、空载同理按键合并（2026-10-20）；它们有删除，删除写成墓碑 ''，按键比时照样压住旧的一边。
   // 存的几台、选的哪一台也一样（2026-11-10）：台子按「馆|器材」整张列表取新的一边，删光是空数组。
   // 自建记录项的定义同理（两台设备各定义了一个，不能互相盖掉）
-  for (const f of ['gymKinds', 'gymNotes', 'gymTares', 'gymRigs', 'gymRigPick', 'metricDefs'] as const) {
+  for (const f of ['gymKinds', 'gymNotes', 'gymTares', 'gymRigs', 'gymRigPick', 'gymAddons', 'gymAddonPick', 'metricDefs'] as const) {
     if (!local?.[f] && !remote?.[f]) continue;
     const older = remoteWins ? local?.[f] : remote?.[f];
     const newer = remoteWins ? remote?.[f] : local?.[f];

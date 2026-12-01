@@ -102,10 +102,11 @@ export function prRuleFor(metrics: string[], signed: boolean, machine: boolean, 
   return { tracksWeight: has('weight'), tracksReps: has('reps'), signed, machine, cardio };
 }
 
-/** 一张卡上做完的组（递减 / 递增档各算一组，at 指回母组）；底稿行不算 */
+/** 一张卡上做完的组（递减 / 递增档各算一组，at 指回母组）；底稿行不算，热身区的卡整张不算（types.Exercise.warm） */
 export function prSetsOf(ex: Exercise, gym: string | undefined, signed: boolean): PRSet[] {
   const g = gym ?? '';
   const out: PRSet[] = [];
+  if (ex.warm) return out;
   (ex.sets ?? []).forEach((s, i) => {
     if (s.ghost) return;
     // 不带正负的动作照样看组上的号：辅助算 0、负重照算（同 setVolumeKg）。改器材前记的辅助 40 不能当成 40 kg 的纪录（审查 gap-2#5）

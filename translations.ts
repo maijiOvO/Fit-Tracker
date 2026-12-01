@@ -125,7 +125,8 @@ export const translations: TranslationStrings = {
   gymClear: { en: 'No gym', cn: '不标馆' },
   gymLastUsed: { en: 'last', cn: '上次' },
   confirm: { en: 'OK', cn: '确定' },
-  addCustomExercise: { en: 'Add custom exercise', cn: '添加自定义动作' },
+  save: { en: 'Save', cn: '保存' },
+  addCustomExercise: { en: 'New exercise', cn: '新建动作' },
   exerciseNamePlaceholder: { en: 'Exercise name', cn: '动作名称' },
   dashboardEmptyTitle: { en: 'No workouts yet', cn: '还没有训练记录' },
   logWeight: { en: 'Log weight', cn: '记录体重' },
@@ -142,7 +143,7 @@ export const translations: TranslationStrings = {
 
   exportSuccess: { cn: '已导出', en: 'Exported' },
   importDesc: {
-    cn: '当前数据整份替换，不合并（先自动存可撤销副本）',
+    cn: '整份替换当前数据，可撤销',
     en: 'Replaces current data entirely, no merge (an undoable copy is saved first)',
   },
   undoImport: { cn: '撤销上次恢复、导入或重置', en: 'Undo last restore, import or reset' },
@@ -163,7 +164,7 @@ export const translations: TranslationStrings = {
     en: 'Deletes all data, including:\n\n• Workouts\n• Goals and progress\n• Custom exercises and tags\n• Weight logs\n• Settings and notes\n• Profile picture',
     cn: '删除全部数据，包括：\n\n• 训练记录\n• 目标和进度\n• 自定义动作和标签\n• 体重记录\n• 设置和备注\n• 头像'
   },
-  resetConfirmText: { en: 'Type "RESET" to confirm', cn: '输入"重置"确认' },
+  resetConfirmText: { en: 'Type "RESET" to confirm', cn: '输入「重置」确认' },
   resetConfirmPlaceholder: { en: 'RESET', cn: '重置' },
   resetCancel: { en: 'Cancel', cn: '取消' },
   resetConfirm: { en: 'Reset all data', cn: '重置全部数据' },

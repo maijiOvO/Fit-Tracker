@@ -27,12 +27,13 @@ import { customKeysIn, recordedNames } from '../../utils/metricDefaults';
 import { regionList, variantAttrs } from '../../utils/exerciseAttrs';
 import { ExerciseAttrFields, type AttrValue } from '../ExerciseAttrFields';
 import { hasRegionSection } from '../RegionChooser';
+import { NameEdit } from '../NameEdit';
 
 interface MetricSettingsModalProps {
   open: boolean;
   exerciseName: string | null;
   lang: Language;
-  /** 记录项恢复默认（不确认，点错了用顶栏的全局撤销） */
+  /** 记录项恢复默认（外面先弹确认） */
   onResetMetrics: () => Promise<void> | void;
   /** 关掉了一个记录项（还剩 keep）：外面把工作台上这个动作指针以下、没改过的那一格清掉（上架审查 gap-2#2） */
   onMetricsNarrowed: (name: string, keep: string[]) => void;
@@ -195,7 +196,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
   const gymNote =
     card && !onCardVariant
       ? isCn
-        ? `这一台的设置跟卡片上的做法（${variantLabel(cardVid)}）走，要设「${variantLabel(editingId)}」先在卡片上换过去。`
+        ? `这一台跟卡片上的做法（${variantLabel(cardVid)}）走。要设「${variantLabel(editingId)}」，先在卡片上换到它。`
         : `Machine settings follow the card's variant (${variantLabel(cardVid)}). Switch the card to "${variantLabel(editingId)}" to set them.`
       : null;
 
@@ -269,17 +270,17 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
         <section className="metric-sec">
           {sectionHead(isCn ? '这个动作' : 'This exercise', merged ? (isCn ? '所有做法、所有馆共用' : 'Every variant and gym') : undefined)}
           {def && (
-            <input
-              className="ui-input w-full font-semibold mb-2"
-              value={nameDraft}
-              onChange={e => setNameDraft(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-              }}
-              onBlur={commitRename}
-              aria-label={isCn ? '动作名称' : 'Exercise name'}
-              data-testid="settings-rename"
-            />
+            <NameEdit isCn={isCn} className="mb-2">
+              <input
+                className="ui-input flex-1 min-w-0 font-semibold"
+                value={nameDraft}
+                onChange={e => setNameDraft(e.target.value)}
+                onBlur={commitRename}
+                enterKeyHint="done"
+                aria-label={isCn ? '动作名称' : 'Exercise name'}
+                data-testid="settings-rename"
+              />
+            </NameEdit>
           )}
           {exAttrs && (
             <ExerciseAttrFields lang={lang} flat rows={['category', 'part', 'region']} value={exAttrs} onChange={savePart} testId="settings-edit-tags" />
@@ -394,7 +395,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
                 disabled={!customForm.name.trim() || !customForm.dir}
                 className="self-end px-3 min-h-[36px] text-small font-bold text-accent disabled:opacity-40"
               >
-                {customForm.key ? (isCn ? '存好' : 'Save') : isCn ? '添加' : 'Add'}
+                {customForm.key ? (isCn ? '保存' : 'Save') : isCn ? '添加' : 'Add'}
               </button>
             </form>
           )}

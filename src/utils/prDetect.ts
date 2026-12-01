@@ -151,6 +151,7 @@ export function stampsInUnit(stamps: PRHit[], unit: 'kg' | 'lbs', kgToLbs: numbe
 export function sessionSummary(session: WorkoutSession) {
   const exercises = session.exercises ?? [];
   const sets = exercises.reduce((n, ex) => n + realSets(ex).length, 0);
-  const volume = exercises.reduce((n, ex) => n + exerciseVolume(ex), 0);
+  // 容量不算热身区的卡；动作数、组数照数（做了就是做了）
+  const volume = exercises.reduce((n, ex) => n + (ex.warm ? 0 : exerciseVolume(ex)), 0);
   return { exerciseCount: exercises.length, setCount: sets, volumeKg: volume };
 }

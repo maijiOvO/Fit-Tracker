@@ -29,12 +29,7 @@ export interface IncSpec {
    */
   e?: number;
   /**
-   * 配重片的加片（和 v 同单位，2026-11-18 用户定）：插销之外另挂在摞子上的小片，一块写一项（两块 2.5 写 [2.5, 2.5]）。
-   * 能到的重量＝插销的格子 + 任选几块加片。只存在存下来的形式（Rig）上，同 e。
-   */
-  a?: number[];
-  /**
-   * 换单位之前那份（只带 v / u / s / e / a，上架审查 C48）：换算是吸到最近的档位，单向的，换过去再换回来回不到原值；
+   * 换单位之前那份（只带 v / u / s / e，上架审查 C48）：换算是吸到最近的档位，单向的，换过去再换回来回不到原值；
    * 切回原单位、中间又没改过时原样还原它（rigInUnit / withPlateUnit）。数据进来那层（appPrefs cleanRigs / cleanGyms）校验它。
    */
   was?: IncSpec;
@@ -179,8 +174,7 @@ export function machineSpecOf(rigs: Rig[] | undefined, pick: string | undefined,
 }
 
 export function sameSpec(a: IncSpec, b: IncSpec): boolean {
-  const add = (x: IncSpec) => [...(x.a ?? [])].sort((p, q) => p - q).join(',');
-  return a.u === b.u && Math.abs(a.v - b.v) < 1e-9 && Math.abs((a.s ?? 0) - (b.s ?? 0)) < 1e-9 && Math.abs((a.e ?? 0) - (b.e ?? 0)) < 1e-9 && add(a) === add(b);
+  return a.u === b.u && Math.abs(a.v - b.v) < 1e-9 && Math.abs((a.s ?? 0) - (b.s ?? 0)) < 1e-9 && Math.abs((a.e ?? 0) - (b.e ?? 0)) < 1e-9;
 }
 
 /**
@@ -235,46 +229,86 @@ export function endIn(c: IncSpec | undefined, unit: PlateUnit): number {
   return Math.round(convert(c.e, c.u, unit) * 20) / 20;
 }
 
-/** 加片换到当前单位，口径同 startIn */
-export function addonsIn(c: IncSpec | undefined, unit: PlateUnit): number[] {
-  return (c?.a ?? []).filter(x => x > 0).map(x => Math.round(convert(x, c!.u, unit) * 20) / 20);
+/**
+ * 加片（2026-11-30 用户定，取代 11-18「挂在某一种形式上」）：插销之外另挂在摞子上的小片，是馆的东西，全馆的配重片动作共用一份
+ * （AppPrefs.gymAddons[馆|~addon]）：每块多重、单位、一共几块。每个动作在这个馆用不用加片是一个开关（gymAddonPick[馆|动作|做法]，
+ * 0＝不用，大于 0＝用；11-30 当天存过的块数也按「用」读）。
+ * 用的时候能到的重量＝「插销的格子 + 0…一共几块」，和普通重量一样只是格子更细；每组各挂各的、互不牵连
+ * （5 + 5、每块 1.5、两块：5 / 6.5 / 8 / 10 / 11.5 / 13）。被否：按动作记「挂几块」、格子只有插销和插销 + 那几块——
+ * 一组挂到 2 块，别的组只挂 1 块的重量全成了挂不整、± 走出要换插销的怪步、第 4 组加不上（同日真机报，用户定「相互独立」）。
+ */
+export interface AddonSpec {
+  v: number;
+  u: PlateUnit;
+  n: number;
+}
+/** 加片最多几块 */
+export const ADDON_MAX = 4;
+/** 加片每块最重多少（按它自己的单位；设置的框和 appPrefs 的清洗共用，上架审查 gap-3#5） */
+export const ADDON_EACH_MAX: Record<'kg' | 'lbs', number> = { kg: 50, lbs: 110 };
+export const addonKey = (gym: string) => `${gym}|~addon`;
+
+/** 取整器里的加片（当前单位）：每块多重按实重换算，口径同 startIn；on＝这个动作开了加片 */
+export function addonIn(spec: AddonSpec | undefined, pick: number | undefined, unit: PlateUnit): LoadCtx['addon'] {
+  if (!spec) return undefined;
+  return { each: Math.round(convert(spec.v, spec.u, unit) * 20) / 20, max: spec.n, on: (pick ?? 0) > 0 };
 }
 
-/** 加片最多几块（能凑出的组合是 2 的块数次方，bracket 每次都要扫一遍） */
-export const ADDON_MAX = 4;
-/** 加片每块最重多少（按这台自己的单位；馆档案的框和 appPrefs 的清洗共用，上架审查 gap-3#5） */
-export const ADDON_EACH_MAX: Record<'kg' | 'lbs', number> = { kg: 50, lbs: 110 };
-
-/** 几块加片能凑出的各种合计（含 0），从小到大、去重 */
-export function addonSums(addons: readonly number[] | undefined): number[] {
-  let sums = [0];
-  for (const x of (addons ?? []).slice(0, ADDON_MAX)) sums = [...sums, ...sums.map(s => r2(s + x))];
-  return [...new Set(sums)].sort((p, q) => p - q);
+/**
+ * 11-30 前加片存在形式上（Rig.a，一块一项）：读进来和每次写回时折成馆的加片 + 各动作挂几块，形式上的 a 摘掉。
+ * 馆已经有加片（含墓碑）、动作已经记过块数的不动；一个馆几种形式都带加片时取列表里第一种的。
+ * 不另跑迁移（两台设备谁先升级、同步谁先谁后都折出同一份）；没有带 a 的形式时原样返回同一个对象。
+ */
+export function foldAddons<P extends { gymRigs?: Record<string, Rig[]>; gymRigPick?: Record<string, string>; gymAddons?: Record<string, AddonSpec | ''>; gymAddonPick?: Record<string, number | ''> }>(p: P): P {
+  type Old = Rig & { a?: unknown; was?: IncSpec & { a?: unknown } };
+  const plates = (r: Old) => (Array.isArray(r.a) ? r.a.filter((x): x is number => typeof x === 'number' && x > 0) : []);
+  const lists = Object.entries(p.gymRigs ?? {}).filter(([, l]) => Array.isArray(l)) as [string, Old[]][];
+  if (!lists.some(([, l]) => l.some(r => r && (r.a !== undefined || r.was?.a !== undefined)))) return p;
+  const gymAddons = { ...(p.gymAddons ?? {}) };
+  const gymAddonPick = { ...(p.gymAddonPick ?? {}) };
+  const gymRigs: Record<string, Rig[]> = { ...(p.gymRigs ?? {}) };
+  for (const [k, list] of lists) {
+    const gym = k.split('|')[0];
+    for (const r of list) {
+      const a = r ? plates(r) : [];
+      if (!a.length) continue;
+      const n = Math.min(a.length, ADDON_MAX);
+      if (!(addonKey(gym) in gymAddons) && (r.u === 'kg' || r.u === 'lbs') && a[0] <= ADDON_EACH_MAX[r.u]) gymAddons[addonKey(gym)] = { v: a[0], u: r.u, n };
+      for (const [mk, id] of Object.entries(p.gymRigPick ?? {}))
+        if (id === r.id && mk.startsWith(`${gym}|`) && !(mk in gymAddonPick)) gymAddonPick[mk] = n;
+    }
+    gymRigs[k] = list.map(r => {
+      if (!r || (r.a === undefined && r.was?.a === undefined)) return r;
+      const { a: _a, was, ...rest } = r;
+      if (!was) return rest;
+      const { a: _wa, ...w } = was;
+      return { ...rest, was: w };
+    });
+  }
+  return { ...p, gymRigs, gymAddons, gymAddonPick };
 }
 
 /**
  * 换一台的片子单位（2026-10-25 用户定：一台器械只有一种片）：每格取新单位里最近的档位；最轻一格单独设过的按实重换算，
  * 没设过（或等于一档）的跟新的一档走——5 kg 一档换成 lb 是 10 + 10，不是按实重换出来的 11 + 10（审查 B4）。
- * s / e / a / was 显式给 undefined：调用方拿它覆盖旧的那台。加片按实重换算。
+ * s / e / was 显式给 undefined：调用方拿它覆盖旧的那台。
  * 换算是单向的（吸到最近的档位）：换过去时把原来那份记进 was，切回原单位、中间没改过（还等于 was 换过来的样子）就原样还原（上架审查 C48）。
  */
 export function rigInUnit(c: IncSpec, u: PlateUnit): IncSpec {
   const w = c.was;
-  if (w && w.u === u && c.u !== u && sameSpec(c, rigConv(w, c.u))) return { v: w.v, u, s: w.s, e: w.e, a: w.a ? [...w.a] : undefined, was: undefined };
+  if (w && w.u === u && c.u !== u && sameSpec(c, rigConv(w, c.u))) return { v: w.v, u, s: w.s, e: w.e, was: undefined };
   return { ...rigConv(c, u), was: specOnly(c) };
 }
 
 function rigConv(c: IncSpec, u: PlateUnit): IncSpec {
   const s = c.s && Math.abs(c.s - c.v) > 1e-9 ? startIn(c, u) : 0;
   const e = endIn(c, u);
-  // 换算后夹到新单位的上限：50 kg 换成 lb 是 110.25，超过 110 会被清洗层丢掉（上架审查 gap-3#5）
-  const a = addonsIn(c, u).map(x => Math.min(x, ADDON_EACH_MAX[u]));
-  return { v: incIn(c, u), u, s: s > 0 ? s : undefined, e: e > 0 ? e : undefined, a: a.length ? a : undefined };
+  return { v: incIn(c, u), u, s: s > 0 ? s : undefined, e: e > 0 ? e : undefined };
 }
 
 /** 只留刻度字段（记进 was 用）：不能带 id / n —— 馆档案里的「存的形式」会把补丁铺到每一台刻度一样的上，带了 id 会撞号 */
 function specOnly(c: IncSpec): IncSpec {
-  return { v: c.v, u: c.u, ...(c.s ? { s: c.s } : {}), ...(c.e ? { e: c.e } : {}), ...(c.a?.length ? { a: [...c.a] } : {}) };
+  return { v: c.v, u: c.u, ...(c.s ? { s: c.s } : {}), ...(c.e ? { e: c.e } : {}) };
 }
 
 const INC_KEYS = ['cable', 'machine', 'dumbbell', 'kettlebell', 'fixedBar'] as const;
@@ -327,8 +361,8 @@ export interface LoadCtx {
   start?: number;
   /** 配重片的最重一格（当前单位）；0 / 没有＝不设限 */
   end?: number;
-  /** 配重片的加片（当前单位，一块一项）：能到的重量＝格子 + 任选几块 */
-  addons?: number[];
+  /** 配重片的加片（当前单位，见 AddonSpec）：每块多重、一共几块、这个动作开没开。馆里没设过加片＝没有这一项 */
+  addon?: { each: number; max: number; on: boolean };
   /**
    * 单边挂片（T 杠划船、地雷架、单边的挂片器械，2026-10-22 用户定）：只有一边能挂，总重＝底座 + 一边，
    * 一档＝最小的一片（不 ×2）。只对挂片式器械（loaded）生效，存这一台的 gymOverrides（键 + '|one'）。
@@ -447,11 +481,11 @@ export function bracket(kind: LoadKind, v: number, ctx: LoadCtx): { lo: number; 
     if (v < s0 - 1e-9) return { lo: r2(s0), hi: r2(s0) };
     // 最重一格：比它重的格子不存在，上下两档都落在它（不在格子上的最重一格按它以下最近的一格）
     const top = kind === 'pin' && ctx.end && ctx.end >= s0 ? s0 + Math.floor((ctx.end - s0) / st + 1e-9) * st : Infinity;
-    // 加片：每种合计 a 各看一遍「插销格子 + a」，下面取最重的、上面取最轻的。没有加片时只有 a = 0 这一遍。
+    // 加片：挂 0…一共几块，各看一遍「插销格子 + a」，下面取最重的、上面取最轻的。没开加片时只有 a = 0 这一遍。
     // 插销至少插在最轻一格上（只挂加片不算一个重量）；格子到顶以后再往上只能靠加片
     let lo = -Infinity;
     let hi = Infinity;
-    for (const a of addonSums(kind === 'pin' ? ctx.addons : undefined)) {
+    for (const a of kind === 'pin' ? addonSums(ctx) : [0]) {
       const x = v - a;
       if (x < s0 - 1e-9) {
         hi = Math.min(hi, s0 + a);
@@ -539,19 +573,22 @@ export function stepTo(kind: LoadKind, cur: number, dir: 1 | -1, mult: number, c
   return Math.max(min, r2(next)) + 0;
 }
 
+/** 开了加片时能挂的合计：0、1 块、2 块……一共几块；没开＝只有 0 */
+function addonSums(ctx: LoadCtx): number[] {
+  const a = ctx.addon;
+  return a?.on ? Array.from({ length: a.max + 1 }, (_, k) => r2(a.each * k)) : [0];
+}
+
 /**
- * 配重片上的一个重量拆成「插销插在哪一格 + 挂了哪几块加片」（大图和说明用）：加片用得越少越好。
- * 拆不出来（不在格子上）＝全算在插销上、不挂加片。
+ * 配重片上的一个重量拆成「插销插在哪一格 + 挂了几块加片」（大图和说明用），挂得越少越好：光靠插销到得了的不算挂。
+ * 拆不出来（不在格子上）＝全算在插销上、不挂加片。add 是挂着的每一块。
  */
 export function splitStack(v: number, ctx: LoadCtx): { pin: number; add: number[] } {
-  const none = { ...ctx, addons: undefined };
-  if (isLoadable('pin', v, none)) return { pin: v, add: [] };
-  const list = (ctx.addons ?? []).slice(0, ADDON_MAX);
-  let best: number[] | null = null;
-  for (let mask = 1; mask < 1 << list.length; mask++) {
-    const add = list.filter((_, i) => mask & (1 << i));
-    const pin = r2(v - add.reduce((p, q) => p + q, 0));
-    if (pin > 0 && isLoadable('pin', pin, none) && (!best || add.length < best.length)) best = add;
+  const none = { ...ctx, addon: undefined };
+  const sums = addonSums(ctx);
+  for (let k = 0; k < sums.length; k++) {
+    const pin = r2(v - sums[k]);
+    if (pin > 0 && isLoadable('pin', pin, none)) return { pin, add: Array.from({ length: k }, () => ctx.addon!.each) };
   }
-  return best ? { pin: r2(v - best.reduce((p, q) => p + q, 0)), add: best } : { pin: v, add: [] };
+  return { pin: v, add: [] };
 }

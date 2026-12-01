@@ -266,7 +266,7 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
       const go = await confirm({
         title: t('用备份覆盖当前数据？', 'Replace current data with the backup?'),
         message: t(
-          `现有的 ${summaryText(local, true)} 会被备份整份替换（先自动存可撤销副本）。`,
+          `现有的 ${summaryText(local, true)} 将整份换成备份，可撤销。`,
           `Your current ${summaryText(local, false)} will be replaced by the backup (an undoable copy is saved first).`,
         ) + (currentWorkout.exercises.length > 0 ? '\n\n' + workbenchDropNote(isCn) : ''),
         confirmLabel: t('覆盖', 'Replace'),
@@ -366,7 +366,7 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
             <p data-testid="restore-cancelled">{t('没有选文件夹', 'No folder chosen')}</p>
             <button type="button" className="ui-btn-secondary w-full py-3 flex items-center justify-center gap-2" onClick={() => void choose()}>
               <FolderOpen size={18} strokeWidth={1.75} className="text-accent" />
-              {t('选文件夹', 'Choose folder')}
+              {t('选择文件夹', 'Choose folder')}
             </button>
             {pickFileButton}
           </>
@@ -379,7 +379,7 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
             </p>
             <button type="button" className="ui-btn-secondary w-full py-3 flex items-center justify-center gap-2" onClick={() => void choose()}>
               <FolderOpen size={18} strokeWidth={1.75} className="text-accent" />
-              {t('换个文件夹', 'Choose another folder')}
+              {t('重新选择文件夹', 'Choose another folder')}
             </button>
             {pickFileButton}
           </>
@@ -471,7 +471,7 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
               </div>
             )}
             <button type="button" className="text-tertiary text-xs w-full" onClick={() => void choose()}>
-              {t('换个文件夹', 'Choose another folder')}
+              {t('重新选择文件夹', 'Choose another folder')}
             </button>
           </>
         )}

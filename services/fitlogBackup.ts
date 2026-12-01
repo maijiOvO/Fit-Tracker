@@ -597,6 +597,7 @@ export function dedupeSameNameCustoms(merged: FitlogRemoteSnapshot, localIds: Se
     gymNotes: rekey(app.gymNotes),
     gymTares: rekey(app.gymTares),
     gymRigPick: rekey(app.gymRigPick),
+    gymAddonPick: rekey(app.gymAddonPick),
     ...(app.featuredLifts ? { featuredLifts: [...new Set(app.featuredLifts.map(liftKey))] } : {}),
   };
   const overrides = { ...over };

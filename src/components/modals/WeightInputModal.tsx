@@ -32,13 +32,13 @@ export const WeightInputModal: React.FC<WeightInputModalProps> = ({
     <Modal
       isOpen={open}
       onClose={onClose}
-      title={editingWeightId ? (isCn ? '修改体重' : 'Edit weight') : translations.logWeight[lang]}
+      title={editingWeightId ? (isCn ? '编辑体重' : 'Edit weight') : translations.logWeight[lang]}
       size="sm"
       dismissOnScrim={false}
       footer={
         <ModalFooter
           cancelLabel={isCn ? '取消' : 'Cancel'}
-          confirmLabel={translations.confirm[lang]}
+          confirmLabel={translations.save[lang]}
           onCancel={onClose}
           onConfirm={onSubmit}
           confirmDisabled={!weightInputValue.trim()}

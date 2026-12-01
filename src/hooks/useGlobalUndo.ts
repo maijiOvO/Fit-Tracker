@@ -48,7 +48,7 @@ export function useGlobalUndoHost(deps: GlobalUndoDeps): void {
         // 什么都没写，不用重读
         toast(
           isCn
-            ? '这一步撤不回：读不到改之前的记录，更早的改动也撤不回了'
+            ? '这一步无法撤销'
             : "Can't undo this step: the earlier version couldn't be read, so older changes can't be undone either",
           'error',
         );
@@ -67,10 +67,10 @@ export function useGlobalUndoHost(deps: GlobalUndoDeps): void {
         toast(
           d === 'undo'
             ? isCn
-              ? '没撤成：本机存储写不进去，这一步还在，腾出空间后再按一次'
+              ? '没撤成：本机存储已满，腾出空间后重试'
               : "Couldn't undo: device storage wouldn't take the write. The step is still there — free up space and try again"
             : isCn
-              ? '没重做成：本机存储写不进去，这一步还在，腾出空间后再按一次'
+              ? '没重做成：本机存储已满，腾出空间后重试'
               : "Couldn't redo: device storage wouldn't take the write. The step is still there — free up space and try again",
           'error',
         );

@@ -34,6 +34,7 @@ import {
   groupExercises,
   isJustDone,
   moveGroupMember,
+  warmCardCount,
   doneCount,
   movePointerTo,
   moveSetToExercise,
@@ -45,8 +46,8 @@ import {
   splitGroup,
   tapSetNum as tapSetNumPure,
   tapSetNumEditing,
-  willRecord,
 } from '../utils/workbench';
+import { appPrefsNow } from '../../services/appPrefs';
 import { usesSignedLoad } from '../utils/load';
 import { useLoadRounder } from '../hooks/useLoadRounder';
 import { haptic, H } from '../utils/haptics';
@@ -65,6 +66,7 @@ import { UndoRedoButtons } from './UndoRedoButtons';
 import { LocalDataAlert } from './LocalDataAlert';
 import { copyValues } from '../utils/setValues';
 import { SetActionStrip } from './SetActionStrip';
+import { NameEdit } from './NameEdit';
 
 export interface NewWorkoutTabProps {
   lang: Language;
@@ -104,7 +106,7 @@ export interface NewWorkoutTabProps {
   pickerOpen: boolean;
   /**
    * focusPart：打开时直接停在哪个部位栏（选了部位印进来时带上）。
-   * targetGroup：从交替组的「加一个动作」打开 —— 这次选的动作加进这个组（App 记着，pick 时带上）。
+   * targetGroup：从交替组的「添加动作」打开 —— 这次选的动作加进这个组（App 记着，pick 时带上）。
    */
   onPickerOpenChange: (open: boolean, focusPart?: string | null, targetGroup?: string | null) => void;
   /** 这次弹层是「加到某个交替组」：头部写「加到 X ⇄ Y」 */
@@ -115,7 +117,9 @@ export interface NewWorkoutTabProps {
   addedCounts: Record<string, number>;
   /** 本次弹层会话累计添加数 */
   sessionAdded: number;
-  onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, existingId: string | null) => boolean | void;
+  onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, warm: boolean) => void;
+  /** 拖动排序落定（位置条行号，见 workbench.moveCard） */
+  onMoveCard: (from: number, to: number) => void;
   onCreateCustomExercise: (prefilled?: string, preset?: NewExercisePreset) => void;
   /** 弹层动作面板里的「部位与器材」（转发到 App 层的弹窗） */
   /** 换练法（第 8 条） */
@@ -167,6 +171,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   onDeleteLibraryExercise,
   flashExerciseId,
   onFlashDone,
+  onMoveCard,
   partPrechosenId = null,
 }) => {
   const isCn = lang === Language.CN;  const { signedLoadOf, liftKey } = useExercisePrefs();
@@ -191,32 +196,6 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
    * 而本次训练中途把动作全删光时，不会把已经选过的界面又弹回来。
    */
   const [partChosenFor, setPartChosenFor] = useState<string | null>(null);
-
-  /**
-   * 结束训练不弹确认框（§12.5 通则 3：结束不在例外名单里，结束后能从时间线接回 / 编辑）。
-   * 顶栏的按钮离拇指远、容易误触，所以同一键再点一次才结束：第一下只把按钮改成「再点一次结束」，4 秒没点回去。
-   * 第二下落在同一处，不用重新瞄准（2026-10-26 按记录开销计分改：确认弹窗每场多一次等待、一次想、一次瞄准）。
-   * 卡上一个有数的组都没有（没东西可入册）时不上膛，直接交给下面问「放弃？」。
-   */
-  const [endArmed, setEndArmed] = useState(false);
-  const endArmTimer = useRef<number | null>(null);
-  useEffect(() => () => window.clearTimeout(endArmTimer.current ?? undefined), []);
-  const onFinishClick = () => {
-    const anyRecorded = (currentWorkout.exercises ?? []).some(e => e.sets.some(willRecord));
-    if (editingWorkoutId || !anyRecorded) {
-      onSave();
-      return;
-    }
-    if (!endArmed) {
-      setEndArmed(true);
-      haptic(H.tap);
-      endArmTimer.current = window.setTimeout(() => setEndArmed(false), 4000);
-      return;
-    }
-    window.clearTimeout(endArmTimer.current ?? undefined);
-    setEndArmed(false);
-    onSave();
-  };
 
   /**
    * 整场备注（2026-10-27 批示）：给这一场留一句「为什么今天不一样」（没睡好、养伤降重），
@@ -411,12 +390,12 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     // 那个根因已由拖动时自动滚页（RestBookmark）修掉，落点在拖动中的书签上写着，改错了走顶栏撤销
   };
 
-  /** 更新一组（按 id，交替组和单卡共用）：只改这一组，同一组的递减档保持差值（workbench.applySetUpdate） */
+  /** 更新一组（按 id，交替组和单卡共用）：同一组的递减档保持差值；带不带后面的组看首选项里各记录项的开关（workbench.applySetUpdate） */
   const updateSet = (r: RowRef, updates: Partial<SetLog>) =>
     setCurrentWorkout(w => ({
       ...w,
       // 被母组带着平移的递减档按这一场的馆就近取整（docs/design-plates.md §3）；纯数字动作照旧纯平移
-      exercises: applySetUpdate(w.exercises ?? [], r, updates, e => rounderFor(e, w.gym)?.snapKg ?? null),
+      exercises: applySetUpdate(w.exercises ?? [], r, updates, e => rounderFor(e, w.gym)?.snapKg ?? null, new Set(appPrefsNow().followMetrics)),
     }));
 
   /** 添加组：克隆这个动作最后一组的值，新行从待做开始；有数就入册（workbench.willRecord），全零的不入册 */
@@ -535,21 +514,10 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   }, [partPrechosenId, currentWorkout.id, currentWorkout.title, exerciseCount]);
 
   /** §12.7 长按刊头拖动排序 */
-  const reorder = useCardReorder({
-    // 按卡排：交替组整张一起挪
-    count: cards.length,
-    onReorder: (from, to) => {
-      setCurrentWorkout(w => {
-        const list = w.exercises ?? [];
-        const cs = buildCards(list);
-        const order = [...cs];
-        const [moved] = order.splice(from, 1);
-        order.splice(to, 0, moved);
-        const m = new Map(list.map(e => [e.id, e]));
-        return { ...w, exercises: order.flatMap(c => c.exIds.map(id => m.get(id)!)) };
-      });
-    },
-  });
+  // 按卡排：交替组整张一起挪。位置条在热身卡之后多一行分区线，卡拖到线上面就进热身区（没有热身卡时线在最上面）
+  const warmN = warmCardCount(exs);
+  const slotOf = (ci: number) => (ci < warmN ? ci : ci + 1);
+  const reorder = useCardReorder({ count: cards.length + 1, onReorder: onMoveCard });
 
   /**
    * 一次加完几个动作（审查 G7）：弹层打开时记下已有的动作，关掉时落在这批里排在最前、还在的那张卡 ——
@@ -599,15 +567,12 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   // 四列：返回 / 日期 · 标题 / 馆 · 备注 / 单位 · 结束 / 撤销重做；第四列 = 两个 44px 键加一道间距
   const headCols = `${dateIsIcon ? 'grid-cols-[44px_minmax(0,1fr)_52px_98px]' : 'grid-cols-[auto_minmax(0,1fr)_52px_98px]'} sm:grid-cols-[auto_minmax(0,1fr)_64px_130px]`;
 
-  // 结束键一行字、宽度固定在第四列：「确认结束」和「结束训练」等字数，上膛这一下不变宽。手机宽度下不带图标
-  const finishLabels = editingWorkoutId
-    ? [isCn ? '保存修改' : 'Save']
-    : [isCn ? '结束训练' : 'End workout', isCn ? '确认结束' : 'Confirm end'];
+  // 结束键一行字、宽度固定在第四列。手机宽度下不带图标
   const finishText =
     saveStatus === 'saving' ? (editingWorkoutId ? (isCn ? '保存中' : 'Saving') : isCn ? '结束中' : 'Ending')
     : saveStatus === 'saved' ? (isCn ? '已结束' : 'Ended')
     : saveStatus === 'error' ? (isCn ? '失败' : 'Failed')
-    : finishLabels[editingWorkoutId || !endArmed ? 0 : 1];
+    : editingWorkoutId ? (isCn ? '保存修改' : 'Save') : isCn ? '结束训练' : 'End workout';
 
   return (
     // ⚠️ anim-tab-enter 动的是 transform，而带 transform 的元素会成为
@@ -625,20 +590,24 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
           <button
             type="button"
             onClick={onBack}
-            className={`${headChip} text-primary`}
+            className={`${headChip} min-w-11 text-primary`}
             aria-label={isCn ? '返回' : 'Back'}
           >
             <ArrowLeft size={18} />
           </button>
-          <input
-            ref={titleInputRef}
-            className="min-w-0 h-11 bg-transparent text-base font-bold text-primary outline-none placeholder:text-tertiary"
-            value={currentWorkout.title}
-            onChange={e =>
-              setCurrentWorkout({ ...currentWorkout, title: e.target.value })
-            }
-            placeholder={translations.trainingTitlePlaceholder[lang]}
-          />
+          {/* 改标题时这一格连备注那一格一起占（备注键先让开）：不然多一颗「保存」，输入框只剩三四个字宽 */}
+          <NameEdit isCn={isCn} className="focus-within:col-span-2 [&:focus-within+button]:hidden">
+            <input
+              ref={titleInputRef}
+              className="flex-1 min-w-0 h-11 bg-transparent text-base font-bold text-primary outline-none placeholder:text-tertiary"
+              value={currentWorkout.title}
+              onChange={e =>
+                setCurrentWorkout({ ...currentWorkout, title: e.target.value })
+              }
+              placeholder={translations.trainingTitlePlaceholder[lang]}
+              enterKeyHint="done"
+            />
+          </NameEdit>
           <button
             type="button"
             onClick={openNoteFromHeader}
@@ -654,8 +623,8 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
           </button>
           <button
             type="button"
-            onClick={onFinishClick}
-            data-armed={endArmed ? 'true' : undefined}
+            // 点一下就结束，不问、不用再点一次（2026-11-29 用户定）：结束后 10 分钟内能从时间线「继续这场」
+            onClick={onSave}
             // 编辑旧训练只看改没改：动作删光也能点，点了说去哪删整场（上架审查 C90）
             disabled={saveStatus === 'saving' || (editingWorkoutId ? !hasUnsavedChanges : !currentWorkout.exercises?.length)}
             data-testid="finish-button"
@@ -669,7 +638,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                     ? 'bg-danger text-on-semantic'
                     : (editingWorkoutId ? !hasUnsavedChanges : !currentWorkout.exercises?.length)
                       ? 'bg-card/40 text-tertiary cursor-not-allowed'
-                      : editingWorkoutId || endArmed
+                      : editingWorkoutId
                         ? 'bg-accent text-on-accent hover:opacity-90'
                         // 训练中的「结束训练」用次要样式：这一屏的主操作是底部「添加动作」，
                         // 两个实心按钮一上一下抢眼，结束反而比继续练更显眼（2026-10-22 界面审查）
@@ -752,7 +721,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
         </div>
       </div>
 
-      {/* 整场备注眉批：有备注时露首行（二级字），没有时淡墨「加备注」；点开原地编辑 */}
+      {/* 整场备注眉批：有备注时露首行（二级字），没有时淡墨「添加备注」；点开原地编辑 */}
       <div className={`px-1 ${noteOpen ? '-mt-1 mb-5' : '-mt-3 mb-2'}`}>
         {noteOpen ? (
           <>
@@ -761,7 +730,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
               value={currentWorkout.notes ?? ''}
               onChange={e => setCurrentWorkout({ ...currentWorkout, notes: e.target.value })}
               onBlur={() => setNoteOpen(false)}
-              placeholder={isCn ? '比如：没睡好、养伤降重、换了器械' : 'e.g. slept badly, deload, different machine'}
+              placeholder={isCn ? '如：没睡好、养伤降重、换了器械' : 'e.g. slept badly, deload, different machine'}
               autoFocus
               data-testid="workout-notes-input"
             />
@@ -787,7 +756,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
             data-testid="workout-notes"
           >
             <span className="marginalia truncate">
-              {currentWorkout.notes ? currentWorkout.notes.split('\n')[0] : isCn ? '加备注' : 'Add note'}
+              {currentWorkout.notes ? currentWorkout.notes.split('\n')[0] : isCn ? '添加备注' : 'Add note'}
             </span>
           </button>
         )}
@@ -796,7 +765,11 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
       {/* 拖动排序时浮出的位置条：每张卡一行（交替组一行写全部成员） */}
       <ReorderStrip
         strip={reorder.strip}
-        labels={cards.map(c => c.exIds.map(id => resolveName(exs.find(e => e.id === id)?.name ?? '')).join(' ⇄ '))}
+        labels={(() => {
+          const names = cards.map(c => c.exIds.map(id => resolveName(exs.find(e => e.id === id)?.name ?? '')).join(' ⇄ '));
+          return [...names.slice(0, warmN), isCn ? '以上是热身' : 'Warm-up above', ...names.slice(warmN)];
+        })()}
+        divider={warmN}
       />
 
       {/* 动作卡列表；底部为常驻添加栏（操作条露出时再高一截）预留空间 */}
@@ -804,19 +777,30 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
         {cards.map((card, ci) => {
           // 编辑旧训练不画书签：拖它往上会把后面的组退回待做，保存时整段被剥掉
           const pointerGap = !editingWorkoutId && seam?.cardKey === card.key ? seam.gap : null;
+          const slot = slotOf(ci);
+          // 有热身卡时两个区各带一行小标题；卡号各从 1 数
+          const zone = warmN > 0 && (ci === 0 || ci === warmN) ? (ci < warmN ? (isCn ? '热身' : 'Warm-up') : isCn ? '正式组' : 'Working sets') : null;
+          const cardNo = ci < warmN ? ci + 1 : ci - warmN + 1;
           const wrap = (body: React.ReactNode) => (
-            <div
-              key={card.key}
-              data-card-key={card.key}
-              ref={reorder.itemRef(ci)}
-              // scroll-mt：自动跟到下一张卡时别钻到吸顶页头底下
-              className={`relative rounded-card bg-base scroll-mt-28${reorder.draggingIdx === ci ? ' reorder-lifted' : ''}`}
-            >
-              {body}
-            </div>
+            <React.Fragment key={card.key}>
+              {zone && (
+                <div className="px-1 !-mb-3 text-micro font-bold tracking-[0.2em] text-tertiary" data-testid={ci < warmN ? 'zone-warm' : 'zone-work'}>
+                  {zone}
+                </div>
+              )}
+              <div
+                data-card-key={card.key}
+                ref={reorder.itemRef(slot)}
+                // scroll-mt：自动跟到下一张卡时别钻到吸顶页头底下
+                className={`relative rounded-card bg-base scroll-mt-28${reorder.draggingIdx === slot ? ' reorder-lifted' : ''}`}
+              >
+                {body}
+              </div>
+            </React.Fragment>
           );
           const at = (name: string) => `${card.key}|${name}`;
-          const handleProps = cards.length > 1 ? reorder.handleProps(ci) : null;
+          // 只有一张卡也能拖：拖过分区线换区
+          const handleProps = reorder.handleProps(slot);
           const dragHandle = handleProps
             ? keep(
                 at('drag'),
@@ -828,8 +812,8 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                     onPointerCancel: cardFn(at('drag.cancel'), handleProps.onPointerCancel),
                     onContextMenu: cardFn(at('drag.menu'), handleProps.onContextMenu),
                   },
-                  pressing: reorder.pressingIdx === ci,
-                  hinting: reorder.hintingIdx === ci,
+                  pressing: reorder.pressingIdx === slot,
+                  hinting: reorder.hintingIdx === slot,
                   drawMs: reorder.drawMs,
                 },
                 (a, b) => a.pressing === b.pressing && a.hinting === b.hinting && a.drawMs === b.drawMs,
@@ -850,7 +834,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
             return wrap(
               <AlternatingCard
                 cardKey={card.key}
-                cardNo={ci + 1}
+                cardNo={cardNo}
                 members={members}
                 rows={keep(
                   at('rows'),
@@ -905,7 +889,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
             <ExerciseCard
               exercise={ex}
               exIdx={exIdx}
-              cardNo={ci + 1}
+              cardNo={cardNo}
               lang={lang}
               unit={unit}
               exerciseNotes={exerciseNotes}

@@ -195,13 +195,9 @@ export const ExerciseCard = React.memo(function ExerciseCard({
    */
   const { idx: focusIdx, live: heroLive } = heroFocus(exercise.sets, selectedSetId);
   const focusSet = focusIdx >= 0 ? exercise.sets[focusIdx] : undefined;
-  const focusValue = focusSet
-    ? shownWeight(
-        focusSet.weight,
-        signed && (focusSet.bodyweightMode === 'assisted' || (!focusSet.bodyweightMode && loadMode === 'assisted')) ? -1 : 1,
-        unit,
-      )
-    : 0;
+  const shownOf = (s: SetLog) =>
+    shownWeight(s.weight, signed && (s.bodyweightMode === 'assisted' || (!s.bodyweightMode && loadMode === 'assisted')) ? -1 : 1, unit);
+  const focusValue = focusSet ? shownOf(focusSet) : 0;
   /**
    * 大图也能拖（2026-10-18 用户定）：步长 / 方向 / 吸附和组行重量格同一份（weightScrubFor），
    * 改的是选中那一组；写回和组行同一份（utils/setWrite：显示单位换回 kg、按上限夹、带正负的写号、底稿行记 touched）。
@@ -218,9 +214,26 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   });
   const du = unit === 'lbs' ? 'lbs' : 'kg';
   /** 大图拖动 / 点「改成能挂的」：写回选中的（或待做的）那一组 */
-  const writeHero = (raw: number) => {
+  const writeHero = (raw: number, opts?: { holdFollow?: boolean }) => {
     if (!focusSet) return;
-    onSetUpdate(exIdx, focusIdx, markTouched(focusSet, weightFromShown(raw, unit, rounder, signed)));
+    onSetUpdate(exIdx, focusIdx, { ...markTouched(focusSet, weightFromShown(raw, unit, rounder, signed)), ...opts } as Partial<SetLog>);
+  };
+  /**
+   * 点「改成能挂的」（2026-11-30 用户定）：换了刻度以后几组都挂不整时，点一次就够，不用一组一组点。
+   * 选中那组挪了多少，这张卡里别的挂不整的待做组也挪多少——同样重的落到同一格，差值一样的保持差值；挪过去仍挂不整的不动。
+   * 做完的组不动：那是练的时候记下的数，改了就是改历史（同日用户定）。
+   * 别的组先写、带 holdFollow（不再带动后面）；选中那组最后写，照常带自己的递减档。
+   */
+  const snapHero = (next: number) => {
+    if (!focusSet || !rounder) return;
+    const d = next - focusValue;
+    exercise.sets.forEach((s, i) => {
+      const v = shownOf(s);
+      if (i === focusIdx || !s.ghost || Math.abs(v) < 1e-9 || rounder.loadableD(v)) return;
+      const to = Math.round((v + d) * 100) / 100;
+      if (rounder.loadableD(to)) onSetUpdate(exIdx, i, { ...markTouched(s, weightFromShown(to, unit, rounder, signed)), holdFollow: true } as Partial<SetLog>);
+    });
+    writeHero(next);
   };
   const heroScrub = useValueScrub({
     value: focusValue,
@@ -376,7 +389,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
                   }}
                 >
                   <StickyNote size={16} strokeWidth={1.75} className="text-tertiary" />
-                  {hasNote ? (isCn ? '编辑备注' : 'Edit note') : isCn ? '加备注' : 'Add note'}
+                  {hasNote ? (isCn ? '编辑备注' : 'Edit note') : isCn ? '添加备注' : 'Add note'}
                 </button>
                 {onSwitchVariant && hasDef && (
                   <button
@@ -449,8 +462,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
                   <SettingsIcon size={16} strokeWidth={1.75} className="text-tertiary" />
                   {isCn ? '动作设置' : 'Exercise settings'}
                 </button>
-                {/* §6.6：删除入口降级为墨色文字项，不靠颜色喊危险。单击即删、不弹确认；
-                    已经有做完的组时删完给一条撤销（App.tsx onDeleteExerciseFromSession），全是底稿的删了加回来就行。 */}
+                {/* §6.6：删除入口降级为墨色文字项，不靠颜色喊危险。单击即删、不弹确认，点错了用顶栏的全局撤销 */}
                 <button
                   type="button"
                   role="menuitem"
@@ -555,9 +567,17 @@ export const ExerciseCard = React.memo(function ExerciseCard({
           machine={ms.machineCtl(settingsSlot, () => onOpenMetricModal(exerciseName, 'gym'))}
           onPick={
             heroLive
+              ? (next, opts) => {
+                  haptic(H.tap);
+                  writeHero(next, opts);
+                }
+              : undefined
+          }
+          onSnap={
+            heroLive
               ? next => {
                   haptic(H.tap);
-                  writeHero(next);
+                  snapHero(next);
                 }
               : undefined
           }

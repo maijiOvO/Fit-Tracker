@@ -78,7 +78,6 @@ await build({
       "export * as LB from './src/utils/loadable.ts';",
       "export { boundDetent, heroFocus, scrubTier, ACCEL_VELOCITY, SCRUB_FEEL_PX } from './src/utils/scrubFeel.ts';",
       "export * as TAP from './src/utils/tap.ts';",
-      "export { cardToRevisit } from './src/utils/pickerRevisit.ts';",
       "export { FitLogDB, dbReadFailing, dbWriteFailing } from './services/db.ts';",
       "export * as LC from './services/localCensus.ts';",
       "export * as WP from './services/workbenchPersist.ts';",
@@ -509,6 +508,19 @@ const ex1 = { id: 'e', name: '器械推肩', category: 'STRENGTH', sets: [] };
 const dropSet = (main, drop) => ({ id: 's', weight: main * LB, reps: 9, ghost: true, subSets: [{ weight: drop * LB, reps: 6 }] });
 const lbsOf = s => [s.weight, ...(s.subSets ?? []).map(x => x.weight)].map(kg => Math.round(kg * K * 100) / 100);
 
+// 防：开了加片的配重片上，递减 / 递增档走出格子或方向反了；关掉加片吸回插销格子时递减链被吸平或反向
+t('加片 × 递减档：下一档落在加片格子上、方向对；开着加片原样留，关掉后吸回插销格子仍逐档变轻 / 变重', () => {
+  const ctx = on => ({ ...lbCtx(2.5, 2.5), addon: { each: 1.5, max: 2, on } });
+  const rOn = L.makeRounder(pinInfo, 'lbs', ctx(true), false);
+  const rOff = L.makeRounder(pinInfo, 'lbs', ctx(false), false);
+  assert.equal(L.SS.nextDropShown(60.5, -1, rOn, 5, false), 55.5);
+  assert.equal(L.SS.nextDropShown(59, -1, rOn, 5, false), 54);
+  assert.equal(L.SS.nextDropShown(57.5, 1, rOn, 2.5, false), 60);
+  const chain = (...w) => ({ id: 's', weight: w[0] * LB, reps: 9, ghost: true, subSets: w.slice(1).map((x, i) => ({ id: `d${i}`, weight: x * LB, reps: 6 })) });
+  assert.deepEqual(lbsOf(L.snapUntouched([chain(60.5, 55.5, 50.5)], ex1, rOn)[0]), [60.5, 55.5, 50.5]);
+  assert.deepEqual(lbsOf(L.snapUntouched([chain(60.5, 55.5, 50.5)], ex1, rOff)[0]), [60, 55, 50]);
+  assert.deepEqual(lbsOf(L.snapUntouched([chain(57.5, 59, 60.5)], ex1, rOff)[0]), [57.5, 60, 62.5]);
+});
 t('递减档保持方向：22 → 16.6 lb 在每格 10 的插销上两档都会吸成 20，递减必须仍然更轻（→ 10）', () => {
   const r = L.makeRounder(pinInfo, 'lbs', lbCtx(10), false);
   const [s] = L.roundPrefill([dropSet(22, 16.6)], ex1, r);
@@ -2116,37 +2128,39 @@ t('馆名不能新带半角「|」（上架审查 C51：「力健」和「力健
   assert.equal(L.GY.gymNameIssue('力健', '', ['力健']), 'taken');
 });
 
-t('配重片加片：能到的重量＝插销格子 + 任选几块；± 一下走到紧挨着的下一个；到顶以后只能靠加片；大图拆成插销 + 加片', () => {
+// 防：加片按动作记块数、各组互相牵连（11-30 真机：第 3 组挂 2 块后第 4 组加不上、只挂 1 块的 59 被吸成 58、± 走出 58 / 55.5 的怪步）
+t('配重片加片：开了就是更细的格子「插销格子 + 0…一共几块」，各组各挂各的；没开就是插销的格子；插销至少插在最轻一格；大图拆成插销 + 挂得最少的几块', () => {
   const base = { unit: 'lbs', plates: [], bar: 0, inc: 5, start: 5 };
-  const one = { ...base, addons: [2.5] };
-  // 一块 2.5：5、7.5、10、12.5…
-  assert.deepEqual(L.LB.bracket('pin', 11, one), { lo: 10, hi: 12.5 });
-  assert.deepEqual(L.LB.bracket('pin', 12.5, one), { lo: 12.5, hi: 12.5 });
-  assert.equal(L.LB.isLoadable('pin', 17.5, one), true);
-  assert.equal(L.LB.isLoadable('pin', 17.5, base), false, '没有加片时 17.5 挂不出来');
-  assert.equal(L.LB.stepTo('pin', 15, 1, 1, one), 17.5);
-  assert.equal(L.LB.stepTo('pin', 15, -1, 1, one), 12.5);
-  assert.equal(L.LB.nearest('pin', 16, one), 15);
-  // 插销至少插在最轻一格：只挂加片（2.5）不算一个重量
-  assert.deepEqual(L.LB.bracket('pin', 3, one), { lo: 5, hi: 5 });
-  assert.equal(L.LB.stepTo('pin', 5, -1, 1, one), 5);
-  // 一档 10、两块 2.5：10、12.5、15、20…（17.5 到不了）
-  const two = { unit: 'lbs', plates: [], bar: 0, inc: 10, start: 10, addons: [2.5, 2.5] };
-  assert.deepEqual(L.LB.addonSums(two.addons), [0, 2.5, 5]);
-  assert.deepEqual(L.LB.bracket('pin', 17, two), { lo: 15, hi: 20 });
-  // 最重一格 50：往上还有 52.5、55，再往上没有了
-  const capped = { ...two, end: 50 };
-  assert.deepEqual(L.LB.bracket('pin', 51, capped), { lo: 50, hi: 52.5 });
-  assert.deepEqual(L.LB.bracket('pin', 80, capped), { lo: 55, hi: 55 });
-  assert.equal(L.LB.stepTo('pin', 55, 1, 1, capped), 55);
-  assert.deepEqual(L.LB.splitStack(15, two), { pin: 10, add: [2.5, 2.5] });
-  assert.deepEqual(L.LB.splitStack(12.5, two), { pin: 10, add: [2.5] });
-  assert.deepEqual(L.LB.splitStack(20, two), { pin: 20, add: [] }, '格子上的重量不挂加片');
-  assert.deepEqual(L.LB.splitStack(17, two), { pin: 17, add: [] }, '拆不出来就全算插销');
-  // 加片不一样就不是同一种形式；换单位按实重换算
-  assert.ok(!L.LB.sameSpec({ v: 5, u: 'lbs' }, { v: 5, u: 'lbs', a: [2.5] }));
-  assert.ok(L.LB.sameSpec({ v: 5, u: 'lbs', a: [2.5, 1] }, { v: 5, u: 'lbs', a: [1, 2.5] }));
-  assert.deepEqual(L.LB.rigInUnit({ v: 5, u: 'kg', a: [1.25] }, 'lbs').a, [2.75]);
+  const use = (on, more = {}) => ({ ...base, ...more, addon: { each: 1.5, max: 2, on } });
+  const walk = (ctx, n) => {
+    const out = [5];
+    while (out.length < n) out.push(L.LB.stepTo('pin', out.at(-1), 1, 1, ctx));
+    return out;
+  };
+  // 5 + 5 lb、每块 1.5、两块
+  assert.deepEqual(walk(use(true), 6), [5, 6.5, 8, 10, 11.5, 13]);
+  assert.deepEqual(walk(use(false), 4), [5, 10, 15, 20], '没开加片：就是插销的格子');
+  // 真机那一场：2.5 + 2.5 lb。挂 0 / 1 / 2 块的组同时都在格子上，谁挂多少不影响别的组
+  const cable = { unit: 'lbs', plates: [], bar: 0, inc: 2.5, start: 2.5, addon: { each: 1.5, max: 2, on: true } };
+  for (const w of [57.5, 59, 60.5]) assert.equal(L.LB.isLoadable('pin', w, cable), true, `${w} 挂得出`);
+  assert.equal(L.LB.nearest('pin', 59.2, cable), 59, '只挂 1 块的 59 不会被吸成 58');
+  assert.deepEqual(L.LB.splitStack(57.5, cable), { pin: 57.5, add: [] });
+  assert.deepEqual(L.LB.splitStack(59, cable), { pin: 57.5, add: [1.5] });
+  assert.deepEqual(L.LB.splitStack(60.5, cable), { pin: 57.5, add: [1.5, 1.5] });
+  assert.deepEqual(L.LB.splitStack(60, cable), { pin: 60, add: [] }, '插销到得了的不算挂');
+  assert.deepEqual(L.LB.splitStack(61.2, cable), { pin: 61.2, add: [] }, '拆不出来就全算插销');
+  // 插销至少插在最轻一格：只挂加片不算一个重量
+  assert.deepEqual(L.LB.bracket('pin', 3, use(true)), { lo: 5, hi: 5 });
+  assert.equal(L.LB.stepTo('pin', 5, -1, 1, use(true)), 5);
+  // 最重一格 50：往上只剩 50 + 1 块、50 + 2 块
+  const capped = use(true, { end: 50 });
+  assert.deepEqual(L.LB.bracket('pin', 51, capped), { lo: 50, hi: 51.5 });
+  assert.deepEqual(L.LB.bracket('pin', 80, capped), { lo: 53, hi: 53 });
+  assert.equal(L.LB.stepTo('pin', 53, 1, 1, capped), 53);
+  // 馆的加片换到这台的单位按实重换算；块数存的是开关
+  assert.deepEqual(L.LB.addonIn({ v: 1.25, u: 'kg', n: 2 }, 2, 'lbs'), { each: 2.75, max: 2, on: true });
+  assert.deepEqual(L.LB.addonIn({ v: 1.25, u: 'kg', n: 2 }, 0, 'kg'), { each: 1.25, max: 2, on: false });
+  assert.equal(L.LB.addonIn(undefined, 1, 'lbs'), undefined);
 });
 
 const ta = async (name, fn) => {
@@ -2402,16 +2416,16 @@ t('入册口径手动结束和自动收尾共用：全零行丢掉、工作台�
 /** 去掉换单位前那份（IncSpec.was）：换算值照旧比，记没记 was 由 C48 那条管 */
 const noWas = ({ was: _w, ...rest }) => rest;
 t('换这一台的单位：最轻一格没单独设过（＝一档）跟新的一档走，不出现「11 + 10 lb」；设过的按实重换算；最重一格照换', () => {
-  assert.deepEqual(noWas(L.LB.rigInUnit({ v: 5, u: 'kg', s: 5 }, 'lbs')), { v: 10, u: 'lbs', s: undefined, e: undefined, a: undefined });
-  assert.deepEqual(noWas(L.LB.rigInUnit({ v: 5, u: 'kg' }, 'lbs')), { v: 10, u: 'lbs', s: undefined, e: undefined, a: undefined });
-  assert.deepEqual(noWas(L.LB.rigInUnit({ v: 2.5, u: 'kg', s: 5, e: 50 }, 'lbs')), { v: 5, u: 'lbs', s: 11, e: 110.25, a: undefined });
-  assert.deepEqual(noWas(L.LB.rigInUnit({ v: 5, u: 'lbs', s: 12.5 }, 'kg')), { v: 2.5, u: 'kg', s: 5.65, e: undefined, a: undefined });
+  assert.deepEqual(noWas(L.LB.rigInUnit({ v: 5, u: 'kg', s: 5 }, 'lbs')), { v: 10, u: 'lbs', s: undefined, e: undefined });
+  assert.deepEqual(noWas(L.LB.rigInUnit({ v: 5, u: 'kg' }, 'lbs')), { v: 10, u: 'lbs', s: undefined, e: undefined });
+  assert.deepEqual(noWas(L.LB.rigInUnit({ v: 2.5, u: 'kg', s: 5, e: 50 }, 'lbs')), { v: 5, u: 'lbs', s: 11, e: 110.25 });
+  assert.deepEqual(noWas(L.LB.rigInUnit({ v: 5, u: 'lbs', s: 12.5 }, 'kg')), { v: 2.5, u: 'kg', s: 5.65, e: undefined });
 });
 // 防 C48：换单位只做单向换算（吸到最近的档位），换过去再换回来回不到原值
-t('换这一台的单位再换回：中间没改过就原样还原（12.5 起每格 5、每格 15、最重 200、加片 2.5……）；改过的按改过的换算（上架审查 C48）', () => {
+t('换这一台的单位再换回：中间没改过就原样还原（12.5 起每格 5、每格 15、最重 200……）；改过的按改过的换算（上架审查 C48）', () => {
   const clean = x => Object.fromEntries(Object.entries(noWas(x)).filter(([, v]) => v !== undefined));
   const specs = [
-    { v: 5, u: 'lbs', s: 12.5 }, { v: 15, u: 'lbs' }, { v: 5, u: 'lbs', s: 12.5, e: 200, a: [2.5] },
+    { v: 5, u: 'lbs', s: 12.5 }, { v: 15, u: 'lbs' }, { v: 5, u: 'lbs', s: 12.5, e: 200 },
     { v: 15, u: 'kg' }, { v: 20, u: 'kg' }, { v: 1, u: 'kg', s: 3 }, { v: 2.5, u: 'kg', s: 5, e: 50 },
   ];
   for (const c of specs) {
@@ -2598,26 +2612,6 @@ t('推送失败提示：网络类失败在推成功前只报一次；403 / 409 /
   assert.equal(R('env-guard'), true);
   L.FS.notePushSucceeded();
   assert.equal(R('http'), true);
-});
-
-// ── 弹层点「×N」跳到本场的卡（审查 C12）：跳的那张要和 ×N 数的是同一批 ──
-t('选动作点已有的行：做法行只认同做法；母行跳过有自己一行的做法；多张取最后一张；没有＝照常加', () => {
-  const R = L.cardToRevisit;
-  const cards = [
-    { id: 'a', key: '高位下拉' },
-    { id: 'b', key: '高位下拉', vid: 'wide' },
-    { id: 'c', key: '卧推' },
-    { id: 'd', key: '高位下拉', vid: 'close' },
-    { id: 'e', key: '高位下拉' },
-  ];
-  assert.equal(R(cards, '高位下拉', 'wide', []), 'b');
-  assert.equal(R(cards, '高位下拉', undefined, ['wide', 'close']), 'e');
-  // 搜索里母行照总数写（不跳过做法）
-  assert.equal(R(cards.slice(0, 4), '高位下拉', undefined, []), 'd');
-  assert.equal(R(cards, '高位下拉', 'narrow', []), null);
-  assert.equal(R(cards, '深蹲', undefined, []), null);
-  // 母行的 ×N 全来自做法行（行上显示 ＋）：照常加，不跳
-  assert.equal(R(cards.filter(c => c.key !== '高位下拉' || c.vid), '高位下拉', undefined, ['wide', 'close']), null);
 });
 
 t('身体指标改日期：同一天原样返回（不动钟点、不改写原串）；换一天落在那天、钟点照旧', () => {
@@ -3767,5 +3761,43 @@ t('种子记录项：任何一场记过数就不种（含那一场自己和之�
     }
   });
 }
+
+// ── 热身区的卡（types.Exercise.warm）────────────────────────────────
+t('热身卡：不进纪录和逐场数据、不算容量；底稿热身只抄热身、正式只抄正式', () => {
+  const C = (id, name, sets, warm) => ({ id, name, category: 'STRENGTH', sets: sets.map(([weight, reps], i) => ({ id: `${id}${i}`, weight, reps })), ...(warm ? { warm: true } : {}) });
+  const W = (id, date, exs) => ({ id, date, exercises: exs });
+  const vOf = e => e.variantId;
+  // 新的在前。w2：卧推热身 40、正式 80；w1：只有正式 75；w0：只当热身做过的绕环
+  const ws = [
+    W('w2', '2026-11-20T10:00:00Z', [C('h', '卧推', [[40, 10], [50, 5]], true), C('f', '卧推', [[80, 5]])]),
+    W('w1', '2026-11-10T10:00:00Z', [C('f1', '卧推', [[75, 5]])]),
+    W('w0', '2026-11-01T10:00:00Z', [C('r', '绕环', [[0, 20]], true), C('h0', '卧推', [[90, 1]], true)]),
+  ];
+  assert.deepEqual(L.R.prSetsOf(ws[0].exercises[0], '', false), [], '热身卡的组不参与任何纪录比较');
+  assert.equal(L.R.prSetsOf(ws[0].exercises[1], '', false).length, 1);
+  const lifts = L.buildLiftSummaries({
+    workouts: ws,
+    stableIdOf: e => e.name,
+    liftKey: e => e.name,
+    resolveName: n => n,
+    signedLoadOf: () => false,
+    getActiveMetrics: () => ['weight', 'reps'],
+  });
+  assert.deepEqual(lifts.map(l => l.key), ['卧推'], '只当热身做过的动作不出现在纪录里');
+  const bench = lifts[0];
+  assert.deepEqual(bench.sessions.map(s => s.workoutId), ['w1', 'w2'], 'w0 那场卧推只有热身卡：不算一场');
+  assert.equal(bench.best.weight.value, 80, '热身区里的 90 不是最佳');
+  assert.deepEqual(bench.sessions[1].exerciseIds, ['f']);
+  // 结束训练的 PB 牌：热身卡里比历史重的不触发
+  const pr = L.detectPRs({ editingWorkoutId: null, resolveName: n => n, getActiveMetrics: () => ['weight', 'reps'], unitLabel: 'kg', history: [ws[1]], session: W('now', '2026-11-25T10:00:00Z', [C('x', '卧推', [[100, 1]], true)]) });
+  assert.equal(pr.stamps.length, 0);
+  // 底稿
+  const last = (warm, skip) => L.findLastIn(ws, n => n, vOf, '卧推', '', skip, undefined, undefined, warm);
+  assert.deepEqual(last(true).exs.map(e => e.id), ['h'], '热身卡抄上一次的热身卡');
+  assert.deepEqual(last(false).exs.map(e => e.id), ['f'], '正式卡不把热身的 40 / 50 合进底稿');
+  assert.deepEqual(last(true, 'w2').exs.map(e => e.id), ['h0'], 'w1 没做热身：跳过它找更早的热身');
+  assert.equal(L.findLastIn(ws, n => n, vOf, '绕环', ''), null, '只当热身做过的，加到正式区没有底稿');
+  assert.equal(L.findLastIn(ws.slice(1, 2), n => n, vOf, '卧推', '', undefined, undefined, undefined, true), null, '没当热身做过：不借正式组的重量');
+});
 
 console.log(`\nlogic-check: ${n} passed`);

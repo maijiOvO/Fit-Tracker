@@ -310,11 +310,9 @@ t('从备份合并记录项：自动写的让位给另一边配过的，不看�
 });
 
 t('加片每块、器械自重的上限：界面框里填得进的，清洗层都留得住（上架审查 gap-3#5）', () => {
-  const rigs = a => P.resolveAppPrefs({ gymRigs: { 'G|~stack': [{ id: 'r', v: 5, u: 'lbs', a }] } }).gymRigs['G|~stack'][0].a;
-  assert.deepEqual(rigs([110]), [110], 'lb 的加片 110 留下');
-  assert.equal(rigs([110.5]), undefined, '超过上限照样丢');
-  assert.deepEqual(P.rigInUnit({ v: 2.5, u: 'kg', a: [23] }, 'lbs').a, [50.7], '23 kg 换成 lb 是 50.7，留得住');
-  assert.deepEqual(P.rigInUnit({ v: 2.5, u: 'kg', a: [50] }, 'lbs').a, [110], '50 kg 换成 lb 夹到 110，不是 110.25');
+  const addon = v => P.resolveAppPrefs({ gymAddons: { 'G|~addon': { v, u: 'lbs', n: 2 } } }).gymAddons['G|~addon'];
+  assert.deepEqual(addon(110), { v: 110, u: 'lbs', n: 2 }, 'lb 的加片 110 留下');
+  assert.equal(addon(110.5), undefined, '超过上限照样丢');
   const tare = v => P.resolveAppPrefs({ gymTares: { k: { v, u: 'lbs' } } }).gymTares.k;
   assert.deepEqual(tare(P.TARE_MAX), { v: P.TARE_MAX, u: 'lbs' });
   assert.equal(tare(P.TARE_MAX + 0.5), undefined);
@@ -352,6 +350,25 @@ t('并入动作：源动作的馆设置复制到目标的并入做法上（含 |
     newId: 'v_m',
   });
   assert.deepEqual(plan.moves, moves);
+});
+
+// 防：升级后以前设在某种形式上的加片消失、用着它的动作不再挂；或者旧数据再同步过来时把清掉的加片、改过的块数盖回去
+t('11-30 前挂在形式上的加片（Rig.a）读进来折成馆的加片 + 各动作挂几块，形式上不再带；设过的、记过块数的不被旧数据盖回去；改馆名一起挪', () => {
+  const spec = { v: 1.5, u: 'lbs', n: 2 };
+  const raw = {
+    gymRigs: { 'G|~stack': [{ id: 'a', v: 5, u: 'lbs' }, { id: 'b', v: 2.5, u: 'lbs', s: 2.5, a: [1.5, 1.5] }] },
+    gymRigPick: { 'G|curl|': 'b', 'G|row|': 'a', 'H|curl|': 'b' },
+  };
+  const r = P.resolveAppPrefs(raw);
+  assert.deepEqual(r.gymAddons, { 'G|~addon': spec });
+  assert.deepEqual(r.gymAddonPick, { 'G|curl|': 2 }, '只有选着那种形式、又在这个馆的动作挂上');
+  assert.deepEqual(r.gymRigs['G|~stack'][1], { id: 'b', v: 2.5, u: 'lbs', s: 2.5 });
+  const kept = P.resolveAppPrefs({ ...raw, gymAddons: { 'G|~addon': '' }, gymAddonPick: { 'G|curl|': 0 } });
+  assert.deepEqual(kept.gymAddons, {});
+  assert.deepEqual(kept.gymAddonPick, { 'G|curl|': 0 });
+  const moved = P.renameGymIn({ gymAddons: { 'G|~addon': spec }, gymAddonPick: { 'G|curl|': 1 } }, 'G2', {}, 'G');
+  assert.deepEqual(moved.gymAddons, { 'G|~addon': '', 'G2|~addon': spec });
+  assert.deepEqual(moved.gymAddonPick, { 'G|curl|': '', 'G2|curl|': 1 });
 });
 
 console.log(`== ${n} passed ==`);

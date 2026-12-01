@@ -161,7 +161,7 @@ const AppWithAuth: React.FC = () => {
 };
 
 const AppWithAuthShell: React.FC = () => {
-  const { toast } = useUiOverlay();
+  const { toast, confirm } = useUiOverlay();
 
   const { avatarUrl, setAvatarUrl } = useAvatar();
   const workoutCtx = useWorkoutContext();
@@ -225,7 +225,7 @@ const AppWithAuthShell: React.FC = () => {
   const [pickerSheetOpen, setPickerSheetOpen] = useState(false);
   /** 这次打开弹层要停在的部位栏（选了部位印才有；其余入口一律 null = 沿用筛选记忆） */
   const [pickerFocusPart, setPickerFocusPart] = useState<string | null>(null);
-  /** 这次弹层是从交替组「加一个动作」打开的：选的动作加进这个组 */
+  /** 这次弹层是从交替组「添加动作」打开的：选的动作加进这个组 */
   const [pickerTargetGroup, setPickerTargetGroup] = useState<string | null>(null);
   /** FAB 印谱开练时先存在这里，等进页后 pendingScrollToPicker 那一拍打开弹层时再交出去 */
   const pendingFocusPartRef = useRef<string | null>(null);
@@ -299,7 +299,7 @@ const AppWithAuthShell: React.FC = () => {
     hasUnsavedChanges,
     colophon,
     dismissColophon,
-    handleFinishWithConfirmation,
+    handleFinish,
     changeWorkoutDate,
     handleEditWorkout,
     handleAddExerciseToPastWorkout,
@@ -315,6 +315,7 @@ const AppWithAuthShell: React.FC = () => {
     setPendingScrollToPicker,
     pendingScheduleCompletion,
     addExerciseToWorkout,
+    moveCard,
     switchExerciseVariant,
     resumedWorkoutIdsRef,
     activeScheduleIdRef,
@@ -529,7 +530,7 @@ const AppWithAuthShell: React.FC = () => {
     if (activeTab === 'new' && pendingScrollToPicker) {
       const timer = setTimeout(() => {
         // 打开就要复位这次的点选记录和交替组目标，同 handlePickerSheetOpenChange（上架审查 C22）：不复位的话，
-        // 结束后「补记动作」带着上一次的点选记录，点本场已有的 ×1 行会走「取消」分支、把已记录的那张卡删掉
+        // 结束后「补记动作」带着上一次的点选记录，点行下面的搭配会把上一次加的、已记录的那张卡当成「刚加的」顶掉
         sheetPicksRef.current = new Map();
         setPickerTargetGroup(null);
         setSheetSessionAdded(0);
@@ -650,7 +651,7 @@ const AppWithAuthShell: React.FC = () => {
   const dashboardActions = useMemo(
     () => ({
       onResumeWorkout: () => resumeOrStart(() => {}),
-      onEndInProgress: () => void handleFinishWithConfirmation(),
+      onEndInProgress: () => void handleFinish(),
       onStartScheduledSession: (id: string) => void handleStartScheduledSession(id),
       // 和 FAB 同一条路：先选馆，再新建一个带 id / startTime 的对象，别复用上一个 currentWorkout
       onStartNewWorkout: () => resumeOrStart(() => startAtGym(() => workoutCtx.createNewWorkout())),
@@ -694,7 +695,7 @@ const AppWithAuthShell: React.FC = () => {
       setActiveTab,
       inProgress,
       resumeOrStart,
-      handleFinishWithConfirmation,
+      handleFinish,
       setEditingWeightId,
       setWeightInputValue,
       setShowWeightInput,
@@ -783,11 +784,16 @@ const AppWithAuthShell: React.FC = () => {
   };
 
   // ============== 动作设置：记录项恢复默认 ==============
-  const handleResetMetricsToDefault = useCallback(() => {
+  const handleResetMetricsToDefault = useCallback(async () => {
     if (!showMetricModal) return;
-    // 不再确认：点错了用顶栏的全局撤销（2026-10-25）
-    prefs.resetMetricsToDefault(showMetricModal.name);
-  }, [prefs, showMetricModal]);
+    const name = showMetricModal.name;
+    // 留确认：一组记录项是一个个点出来的，恢复了要重新点回去（2026-11-30 用户定）
+    const ok = await confirm({
+      message: isCn ? `「${name}」的记录项恢复成默认那组？你勾选过的要重新一个个点回来。` : `Reset what "${name}" tracks to the default? Your picks would need to be made again one by one.`,
+      confirmLabel: isCn ? '恢复默认' : 'Reset',
+    });
+    if (ok) prefs.resetMetricsToDefault(name);
+  }, [confirm, isCn, prefs, showMetricModal]);
 
   /**
    * 训练中关掉一个记录项：这个动作指针以下、没改过的那一格清掉（上架审查 gap-2#2）。不清的话旧值藏在组里照样入册、
@@ -927,39 +933,23 @@ const AppWithAuthShell: React.FC = () => {
   }, [prHistoryByLift, isSignedEx, prefs.liftKey, prefs.getActiveMetrics, prefs.resolveName, gymScopedPR, currentWorkout.gym, peerGroups]);
 
   // ============== 训练页弹层：pick / 开关 / 徽标数据 ==============
-  /** 本次打开弹层里每次点选建出的卡片 id（按「动作::做法」分组、后进先出）：再点一下＝取消这次添加 */
+  /** 本次打开弹层里每次点选建出的卡片 id（按「动作::做法」分组、后进先出）：点行下面的某种搭配时，把刚加的换成那一种 */
   const sheetPicksRef = useRef<Map<string, string[][]>>(new Map());
   const handlePickFromSheet = useCallback(
-    (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, existingId: string | null): boolean => {
-      const key = variantId ? `${ex.id}::${variantId}` : ex.id;
+    (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, warm: boolean) => {
+      // 热身栏和别处各记各的
+      const key = `${variantId ? `${ex.id}::${variantId}` : ex.id}${warm ? '|warm' : ''}`;
       const stack = sheetPicksRef.current.get(key) ?? [];
-      const prev = stack.pop();
-      // C12：本场打开弹层前就有的（行上 ×N）再点＝关弹层、跳到那张卡并闪一下，不再加一张。
-      // 这次打开里刚加的仍走下面的「取消」；搭配（altFrom）要带搭档进来、交替组「加一个动作」要往组里加，这两种照常加
-      // 这次打开里建出的卡（连带进来的搭档、刚新建的自建动作）不算「原来就有」：跳过去会被 NewWorkoutTab 改落到这批最前那张，照常加
-      const madeHere = (id: string) => id === lastAddedExerciseIdRef.current || [...sheetPicksRef.current.values()].some(s => s.some(ids => ids.includes(id)));
-      if (!prev && !altFrom && existingId && !pickerTargetGroup && !madeHere(existingId)) {
-        // 同关弹层那条路（handlePickerSheetOpenChange）：打开前就有的卡在 NewWorkoutTab 的快照里，不改落点
-        lastAddedExerciseIdRef.current = null;
-        setFlashExerciseId(existingId);
-        setPickerSheetOpen(false);
-        return false;
-      }
-      // 点的是行下面的某种搭配：不是取消，把刚加的换成这一种（addExerciseToWorkout 的 replaceIds）
-      if (prev && !altFrom) {
-        // B2（2026-10-11）：本次打开里加过的再点一下＝取消（原来是再加一份、没撤销）；真要两份，卡上「添加组」
-        const ids = new Set(prev);
-        setCurrentWorkout(w => ({ ...w, exercises: normalizeGroups((w.exercises ?? []).filter(e => !ids.has(e.id))) }));
-        sheetPicksRef.current.set(key, stack);
-        setSheetSessionAdded(n => Math.max(0, n - 1));
-        // 取消的正是最后加的那张也不清：关弹层时 NewWorkoutTab 落到这批里排在最前、还在的那张（审查 G7）
-        return false;
-      }
+      // 点一下加一张，再点再加一张（2026-11-29 用户定：加错了删掉就是，不拦、不当成取消）。
+      // 只有点搭配才顶掉刚加的那张（addExerciseToWorkout 的 replaceIds）
+      const prev = altFrom ? stack.pop() : undefined;
       let created: string[] = [];
       let partnerNames: string[] = [];
       const newId = addExerciseToWorkout(ex, {
         altGroup: pickerTargetGroup,
         variantId,
+        // 往交替组里加的跟着那个组所在的区
+        warm: warm && !pickerTargetGroup,
         altFrom,
         replaceIds: prev,
         onCreated: (ids, partners) => {
@@ -969,26 +959,16 @@ const AppWithAuthShell: React.FC = () => {
       });
       lastAddedExerciseIdRef.current = newId;
       if (partnerNames.length && !altFrom) {
-        // 上次是交替做的：搭档连带进来了，说一声，附「只要这个」把刚建出来的搭档卡删掉（都是全底稿，不走撤销条）；自己点的搭配不用说
-        const partnerIds = new Set(created.filter(id => id !== newId));
-        toast(
-          isCn ? `已连带加入 ${partnerNames.join('、')}（上次交替做的）` : `Also added ${partnerNames.join(', ')} (alternated last time)`,
-          'info',
-          {
-            label: isCn ? '只要这个' : 'Just this one',
-            onClick: () =>
-              setCurrentWorkout(w => ({ ...w, exercises: normalizeGroups((w.exercises ?? []).filter(e => !partnerIds.has(e.id))) })),
-          },
-        );
+        // 上次是交替做的：搭档连带进来了，说一声（不要的在卡上删）；自己点的搭配不用说
+        toast(isCn ? `已连带加入 ${partnerNames.join('、')}（上次交替做的）` : `Also added ${partnerNames.join(', ')} (alternated last time)`, 'info');
       }
       if (created.length) {
         stack.push(created);
         sheetPicksRef.current.set(key, stack);
         if (!prev) setSheetSessionAdded(n => n + 1);
       }
-      return true;
     },
-    [addExerciseToWorkout, isCn, pickerTargetGroup, setCurrentWorkout, toast],
+    [addExerciseToWorkout, isCn, pickerTargetGroup, toast],
   );
 
   const handlePickerSheetOpenChange = useCallback((open: boolean, focusPart?: string | null, targetGroup?: string | null) => {
@@ -1041,8 +1021,10 @@ const AppWithAuthShell: React.FC = () => {
       target(ex);
       return;
     }
-    // 从交替组「加一个动作」弹层里新建 / 按名恢复的，照样进这个组（上架审查 C101）；弹层关着时 pickerTargetGroup 可能是上一次的残留
-    const newId = addExerciseToWorkout(ex, { altGroup: pickerSheetOpen ? pickerTargetGroup : null });
+    // 从交替组「添加动作」弹层里新建 / 按名恢复的，照样进这个组（上架审查 C101）；弹层关着时 pickerTargetGroup 可能是上一次的残留
+    const altGroup = pickerSheetOpen ? pickerTargetGroup : null;
+    // 热身栏里新建的直接进热身区（同从热身栏点现成的动作）
+    const newId = addExerciseToWorkout(ex, { altGroup, warm: newExerciseWarm && !altGroup });
     if (pickerSheetOpen) {
       lastAddedExerciseIdRef.current = newId;
       setSheetSessionAdded(n => n + 1);
@@ -1323,7 +1305,7 @@ const AppWithAuthShell: React.FC = () => {
             resolveName={prefs.resolveName}
             getActiveMetrics={prefs.getActiveMetrics}
             onBack={handleNewWorkoutBack}
-            onSave={() => void handleFinishWithConfirmation(false)}
+            onSave={() => void handleFinish()}
             onToggleUnit={handleUnitToggle}
             pickerOpen={pickerSheetOpen}
             onPickerOpenChange={handlePickerSheetOpenChange}
@@ -1335,6 +1317,7 @@ const AppWithAuthShell: React.FC = () => {
             onCreateCustomExercise={(name, preset) => openCreateCustomExerciseModal(name, undefined, preset)}
             onDeleteLibraryExercise={id => prefs.deleteLibraryExercise(id)}
             onSwitchVariant={switchExerciseVariant}
+            onMoveCard={moveCard}
             flashExerciseId={flashExerciseId}
             onFlashDone={handleFlashDone}
             partPrechosenId={partPrechosenId}
@@ -1455,7 +1438,7 @@ const AppWithAuthShell: React.FC = () => {
             onClose={() => setLibrarySheetOpen(false)}
             addedCounts={NO_ADDED_COUNTS}
             sessionAdded={0}
-            onPickExercise={() => false}
+            onPickExercise={() => {}}
             onCreateCustomExercise={(name, preset) => openCreateCustomExerciseModal(name, 'library', preset)}
             onDeleteExercise={planPickerHost.onDeleteExercise}
             onOpenNote={planPickerHost.onOpenNote}
@@ -1531,7 +1514,7 @@ const AppWithAuthShell: React.FC = () => {
             handleResetAccount();
           } else {
             toast(
-              isCn ? '输入"重置"确认' : 'Type "RESET" to confirm',
+              isCn ? '输入「重置」确认' : 'Type "RESET" to confirm',
               'error',
             );
           }
@@ -1600,7 +1583,7 @@ const AppWithAuthShell: React.FC = () => {
               err => {
                 console.error('Rename gym on workouts failed:', err);
                 toast(
-                  isCn ? `已改名为「${name}」，但历史训练没改成，下次打开 App 会接着改` : `Renamed to "${name}", but past workouts weren't updated — will retry next launch`,
+                  isCn ? `已改名为「${name}」，历史训练下次打开时补改` : `Renamed to "${name}", but past workouts weren't updated — will retry next launch`,
                   'error',
                 );
               },

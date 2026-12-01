@@ -127,12 +127,7 @@ async function firstFinishPrompt(page) {
       }
     }).observe(document.body, { childList: true, subtree: true });
   });
-  const finish = page.locator('[data-testid="finish-button"]');
-  await finish.click();
-  await page.locator('[data-testid="finish-button"][data-armed="true"]').waitFor({ timeout: 3_000 });
-  await finish.click();
-  const all = page.locator('[data-testid="finish-save-all"]');
-  if (await all.waitFor({ timeout: 1_500 }).then(() => true, () => false)) await all.click();
+  await page.locator('[data-testid="finish-button"]').click();
   const colo = page.locator('[data-testid="workout-colophon"]');
   await colo.waitFor({ state: 'visible', timeout: 5_000 });
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));

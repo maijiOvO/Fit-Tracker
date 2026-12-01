@@ -158,7 +158,7 @@ export const DataSafetyHost: React.FC = () => {
           </div>
           <p>
             {t(
-              '每次练完自动备份到你选的文件夹，卸载后文件还在，重装可恢复。',
+              '每次练完自动备份到所选文件夹，重装后可恢复。',
               'Every workout is backed up to the folder you pick. The files survive uninstalling and can be restored after reinstalling.',
             )}
           </p>

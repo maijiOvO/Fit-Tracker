@@ -96,7 +96,7 @@ export const AddCustomExerciseModal: React.FC<AddCustomExerciseModalProps> = ({
       footer={
         <ModalFooter
           cancelLabel={isCn ? '取消' : 'Cancel'}
-          confirmLabel={translations.confirm[lang]}
+          confirmLabel={translations.save[lang]}
           onCancel={onClose}
           onConfirm={onConfirm}
         />

@@ -3,7 +3,7 @@
  * 纯函数，hook 只管写库。
  */
 import type { WorkoutSession } from '../../types';
-import { hasDoneSets, insertDoneCards } from './workbench';
+import { hasDoneSets, insertDoneCards, warmFirst } from './workbench';
 import { MAX_MIN } from './sessionDuration';
 import { isBackdated } from './sessionDate';
 
@@ -66,7 +66,7 @@ export function planMergeIntoPrevious(
   if (!prev || !canMergeInto(prev, w)) return null;
   if (prev === live) {
     // 工作台那场还没结束：不拷 finishedAt / endTime，插在待做卡前面（指针以上都是做过的）
-    return { into: live, live: true, merged: { ...live, ...carriedFields(live, w), exercises: insertDoneCards(live.exercises ?? [], w.exercises ?? []), updatedAt: now } };
+    return { into: live, live: true, merged: { ...live, ...carriedFields(live, w), exercises: warmFirst(insertDoneCards(live.exercises ?? [], w.exercises ?? [])), updatedAt: now } };
   }
   const finishedAt = laterOf(prev.finishedAt, w.finishedAt);
   const endTime = laterOf(prev.endTime, w.endTime);
@@ -76,7 +76,7 @@ export function planMergeIntoPrevious(
     merged: {
       ...prev,
       ...carriedFields(prev, w),
-      exercises: [...(prev.exercises || []), ...(w.exercises || [])],
+      exercises: warmFirst([...(prev.exercises || []), ...(w.exercises || [])]),
       ...(finishedAt ? { finishedAt } : {}),
       ...(endTime ? { endTime } : {}),
       updatedAt: now,
@@ -98,7 +98,7 @@ export function absorbIntoResumed(
   // w 是补录场也不并：它的 finishedAt 是录入那一刻，时间线照样给「继续这场」，而今天这场 date 必然不早于它（审查 D3）
   if (isBackdated(w) || isBackdated(live) || Date.parse(live.date) < Date.parse(w.date)) return null;
   const { finishedAt: _fa, status: _st, ...rest } = w;
-  return { ...rest, ...carriedFields(w, live), exercises: [...(w.exercises ?? []), ...(live.exercises ?? [])], updatedAt: now };
+  return { ...rest, ...carriedFields(w, live), exercises: warmFirst([...(w.exercises ?? []), ...(live.exercises ?? [])]), updatedAt: now };
 }
 
 /**

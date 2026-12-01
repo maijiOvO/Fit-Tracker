@@ -47,12 +47,12 @@ export function useGymSwitch() {
         if (repick && isPristineDraftCard(e.sets)) {
           // 本馆优先只给器械类（审查 A11）；别的器材不按馆重挑，最近一次就是最近一次。补录的场只找那天之前的
           const hit = gymScoped(e)
-            ? findLastIn(workouts, resolveName, variantIdOf, e.name, variantIdOf(e) ?? '', w.id, gym, isBackdated(w) ? w.date : undefined)
+            ? findLastIn(workouts, resolveName, variantIdOf, e.name, variantIdOf(e) ?? '', w.id, gym, isBackdated(w) ? w.date : undefined, e.warm)
             : null;
           if (hit && hit.workout.date !== e.prefillFrom) {
             const { prefillGym: _pg, ...rest } = e;
             // 这场里同项目有几张卡：第 k 张抄新来源那场的第 k 张（sourceCards），只有一张就抄那场合起来的全部组
-            const same = (w.exercises ?? []).filter(x => resolveName(x.name) === resolveName(e.name) && (variantIdOf(x) || undefined) === (variantIdOf(e) || undefined));
+            const same = (w.exercises ?? []).filter(x => resolveName(x.name) === resolveName(e.name) && !!x.warm === !!e.warm && (variantIdOf(x) || undefined) === (variantIdOf(e) || undefined));
             const src = sourceCards(hit, same.indexOf(e), same.length);
             const sets = roundPrefill(toGhostSets(src.flatMap(x => x.sets ?? []), `${Date.now()}_${i}`, getActiveMetrics(e.name), usesSignedLoad(e, signedLoadOf(e))), { ...rest, prefillGym: hit.workout.gym } as Exercise, r, gym);
             return {
