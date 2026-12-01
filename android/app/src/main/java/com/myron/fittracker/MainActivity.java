@@ -62,7 +62,17 @@ public class MainActivity extends BridgeActivity {
         + "var w=innerWidth,h=innerHeight,e=document.elementFromPoint(w/2,h/2),f=e;"
         + "while(f&&f!==document.body&&getComputedStyle(f).position!=='fixed')f=f.parentElement;"
         + "return JSON.stringify({v:document.visibilityState,raf:r,c:d(e),fx:f&&f!==document.body?d(f):'',"
-        + "dlg:document.querySelectorAll('[role=dialog],[aria-modal=true]').length,w:w,h:h})})()";
+        + "dlg:document.querySelectorAll('[role=dialog],[aria-modal=true]').length,w:w,h:h,"
+        + "t:window.__fdT||null,lt:window.__fdLt?d(window.__fdLt):''})})()";
+
+    /**
+     * 回前台时装上（只装一次）并清零网页侧的触摸计数，探测把它带回来：原生记到的触摸网页收到了几次、变没变成 click。
+     * 2026-11-30 那次「画面在、JS 回话、触摸全无反应」分不清触摸是没进网页，还是进了网页没起作用，补的就是这一刀。
+     */
+    private static final String TOUCH_COUNT_JS = "(function(){if(!window.__fdT){"
+        + "['touchstart','touchend','touchcancel','click'].forEach(function(n,i){var k=['ts','te','tc','ck'][i];"
+        + "window.addEventListener(n,function(e){window.__fdT[k]++;if(i===0)window.__fdLt=e.target},{capture:true,passive:true})})}"
+        + "window.__fdT={ts:0,te:0,tc:0,ck:0};window.__fdLt=null})()";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean wasPaused = false;
@@ -72,6 +82,8 @@ public class MainActivity extends BridgeActivity {
     /** 当前这次回前台的起点（uptime）；0 = 不在回前台后的观察窗口里 */
     private long episodeAt = 0;
     private int probeSeq = 0;
+    /** 手指按下了还没收到 UP / CANCEL：锁屏那一刻要是还开着，记一笔（怀疑没收尾的触摸把 WebView 的输入卡住） */
+    private boolean touchOpen = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -155,7 +167,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onPause() {
         super.onPause();
-        DiagLog.log("pause");
+        DiagLog.log(touchOpen ? "pause touch-open" : "pause");
         wasPaused = true;
         disarm();
         episodeAt = 0;
@@ -198,11 +210,22 @@ public class MainActivity extends BridgeActivity {
         if (episodeAt != 0 && SystemClock.uptimeMillis() - episodeAt < EPISODE_MS) arm(true);
     }
 
-    /** 回前台后的触摸逐条记（灰屏时你戳屏幕就是时间标记）；平时不记，免得日志被正常操作撑满 */
+    /**
+     * 回前台后的按下 / 抬起 / 取消逐条记（灰屏时你戳屏幕就是时间标记），按下带 CSS 像素坐标；平时不记，免得日志被正常操作撑满。
+     * 有没有收尾（touchOpen）任何时候都跟踪。
+     */
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && episodeAt != 0 && SystemClock.uptimeMillis() - episodeAt < EPISODE_MS) {
-            DiagLog.log("touch +" + (SystemClock.uptimeMillis() - episodeAt) + "ms");
+        int a = ev.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) touchOpen = true;
+        else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) touchOpen = false;
+        if (episodeAt != 0 && SystemClock.uptimeMillis() - episodeAt < EPISODE_MS) {
+            String at = "+" + (SystemClock.uptimeMillis() - episodeAt) + "ms";
+            if (a == MotionEvent.ACTION_DOWN) {
+                float dp = getResources().getDisplayMetrics().density;
+                DiagLog.log("touch " + at + " @" + Math.round(ev.getX() / dp) + "," + Math.round(ev.getY() / dp));
+            } else if (a == MotionEvent.ACTION_UP) DiagLog.log("touch up " + at);
+            else if (a == MotionEvent.ACTION_CANCEL) DiagLog.log("touch cancel " + at);
         }
         return super.dispatchTouchEvent(ev);
     }
@@ -223,6 +246,7 @@ public class MainActivity extends BridgeActivity {
         armedAt = id;
         episodeAt = id;
         DiagLog.log(refocus ? "refocus" : "back to front");
+        wv.evaluateJavascript(TOUCH_COUNT_JS, null);
         wv.postVisualStateCallback(id, new WebView.VisualStateCallback() {
             @Override
             public void onComplete(long requestId) {

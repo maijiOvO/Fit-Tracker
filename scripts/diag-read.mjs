@@ -25,9 +25,12 @@ const lines = readFileSync(file, 'utf8').split(/\r?\n/).map(l => l.match(LINE)).
 const segs = [];
 let cur = null;
 const open = (at, kind) => {
-  cur = { at, kind, frame: null, noFrame: false, probes: [], sent: 0, touches: 0, backs: 0, events: [], firstTouch: null };
+  cur = { at, kind, frame: null, noFrame: false, probes: [], sent: 0, touches: 0, ups: 0, cancels: 0, backs: 0, events: [], firstTouch: null, openAtPause };
+  openAtPause = false;
   segs.push(cur);
 };
+/** 上一次进后台时手指还没抬起（pause touch-open）：记到下一段头上，那一段才是可能点不动的 */
+let openAtPause = false;
 for (const { at, msg } of lines) {
   if (msg.startsWith('create ')) {
     open(at, 'cold');
@@ -38,6 +41,7 @@ for (const { at, msg } of lines) {
     open(at, msg === 'refocus' ? 'refocus' : 'resume');
     continue;
   }
+  if (msg === 'pause touch-open') openAtPause = true;
   if (!cur) continue;
   let m;
   if ((m = msg.match(/^frame (\d+)ms$/))) cur.frame = +m[1];
@@ -51,7 +55,9 @@ for (const { at, msg } of lines) {
       body = { raw: m[3] };
     }
     cur.probes.push({ n: +m[1], rtt: +m[2], ...body });
-  } else if ((m = msg.match(/^touch \+(\d+)ms$/))) {
+  } else if (/^touch up /.test(msg)) cur.ups++;
+  else if (/^touch cancel /.test(msg)) cur.cancels++;
+  else if ((m = msg.match(/^touch \+(\d+)ms/))) {
     cur.touches++;
     if (cur.firstTouch === null) cur.firstTouch = +m[1];
   } else if (msg === 'key back') cur.backs++;
@@ -64,6 +70,7 @@ const BENIGN_EXIT = /reason=(USER_REQUESTED|PACKAGE_)|SwipeUpClean|ISOLATED NOT 
 /**
  * 只按「页面画没画、回没回话」判异常。开弹窗、按返回键、戳得多都是正常操作，单独出现不标（2026-11-28 第一份真机日志里全是这种误报）。
  * 唯一的例外是「戳了好几下、页面一点没变」：网页在画但点不动，正是要抓的那种。
+ * 同类的还有：原生收到按下、网页却没收到 touchstart；上次进后台时手指还按着没收尾。
  */
 function judge(s, next) {
   const why = [];
@@ -81,6 +88,10 @@ function judge(s, next) {
     if (s.touches + s.backs >= 4 && s.probes.length >= 3 && looks.size === 1) {
       why.push(`戳了 ${s.touches} 下、返回 ${s.backs} 次，页面一点没变（中心=${s.probes[0].c}${s.probes[0].fx ? ` fixed=${s.probes[0].fx}` : ''}）`);
     }
+    // 网页侧计数（2026-11-30 起的包才有 t）：取最后一次探测，它是回前台以来的累计
+    const t = s.probes.findLast(p => p.t)?.t;
+    if (t && s.touches >= 3 && t.ts === 0) why.push(`原生记到 ${s.touches} 次按下，网页一次 touchstart 都没收到（触摸没进网页）`);
+    if (s.openAtPause) why.push('上次进后台时手指还按着、没收到抬起 / 取消');
     if (next?.kind === 'cold') why.push('这段之后没有正常进后台，下一条就是冷启动');
   }
   if (s.events.some(e => /^(render gone|terminate|recreate)/.test(e))) why.push('渲染进程被结束 / 重建');
@@ -106,7 +117,9 @@ const fmt = s => {
     s.kind !== "cold" ? (s.noFrame ? '无帧' : s.frame === null ? '帧?' : `帧 ${s.frame}ms`) : '',
     s.sent ? `探测 ${s.probes.length}/${s.sent} 往返≤${rtts.length ? Math.max(...rtts) : '-'}ms` : '',
     last ? `${last.v ?? '?'} 中心=${last.c ?? '?'}${last.fx ? ` fixed=${last.fx}` : ''}` : '',
-    s.touches || s.backs ? `触摸 ${s.touches} 返回 ${s.backs}` : '',
+    // 抬起 / 取消、网页计数是 2026-11-30 起的包才记的，旧日志不显示，免得「抬 0」被误读成没收尾
+    s.touches || s.backs ? `触摸 ${s.touches}${s.ups + s.cancels || last?.t ? `（抬 ${s.ups} 消 ${s.cancels}）` : ''} 返回 ${s.backs}` : '',
+    last?.t ? `网页 ts${last.t.ts} te${last.t.te} tc${last.t.tc} click${last.t.ck}${last.lt ? ` 末次=${last.lt}` : ''}` : '',
   ];
   return parts.filter(Boolean).join('  ');
 };
