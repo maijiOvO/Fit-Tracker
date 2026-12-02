@@ -27,10 +27,16 @@ let cur = null;
 const open = (at, kind) => {
   cur = { at, kind, frame: null, noFrame: false, probes: [], sent: 0, touchSent: 0, touchFrames: [], snaps: [], heals: [], vols: 0, touches: 0, ups: 0, cancels: 0, backs: 0, events: [], firstTouch: null, openAtPause };
   openAtPause = false;
+  cur.snaps.push(...preSnaps);
+  paused = false;
+  preSnaps = [];
   segs.push(cur);
 };
 /** 上一次进后台时手指还没抬起（pause touch-open）：记到下一段头上，那一段才是可能点不动的 */
 let openAtPause = false;
+/** 恢复时那张截图（snap -）落在 back to front 之前：先攒着，开段时并进去 */
+let preSnaps = [];
+let paused = false;
 for (const { at, msg } of lines) {
   if (msg.startsWith('create ')) {
     open(at, 'cold');
@@ -42,6 +48,7 @@ for (const { at, msg } of lines) {
     continue;
   }
   if (msg === 'pause touch-open') openAtPause = true;
+  if (msg.startsWith('pause')) paused = true;
   if (!cur) continue;
   let m;
   if ((m = msg.match(/^frame (\d+)ms$/))) cur.frame = +m[1];
@@ -69,9 +76,9 @@ for (const { at, msg } of lines) {
   else if ((m = msg.match(/^heal (\d) (\w+)$/))) cur.heals.push({ how: m[2], next: cur.snaps.length });
   else if ((m = msg.match(/^snap (\S+) (.*)$/))) {
     const u = m[2].match(/^uni=(\d+) dom=(#\w+) mid=(#\w+)$/);
-    cur.snaps.push(u ? { at: m[1], uni: +u[1], dom: u[2], mid: u[3] } : { at: m[1], err: m[2] });
+    (m[1] === '-' && paused ? preSnaps : cur.snaps).push(u ? { at: m[1], uni: +u[1], dom: u[2], mid: u[3] } : { at: m[1], err: m[2] });
   }
-  else if (/^(render gone|terminate|recreate|rescue skipped|prev exit|trim |no bridge|stall |main blocked|main back)/.test(msg)) cur.events.push(msg);
+  else if (/^(render gone|terminate|recreate|rescue skipped|prev exit|trim |no bridge|stall |main blocked|main back|env )/.test(msg)) cur.events.push(msg);
 }
 
 /** 和 MainActivity 的 FLAT_UNI 同一个数：改一处两处一起改 */

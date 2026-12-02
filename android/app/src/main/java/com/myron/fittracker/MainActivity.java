@@ -6,11 +6,13 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -201,6 +203,8 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         DiagLog.log("resume");
+        // 恢复到拿到焦点之间有一两百毫秒，arm() 的第一张截图在拿到焦点之后：这一段灰不灰以前看不到（记成 snap -）
+        snap();
         if (recreatePending) {
             recreatePending = false;
             DiagLog.log("recreate (pending)");
@@ -300,6 +304,11 @@ public class MainActivity extends BridgeActivity {
         armedAt = id;
         episodeAt = id;
         DiagLog.log(refocus ? "refocus" : "back to front");
+        // 2026-12-01 插着线怎么锁屏都复现不了，灰的那次电量 9%、没插线：每次回来记电量 / 充电 / 省电模式，攒几次对一下
+        BatteryManager bm = (BatteryManager) getSystemService(Context.BATTERY_SERVICE);
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        DiagLog.log("env batt=" + bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            + " plug=" + (bm.isCharging() ? 1 : 0) + " save=" + (pm.isPowerSaveMode() ? 1 : 0));
         wv.evaluateJavascript(TOUCH_COUNT_JS, null);
         wv.postVisualStateCallback(id, new WebView.VisualStateCallback() {
             @Override

@@ -38,7 +38,7 @@ import { Go, Group, Line, Seg, Stack, Toggle, type Opt } from './prefsRows';
 import { useBackClose } from '../hooks/useBackClose';
 import { useSheetSwipeClose } from '../hooks/useSheetSwipeClose';
 import { plural } from '../utils/format';
-import { exportDiagLog, hasDiagLog } from '../../services/fitlogDiag';
+import { copyDiagLog, exportDiagLog, hasDiagLog } from '../../services/fitlogDiag';
 import { saveOutcomeText } from './data/flash';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
 
@@ -474,6 +474,23 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
                       }
                     }}
                     testId="prefs-export-diag"
+                  />
+                )}
+                {/* 灰屏刚发生时不用存文件：最近一段直接进剪贴板，贴给电脑那头 */}
+                {!isSolo() && hasDiagLog() && (
+                  <Go
+                    name={t('复制最近的诊断日志', 'Copy recent diagnostic log')}
+                    chevron={false}
+                    onClick={async () => {
+                      try {
+                        const n = await copyDiagLog();
+                        toast(t(`已复制最近 ${n} 行`, `Copied the last ${n} lines`), 'success');
+                      } catch (e) {
+                        console.error('Diag copy failed:', e);
+                        toast(t('复制失败，改用导出', 'Copy failed — use export instead'), 'error');
+                      }
+                    }}
+                    testId="prefs-copy-diag"
                   />
                 )}
               </Group>
