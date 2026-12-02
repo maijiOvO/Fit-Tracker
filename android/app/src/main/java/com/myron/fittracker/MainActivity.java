@@ -5,14 +5,17 @@ import android.app.ApplicationExitInfo;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.PixelCopy;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import android.webkit.WebViewRenderProcess;
@@ -38,7 +41,8 @@ public class MainActivity extends BridgeActivity {
      * 不用 onResume，它可能在锁屏界面后面就被调到）；
      * 60 秒内只救一次 / 只重建一次，防「崩溃 → 重建」死循环。
      *
-     * 取证：生命周期、看门狗结论、回前台 15 秒内每秒一次的页面探测、触摸 / 返回键、上一个进程的退出原因，
+     * 取证：生命周期、看门狗结论、回前台 15 秒内每秒一次的页面探测（之后到 2 分钟内每次按下补探一次）、触摸 / 返回键、
+     * 主线程卡住 / 整个进程被冻结（心跳线程）、窗口截图采样（画面是不是一片单色）、音量键标记、上一个进程的退出原因，
      * 全部写进本机诊断日志（DiagLog），事后在首选项里导出，用 scripts/diag-read.mjs 按「每次回前台」切段读。
      */
     private static final String TAG = "FitlogWebView";
@@ -47,6 +51,33 @@ public class MainActivity extends BridgeActivity {
     /** 回前台后探测几秒、这段时间里的触摸逐条记 */
     private static final int PROBE_COUNT = 15;
     private static final long EPISODE_MS = 120_000;
+    /** 15 次定时探测之后，按下后隔多久补探（等这次触摸进了网页再看计数），两次补探至少隔多久 */
+    private static final long TOUCH_PROBE_DELAY_MS = 300;
+    private static final long TOUCH_PROBE_GAP_MS = 1000;
+    /**
+     * 心跳线程多久醒一次；自己睡过头超过 STALL_MS = 整个进程停过（uptime 不含深睡，前台时不会深睡），
+     * 主线程超过 MAIN_BLOCK_MS 没处理消息 = 主线程卡住
+     */
+    private static final long HEARTBEAT_MS = 500;
+    private static final long STALL_MS = 2500;
+    private static final long MAIN_BLOCK_MS = 2000;
+    /**
+     * 窗口截图采样：回前台后头几秒密采（灰屏人只看得到最后几秒、起点不知道，得 App 自己判断那一刻是不是灰），之后跟着每次探测采。
+     * 缩成 SNAP_W×SNAP_H 只看颜色分布：网页在画但人眼是灰的，截图是正常内容 → 系统合成那层；截图就是一片单色 → App 窗口没把 WebView 画进去。
+     */
+    private static final long[] SNAP_EARLY_MS = {100, 300, 600, 1500, 2500};
+    private static final int SNAP_W = 48;
+    private static final int SNAP_H = 106;
+    /**
+     * 自救：回前台头 HEAL_WINDOW_MS 内截图单色占比 ≥ FLAT_UNI（和 scripts/diag-read.mjs 的 SNAP_UNI 同一个数），就逼窗口重画，
+     * 最多 HEAL_MAX 次、一次比一次重，每次之后 HEAL_CHECK_MS 再截一张看救没救回来。
+     * 灰屏只在「fitlog 里锁屏、解锁直接回 fitlog」时出现：解锁是把锁屏层移开、直接露出底下的窗口，不像切 App 那样等首帧；
+     * 怀疑 WebView 在锁屏后面恢复时以为自己看不见、没把网页画进窗口，之后又没人触发重画。
+     */
+    private static final int FLAT_UNI = 97;
+    private static final long HEAL_WINDOW_MS = 3000;
+    private static final int HEAL_MAX = 2;
+    private static final long HEAL_CHECK_MS = 300;
     /** 静态的：recreate 之后也记得 */
     private static long lastRescueAt = -COOLDOWN_MS;
     private static long lastRecreateAt = -COOLDOWN_MS;
@@ -82,6 +113,18 @@ public class MainActivity extends BridgeActivity {
     /** 当前这次回前台的起点（uptime）；0 = 不在回前台后的观察窗口里 */
     private long episodeAt = 0;
     private int probeSeq = 0;
+    /** 本次回前台的探测编号（定时和补探共用），上一次发探测的时刻 */
+    private int probeN = 0;
+    private long lastProbeAt = 0;
+    private Thread heartbeat;
+    /** 主线程最近一次处理心跳消息的时刻；心跳消息还在排队就不再投 */
+    private volatile long mainBeatAt = 0;
+    private volatile boolean mainPingQueued = false;
+    /** 截图回调和像素统计放这条线程，不占主线程 */
+    private HandlerThread snapThread;
+    private Handler snapHandler;
+    /** 本次回前台已经自救了几次 */
+    private int healN = 0;
     /** 手指按下了还没收到 UP / CANCEL：锁屏那一刻要是还开着，记一笔（怀疑没收尾的触摸把 WebView 的输入卡住） */
     private boolean touchOpen = false;
 
@@ -151,6 +194,7 @@ public class MainActivity extends BridgeActivity {
     public void onStart() {
         super.onStart();
         DiagLog.log("start");
+        startHeartbeat();
     }
 
     @Override
@@ -178,12 +222,14 @@ public class MainActivity extends BridgeActivity {
         super.onStop();
         DiagLog.log("stop");
         disarm();
+        stopHeartbeat();
     }
 
     @Override
     public void onDestroy() {
         DiagLog.log("destroy finishing=" + isFinishing());
         disarm();
+        if (snapThread != null) snapThread.quitSafely();
         super.onDestroy();
     }
 
@@ -224,6 +270,7 @@ public class MainActivity extends BridgeActivity {
             if (a == MotionEvent.ACTION_DOWN) {
                 float dp = getResources().getDisplayMetrics().density;
                 DiagLog.log("touch " + at + " @" + Math.round(ev.getX() / dp) + "," + Math.round(ev.getY() / dp));
+                touchProbe();
             } else if (a == MotionEvent.ACTION_UP) DiagLog.log("touch up " + at);
             else if (a == MotionEvent.ACTION_CANCEL) DiagLog.log("touch cancel " + at);
         }
@@ -232,7 +279,14 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent ev) {
-        if (ev.getKeyCode() == KeyEvent.KEYCODE_BACK && ev.getAction() == KeyEvent.ACTION_UP) DiagLog.log("key back");
+        int k = ev.getKeyCode();
+        if (k == KeyEvent.KEYCODE_BACK && ev.getAction() == KeyEvent.ACTION_UP) DiagLog.log("key back");
+        // 音量键 = 「我现在看到灰屏」的标记，顺手截一张；不拦，音量照常调
+        if ((k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN)
+            && ev.getAction() == KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0) {
+            DiagLog.log("key vol");
+            snap();
+        }
         return super.dispatchKeyEvent(ev);
     }
 
@@ -266,28 +320,183 @@ public class MainActivity extends BridgeActivity {
         };
         handler.postDelayed(watchdog, FRAME_TIMEOUT_MS);
         probeSeq++;
+        probeN = 0;
+        healN = 0;
         scheduleProbe(wv, probeSeq, 1);
+        final int seq = probeSeq;
+        for (long d : SNAP_EARLY_MS) {
+            handler.postDelayed(() -> {
+                if (seq == probeSeq && episodeAt != 0) snap();
+            }, d);
+        }
     }
 
     /** 每秒探一次页面，探 PROBE_COUNT 次；上一次没回话也照发，日志里看得出哪几次石沉大海 */
     private void scheduleProbe(final WebView wv, final int seq, final int n) {
         handler.postDelayed(() -> {
             if (seq != probeSeq || episodeAt == 0) return;
-            final long sent = SystemClock.uptimeMillis();
-            final long since = sent - episodeAt;
-            DiagLog.log("probe " + n + " sent +" + since + "ms");
-            wv.evaluateJavascript(PROBE_JS, result -> {
-                String body = result;
-                try {
-                    Object v = new JSONTokener(result).nextValue();
-                    if (v instanceof String) body = (String) v;
-                } catch (Exception ignored) {
-                    // 原样记
-                }
-                DiagLog.log("probe " + n + " rtt=" + (SystemClock.uptimeMillis() - sent) + "ms " + body);
-            });
+            sendProbe(wv, false);
             if (n < PROBE_COUNT) scheduleProbe(wv, seq, n + 1);
         }, 1000);
+    }
+
+    /**
+     * 定时探测停了之后，回前台 2 分钟内每次按下补探一次：2026-12-01 那次灰屏正落在第 15 次探测之后，只记到触摸、不知道网页画没画。
+     * 补探多要一帧：触摸后网页没出帧，就是渲染那头冻住了。
+     */
+    private void touchProbe() {
+        if (bridge == null || probeN < PROBE_COUNT) return;
+        final WebView wv = bridge.getWebView();
+        if (wv == null || SystemClock.uptimeMillis() - lastProbeAt < TOUCH_PROBE_GAP_MS) return;
+        lastProbeAt = SystemClock.uptimeMillis();
+        final int seq = probeSeq;
+        handler.postDelayed(() -> {
+            if (seq == probeSeq && episodeAt != 0) sendProbe(wv, true);
+        }, TOUCH_PROBE_DELAY_MS);
+    }
+
+    private void sendProbe(final WebView wv, boolean touch) {
+        final int n = ++probeN;
+        final long sent = SystemClock.uptimeMillis();
+        lastProbeAt = sent;
+        DiagLog.log("probe " + n + " sent +" + (sent - episodeAt) + "ms" + (touch ? " touch" : ""));
+        wv.evaluateJavascript(PROBE_JS, result -> {
+            String body = result;
+            try {
+                Object v = new JSONTokener(result).nextValue();
+                if (v instanceof String) body = (String) v;
+            } catch (Exception ignored) {
+                // 原样记
+            }
+            DiagLog.log("probe " + n + " rtt=" + (SystemClock.uptimeMillis() - sent) + "ms " + body);
+        });
+        snap();
+        if (touch) {
+            wv.postVisualStateCallback(sent, new WebView.VisualStateCallback() {
+                @Override
+                public void onComplete(long requestId) {
+                    DiagLog.log("probe " + n + " frame " + (SystemClock.uptimeMillis() - requestId) + "ms");
+                }
+            });
+        }
+    }
+
+    /** 截一张窗口缩略图，记 snap +Nms uni=单色占比% dom=占比最多的颜色 mid=中心点颜色；截不到记 err=PixelCopy 结果码 */
+    private void snap() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        if (snapThread == null) {
+            snapThread = new HandlerThread("fitlog-snap");
+            snapThread.start();
+            snapHandler = new Handler(snapThread.getLooper());
+        }
+        final long since = episodeAt == 0 ? -1 : SystemClock.uptimeMillis() - episodeAt;
+        final String at = since < 0 ? "-" : "+" + since + "ms";
+        final int seq = probeSeq;
+        final Bitmap bm = Bitmap.createBitmap(SNAP_W, SNAP_H, Bitmap.Config.ARGB_8888);
+        try {
+            PixelCopy.request(getWindow(), bm, r -> {
+                if (r != PixelCopy.SUCCESS) {
+                    DiagLog.log("snap " + at + " err=" + r);
+                } else {
+                    int[] st = stats(bm);
+                    DiagLog.log("snap " + at + " uni=" + st[0] + " dom=#" + String.format("%03x", st[1])
+                        + " mid=#" + String.format("%06x", st[2]));
+                    if (st[0] >= FLAT_UNI && since >= 0 && since < HEAL_WINDOW_MS) handler.post(() -> heal(seq));
+                }
+                bm.recycle();
+            }, snapHandler);
+        } catch (IllegalArgumentException e) {
+            // 窗口此刻没有 surface
+            DiagLog.log("snap " + at + " no surface");
+            bm.recycle();
+        }
+    }
+
+    /** 第 1 次只 invalidate；第 2 次把 WebView 藏一下再显示，让它重新认一遍自己可见（WebView 按可见性决定画不画） */
+    private void heal(int seq) {
+        if (seq != probeSeq || episodeAt == 0 || healN >= HEAL_MAX || bridge == null) return;
+        final WebView wv = bridge.getWebView();
+        if (wv == null) return;
+        healN++;
+        if (healN == 1) {
+            DiagLog.log("heal 1 invalidate");
+            wv.invalidate();
+            getWindow().getDecorView().invalidate();
+        } else {
+            DiagLog.log("heal 2 toggle");
+            wv.setVisibility(android.view.View.INVISIBLE);
+            wv.setVisibility(android.view.View.VISIBLE);
+        }
+        handler.postDelayed(() -> {
+            if (seq == probeSeq && episodeAt != 0) snap();
+        }, HEAL_CHECK_MS);
+    }
+
+    /** {单色占比%, 占比最多的桶（每通道高 4 位）, 中心点颜色}：每通道取高 4 位归桶，数最多的那个桶占多少 */
+    private static int[] stats(Bitmap bm) {
+        int w = bm.getWidth(), h = bm.getHeight();
+        int[] px = new int[w * h];
+        bm.getPixels(px, 0, w, 0, 0, w, h);
+        int[] count = new int[4096];
+        int best = 0;
+        for (int c : px) {
+            int key = ((c >> 12) & 0xF00) | ((c >> 8) & 0xF0) | ((c >> 4) & 0xF);
+            if (++count[key] > count[best]) best = key;
+        }
+        return new int[] {count[best] * 100 / px.length, best, px[(h / 2) * w + w / 2] & 0xFFFFFF};
+    }
+
+    /**
+     * 心跳线程（onStart 到 onStop 之间跑）：页面探测和触摸日志都靠主线程，主线程卡住、或整个进程被系统冻结时一个字都记不下，
+     * 跟「没人碰屏幕」分不出来。后台线程每 HEARTBEAT_MS 醒一次：
+     * 自己睡过头 → 整个进程停过，解冻后记 stall；主线程迟迟不处理投过去的心跳消息 → 记 main blocked，恢复后记 main back。
+     */
+    private void startHeartbeat() {
+        if (heartbeat != null) return;
+        mainBeatAt = SystemClock.uptimeMillis();
+        mainPingQueued = false;
+        final Runnable ping = () -> {
+            mainBeatAt = SystemClock.uptimeMillis();
+            mainPingQueued = false;
+        };
+        heartbeat = new Thread(() -> {
+            long prev = SystemClock.uptimeMillis();
+            long blockedSince = 0;
+            while (!Thread.currentThread().isInterrupted()) {
+                try {
+                    Thread.sleep(HEARTBEAT_MS);
+                } catch (InterruptedException e) {
+                    return;
+                }
+                long now = SystemClock.uptimeMillis();
+                if (now - prev > STALL_MS) {
+                    DiagLog.log("stall " + (now - prev) + "ms");
+                    // 整个进程停过，主线程自然也没处理消息，不算它卡
+                    mainBeatAt = now;
+                }
+                prev = now;
+                long lag = now - mainBeatAt;
+                if (blockedSince == 0 && lag > MAIN_BLOCK_MS) {
+                    blockedSince = mainBeatAt;
+                    DiagLog.log("main blocked " + lag + "ms");
+                } else if (blockedSince != 0 && lag <= MAIN_BLOCK_MS) {
+                    DiagLog.log("main back after " + (mainBeatAt - blockedSince) + "ms");
+                    blockedSince = 0;
+                }
+                if (!mainPingQueued) {
+                    mainPingQueued = true;
+                    handler.post(ping);
+                }
+            }
+        }, "fitlog-heartbeat");
+        heartbeat.setDaemon(true);
+        heartbeat.start();
+    }
+
+    private void stopHeartbeat() {
+        if (heartbeat == null) return;
+        heartbeat.interrupt();
+        heartbeat = null;
     }
 
     /** 失焦 / 进后台：看门狗和探测一起停 */

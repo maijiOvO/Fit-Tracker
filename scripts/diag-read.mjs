@@ -6,7 +6,7 @@
  *
  * 默认只打印异常段和它前后各一段；--all 全打。判读表见 docs/manual-check.md「锁屏回来全灰时怎么取证」。
  * 「异常」= 出帧超过 1 秒或没出帧、探测没回话或往返超过 1 秒、页面说自己 hidden、rAF 不跑、
- * 戳了好几下页面一点没变、渲染进程重建、回来后没下文就冷启动、上一个进程被系统结束。
+ * 戳了好几下页面一点没变、窗口截图几乎单色 / 截不到、按了音量键标记、截图单色后自动重画（看救没救回来）、触摸补探后没出帧、整个进程被冻结过、主线程卡住、渲染进程重建、回来后没下文就冷启动、上一个进程被系统结束。
  * 段有两种开头：back to front（从后台回来）、refocus（回来后焦点被系统浮层抢走又拿回来）。
  */
 import { readFileSync } from 'node:fs';
@@ -25,7 +25,7 @@ const lines = readFileSync(file, 'utf8').split(/\r?\n/).map(l => l.match(LINE)).
 const segs = [];
 let cur = null;
 const open = (at, kind) => {
-  cur = { at, kind, frame: null, noFrame: false, probes: [], sent: 0, touches: 0, ups: 0, cancels: 0, backs: 0, events: [], firstTouch: null, openAtPause };
+  cur = { at, kind, frame: null, noFrame: false, probes: [], sent: 0, touchSent: 0, touchFrames: [], snaps: [], heals: [], vols: 0, touches: 0, ups: 0, cancels: 0, backs: 0, events: [], firstTouch: null, openAtPause };
   openAtPause = false;
   segs.push(cur);
 };
@@ -46,7 +46,10 @@ for (const { at, msg } of lines) {
   let m;
   if ((m = msg.match(/^frame (\d+)ms$/))) cur.frame = +m[1];
   else if (msg.startsWith('no frame')) cur.noFrame = true;
-  else if (/^probe \d+ sent/.test(msg)) cur.sent++;
+  else if (/^probe \d+ sent/.test(msg)) {
+    cur.sent++;
+    if (msg.endsWith(' touch')) cur.touchSent++;
+  } else if ((m = msg.match(/^probe \d+ frame (\d+)ms$/))) cur.touchFrames.push(+m[1]);
   else if ((m = msg.match(/^probe (\d+) rtt=(\d+)ms (.*)$/))) {
     let body = null;
     try {
@@ -61,8 +64,18 @@ for (const { at, msg } of lines) {
     cur.touches++;
     if (cur.firstTouch === null) cur.firstTouch = +m[1];
   } else if (msg === 'key back') cur.backs++;
-  else if (/^(render gone|terminate|recreate|rescue skipped|prev exit|trim |no bridge)/.test(msg)) cur.events.push(msg);
+  else if (msg === 'key vol') cur.vols++;
+  // 重画之后的下一张截图就是它的结果
+  else if ((m = msg.match(/^heal (\d) (\w+)$/))) cur.heals.push({ how: m[2], next: cur.snaps.length });
+  else if ((m = msg.match(/^snap (\S+) (.*)$/))) {
+    const u = m[2].match(/^uni=(\d+) dom=(#\w+) mid=(#\w+)$/);
+    cur.snaps.push(u ? { at: m[1], uni: +u[1], dom: u[2], mid: u[3] } : { at: m[1], err: m[2] });
+  }
+  else if (/^(render gone|terminate|recreate|rescue skipped|prev exit|trim |no bridge|stall |main blocked|main back)/.test(msg)) cur.events.push(msg);
 }
+
+/** 和 MainActivity 的 FLAT_UNI 同一个数：改一处两处一起改 */
+const SNAP_UNI = 97;
 
 /** 不算异常的退出：手动清后台、装新包、渲染进程用完回收 */
 const BENIGN_EXIT = /reason=(USER_REQUESTED|PACKAGE_)|SwipeUpClean|ISOLATED NOT NEEDED/;
@@ -91,10 +104,30 @@ function judge(s, next) {
     // 网页侧计数（2026-11-30 起的包才有 t）：取最后一次探测，它是回前台以来的累计
     const t = s.probes.findLast(p => p.t)?.t;
     if (t && s.touches >= 3 && t.ts === 0) why.push(`原生记到 ${s.touches} 次按下，网页一次 touchstart 都没收到（触摸没进网页）`);
+    // 补探（第 15 次定时探测之后按下才发，2026-12-01 起的包）带一帧：没出帧 = 触摸时渲染那头冻住了
+    const noTouchFrame = s.touchSent - s.touchFrames.length;
+    if (noTouchFrame > 0) why.push(`${noTouchFrame}/${s.touchSent} 次触摸补探没出帧`);
+    const slowFrames = s.touchFrames.filter(ms => ms > 1000);
+    if (slowFrames.length) why.push(`${slowFrames.length} 次触摸补探出帧超 1 秒（最慢 ${Math.max(...slowFrames)}ms）`);
+    // 窗口截图（2026-12-01 起的包）：单色占比 ≥ SNAP_UNI 当作整屏没内容；阈值按真机正常页面的 uni 再校
+    const flat = s.snaps.filter(x => x.uni >= SNAP_UNI);
+    if (flat.length) why.push(`窗口截图 ${flat.length}/${s.snaps.length} 张几乎单色（${flat.map(x => `${x.at} ${x.uni}% ${x.dom}`).join('，')}）`);
+    const bad = s.snaps.filter(x => x.err);
+    if (bad.length) why.push(`窗口截图 ${bad.length} 张没截到（${bad.map(x => `${x.at} ${x.err}`).join('，')}；err=3 没数据 / 4 窗口无效）`);
+    for (const h of s.heals) {
+      const after = s.snaps[h.next];
+      const res = !after ? '之后没截到图' : after.err ? `之后截图失败 ${after.err}` : after.uni >= SNAP_UNI ? `之后还是单色 ${after.uni}%，没救回` : `之后恢复了（单色 ${after.uni}%）`;
+      why.push(`自动重画（${h.how}）：${res}`);
+    }
+    if (s.vols) why.push(`你按了 ${s.vols} 次音量键标记灰屏`);
     if (s.openAtPause) why.push('上次进后台时手指还按着、没收到抬起 / 取消');
     if (next?.kind === 'cold') why.push('这段之后没有正常进后台，下一条就是冷启动');
   }
   if (s.events.some(e => /^(render gone|terminate|recreate)/.test(e))) why.push('渲染进程被结束 / 重建');
+  // 心跳线程（2026-12-01 起的包）：stall = 整个 App 进程停过（系统冻结），main blocked = 原生主线程卡住，这两种时候探测和触摸都记不下
+  const stalls = s.events.filter(e => e.startsWith('stall ')).map(e => +e.match(/\d+/)[0]);
+  if (stalls.length) why.push(`整个 App 进程停过 ${stalls.length} 次（最长 ${Math.max(...stalls)}ms），像是被系统冻结`);
+  if (s.events.some(e => e.startsWith('main blocked'))) why.push('原生主线程卡住过（这期间探测和触摸日志都是空的）');
   if (s.kind === 'cold') {
     const bad = s.events.filter(e => e.startsWith('prev exit') && !BENIGN_EXIT.test(e));
     if (bad.length) why.push(`上一个进程不是你清掉的，是被系统结束的（${bad.length} 条）`);
@@ -116,6 +149,8 @@ const fmt = s => {
     ({ cold: "冷启动", resume: "回前台", refocus: "焦点回来" })[s.kind],
     s.kind !== "cold" ? (s.noFrame ? '无帧' : s.frame === null ? '帧?' : `帧 ${s.frame}ms`) : '',
     s.sent ? `探测 ${s.probes.length}/${s.sent} 往返≤${rtts.length ? Math.max(...rtts) : '-'}ms` : '',
+    s.snaps.length ? `截图 ${s.snaps.length} 张 单色占比 ${Math.min(...s.snaps.filter(x => !x.err).map(x => x.uni))}–${Math.max(...s.snaps.filter(x => !x.err).map(x => x.uni))}%` : '',
+    s.touchSent ? `补探出帧 ${s.touchFrames.length}/${s.touchSent}` : '',
     last ? `${last.v ?? '?'} 中心=${last.c ?? '?'}${last.fx ? ` fixed=${last.fx}` : ''}` : '',
     // 抬起 / 取消、网页计数是 2026-11-30 起的包才记的，旧日志不显示，免得「抬 0」被误读成没收尾
     s.touches || s.backs ? `触摸 ${s.touches}${s.ups + s.cancels || last?.t ? `（抬 ${s.ups} 消 ${s.cancels}）` : ''} 返回 ${s.backs}` : '',
