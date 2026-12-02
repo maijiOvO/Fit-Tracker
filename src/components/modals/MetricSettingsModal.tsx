@@ -23,7 +23,7 @@ import { useWorkoutContext } from '../../contexts/WorkoutContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { keyedPatch, METRIC_UNIT_MAX, type MetricDir } from '../../../services/appPrefs';
 import { mergeOverride } from '../../utils/exerciseOverride';
-import { customKeysIn, recordedNames } from '../../utils/metricDefaults';
+import { customKeyInUse, customKeysIn, recordedNames } from '../../utils/metricDefaults';
 import { regionList, variantAttrs } from '../../utils/exerciseAttrs';
 import { ExerciseAttrFields, type AttrValue } from '../ExerciseAttrFields';
 import { hasRegionSection } from '../RegionChooser';
@@ -63,6 +63,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
   const {
     getActiveMetrics,
     toggleMetric,
+    exerciseMetricConfigs,
     findExerciseDef,
     exerciseOverrides,
     variantsOf,
@@ -127,6 +128,21 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
   const historyCustoms = useMemo(() => (name ? customKeysIn(allWorkouts, resolveName, name) : []), [allWorkouts, resolveName, name]);
   const metricName = (m: string) => translations[m as keyof typeof translations]?.[lang] || m.replace('custom_', '');
   const customKeys = Array.from(new Set([...activeMetrics, ...historyCustoms])).filter(m => m.startsWith('custom_'));
+  /** 自定义项还有没有别处在用（别的动作开着、哪一场记过数）：没有的话关掉时定义一起删 */
+  const customInUse = (m: string) => customKeyInUse(m, allWorkouts, exerciseMetricConfigs, resolveName, name);
+  /** 在这个动作上关掉一项（记录项那排 chip 和自定义表单的删除共用） */
+  const turnOff = (m: string) => {
+    toggleMetric(name, m);
+    // 没人用了的自定义项：定义一起删，打错字建的不会永远留在首选项的列表里
+    if (m.startsWith('custom_') && !customInUse(m)) {
+      changeAppPrefs({
+        ...keyedPatch('metricDefs', m, ''),
+        ...(appPrefs.followMetrics.includes(m) ? { followMetrics: appPrefs.followMetrics.filter(x => x !== m) } : {}),
+      });
+    }
+    // 关掉的不是最后一项（最后一项关不掉，toggleMetric 会留一项）：工作台上藏着的旧值跟着清
+    if (activeMetrics.length > 1) onMetricsNarrowed(name, activeMetrics.filter(x => x !== m));
+  };
   const dirLabel = (d: MetricDir) =>
     d === 'up' ? (isCn ? '越大越好' : 'Higher is better') : d === 'down' ? (isCn ? '越小越好' : 'Lower is better') : isCn ? '只记录不比' : 'Just log';
 
@@ -300,11 +316,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
                   key={m}
                   type="button"
                   aria-pressed={on}
-                  onClick={() => {
-                    toggleMetric(name, m);
-                    // 关掉的不是最后一项（最后一项关不掉，toggleMetric 会留一项）：工作台上藏着的旧值跟着清
-                    if (on && activeMetrics.length > 1) onMetricsNarrowed(name, activeMetrics.filter(x => x !== m));
-                  }}
+                  onClick={() => (on ? turnOff(m) : toggleMetric(name, m))}
                   className={`metric-chip ${on ? 'is-on' : ''}`}
                 >
                   {on && <Check size={14} strokeWidth={2.5} />}
@@ -390,13 +402,32 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
                   </button>
                 ))}
               </div>
-              <button
-                type="submit"
-                disabled={!customForm.name.trim() || !customForm.dir}
-                className="self-end px-3 min-h-[36px] text-small font-bold text-accent disabled:opacity-40"
-              >
-                {customForm.key ? (isCn ? '保存' : 'Save') : isCn ? '添加' : 'Add'}
-              </button>
+              <div className="flex items-center justify-between gap-3">
+                {/* 删除挨着这一项的表单（§6.6）：没别处在用就连定义删掉，否则只是这个动作不记了、历史和别的动作照旧。
+                    已经关着、只因为历史里记过数才列出来的没有这颗键：没什么可删的 */}
+                {customForm.key && activeMetrics.includes(customForm.key) ? (
+                  <button
+                    type="button"
+                    className="min-h-[36px] text-small font-semibold text-secondary"
+                    onClick={() => {
+                      turnOff(customForm.key!);
+                      setCustomForm(null);
+                    }}
+                    data-testid="settings-custom-remove"
+                  >
+                    {customInUse(customForm.key) ? (isCn ? '这个动作不记这项了' : 'Stop tracking here') : isCn ? '删除这一项' : 'Delete metric'}
+                  </button>
+                ) : (
+                  <span />
+                )}
+                <button
+                  type="submit"
+                  disabled={!customForm.name.trim() || !customForm.dir}
+                  className="px-3 min-h-[36px] text-small font-bold text-accent disabled:opacity-40"
+                >
+                  {customForm.key ? (isCn ? '保存' : 'Save') : isCn ? '添加' : 'Add'}
+                </button>
+              </div>
             </form>
           )}
         </section>

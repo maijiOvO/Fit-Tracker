@@ -1,5 +1,5 @@
 /**
- * 编辑部位（2026-10-27 添加动作重构，demo：docs/demos/picker-layout-a.html）：整理态竖栏底部「编辑部位」。
+ * 编辑部位（2026-10-27 添加动作重构，demo：docs/demos/picker-layout-a.html）：整理态搜索行下面的「编辑部位」。
  *
  * 两屏：部位列表（改名 · 排序 · 删自建 · 新建，「细分 ›」进去；自建部位必须归到一个内置部位，新建时选、行尾可改）；某个部位的细分列表（改名 · 排序 · 删除 · 新建，
  * 删掉的系统细分在下面能恢复）。从某个部位进来直接落在它的细分屏，从「全部」进来落在部位列表。
@@ -115,7 +115,7 @@ const EditList: React.FC<{
             disabled={it.locked}
             onClick={() => onDelete(it.id)}
             aria-label={isCn ? '删除' : 'Delete'}
-            className="w-9 h-9 flex-shrink-0 flex items-center justify-center rounded-control text-danger disabled:text-tertiary disabled:opacity-40 active:bg-danger/10"
+            className="w-9 h-9 flex-shrink-0 flex items-center justify-center rounded-control text-secondary disabled:text-tertiary disabled:opacity-40 active:bg-card-hover"
             data-testid="edit-parts-delete"
           >
             <X size={16} />

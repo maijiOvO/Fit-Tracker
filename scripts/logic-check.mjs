@@ -3498,6 +3498,15 @@ t('自定义记录项：这个动作历史里记过数的都列出来，0 和别
   };
   assert.deepEqual(L.MD.customKeysIn([w], n => n, '跑步机'), ['custom_坡度']);
 });
+// 防：打错字建的自定义项关掉后定义永远留着（首选项「改一组带动后面的组」里删不掉）；也防删过头——别的动作开着、或历史里记过数的定义被删，方向 / 单位丢了
+t('自定义记录项：关掉后没人用了才删定义（别的动作开着、任何一场记过数都算在用；自己这个动作的开关不算）', () => {
+  const w = { id: 'w', userId: 'u', date: ago(1), title: '', exercises: [{ id: 'e1', name: '跑步机', category: 'CARDIO', sets: [{ id: 's1', weight: 0, reps: 0, custom_坡度: 3, custom_错字: 0 }] }] };
+  const same = n => (n === 'Treadmill' ? '跑步机' : n);
+  assert.equal(L.MD.customKeyInUse('custom_错字', [w], { 跑步机: ['duration', 'custom_错字'] }, same, '跑步机'), false, '只有自己开着、记的是 0');
+  assert.equal(L.MD.customKeyInUse('custom_错字', [w], { Treadmill: ['custom_错字'] }, same, '跑步机'), false, '旧名下的配置还是自己');
+  assert.equal(L.MD.customKeyInUse('custom_错字', [w], { 划船: ['custom_错字'] }, same, '跑步机'), true, '别的动作开着');
+  assert.equal(L.MD.customKeyInUse('custom_坡度', [w], {}, same, '划船'), true, '历史里记过数');
+});
 // 防 gap-5#3：平板支撑、瑜伽第一次加进来只能记重量 × 次数；也防有人把计时默认塞进回落值，把按重量 × 次数记过的历史重读掉
 t('记录项默认：计时 / 自由类第一次给时长，有氧跟首选项，农夫行走不给；回落值不变', () => {
   const byId = id => {

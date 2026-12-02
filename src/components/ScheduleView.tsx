@@ -416,7 +416,7 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartSchedule
                     <button
                       onClick={() => onDelete(s)}
                       aria-label="delete"
-                      className="tap-44 p-2 text-tertiary hover:text-danger hover:bg-danger/10 rounded-chip transition-colors"
+                      className="tap-44 p-2 text-tertiary active:bg-card-hover rounded-chip transition-colors"
                     >
                       <Trash2 size={16} strokeWidth={1.75} />
                     </button>

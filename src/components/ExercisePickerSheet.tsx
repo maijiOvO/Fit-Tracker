@@ -15,7 +15,7 @@
  *     点几下加几张，本场已有的（×N）也一样，不拦、不当成取消
  *   - 「整理」：行右侧换成 ›、小灰字换成归类；点行＝动作面板。原来的按住拖进细分列（浮卡磁吸落位）删了：
  *     拖只表达得了「换到一列」，表达不了「同时属于几列」。全部＝待办（未分部位 · 未细分 · 已删除）；
- *     竖栏底部「编辑部位」「器材」
+ *     搜索行下面常驻「编辑部位」「编辑器材」
  *   - 搜索有字 / 软键盘弹起时部位标签临时收起（搜索不按部位锁），收键盘、清搜索后复原
  *   - 常驻挂载，open 切换显隐（筛选跨开合保留，每次打开只清搜索词）；软键盘弹起时压到键盘上沿；
  *     手指在弹层任何位置往下拉即可关闭（列表不在顶部时先让列表往回滚）
@@ -200,8 +200,9 @@ const NamePanel: React.FC<NamePanelProps> = ({ testId, title, subtitle, initial,
   );
 };
 
-const dangerBtn =
-  'w-full min-h-[48px] px-4 rounded-card bg-danger/10 text-small font-bold text-danger flex items-center gap-2.5 active:bg-danger/20 transition-colors';
+// 删除不上危险色（design-ink-and-paper §6.6）：和动作面板里的其它按钮同一个样子
+const removeBtn =
+  'w-full min-h-[48px] px-4 rounded-card bg-card border border-divider text-small font-bold text-primary flex items-center gap-2.5 active:bg-card-hover transition-colors';
 
 interface ExercisePickerSheetProps {
   open: boolean;
@@ -1092,7 +1093,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     });
 
   /**
-   * 器材表（整理态竖栏底部「器材」，2026-10-20 原整理最底下）：一行一件：名字 · 阻力 · 用到它的动作数。
+   * 器材表（整理态搜索行下面的「编辑器材」）：一行一件：名字 · 阻力 · 用到它的动作数。
    * 内置器材的阻力锁定（行内带锁）；点任一行打开器材面板（改名 / 自建的改阻力、删除），末行新建。
    */
   /**
@@ -1323,6 +1324,32 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             <Plus size={19} strokeWidth={2.2} />
           </button>
         </div>
+        {/* 整理态：部位 / 器材的增改删入口常驻在搜索行下面。原来在竖栏最底下，部位多了要滚到底，搜索框有字时竖栏一藏就没了 */}
+        {arranging && (
+          <div className="flex gap-2 px-4 pb-2.5 flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                dismissToasts();
+                setEditParts(axis?.kind === 'part' ? axis.v : null);
+              }}
+              className="flex-1 min-h-[40px] rounded-control bg-btn text-label font-bold text-accent active:bg-accent-soft"
+              data-testid="edit-parts-open-entry"
+            >
+              {isCn ? '编辑部位' : 'Edit parts'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                dismissToasts();
+                setEquipList(true);
+              }}
+              className="flex-1 min-h-[40px] rounded-control bg-btn text-label font-bold text-accent active:bg-accent-soft"
+            >
+              {isCn ? '编辑器材' : 'Edit gear'}
+            </button>
+          </div>
+        )}
         {equipOpen && !arranging && (
           <div className="grid grid-cols-4 gap-1.5 px-4 pb-2.5 flex-shrink-0" data-testid="equip-filter">
             {equipChips()}
@@ -1368,32 +1395,6 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                   </React.Fragment>
                 );
               })}
-              {arranging && (
-                <>
-                  <span className="picker-rail-sep" aria-hidden />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      dismissToasts();
-                      setEditParts(axis?.kind === 'part' ? axis.v : null);
-                    }}
-                    className="picker-rail-item is-action"
-                    data-testid="edit-parts-open-entry"
-                  >
-                    {isCn ? '编辑部位' : 'Edit parts'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      dismissToasts();
-                      setEquipList(true);
-                    }}
-                    className="picker-rail-item is-action"
-                  >
-                    {isCn ? '器材' : 'Gear'}
-                  </button>
-                </>
-              )}
             </nav>
           )}
           <div
@@ -1526,9 +1527,9 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                   close();
                   void deleteTag(id);
                 }}
-                className={dangerBtn}
+                className={removeBtn}
               >
-                <Trash2 size={16} />
+                <Trash2 size={16} className="text-tertiary" />
                 {isCn ? '删除器材' : 'Delete gear'}
               </button>
             )}

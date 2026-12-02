@@ -461,13 +461,22 @@ export function RigChips({ kind, isCn, list, sel, onPick, onAdd, onEdit }: {
   const stripRef = useRef<HTMLDivElement>(null);
   // 选中的那台不在视野里就滚到中间：组重量按它的刻度取整，看不见就不知道眼下是哪台。
   // 只动这一排的 scrollLeft：scrollIntoView 会连带滚页面
+  // 这一排挂进动作设置弹窗时可能先是藏着的（弹窗先按标准做法画一帧，那一段 hidden，量出来全是 0）：
+  // 等它有了宽度再对一次，否则选中的那台留在屏幕外，看着像一台都没选、也找不到删的是谁
   useEffect(() => {
     const strip = stripRef.current;
-    const on = strip?.querySelector('[aria-pressed="true"]');
-    if (!strip || !on) return;
-    const a = on.getBoundingClientRect();
-    const b = strip.getBoundingClientRect();
-    if (a.left < b.left || a.right > b.right) strip.scrollLeft += a.left - b.left - (b.width - a.width) / 2;
+    if (!strip) return;
+    const center = () => {
+      const on = strip.querySelector('[aria-pressed="true"]');
+      const b = strip.getBoundingClientRect();
+      if (!on || !b.width) return;
+      const a = on.getBoundingClientRect();
+      if (a.left < b.left || a.right > b.right) strip.scrollLeft += a.left - b.left - (b.width - a.width) / 2;
+    };
+    center();
+    const ro = new ResizeObserver(center);
+    ro.observe(strip);
+    return () => ro.disconnect();
   }, [sel, list.length]);
   return (
     <div ref={stripRef} className="stack-rigs" role="group" aria-label={kind === 'pin' ? (isCn ? '用哪种配重片' : 'Which stack') : isCn ? '用哪一台' : 'Which machine'} data-testid="rig-chips">
@@ -497,7 +506,7 @@ export function RigChips({ kind, isCn, list, sel, onPick, onAdd, onEdit }: {
 }
 
 /** 给一台起名：失焦才存（每打一个字存一次会一直推同步） */
-const RigName: React.FC<{ name: string; isCn: boolean; onName: (n: string) => void }> = ({ name, isCn, onName }) => {
+export const RigName: React.FC<{ name: string; isCn: boolean; onName: (n: string) => void }> = ({ name, isCn, onName }) => {
   const [text, setText] = useState(name);
   return (
     <NameEdit isCn={isCn}>
@@ -517,7 +526,7 @@ const RigName: React.FC<{ name: string; isCn: boolean; onName: (n: string) => vo
 };
 
 /**
- * 「这台器械」的设置行：用哪一台 / 加重方式 / 这台的片子 / 最轻一格 · 每格 + 预设 / 单边 / 器械自重 / 每档 / 删掉这一台。
+ * 「这台器械」的设置行：用哪一台 + 名字 + 删掉这一台 / 加重方式 / 这台的片子 / 最轻一格 · 每格 + 预设 / 单边 / 器械自重 / 每档。
  * 单卡的大图、交替组卡（没有大图，只有这几行）都把它渲染进「动作设置」弹窗（slot），共用一份。
  * 状态都在 machine（useMachineSettings）里，这里只画。
  */
@@ -601,6 +610,19 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
             <div className="stack-stp">
               <span>{isCn ? '名字' : 'Name'}</span>
               <RigName key={rigs.sel} name={rigs.list.find(r => r.id === rigs.sel)?.n ?? ''} isCn={isCn} onName={rigs.onName} />
+            </div>
+          )}
+          {/* 删除紧跟药丸和名字（2026-12-01）：原来排在所有刻度行之后，要滚到最底才看得到，用户以为删不了 */}
+          {rigs.onRemove && (
+            <div className="stack-foot">
+              <span />
+              <button type="button" className="is-remove" onClick={rigs.onRemove} data-testid="rig-remove">
+                {kind === 'pin'
+                  ? rigs.shared
+                    ? isCn ? '这个动作不用这种了' : 'Stop using this format'
+                    : isCn ? '删除这种形式' : 'Delete this format'
+                  : isCn ? '删除这一台' : 'Delete this machine'}
+              </button>
             </div>
           )}
         </>
@@ -748,6 +770,15 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
               </span>
             </div>
           )}
+          {/* 清空「加片每块」也是删；这里给一颗看得见的（§6.6：清空即删不能是唯一入口） */}
+          {addEach > 0 && (
+            <div className="stack-foot">
+              <span />
+              <button type="button" className="is-remove" onClick={() => machine.onAddons!(0, 0)} data-testid="stack-addon-remove">
+                {isCn ? '这个馆没有加片' : 'No add-on plates here'}
+              </button>
+            </div>
+          )}
         </>
       )}
       {kind === 'loaded' && machine.oneSide && (
@@ -818,23 +849,12 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
           {presets(ctx.inc, setStep)}
         </>
       )}
-      {(machine.inc?.onReset || rigs?.onRemove) && (
+      {machine.inc?.onReset && (
         <div className="stack-foot">
           <span />
-          {machine.inc?.onReset && (
-            <button type="button" onClick={machine.inc.onReset} data-testid="stack-reset">
-              {isCn ? '恢复馆默认' : 'Use gym default'}
-            </button>
-          )}
-          {rigs?.onRemove && (
-            <button type="button" onClick={rigs.onRemove} data-testid="rig-remove">
-              {kind === 'pin'
-                ? rigs.shared
-                  ? isCn ? '这个动作不用这种了' : 'Stop using this format'
-                  : isCn ? '删除这种形式' : 'Delete this format'
-                : isCn ? '删除这一台' : 'Delete this machine'}
-            </button>
-          )}
+          <button type="button" onClick={machine.inc.onReset} data-testid="stack-reset">
+            {isCn ? '恢复馆默认' : 'Use gym default'}
+          </button>
         </div>
       )}
     </>

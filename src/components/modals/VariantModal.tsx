@@ -189,7 +189,7 @@ export const VariantModal: React.FC<VariantModalProps> = ({
                 onVariantRemoved?.(exerciseName, id);
                 removeVariant(exerciseName, id);
               }}
-              className="w-11 flex items-center justify-center border-l border-divider text-danger active:bg-danger/15"
+              className="w-11 flex items-center justify-center border-l border-divider text-secondary active:bg-card-hover"
               aria-label={isCn ? `删除 ${name}` : `Delete ${name}`}
             >
               <Trash2 size={15} />

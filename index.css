@@ -1243,7 +1243,6 @@ button {
   border-radius: 0 2px 2px 0;
   background: var(--accent);
 }
-.picker-rail-item.is-action { color: var(--accent-text); font-size: var(--fs-label); font-weight: 700; }
 .picker-rail-sep { display: block; height: 1px; margin: 4px 10px; background: var(--divider); }
 
 .picker-lbl {

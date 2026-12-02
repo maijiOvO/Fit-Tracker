@@ -563,7 +563,7 @@ function WeightHistoryList({
             </button>
             <button
               onClick={(e) => onDelete(e, entry.id)}
-              className="tap-44 p-2 text-danger bg-danger/10 rounded-chip hover:opacity-80 transition-opacity"
+              className="tap-44 p-2 text-secondary bg-inset rounded-chip hover:opacity-80 transition-opacity"
               aria-label={isCn ? '删除' : 'Delete'}
             >
               <Trash2 size={12} strokeWidth={1.75} />

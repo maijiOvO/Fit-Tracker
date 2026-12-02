@@ -117,7 +117,7 @@ export const MeasurementModal: React.FC<MeasurementModalProps> = ({
           <button
             type="button"
             onClick={onDelete}
-            className="tap-44 flex items-center gap-1.5 text-small font-medium text-danger"
+            className="tap-44 flex items-center gap-1.5 text-small font-medium text-secondary"
             data-testid="measure-delete"
           >
             <Trash2 size={14} /> {isCn ? '删除这条' : 'Delete entry'}

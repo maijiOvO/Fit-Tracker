@@ -55,6 +55,29 @@ export function recordedNames(workouts: WorkoutSession[], resolveName: (n: strin
   return out;
 }
 
+/**
+ * 这个自定义记录项还有没有人用：别的动作开着它，或者任何一场的组上记过数。都没有＝在 exceptName 上关掉后定义也该删，
+ * 否则打错字建的那项永远留在 metricDefs 里。exceptName 自己的开关不算（调用时它的配置可能还没写回）。
+ */
+export function customKeyInUse(
+  key: string,
+  workouts: WorkoutSession[],
+  configs: Record<string, string[]>,
+  resolveName: (n: string) => string,
+  exceptName: string,
+): boolean {
+  const self = resolveName(exceptName);
+  if (Object.entries(configs).some(([n, list]) => list.includes(key) && resolveName(n) !== self)) return true;
+  return workouts.some(w =>
+    (w.exercises ?? []).some(e =>
+      (e.sets ?? []).some(s => {
+        const v = (s as unknown as Record<string, unknown>)[key];
+        return typeof v === 'number' && Number.isFinite(v) && v !== 0;
+      }),
+    ),
+  );
+}
+
 /** 这个动作（所有做法）的组上记过数的自定义记录项，按首次出现排序：关掉以后还要能在选项里点回来 */
 export function customKeysIn(workouts: WorkoutSession[], resolveName: (n: string) => string, name: string): string[] {
   const target = resolveName(name);

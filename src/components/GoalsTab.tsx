@@ -85,7 +85,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ lang, onAddGoal, onEditGoal 
                 <button
                   onClick={() => handleDeleteGoal(g.id)}
                   aria-label={isCn ? '删除' : 'Delete'}
-                  className="tap-44 p-2 text-tertiary hover:text-danger hover:bg-danger/10 rounded-chip transition-colors"
+                  className="tap-44 p-2 text-tertiary active:bg-card-hover rounded-chip transition-colors"
                 >
                   <Trash2 size={16} strokeWidth={1.75} />
                 </button>

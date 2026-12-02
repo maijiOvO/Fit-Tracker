@@ -6,7 +6,7 @@
  * 全场还是一个指针，在这张卡里一行一行往下走。
  *
  * 改错一律低成本、可逆（合并 / 移出 / 拆开 / 换动作都不丢数据，所以不弹确认，点错走顶栏全局撤销）：
- *   - 卡头动作名可点：左移 / 右移（只重排待做的组）、重命名、做法、备注、移出交替、删除动作
+ *   - 卡头动作名可点：左移 / 右移（只重排待做的组）、做法、备注、动作设置（改名在里面）、移出交替、删除动作
  *   - ⋯：添加动作（打开同一个添加动作弹层，加进这个组）、拆开
  *   - 卡底按动作分开的「＋ 动作名」：新的组插到轮换里该在的位置
  */
@@ -59,7 +59,6 @@ interface Props {
   onMoveMember: (exId: string, dir: -1 | 1) => void;
   onRemoveMember: (exId: string) => void;
   onDeleteMember: (exId: string) => void;
-  /** 改名：动作库里找得到这个动作才有（同单卡「⋯」里的重命名），返回 undefined 就不显示 */
   onSplit: () => void;
   onAddMember: () => void;
   onSwitchRowExercise: (r: RowRef, toExId: string) => void;

@@ -270,6 +270,8 @@
 .stack-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; font-size: var(--fs-micro); color: var(--text-tertiary); }
 .stack-foot button { position: relative; min-height: 32px; font-size: var(--fs-label); font-weight: 700; color: var(--accent-text); }
 .stack-foot button::after { content: ''; position: absolute; inset: -6px 0; }
+/* 删除是墨色字，不跟「恢复馆默认」一样用主色（design-ink-and-paper §6.6） */
+.stack-foot button.is-remove { color: var(--text-secondary); }
 
 /* 动作设置（2026-10-23）分三层：这个动作 / 做法 / 这一台。最后一层由卡片 portal 进 .metric-gym-slot。
    段与段之间用实线分开、段内行用浅线（组间距 > 组内距）；段标题是小标签，不跟内容抢。 */

@@ -26,7 +26,7 @@ import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { useUiOverlay } from '../../contexts/UiOverlayContext';
 import { keyedPatch } from '../../../services/appPrefs';
-import { rigLabel } from '../PlateGlyph';
+import { rigLabel, RigName } from '../PlateGlyph';
 import { ScrubNumber, listStepFn } from '../ScrubNumber';
 
 import { isStandardPlate, KG_PER_LB, plateSpec, PLATE_SPECS, type PlateUnit } from '../../utils/plates';
@@ -242,7 +242,14 @@ const GymAddon: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> =
   const label = isCn ? '加片每块' : 'Add-on plate';
   return (
     <div className="gym-field" data-testid="gym-addon">
-      <span className="text-label text-secondary">{isCn ? '配重片的加片' : 'Add-on plates for stacks'}</span>
+      <span className="flex items-center justify-between gap-2 text-label text-secondary">
+        {isCn ? '配重片的加片' : 'Add-on plates for stacks'}
+        {spec && (
+          <button type="button" className="min-h-[44px] px-2 font-semibold text-secondary" onClick={() => write(0, 0)} data-testid="gym-addon-remove">
+            {isCn ? '删除' : 'Delete'}
+          </button>
+        )}
+      </span>
       <div className="gym-row">
         <span className="text-label text-secondary">{label}</span>
         <div className="gym-inc-stepper">
@@ -325,7 +332,7 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
       </button>
       <button
         type="button"
-        className="text-label font-semibold text-danger px-2 min-h-[44px]"
+        className="text-label font-semibold text-secondary px-2 min-h-[44px]"
         onClick={async () => {
           // 有动作在用才问：删了它们都回到馆默认，要一个个重新设（2026-11-30 用户定：要大量重复操作才能复原的重置留确认）
           if (
@@ -348,6 +355,18 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
     </div>
   );
   const r2 = (n: number) => Math.round(n * 100) / 100;
+  /** 空名字＝去掉 n 这个键（没起名的按刻度当名字、刻度一样的算同一种） */
+  const withName = (x: Rig, n: string): Rig => {
+    const { n: _old, ...rest } = x;
+    return n ? { ...rest, n } : rest;
+  };
+  /** 起名和卡片上「这一台」的名字是同一个字段：在哪儿看到这一台，就能在哪儿改名（§6.6） */
+  const nameRow = (r: Rig, onName: (n: string) => void) => (
+    <div className="gym-row">
+      <span className="text-label text-secondary">{isCn ? '名字' : 'Name'}</span>
+      <RigName key={r.id} name={r.n ?? ''} isCn={isCn} onName={n => n !== (r.n ?? '') && onName(n)} />
+    </div>
+  );
   return (
     <>
       {stacks.length > 0 && (
@@ -366,6 +385,8 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
                 {head(r, rigLabel(r, 'pin', isCn), n, () => save(stacks.filter(x => !twins.includes(x))))}
                 {open === r.id && (
                   <div className="gym-field gym-rig-editor" data-testid="gym-rig-editor">
+                    {/* 只改点开的这一份：刻度一样的几份里起了名的那份就不再算同一种 */}
+                    {nameRow(r, n => save(stacks.map(x => (x.id === r.id ? withName(x, n) : x))))}
                     <div className="gym-row">
                       <span className="text-label text-secondary">{isCn ? '单位' : 'Unit'}</span>
                       {unitSeg(r, write)}
@@ -387,6 +408,8 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
               [g.key]: appPrefs.gymRigs[g.key].flatMap(x => (x.id !== id ? [x] : patch ? [{ id: x.id, ...(x.n ? { n: x.n } : {}), v: x.v, u: x.u, ...patch } as Rig] : [])),
             },
           });
+        const rename = (id: string, n: string) =>
+          changeAppPrefs({ gymRigs: { ...appPrefs.gymRigs, [g.key]: appPrefs.gymRigs[g.key].map(x => (x.id !== id ? x : withName(x, n))) } });
         // 键是「器材」「~画法」，或固定器械上的「tagMachine~画法」（rigListKey）：后者写成「固定器械 · 哑铃」
         const kindName = (k: string) => (KIND_NAME[k] ? (isCn ? KIND_NAME[k].cn : KIND_NAME[k].en) : '');
         const [eqPart, kindPart] = g.eq.startsWith('~') ? ['', g.eq] : [g.eq.split('~')[0], g.eq.includes('~') ? '~' + g.eq.split('~')[1] : ''];
@@ -399,6 +422,7 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
                 {head(r, r.n || `${isCn ? '每档' : 'Step'} ${r2(r.v)} ${ul(r.u)}`, usedBy(r.id), () => write(r.id, null))}
                 {open === r.id && (
                   <div className="gym-field gym-rig-editor" data-testid="gym-rig-editor">
+                    {nameRow(r, n => rename(r.id, n))}
                     <div className="gym-row">
                       <span className="text-label text-secondary">{isCn ? '单位' : 'Unit'}</span>
                       {unitSeg(r, patch => write(r.id, { v: patch.v, u: patch.u, ...(patch.was ? { was: patch.was } : {}) }))}

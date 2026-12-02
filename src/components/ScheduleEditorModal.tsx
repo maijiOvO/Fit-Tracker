@@ -360,7 +360,7 @@ const ScheduleEditorModal: React.FC<ScheduleEditorModalProps> = ({
                   </select>
                   <button
                     onClick={() => removeExercise(ex.id)}
-                    className="tap-44 p-1.5 text-tertiary hover:text-danger hover:bg-danger/10 rounded-chip transition-colors"
+                    className="tap-44 p-1.5 text-tertiary active:bg-card-hover rounded-chip transition-colors"
                     aria-label="remove-exercise"
                   >
                     <Trash2 size={14} strokeWidth={1.75} />
@@ -423,15 +423,24 @@ const ScheduleEditorModal: React.FC<ScheduleEditorModalProps> = ({
           </div>
         </div>
 
-        <label className="block">
-          <span className="text-xs text-secondary">{translations.scheduleNotesLabel[lang]}</span>
+        {/* 不用 label 包：删除键会成为 label 的第一个控件，点标题文字就等于点了删除 */}
+        <div>
+          <span className="flex items-center justify-between gap-2 text-xs text-secondary">
+            {translations.scheduleNotesLabel[lang]}
+            {!!notes.trim() && (
+              <button type="button" className="tap-44 text-label font-semibold text-secondary" onClick={() => setNotes('')}>
+                {isCn ? '删除备注' : 'Delete note'}
+              </button>
+            )}
+          </span>
           <textarea
             value={notes}
             onChange={e => setNotes(e.target.value)}
+            aria-label={translations.scheduleNotesLabel[lang]}
             rows={2}
             className="mt-1 w-full px-3 py-2 rounded-control bg-inset border border-divider text-primary text-small focus:outline-none focus:border-accent resize-none"
           />
-        </label>
+        </div>
 
       </div>
     </Modal>

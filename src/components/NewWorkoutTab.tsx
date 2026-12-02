@@ -734,7 +734,21 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
               autoFocus
               data-testid="workout-notes-input"
             />
-            <div className="mt-2 flex justify-end">
+            <div className="mt-2 flex items-center justify-end gap-4">
+              {!!currentWorkout.notes && (
+                <button
+                  type="button"
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => {
+                    setCurrentWorkout({ ...currentWorkout, notes: '' });
+                    setNoteOpen(false);
+                  }}
+                  className="tap-44 text-label font-semibold text-secondary"
+                  data-testid="workout-notes-remove"
+                >
+                  {isCn ? '删除备注' : 'Delete note'}
+                </button>
+              )}
               <button
                 type="button"
                 // 按下时不让输入框失焦：失焦会先把这个键卸掉，这一下点击会落到顶上来的内容上

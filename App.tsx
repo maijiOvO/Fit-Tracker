@@ -1454,13 +1454,12 @@ const AppWithAuthShell: React.FC = () => {
         data={noteModalData}
         setData={setNoteModalData}
         onClose={() => setNoteModalData(null)}
-        onSave={() => {
-          if (!noteModalData) return;
-          prefs.saveExerciseNote(noteModalData.name, noteModalData.note);
-          if (noteModalData.gymKey) {
-            const g = (noteModalData.gymNote ?? '').trim() ? noteModalData.gymNote! : '';
-            if (g !== (settingsCtx.appPrefs.gymNotes[noteModalData.gymKey] ?? '')) {
-              settingsCtx.changeAppPrefs(keyedPatch('gymNotes', noteModalData.gymKey, g));
+        onSave={d => {
+          prefs.saveExerciseNote(d.name, d.note);
+          if (d.gymKey) {
+            const g = (d.gymNote ?? '').trim() ? d.gymNote! : '';
+            if (g !== (settingsCtx.appPrefs.gymNotes[d.gymKey] ?? '')) {
+              settingsCtx.changeAppPrefs(keyedPatch('gymNotes', d.gymKey, g));
             }
           }
           setNoteModalData(null);

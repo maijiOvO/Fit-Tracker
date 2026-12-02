@@ -182,6 +182,16 @@ export const ExerciseActionPanel: React.FC<Props> = ({
           >
             <Star size={19} strokeWidth={2} className={starred ? 'fill-current' : ''} />
           </button>
+          {/* 删除挨着名字（§6.6），不排在一长串操作的最底下；删了只是隐藏，「整理 → 已删除」里点一下恢复 */}
+          <button
+            type="button"
+            onClick={then(() => onDelete(ex.id))}
+            aria-label={isCn ? '从动作库删除' : 'Delete from library'}
+            className="w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-control bg-card border border-divider text-secondary"
+            data-testid="action-panel-delete"
+          >
+            <Trash2 size={18} strokeWidth={1.75} />
+          </button>
         </div>
 
         <div className={cap}>{isCn ? '用途' : 'USE'}</div>
@@ -292,14 +302,6 @@ export const ExerciseActionPanel: React.FC<Props> = ({
           <button type="button" className={btn} onClick={then(() => onMetrics(name))}>
             <SettingsIcon size={16} className="text-accent" />
             {isCn ? '动作设置' : 'Exercise settings'}
-          </button>
-          <button
-            type="button"
-            onClick={then(() => onDelete(ex.id))}
-            className="w-full min-h-[48px] px-4 rounded-card bg-danger/10 text-small font-bold text-danger flex items-center gap-2.5 active:bg-danger/20 transition-colors"
-          >
-            <Trash2 size={16} />
-            {isCn ? '从动作库删除' : 'Delete from library'}
           </button>
           <button
             type="button"
