@@ -25,7 +25,7 @@ grep -ril "<关键词>" G:\我的云端硬盘\DevNotes
 
 ## 文档与测试
 
-文档索引在 `docs/README.md`。测试分三层：`npm run check`（纯规则，秒级）、`npm run e2e`（关键路径，约半分钟）、
+文档索引在 `docs/README.md`。测试分三层：`npm run check`（纯规则，秒级）、`npm run e2e`（关键路径，连 check 约一分钟）、
 `docs/manual-check.md`（真机手感 / 观感）。给我的命令按全局规则写 PowerShell 5.1。
 
 ## 写回知识库
