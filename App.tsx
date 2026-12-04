@@ -34,7 +34,7 @@ import { defaultProfile, type GymProfile } from './src/utils/loadable';
 import { prefillSourceLookup, type LastHit } from './src/utils/prefillSource';
 import { translations } from './translations';
 import { db } from './services/db';
-import { isDevMode, isEnvLocked, isRemoteConfigured, readPrefsFromLocalStorage } from './services/fitlogRemote';
+import { isRemoteConfigured, readPrefsFromLocalStorage } from './services/fitlogRemote';
 import { switchDataEnv } from './services/fitlogRemoteSync';
 import { scheduleDebouncedFitlogPush } from './services/fitlogSyncScheduler';
 import { recordTombstone } from './services/fitlogTombstones';
@@ -64,7 +64,7 @@ import { AppHeader } from './src/components/AppHeader';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { undoLabelOf, useUndoGestures } from './src/hooks/useUndoGestures';
 import { installTapLog } from './src/utils/tap';
-import { isSolo } from './services/appEnv';
+import { isDevMode, isEnvLocked, isSolo } from './services/appEnv';
 import { useGlobalUndoHost } from './src/hooks/useGlobalUndo';
 import { undoJournal } from './services/undoJournal';
 import {

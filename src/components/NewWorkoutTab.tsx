@@ -93,7 +93,7 @@ export interface NewWorkoutTabProps {
   onOpenTimePicker: (exIdx: number, setIdx: number) => void;
   /** 改动作的时间（卡头那个「12:13」）。以前它误开的是第 1 组的时长 */
   onOpenExerciseTime?: (exId: string) => void;
-  /** 底稿抄自哪一场（C2）：给卡头「底稿 · 10/4」用 */
+  /** 底稿抄自哪一场（C2）：给卡头「参考 · 10/4」用 */
   lastSessionFor?: (ex: Exercise) => { date: string; sets: SetLog[] } | null;
   /** 训练中标 PB 用：这个动作以前做完的组 + 比法（utils/prRecords） */
   prPoolFor?: (ex: Exercise) => PRPool;
@@ -206,7 +206,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   /**
    * 整场备注（2026-10-27 批示）：给这一场留一句「为什么今天不一样」（没睡好、养伤降重），
    * 以后翻时间线看到数字掉了知道原因。只是一条文字，不参与任何计算。
-   * 入口是刊头下的眉批（§6.2），点开原地变成多行输入，不弹层（§6.6）；点「完成」或失焦收回成一行。
+   * 入口是刊头下的眉批（§6.2），点开原地变成多行输入，不弹层（§12.14）；点「完成」或失焦收回成一行。
    * 内容边打边存，「完成」只负责收起（安卓收键盘不会让输入框失焦，没有这个键就收不回去）。
    */
   const [noteOpen, setNoteOpen] = useState(false);

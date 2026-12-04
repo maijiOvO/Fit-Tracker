@@ -103,7 +103,7 @@ interface SetCapsuleProps {
    */
   selected?: boolean;
   /**
-   * 点组号交给工作台（选中 / 做完 / 退回由 workbench 判）。只读历史视图不传。
+   * 点组号交给工作台（选中 + 挪指针，由 workbench 判）。只读历史视图不传。
    * 长按组号仍是加一档递减，这里只收「点」。
    */
   onNumTap?: () => void;
@@ -299,7 +299,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
     // 带正负的负荷可以拖过 0（辅助 → 自重 → 负重）
     ...(signed ? { min: -loadCapD(du, true) } : {}),
   });
-  // 次数格同一套手势（§12.6 提到的一致性补全）
+  // 次数格同一套手势（§12.3）
   const repsScrub = useValueScrub({
     value: Number(set.reps) || 0,
     onChange: next => update({ reps: next }),
@@ -348,7 +348,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
     onUpdate({ subSets: subSets.filter((_, i) => i !== subIdx) });
   };
 
-  // 长按组号＝加一档递减（§6.4，极低频动作）。轻点有了自己的意思（选中 / 做完），
+  // 长按组号＝加一档递减（§6.4，极低频动作）。轻点有了自己的意思（选中 + 挪指针），
   // 所以不再闪「按住加子组」的提示。
   const addSub = useLongPress({
     onLongPress: () => handleAddSubSet(-1),
@@ -370,7 +370,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
     return b > a ? 'up' : 'drop';
   };
 
-  /** 待做 → 做完的那一下渗一次墨（ink-text 与组号同拍）。状态由工作台改，这里只看前后两次的 ghost */
+  /** 指针越过这一组（ghost → 非 ghost）的那一下渗一次墨（ink-text 与组号同拍）。状态由工作台改，这里只看前后两次的 ghost */
   const [inkin, setInkin] = useState(false);
   const wasGhostRef = React.useRef(!!set.ghost);
   React.useEffect(() => {

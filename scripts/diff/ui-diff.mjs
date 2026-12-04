@@ -1,5 +1,5 @@
 // 界面对照：同一套操作在两个 dev server 上各走一遍，每步导出 页面文本 / DOM 结构 / localStorage / 整份快照，归一化后比对。
-// 用法：node scripts/diff/ui-diff.mjs http://localhost:3200 http://localhost:3100 [--api https://远端] [--out dir]
+// 用法：node scripts/diff/ui-diff.mjs http://localhost:3000 http://localhost:3200 [--api https://远端] [--out dir]
 // 远端走 Playwright route 的 mock（和 e2e 同一套写法），两边都拉到同一份种子快照，不碰真实 NAS。
 // 两个 dev server 要分别从两棵树起（README 有命令）；比不了手势、动画、Service Worker、真机字体。
 import fs from 'node:fs';

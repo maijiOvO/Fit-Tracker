@@ -15,7 +15,7 @@
    超时就用兜底且本次永不再换，布局抖动为零；本地打包的字体几乎必赢这 100ms。
    ──────────────────────────────────────────────────────────── */
 
-/* 正文 / UI。可变字重 400–700 一个文件盖全（4 个定重实例要 595KB，这个只要 262KB） */
+/* 正文 / UI。可变字重 400–700 一个文件盖全，比 4 个定重实例加起来小 */
 @font-face {
   font-family: 'Noto Sans SC';
   src: url('/fonts/noto-sans-sc.woff2') format('woff2-variations');
@@ -80,7 +80,7 @@
 
 /* ── 浅色 · 白底 ──
    2026-10-19 改版（docs/design-plates.md §1）：底色纯白，卡片是浅灰块；
-   强调色两套可选（青 / 玫红，<html data-accent>），浅深两种模式共用同一色相。
+   强调色五套可选（青 / 玫红 / 紫 / 橙 / 浅蓝，<html data-accent>），浅深两种模式共用同一色相。
    片子的红蓝黄绿白仍然不许拿来当强调色。
 
    强调色按功能分深浅三档：
@@ -128,8 +128,7 @@
   /* 红底 / 绿底按钮上的字。不能借 --text-on-accent：青、浅蓝、橙三套是深色字，压在深红上只有 2.3:1 */
   --text-on-semantic: #FFFFFF;
 
-  /* 图表：强调色是主序列，其余灰阶 */
-  --chart-1: var(--accent);
+  /* 图表：主序列直接用 --accent，其余灰阶 */
   --chart-2: #5C626B;
   --chart-3: #A3A8B0;
   --chart-4: #1E5BC6;
@@ -170,7 +169,7 @@
   --fs-body: 15px;    /* 正文、输入框 */
   --fs-h2: 17px;      /* 小标题、动作名 */
   --fs-data-md: 22px; /* 卡片汇总、日期数字、训练页动作名 */
-  --fs-data-lg: 26px; /* 组行重量与次数 */
+  --fs-data-lg: 26px; /* 大号读数：目标 / 身体指标、时间选择器、插销重量。组行数字不走这档，见 .ledger-input */
   --fs-headline: 28px;
   --fs-data-xl: 40px; /* PR、结束训练总结 */
 
@@ -250,7 +249,6 @@
   --danger-soft: #331714;
   --text-on-semantic: #121315; /* 深色的红 / 绿是浅色块，配深字 */
 
-  --chart-1: var(--accent);
   --chart-2: #ABAFB6;
   --chart-3: #6E737B;
   --chart-4: #3D7BE6;
@@ -463,10 +461,12 @@ button {
   background-color: var(--bg-card);
   border-radius: var(--radius-card);
   border: 1px solid var(--divider);
-  transition: background-color 150ms ease, transform 150ms ease;
+  transition: background-color var(--dur-tap) var(--ease-paper), transform var(--dur-tap) var(--ease-paper);
 }
-.ui-card-interactive:hover {
-  background-color: var(--bg-card-hover);
+@media (hover: hover) {
+  .ui-card-interactive:hover {
+    background-color: var(--bg-card-hover);
+  }
 }
 .ui-card-interactive:active {
   transform: scale(0.99);
@@ -489,10 +489,12 @@ button {
   font-weight: 600;
   border-radius: var(--radius-control);
   padding: 0.625rem 1rem;
-  transition: opacity 150ms ease, transform 150ms ease;
+  transition: opacity var(--dur-tap) var(--ease-paper), transform var(--dur-tap) var(--ease-paper);
 }
-.ui-btn-primary:hover {
-  opacity: 0.9;
+@media (hover: hover) {
+  .ui-btn-primary:hover {
+    opacity: 0.9;
+  }
 }
 .ui-btn-primary:active {
   transform: scale(0.98);
@@ -507,7 +509,7 @@ button {
   border-radius: var(--radius-control);
   padding: 0.625rem 1rem;
   border: 1px solid var(--divider);
-  transition: background-color 150ms ease, transform 150ms ease;
+  transition: background-color var(--dur-tap) var(--ease-paper), transform var(--dur-tap) var(--ease-paper);
 }
 .ui-btn-secondary:active {
   background-color: var(--bg-inset);
@@ -523,7 +525,7 @@ button {
   font-size: var(--fs-body);
   border: 1px solid var(--divider);
   outline: none;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color var(--dur-tap) var(--ease-ink);
 }
 .ui-input::placeholder {
   color: var(--text-tertiary);
@@ -643,7 +645,7 @@ button {
 
 /* Toast 剩余时间线（§5.3）：底边一条朱砂线 scaleX 1→0，
    时长＝这条 toast 的停留时长，由行内 animation-duration 下发。
-   在这之前「撤销还剩多久」完全不可见 —— 用户只能赌它还没过期。
+   让「这条提示还会停多久」看得见。
 
    linear 而不是 --ease-*：它表示的是时间本身，任何缓动都会让它撒谎。
    与长按进度线同一支笔（1.5px 朱砂、底边、scaleX），
@@ -887,7 +889,7 @@ button {
   text-align: left;
 }
 
-/* 数值输入：14px → 26px。本案最关键的一个数字。
+/* 数值输入：上限 30px，装不下的长数字按格宽收（下面的 .ledger-fit）。
    「抬眼 0.3 秒必须读到重量和次数」是唯一不可妥协的约束。 */
 .ledger-input {
   width: 100%;
@@ -897,7 +899,7 @@ button {
   text-align: center;
   font-family: 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
   font-weight: 700;
-  /* 窄体数字同字号下比等宽字体瘦一圈，30px 才和原先 26px 的分量相当（「杠铃片」§2） */
+  /* 窄体数字同字号下比等宽字体瘦一圈，30px 才有等宽字体 26px 的分量（「杠铃片」§2） */
   font-size: 30px; /* 阶梯外：账本数字按列宽自适应，这是上限 */
   line-height: 1;
   color: var(--text-primary);
@@ -920,9 +922,9 @@ button {
   font-size: 20px; /* 阶梯外：账本数字按列宽自适应 */
 }
 
-/* 长数字按格宽收字号，短数字一律还是 26px。
-   26px 是 §6.1 唯一不可妥协的约束（抬眼 0.3 秒读到重量和次数），所以不能一刀切小：
-   常见的「100」「45」必须留在 26px，只有装不下的那几个才让步。
+/* 长数字按格宽收字号，短数字一律还是 30px。
+   大字是 §6.1 唯一不可妥协的约束（抬眼 0.3 秒读到重量和次数），所以不能一刀切小：
+   常见的「100」「45」必须留在 30px，只有装不下的那几个才让步。
 
    算式：Barlow Condensed 600 的 tabular 数字宽 0.475em（2026-10-18 实测；原 IBM Plex Mono 是 0.6em），字符数由 React 把显示串长度写进
    --ledger-chars。100cqi 是这一格的实际宽度 —— 用它而不是写死阈值，
@@ -938,7 +940,7 @@ button {
    ⚠️ 选择器必须带 .ledger-fit：cqi 在找不到查询容器时会回落到视口，
    而不是报错。写成裸 .ledger-input 的话，子组行（没有容器）会拿视口宽去算，
    算出来的数字毫无意义，只是碰巧被 .ledger-input-sm 的 20px 盖住了才没露馅。
-   ⚠️ 26px 那条兜底要留在上面：不支持容器查询单位的浏览器会整条丢弃本规则。 */
+   ⚠️ .ledger-input 自己那条 30px 要留在上面当兜底：不支持容器查询单位的浏览器会整条丢弃本规则。 */
 .ledger-fit .ledger-input {
   font-size: max(11px, min(30px, calc((100cqi - var(--ledger-unit-w, 20px)) / (var(--ledger-chars, 3) * 0.475))));
 }
@@ -988,7 +990,7 @@ button {
   background: var(--accent);
   transform: scaleX(0);
   transform-origin: center;
-  transition: transform 160ms var(--ease-paper);
+  transition: transform var(--dur-base) var(--ease-paper);
 }
 .ledger-field:focus-within::after {
   transform: scaleX(1);
@@ -1135,7 +1137,7 @@ button {
    · anim-chip-pop  → 废弃。scale(1→1.18→1) 的 18% 过冲是典型玩具感
                       （Apple 系统默认过冲只有约 1%）。能力迁移到墨色过冲。 */
 
-/* 墨色过冲：元素落位时墨色瞬间加深、220ms 内回到目标浓度，位置零位移。
+/* 墨色过冲：元素落位时墨色瞬间加深、在 --dur-stamp 内回到目标浓度，位置零位移。
    笔尖压下时墨更浓，物理成立——这是替代 scale 弹跳的技法。 */
 @keyframes ink-mark {
   0% {
@@ -1169,9 +1171,9 @@ button {
   border-bottom: 1.5px dashed color-mix(in srgb, var(--accent) 45%, transparent);
   padding-bottom: 1px;
 }
-/* 待做行的单位原来再降到 70% 透明度：三级字 × 0.7 在 card 上约 3.2:1，11px 看不清。
-   待做和做完靠数字墨色和虚线下划线区分，单位不用再淡一层（2026-10-22 颜色审查） */
-/* 待做行里改过的格子：墨色变实（第 4 条）。虚线下划线留着 —— 组号还是虚线印，这组还没算做完。 */
+/* 指针下面的行，单位不另降透明度：三级字 × 0.7 在 card 上约 3.2:1，11px 看不清。
+   指针上下靠数字墨色和虚线下划线区分就够了（2026-10-22 颜色审查） */
+/* 指针下面的行里手改过的格子（SetLog.touched）：墨色变实。虚线下划线留着 —— 这组还在指针下面。 */
 .ledger-row.is-ghost .ledger-field.is-edited .ledger-input,
 .ledger-subrow.is-ghost .ledger-field.is-edited .ledger-input {
   color: var(--text-primary);
@@ -1458,9 +1460,8 @@ button {
   font-size: var(--fs-small);
   align-items: center;
 }
-/* 组号在底稿行里是「未刻的印」：虚线框 + 淡墨（与「制」那枚虚线印同语义） */
 /* ── 组号只有两种样子（2026-10 指针，用户定）：平时一律空心细框，选中＝实心朱砂印 ──
-   做完没做完看指针位置和数字墨色（实墨＝做完，淡墨 + 虚线下划线＝待做），组号不再分虚线 / 实心。
+   练到哪看指针位置和数字墨色（实墨＝指针上面，淡墨 + 虚线下划线＝指针下面），组号不分虚线 / 实心。
    只在工作台里画框（.is-ghost / .is-inked 只在可编辑的账本上挂），历史视图的组号还是素字。 */
 .ledger-row.is-ghost .set-num,
 .ledger-row.is-inked .set-num {
@@ -1487,10 +1488,10 @@ button {
   pointer-events: auto;
 }
 
-/* 描实 = 墨色过冲（文字版）：从朱砂墨沉回实墨，零位移 */
+/* 描实 = 墨色过冲（文字版）：从淡墨沉到实墨，零位移 */
 @keyframes ink-text {
   from {
-    /* 换装后 accent-ink 和实墨几乎同色，描实动画看不出来；从淡墨沉到实墨 */
+    /* 不从 accent-ink 起：它和实墨几乎同色，看不出来 */
     color: var(--text-tertiary);
   }
 }
@@ -1507,13 +1508,6 @@ button {
     background-color var(--dur-base) var(--ease-ink),
     border-color var(--dur-base) var(--ease-ink);
 }
-
-/* ── §12.6 落印：描实后组号从「未刻的印」收成实心朱砂印 ──
-   只在工作台（可编辑的账本）里落 —— 历史视图里所有组都已入册，
-   印不区分任何东西，只剩噪音。.is-inked 由 SetCapsule 在 !readOnly 时挂。
-   ⚠ 没有底稿的动作卡（全新动作）会整列都是印：那时它同样不区分任何东西。 */
-/* （原「描实落印」：做完的组号变实心朱砂。2026-10 起组号只两种样子，实心只给「选中」，这条撤掉；
-   做完那一下只剩数字的墨色过冲 ink-text。） */
 
 /* ── §12.13 休息标记：书签夹在两组之间 ──────────────────────────
    旧版 .ledger-row.is-next 铺在**行**上，读作「下一组做哪个」。但真正会去看它的
@@ -1697,7 +1691,7 @@ button {
 }
 /* 提交那一下：盖章语义，全站唯一允许过冲的缓动 */
 .seal-fan-item.is-commit {
-  animation: seal-fan-commit 260ms var(--ease-stamp) both;
+  animation: seal-fan-commit var(--dur-base) var(--ease-stamp) both;
 }
 @keyframes seal-fan-commit {
   0% {

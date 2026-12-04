@@ -239,7 +239,7 @@ export const Modal: React.FC<ModalProps> = ({
  * 全部彩色阴影已删（本方向确认按钮不发光）。
  *
  * ⚠️ 危险操作不靠颜色区分（朱砂既是品牌色又是危险色，这是本方向最大的结构性风险）：
- * danger 只以「全宽实心 + 明确文案」出现，且仅存在于确认弹窗内。
+ * danger 只以「全宽实心 + 明确文案」出现，除保存失败的结束键和错误页外，只在确认弹窗内（§6.6）。
  */
 export const ModalFooter: React.FC<{
   cancelLabel: string;

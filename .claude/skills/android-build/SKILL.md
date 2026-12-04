@@ -48,7 +48,8 @@ description: 把 fitlog 装到安卓手机上验证 —— 选路（静态包 / 
 所以 `android:dev` 已经删了，`deploy-android.ps1 -Dev` 会直接报错并指到这里。原生 App 锁 prod 是故意的，
 不开「戳成 dev 就放行」的口子 —— 理由写在 `services/appEnv.ts` 文件头。
 
-用户的手机常年插着 USB 线，随时可以装机验证。
+手机平时不插线也能装机验证：adb 走 tailscale（`scripts/phone-connect.ps1`），预检里 `adb devices` 没设备就先跑 `npm run android:connect`。
+手机重启后网络调试会关掉，要插一次线再跑它。
 
 ### 反模式：live 模式下别跑 `npm run android`
 
@@ -66,8 +67,8 @@ live 包和静态包是从**同一份 `android/app/src/main/res/`** 编出来的
 adb 不在 PATH 上，用全路径：`$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"`
 
 1. **设备在不在** —— `& $adb devices`，要看到一行以 `device` 结尾。
-   没有：手机上「开发者选项 → USB 调试」开了吗？插线后弹的「允许调试」点了吗？
-   线常年插着，所以「没设备」通常是线松了或授权弹窗没点，不是环境问题。
+   没有：先跑 `npm run android:connect`（无线，adb 走 tailscale）。还连不上多半是手机重启过或 Tailscale 没开，
+   插上线再跑一次；插着线也没有，就看「开发者选项 → USB 调试」开了吗、弹的「允许调试」点了吗。
    （没设备也能出 APK，只是装不上；`deploy-android.ps1` 会把文件路径打出来。）
 2. **当前是不是 live 态** —— `& $adb reverse --list`，出现 `tcp:3000` 说明隧道还在，
    多半正在 live 开发。这时要装静态包，先跟用户确认（见上面的反模式）。
@@ -87,8 +88,9 @@ Android Studio 装在非默认路径 `D:\tools\Android_studio\install`。
 别再去查目录权限，这条路已经排除过了。
 根因：Gradle 下载 SDK 走 `dl.google.com`，国内不通；项目里配的阿里云 maven 镜像**只对 Maven
 依赖生效，管不到 SDK 下载**。本机也没装 `cmdline-tools`，所以连 `sdkmanager` CLI 都没有。
-已装的组件只有 `platforms/android-36` + `build-tools/35.0.0`、`36.1.0`，`android/variables.gradle`
-正是照着它们钉的，正常构建一个字节都不用下。
+已装的组件只有 `platforms/android-36` + `build-tools/35.0.0`、`36.1.0`，版本正是照着它们钉的：
+`compileSdk` 36 在 `android/variables.gradle`，build-tools 35.0.0 在 `android/build.gradle` 的 `subprojects` 块（管各插件模块）
+和 `android/app/build.gradle`。正常构建一个字节都不用下。
 所以看到这条错 = **有什么东西在要求下载新组件**。去查是谁动了 SDK 版本，别去修网络。
 
 **`INSTALL_FAILED_UPDATE_INCOMPATIBLE`**
@@ -97,7 +99,7 @@ Android Studio 装在非默认路径 `D:\tools\Android_studio\install`。
 卸载会丢没同步上去的本地改动，试完还得把正式版装回去。2026-10-21 在这里提议卸载，被用户纠正。
 只有手机上是**别台机器打的 debug 包**时，卸载重装才是安全的：`& $adb uninstall com.myron.fittracker`，然后重跑装机命令。
 训练记录在 NAS 上，`src/hooks/useFitlogSync.ts` 启动时自动拉远端，`mergeByIdPreferNewer`
-是并集合并、空本地删不掉远端。只丢三个本地设置：主题偏好、振动开关、动效档位。
+是并集合并、空本地删不掉远端。只存在本机的东西会丢，自动备份的文件夹要重新选，清单在 `docs/release-signing.md`「第一次装 personal 包会报签名不一致」。
 （换一台机器构建会再次撞到这堵墙，同样处理。）
 
 **装好了，手机上一片白**

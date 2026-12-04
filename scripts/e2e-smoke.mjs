@@ -6,7 +6,7 @@
 //   E2E_ONLY=/^timeline/ node ...                      /正则/（可带 flags）；选中的步骤连同它的前置（递归）一起跑
 //   E2E_SKIP_BACKUP=1                                  不跑备份那套
 //   E2E_SERIAL=1                                       各套一个接一个跑（排查并行下才出的问题）
-//   E2E_BASE=http://localhost:3100                     在 worktree 里必须指向 worktree 自己起的 dev server
+//   E2E_BASE=http://localhost:3200                     在 worktree 里必须指向 worktree 自己起的 dev server
 // 依赖表在下面的 MAIN_STEPS / SEEDED_STEPS（备份的在 e2e-backup.mjs 的 BACKUP_STEPS），规则见 scripts/e2e-plan.mjs。
 //
 // 这里只走关键路径、盯状态（存储里的数、墓碑、类名、计数、远端快照），不盯文案和样式。

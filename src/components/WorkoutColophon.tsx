@@ -1,12 +1,12 @@
 /**
  * 刊末页 —— 规格 §5.3 / §9
  *
- * 翻到刊末页：期号（历史训练总数 + 1）、本期摘要、日期逐行 clip 揭示（stagger 60ms），
+ * 翻到刊末页：期号（历史训练总数 + 1）、本期摘要、日期逐行 clip 揭示（stagger 32ms），
  * 总容量 count-up，底部朱砂线从中心展开＝付印。没破纪录的场次多一段「比上次」，总容量降成和组数同级（D6）。
  *
  * ⚠️ **非 PR 日也必须有收尾。** 90% 的训练不刷 PR，
  * 只为 PR 设计仪式是原方案最大的功能性空白。
- * 刊末页与 PR 盖章共用这一套组件，PR 时才升级为完整盖章序列。
+ * 刊末页与 PR 共用这一套组件，PR 时才多出 PB 牌落下那一段。
  *
  * 必须可点击跳过 —— 任何位置点一下就走。
  */
@@ -100,11 +100,11 @@ export const WorkoutColophon: React.FC<Props> = ({
       return;
     }
     // §5.7 第 1 条：先发震动再启动画，马达机械启动天然落后。
-    // 落章的语义时刻是印落定那一帧，所以延到落章时再来一记重的。
+    // PR 的语义时刻是 PB 牌落定那一帧，所以延到那时再震一下。
     if (!firedRef.current) {
       firedRef.current = true;
       if (hasPR) {
-        // 印章落定约在 520ms 后
+        // PB 牌落定约在 520ms 后（--dur-stamp）
         const t = window.setTimeout(() => haptic(H.seal), 460);
         return () => window.clearTimeout(t);
       }
@@ -207,7 +207,7 @@ export const WorkoutColophon: React.FC<Props> = ({
         </div>
       )}
 
-      {/* PR 落章。全 App 只有这里和结束训练允许盖章语汇。 */}
+      {/* PR：PB 牌沿用落章的动作（anim-stamp-drop）。 */}
       {hasPR && (
         <div className="flex items-start gap-4 mt-10">
           {stamps.map((s, i) => (

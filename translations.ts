@@ -101,8 +101,6 @@ export const translations: TranslationStrings = {
   goalWeight: { en: 'Body weight', cn: '体重' },
   goalStrength: { en: 'Strength', cn: '力量' },
   goalFrequency: { en: 'Workouts per week', cn: '每周场数' },
-  goalBodyMetrics: { en: 'Body Metrics', cn: '身体指标' },
-  goalCustom: { en: 'Custom Goal', cn: '自定义目标' },
   target: { en: 'Target', cn: '目标值' },
   current: { en: 'Current', cn: '当前值' },
   // 名称占位按类型给例子：原来一律是卧推，体重目标也被引着写成力量的样子（审查 C71）
@@ -149,11 +147,8 @@ export const translations: TranslationStrings = {
   undoImport: { cn: '撤销上次恢复、导入或重置', en: 'Undo last restore, import or reset' },
   
 
-  // --- 新增器材/环境标签 ---
-  tagOutdoor: { en: 'Outdoor', cn: '室外' },
-  tagIndoor: { en: 'Indoor', cn: '室内' },
-  tagBallGame: { en: 'Ball Game', cn: '球类' },
   tagGym: { en: 'Gym Equipment', cn: '健身房器材' },
+  // 没有入口了，但不在 exerciseAttrs 的 RETIRED_TAGS 里：旧数据带着它时 getTagName 按键名查这里，删了就露出原始 id
   tagFullBody: { en: 'Full Body', cn: '全身' },
   subFullBody: { cn: '全身', en: 'Full Body' },
 

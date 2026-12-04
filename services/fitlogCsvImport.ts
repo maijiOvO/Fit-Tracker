@@ -1017,18 +1017,22 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
     const extra: string[] = [];
     w.exercises.forEach((e, ei) => {
       const sets: SetLog[] = [];
+      // 热身组另成一张热身区的卡（types.Exercise.warm）：和正式组写在一张卡上就进了纪录 / 最佳 / 容量
+      const warmSets: SetLog[] = [];
       const extraNotes: string[] = [...e.notes];
       e.sets.forEach((s, si) => {
         if (s.type === 'warmup' && !o.includeWarmups) return;
         if (isOverCap(e, s)) overCapSets++;
         if (!kept(e, s)) return;
+        const into = s.type === 'warmup' ? warmSets : sets;
         const unit = unitOf(e, s);
         const raw = s.weight ?? 0;
         const kg = Math.abs(raw) * (unit === 'lbs' ? KG_PER_LB : 1);
         const reps = Math.max(0, Math.round(s.reps ?? 0));
         const id = `${wid}_${ei}_${si}`;
         if (s.note) extraNotes.push(s.note);
-        if (s.rpe != null) extraNotes.push(`${o.isCn ? '第' : 'Set '}${sets.length + 1}${o.isCn ? '组' : ''} RPE ${s.rpe}`);
+        // 组号按它落到的那张卡数，热身卡上的写明是热身
+        if (s.rpe != null) extraNotes.push(`${o.isCn ? `${into === warmSets ? '热身' : ''}第` : into === warmSets ? 'Warm-up set ' : 'Set '}${into.length + 1}${o.isCn ? '组' : ''} RPE ${s.rpe}`);
         // 递减组挂到前一个正式组下面；前面没有组就当正式组
         if (s.type === 'drop' && sets.length) {
           const parent = sets[sets.length - 1];
@@ -1046,23 +1050,30 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
           set.distance = Math.round(s.distanceKm * 1000) / 1000;
           set.distanceUnit = 'km';
         }
-        sets.push(set);
+        into.push(set);
         setCount++;
       });
-      if (!sets.length) return;
+      if (!sets.length && !warmSets.length) return;
       // 只给真正有组入库的动作建定义、种记录项（审查 C69：原来只有热身组的动作也新建了一个空动作）
       const { name, category, variantId, variantName } = resolve(e.srcName);
       const ss = e.supersetId && e.supersetId !== 'mixed' ? e.supersetId : null;
-      exercises.push({
-        id: `${wid}_${ei}`,
+      const card = {
         name,
         category,
         ...(variantId ? { variantId, ...(variantName ? { variantName } : {}) } : {}),
-        sets,
         exerciseTime: w.start.toISOString(),
-        // Hevy 的超级组 → 交替组；组 id 带上训练 id，各场的 superset_id 0 不会串成一组（审查 gap-4#6）
-        ...(ss ? { altGroup: `${wid}_ss${ss}` } : {}),
-      });
+      };
+      // 热身卡的 id 多一个 _w：和正式卡不撞，勾不勾热身正式卡的 id 都不变。
+      // 热身卡不带交替组：交替组整组跟第一个成员进一个区（normalizeGroups），带上就把正式卡也拖进热身区
+      if (warmSets.length) exercises.push({ ...card, id: `${wid}_${ei}_w`, sets: warmSets, warm: true });
+      if (sets.length)
+        exercises.push({
+          ...card,
+          id: `${wid}_${ei}`,
+          sets,
+          // Hevy 的超级组 → 交替组；组 id 带上训练 id，各场的 superset_id 0 不会串成一组（审查 gap-4#6）
+          ...(ss ? { altGroup: `${wid}_ss${ss}` } : {}),
+        });
       // fitlog 没有 RPE 和单组备注字段：原文并进这一场的备注，不丢
       if (extraNotes.length) extra.push(`${name}: ${extraNotes.join('; ')}`);
     });
@@ -1074,7 +1085,7 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
       userId: o.userId,
       date: startIso,
       title: w.title || (o.isCn ? '导入的训练' : 'Imported workout'),
-      // 交替组成员挪到相邻；只剩一个成员的组（另一个的组全被跳过）拆掉
+      // 交替组成员挪到相邻；只剩一个成员的组（另一个的组全被跳过）拆掉；热身卡排到最前
       exercises: normalizeGroups(exercises),
       ...(notes ? { notes } : {}),
       startTime: startIso,

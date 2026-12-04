@@ -77,10 +77,6 @@ function apiKey(): string {
   return getDataEnv() === 'dev' ? DEV_API_KEY : PROD_API_KEY;
 }
 
-/** 兼容旧调用点（App.tsx / ProfileTab）—— 判定逻辑已统一到 services/appEnv.ts */
-export { isDevMode, isEnvLocked, getDataEnv } from './appEnv';
-
-
 /** 允许 .env 里写裸 IP/域名，自动补 https:// */
 function normalizeApiBaseUrl(raw: string): string {
   const t = raw.trim();

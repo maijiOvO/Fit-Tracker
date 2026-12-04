@@ -22,7 +22,6 @@ const config: CapacitorConfig = {
   /**
    * 消除冷启动白闪：WebView 起来之前那一帧由原生底色顶着，
    * 取 --bg-base 的浅色值（html / body / #root 三处都画它）。
-   * 规格 §7.1 写的是 #FBF8F1，那是 --bg-card；闪屏该对齐的是 base。
    */
   backgroundColor: '#FFFFFF',
   android: {

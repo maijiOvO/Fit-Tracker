@@ -47,7 +47,7 @@ const SEAL_PX = 46; // 印面（页内印谱是 52，扇里略小）
  */
 const LABEL_R = FAN_R + 52;
 const HIT_R = 48; // 命中=最近印中心距指尖 ≤48px，滑选目标要虚胖
-const COMMIT_MS = 260; // 落章过冲播完再切页
+const COMMIT_MS = 220; // 落章过冲播完再切页；和 index.css 的 seal-fan-commit（--dur-base）一起改
 
 interface FanSeal {
   key: BodyPartKey;

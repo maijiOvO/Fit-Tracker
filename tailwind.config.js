@@ -31,6 +31,8 @@ export default {
     './services/**/*.{ts,tsx}',
   ],
   darkMode: 'class',
+  // hover: 类只在真有悬停的设备上生效（触屏上 hover 会粘住，规格 §7.1）
+  future: { hoverOnlyWhenSupported: true },
   theme: {
     extend: {
       // `text-accent` 走压深一档的 --accent-text：浅色的青 / 玫红填充色直接当字在白底上不过 4.5:1。
@@ -59,7 +61,7 @@ export default {
         secondary: tok('--text-secondary'),
         tertiary: tok('--text-tertiary'),
 
-        // 强调色（青 / 玫红，见 index.css）
+        // 强调色（五套，见 index.css）
         accent: {
           DEFAULT: tok('--accent'),
           soft: tok('--accent-soft'),
@@ -95,7 +97,7 @@ export default {
         'on-chalk': tok('--text-on-chalk'),
       },
       fontFamily: {
-        // 「杠铃片」§2：正文 Noto Sans SC；标题得意黑（只用于 ≥20px）；数字 Barlow Condensed
+        // 「杠铃片」§2：正文 Noto Sans SC；数字 Barlow Condensed。得意黑只用于训练页动作名（plates.css 的 .title-face）
         sans: ['"Noto Sans SC"', '"CJK Fallback"', 'system-ui', 'sans-serif'],
         // font-display 沿用旧类名（23 处在用），宋体退役后指向正文族，靠字重出层级
         display: ['"Noto Sans SC"', '"CJK Fallback"', 'system-ui', 'sans-serif'],
@@ -119,7 +121,7 @@ export default {
         elevated: 'var(--shadow-elevated)',
       },
       // 时长 / 缓动只给 className 里真在用的几档开类；其余令牌（--dur-exit、--ease-ink 等）
-      // 由 index.css 直接 var() 读。§8 的验收口径不变：搜到的每个时长都是令牌之一。
+      // 由 index.css 直接 var() 读。§5.1：组件里不写数字时长，搜到的每个时长都是令牌之一。
       // 显式属性列表，取代 transition-all（§5.1）。
       // transition-all 会连带过渡 clip-path 与 grid-template-rows，
       // 和揭示动画直接打架，必须清干净。
@@ -134,10 +136,11 @@ export default {
       },
       transitionDuration: {
         // 默认值也走令牌：这样连没写 duration 的 transition-* 也落在令牌上，
-        // 不用为此扫一遍 className（§8 验收口径）。
+        // 不用为此扫一遍 className（§5.1）。
         DEFAULT: 'var(--dur-tap)',
         tap: 'var(--dur-tap)',
         base: 'var(--dur-base)',
+        page: 'var(--dur-page)',
       },
       // §4 z-index 收敛：原先 30/40/50/70/80/100/110/120/190/200 十个随手值，
       // 收敛成一条有名字的梯子。modal-2 / modal-3 是「从弹层或弹窗里再开出来的弹窗」，
@@ -164,7 +167,7 @@ export default {
     // 手写 text-[Npx] 一律不用（npm run check 会拦）。
     fontSize: {
       'data-xl': ['var(--fs-data-xl)', { lineHeight: '1', fontWeight: '600' }],   // PR、结束训练总结
-      'data-lg': ['var(--fs-data-lg)', { lineHeight: '1', fontWeight: '600' }],   // 组行重量与次数
+      'data-lg': ['var(--fs-data-lg)', { lineHeight: '1', fontWeight: '600' }],   // 大号读数（组行数字不走这档，见 .ledger-input）
       'data-md': ['var(--fs-data-md)', { lineHeight: '1.1', fontWeight: '600' }], // 卡片汇总、体重
       headline: ['var(--fs-headline)', { lineHeight: '1.2', fontWeight: '700' }],  // 训练标题
       h2: ['var(--fs-h2)', { lineHeight: '1.35', fontWeight: '600' }],             // 动作名

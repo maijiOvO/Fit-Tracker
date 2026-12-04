@@ -33,7 +33,7 @@
         if (demo) pref = 'light';
         var dark = pref === 'dark' || (pref === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         if (dark) document.documentElement.classList.add('dark');
-        // 强调色（青 / 玫红），和 useTheme.ts 的 BASE_COLOR 同步
+        // 强调色五套，和 useTheme.ts 的 BASE_COLOR 同步
         var accent = 'teal';
         try {
           var a = localStorage.getItem(prefix + 'accent-pref');
@@ -57,8 +57,6 @@
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/barlow-condensed-600.woff2">
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/barlow-condensed-700.woff2">
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/smiley-sans.woff2">
-    <!-- 印章字体也要预加载：它配的是 font-display: block（见 index.css），
-         不预加载的话首屏会先空着等它下完。19KB，而且开练第一屏就要用。 -->
     <link rel="manifest" href="/manifest.json" />
 </head>
 <body>
