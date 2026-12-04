@@ -13,14 +13,14 @@
 
 const KEY = 'fitlog_haptics';
 
-/** 时长表。数组形式是 [静, 振, 静, 振…] 的节奏模式。 */
+/** 时长表。数组形式是 navigator.vibrate 的 [振, 静, 振…] 节奏模式。 */
 export const H = {
   tap: 8, // 点击感
   pick: 12, // 选中
   longpress: 14, // 长按达成
   threshold: 6, // 越过阈值（弹层投影判定等）
   tick: 5, // 配重片刻度轨每过一片（配一声咔哒，utils/tick.ts）
-  seal: [0, 18, 40, 12], // 盖章：一记实 + 一记轻的余韵
+  seal: [0, 18, 40, 12], // 落章（PB 牌落定、印谱选定）：首项 0 不振，等 18ms 后振一下 40ms；末项 12 是静，后面没有余韵那一下
   error: [20, 60, 20],
 } as const;
 

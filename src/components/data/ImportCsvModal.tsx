@@ -261,7 +261,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
           {plan.warmupSets > 0 && (
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={warmups} onChange={e => setWarmups(e.target.checked)} />
-              {t(`热身组也导入（${plan.warmupSets} 组，当正式组记）`, `Also import warm-up sets (${plan.warmupSets}, as working sets)`)}
+              {t(`热身组也导入（${plan.warmupSets} 组）`, `Also import warm-up sets (${plan.warmupSets})`)}
             </label>
           )}
           {/* 超上限默认不导：和手记上限同一个理由，多一个 0 就是一条假纪录（审查 csv#7） */}

@@ -1,59 +1,34 @@
 # Screenshots
 
-Drop application screenshots in this folder. The main `README.md` already references the file names below — add the images and they will render automatically.
+No screenshots have been taken yet. This is the list to shoot; once the images are in this folder, link them from the main `README.md` (its Screenshots section currently points here).
 
 ## What to capture
 
-| File name | What to show | Suggested device |
-|---|---|---|
-| `01-pr-hub.png` | The **PR Hub** (Dashboard) with a few real personal records visible. The strongest single image for the README — show that this is data-rich and well-organised. | 390 × 844 (iPhone 14 Pro) **or** 1280 × 800 desktop |
-| `02-workout.png` | An **active workout session** — the exercise card with set logging, rest timer, sub-sets / pyramid. Showcase the day-to-day usage. | Same as above |
-| `03-schedule.png` | The **Schedule view** with a few planned and completed sessions (week or month view). | Same as above |
+| File name | What to show |
+|---|---|
+| `01-workout.png` | An active session on the workout tab: an exercise card with the bar-and-plates drawing, a few sets marked done, the rest bookmark between two sets. |
+| `02-gym.png` | The gym picker / a gym profile with its plates and machine increments. |
+| `03-records.png` | The records tab with several lifts and one lift's history chart open. |
+| `04-plan.png` | The plan tab on the schedule view, with planned and completed sessions. |
+| `05-goals.png` | The plan tab on the goals view, with goals in progress. |
+| `06-profile.png` | The profile tab: activity heatmap and body metrics. |
+| `07-data-safety.png` | The data-safety pages in settings: backup folder, last backup time, CSV export, Strong / Hevy import. |
+| `08-library.png` | The exercise library with body parts split into sub-regions. |
 
-## Optional extras
+## Guidelines
 
-- `05-goals.png` — Goals tab with active goals + progress.
-- `06-heatmap.png` — Calendar heatmap zoomed in.
-- `07-android.png` — A real phone shot or Android emulator capture showing it runs natively.
-- `hero.gif` — A short looping GIF (5–8 seconds) of the most expressive interaction. Optional but very effective on GitHub.
+- Use data that looks like real training; blur the numbers if you prefer, keep exercise names readable.
+- Light theme by default; add a dark shot only where it shows something different.
+- PNG, cropped to the app (no browser or OS chrome), width ≤ 1600 px, ≤ 400 KB each.
+- Shoot every image at the same viewport so they line up side by side.
 
-## Capture guidelines
+## How to capture
 
-- **Real data, not lorem-ipsum.** Use your own training data — recruiters can tell when it's fake. If you don't want exact numbers shown, blur weights but keep exercise names visible.
-- **Light mode preferred** for README defaults (better thumbnail readability on GitHub). Add a dark-mode pair only if it tells a different story.
-- **PNG, not JPG.** UI screenshots compress poorly as JPG.
-- **Crop tightly** — no browser chrome, no OS chrome, no big empty areas. The chart / list / state should fill most of the frame.
-- **Width ≤ 1600 px**, file size ≤ 400 KB each. Larger images make `git clone` slow without adding value.
-- **Consistent device frame** is optional but unifies the look — use [`mockup.photos`](https://mockup.photos/), [Cleanmock](https://cleanmock.com/), or just a phone frame from Figma.
+From the phone, with the app open on the screen you want (PowerShell 5.1's `>` re-encodes binary output, so write the file on the phone and pull it):
 
-## Capturing from the Android build
-
-The fastest way to get clean mobile shots is from the Android device itself (no emulator scaling):
-
-```bash
-# With a phone connected via ADB and the app open at the screen you want:
-adb exec-out screencap -p > docs/screenshots/01-pr-hub.png
+```powershell
+adb shell screencap -p /sdcard/fitlog-shot.png
+adb pull /sdcard/fitlog-shot.png docs\screenshots\01-workout.png
 ```
 
-Then crop / resize in any image tool.
-
-## Capturing from the desktop build
-
-```bash
-npm run dev
-# Open http://localhost:5173 at the right viewport (DevTools → device toolbar)
-# Use the browser's full-page screenshot:
-#   Chrome: Cmd/Ctrl + Shift + P → "Capture screenshot" (visible area or full size)
-```
-
-## After adding screenshots
-
-Commit them with a message like:
-
-```bash
-git add docs/screenshots/*.png
-git commit -m "docs: add app screenshots to README"
-git push
-```
-
-The main README will automatically display them — no further edits needed.
+From the browser: run `npm run dev`, open http://localhost:3000 in DevTools device mode at a phone viewport, and use Chrome's "Capture screenshot" command.

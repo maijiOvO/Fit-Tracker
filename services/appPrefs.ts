@@ -43,7 +43,7 @@ export interface AppPrefs {
   gymNotes?: Record<string, string>;
   /**
    * 挂片式器械的自重（滑台 / 史密斯杠，2026-10-20）：键同 gymOverrides，带单位；'' 是清空的墓碑。
-   * 默认只做参考（大图说明「连器械共 x」）；counted 时当空杠算进记录和取整（2026-11-08 用户定：史密斯这种杠上标了重量的，
+   * 默认只做参考；counted 时当空杠算进记录和取整（2026-11-08 用户定：史密斯这种杠上标了重量的，
    * 用户自己选算不算；滑台 / 杠杆器械的「自重」和实际吃到的差远，照旧只做参考）。可以是 0 或负数（带配重平衡的史密斯）。
    */
   gymTares?: Record<string, TareSpec | ''>;
@@ -57,7 +57,7 @@ export interface AppPrefs {
   gymRigPick?: Record<string, string>;
   /** 这个馆的加片（2026-11-30，loadable.AddonSpec）：键「馆名|~addon」，全馆的配重片动作共用；'' 是清掉的墓碑 */
   gymAddons?: Record<string, AddonSpec | ''>;
-  /** 这个动作在这个馆挂几块加片：键同 gymOverrides；0＝不挂，'' 只在改馆名时当墓碑 */
+  /** 这个动作在这个馆挂几块加片：键同 gymOverrides；存 0…上限，读的时候只看是否 >0（用不用加片）；'' 只在改馆名时当墓碑 */
   gymAddonPick?: Record<string, number | ''>;
   /**
    * 「按动作」顶上的特别关注（2026-10-20）：动作的稳定键「定义 id|做法 id」，最多 4 个、按显示顺序。

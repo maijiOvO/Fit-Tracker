@@ -81,7 +81,7 @@ interface ExerciseCardProps {
   onOpenTimePicker: (exIdx: number, setIdx: number) => void;
   /** 改这个动作的时间（卡头「12:13」）；不传则那行只显示不可点 */
   onOpenExerciseTime?: () => void;
-  /** 底稿抄自哪一场（C2，2026-10-11）：卡头「底稿 · 10/4」，点开在卡内看那次的几组，不用离开工作台 */
+  /** 底稿抄自哪一场（C2，2026-10-11）：卡头「参考 · 10/4」，点开在卡内看那次的几组，不用离开工作台 */
   lastSession?: { date: string; sets: SetLog[] } | null;
   /** 打开备注弹窗；gymKey：这个馆这个动作的键（标了馆的训练才有），弹窗多一栏本馆备注 */
   onToggleNote: (name: string, gymKey?: string) => void;

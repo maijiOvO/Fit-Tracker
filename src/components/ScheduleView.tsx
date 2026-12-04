@@ -19,7 +19,7 @@ import { dayOfWeekIndex, localYmd, rotateWeekdays } from '../utils/dateUtils';
 import { useToday } from '../hooks/useToday';
 
 /* ── 翻月横滑 §12.9：松手判定与弹层同一套速度投影数学（§5.3） ── */
-/** 横向位移 ≥12px 且横>竖才认定是翻月（同 §12.3 scrub 的 12px 规则） */
+/** 横向位移 ≥12px 且横>竖才认定是翻月 */
 const SWIPE_ENGAGE_PX = 12;
 /** 位移阈值：占月历宽度的比例 */
 const SWIPE_COMMIT_FRAC = 0.28;
@@ -136,7 +136,7 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartSchedule
   const shiftMonth = (base: Date, k: number) =>
     new Date(base.getFullYear(), base.getMonth() + k, 1);
 
-  /** 翻到相邻月。settleMs 由甩速决定：clamp(剩余距离/速度, 120, 260)（§5.3 弹层公式） */
+  /** 翻到相邻月。settleMs 由甩速决定：clamp(剩余距离/速度, 120, 260)（§12.9） */
   const flip = useCallback((dir: 1 | -1, settleMs = 220) => {
     const track = trackRef.current;
     if (!track || animatingRef.current) return;

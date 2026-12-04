@@ -164,7 +164,7 @@ function BarbellGlyph({
  * 插销 / 挂片、配重片的最轻一格与每格、挂片器械的空载、哑铃 / 壶铃 / 辅助的每档。没标馆的训练不传。
  */
 export interface MachineCtl {
-  /** 这场训练的馆：底部「只改 X 的这一台」 */
+  /** 这场训练的馆：设置面段标题「在 X 的这一台」 */
   gym: string;
   /** 库里是配重片或挂片式器械：可以在这个馆改成另一种 */
   canSwitch: boolean;
@@ -193,7 +193,7 @@ export interface MachineCtl {
     onName?: (n: string) => void;
     onRemove?: () => void;
   };
-  /** 挂片式器械的自重（馆的片子单位；null＝不知道）；counted＝算进记录（否则只在说明里做参考） */
+  /** 挂片式器械的自重（馆的片子单位；null＝不知道）；counted＝算进记录（否则只做参考） */
   tare?: { value: number | null; onSet: (n: number | null) => void; counted: boolean; onCounted: (on: boolean) => void };
   /** 挂片式器械只有一边能挂（T 杠、地雷架）：总重＝一边的片 */
   oneSide?: { on: boolean; onSet: (on: boolean) => void };

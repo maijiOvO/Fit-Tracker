@@ -98,6 +98,7 @@ async function bundle(env, file) {
       "export { planMerge } from './src/utils/exerciseMerge.ts';",
       "export { resumeGymRenames, renameGymRows, markGymRename, unmarkGymRename } from './services/gymRename.ts';",
       "export { readAppPrefs, writeAppPrefs } from './services/appPrefs.ts';",
+      "export { prSetsOf } from './src/utils/prRecords.ts';",
     ].join('\n'),
     resolveDir: ROOT,
     loader: 'ts',
@@ -1771,6 +1772,59 @@ await t('CSV 导入 C69：只有热身组的动作不建定义、不种记录项
   const look = D.importLookup([], {});
   assert.deepEqual(D.previewMatches(two, look.defs, look.findByName, false).map(e => e.srcName), ['Squat (Barbell)']);
   assert.equal(D.previewMatches(two, look.defs, look.findByName, true).length, 3);
+});
+
+// 防：勾了「热身组也导入」的热身组和正式组写进同一张卡，热身的重量进了纪录 / 最佳 / 容量（2026-12-03 用户定：导成热身卡）
+await t('CSV 导入热身：勾选后热身组落在热身卡上、排在这一场最前、不进纪录；只有热身组的动作只有一张热身卡；不勾不导；重导 id 不变', () => {
+  const T = '2024-03-01 18:00:00';
+  const S1 = '18 Oct 2025, 08:47';
+  const files = {
+    strong: strongOf([
+      srow(T, 'A', 'Squat (Barbell)', 1, 100, 5),
+      srow(T, 'A', 'Bench Press (Barbell)', 'W', 40, 10),
+      srow(T, 'A', 'Bench Press (Barbell)', 1, 80, 5),
+      srow(T, 'A', 'Bench Press (Barbell)', 'W', 50, 5),
+      srow(T, 'A', 'Bench Press (Barbell)', 2, 85, 5),
+      srow(T, 'A', 'Warm Only Lift', 'W', 20, 10),
+    ]),
+    hevy: hevyRows([
+      hrow('A', S1, 'Squat (Barbell)', '', 'normal', 100, 5),
+      hrow('A', S1, 'Bench Press (Barbell)', '', 'warmup', 40, 10),
+      hrow('A', S1, 'Bench Press (Barbell)', '', 'normal', 80, 5),
+      hrow('A', S1, 'Bench Press (Barbell)', '', 'warmup', 50, 5),
+      hrow('A', S1, 'Bench Press (Barbell)', '', 'normal', 85, 5),
+      hrow('A', S1, 'Warm Only Lift', '', 'warmup', 20, 10),
+    ]),
+  };
+  const shape = exs => exs.map(e => `${e.name}${e.warm ? '*' : ''}:${e.sets.map(s => s.weight).join('/')}`);
+  for (const [src, csv] of Object.entries(files)) {
+    const plan = D.parseImportCsv(csv);
+    const opts = { includeWarmups: true, unitByExercise: Object.fromEntries(plan.exercises.map(e => [e.srcName, 'kg'])) };
+    const r = mat(plan, opts);
+    const exs = r.workouts[0].exercises;
+    assert.deepEqual(shape(exs), ['杠铃平板卧推*:40/50', 'Warm Only Lift*:20', '深蹲:100', '杠铃平板卧推:80/85'], src);
+    assert.equal(r.sets, 6, src);
+    assert.ok(exs.every(e => (e.warm ? e.warm === true : !('warm' in e))), src);
+    assert.deepEqual(exs.map(e => D.prSetsOf(e, undefined, false).length), [0, 0, 1, 2], src);
+    assert.deepEqual(r.newDefs.map(d => d.name.en), ['Warm Only Lift'], src);
+    // 卡 id、组 id 各不相同，同一份文件再导一次一模一样
+    const ids = x => x.workouts.flatMap(w => w.exercises.flatMap(e => [e.id, ...e.sets.map(s => s.id)]));
+    assert.equal(new Set(ids(r)).size, 4 + 6, src);
+    assert.ok(ids(r).every(id => id.startsWith(`imp_${src}_`)), src);
+    assert.deepEqual(ids(mat(D.parseImportCsv(csv), opts)), ids(r), src);
+    // 不勾：热身组不导，正式卡的 id 和勾了的时候是同一个
+    const off = mat(plan, { unitByExercise: opts.unitByExercise }).workouts[0].exercises;
+    assert.deepEqual(shape(off), ['深蹲:100', '杠铃平板卧推:80/85'], src);
+    assert.deepEqual(off.map(e => e.id), exs.filter(e => !e.warm).map(e => e.id), src);
+  }
+  // 超级组里一个成员带热身组：热身卡不进交替组（不然整组跟着第一个成员进热身区），正式卡照旧成组
+  const ss = mat(
+    D.parseImportCsv(
+      hevyRows([hrow('A', S1, 'Bench Press (Barbell)', 0, 'warmup', 40, 10), hrow('A', S1, 'Bench Press (Barbell)', 0, 'normal', 80, 5), hrow('A', S1, 'Incline Bench Press (Dumbbell)', 0, 'normal', 20, 10)]),
+    ),
+    { includeWarmups: true },
+  ).workouts[0];
+  assert.deepEqual(ss.exercises.map(e => [!!e.warm, e.altGroup ?? null]), [[true, null], [false, `${ss.id}_ss0`], [false, `${ss.id}_ss0`]]);
 });
 
 // 防 csv#5：有 Weight Unit 列也当没写单位去问；kg / lb 混着的动作按原值比「最重」，135 lb 压过 100 kg

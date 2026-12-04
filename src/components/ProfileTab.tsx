@@ -179,7 +179,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             return (
               <div 
                 key={metric.name} 
-                className={`bg-card border border-divider rounded-card transition-ui duration-300 overflow-hidden cursor-pointer
+                className={`bg-card border border-divider rounded-card transition-ui duration-base overflow-hidden cursor-pointer
                   ${isExpanded ? 'col-span-2 ring-1 ring-accent/60 bg-card-hover' : 'col-span-1 active:scale-press-sm hover:bg-card-hover'}`}
                 onClick={() => onToggleMetric(isExpanded ? null : metric.name)}
               >

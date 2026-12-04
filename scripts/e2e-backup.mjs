@@ -7,7 +7,7 @@
 // 盯的是状态（mock 里的文件、库里的条数），不是提示文案：「提示备份成功」本身就是这个项目踩过的假信号。
 //
 // 跑法：整套 e2e（npm run e2e）里已经包含这一套，和别的套件并行。
-//   单独跑：E2E_BASE=http://localhost:3100 node scripts/e2e-backup.mjs（默认 http://localhost:3000），E2E_ONLY 同样适用。
+//   单独跑：E2E_BASE=http://localhost:3200 node scripts/e2e-backup.mjs（默认 http://localhost:3000），E2E_ONLY 同样适用。
 
 import { chromium } from 'playwright';
 import fs from 'fs';

@@ -6,7 +6,7 @@
  *   FITLOG_DEVDB_SEED=<快照.json> node scripts/...       → 指定种子（默认 ../fitlog-backups 里最新的 prod-snapshot-*.json）
  *
  * 为什么不直接用 NAS 的 state-dev：.env.local 没配 VITE_API_KEY_DEV，dev 会回落到 prod key，
- * 服务端按端点绑 key → 403（交接文档 §0 记过）。而且测试会大量写，跟生产在同一台机器上也不该。
+ * 服务端按端点绑 key → 403。而且测试会大量写，跟生产在同一台机器上也不该。
  *
  * 守卫（任一不满足即 403，模仿 NAS 服务端的隔离规则）：
  *   - 只有 /api/fitlog/state-dev，prod 路径一律拒绝

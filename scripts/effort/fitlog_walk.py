@@ -2,10 +2,12 @@
 phone.py-style action log so effort_score.py scores it with the same rules as the competitors.
 
 fitlog has no recorded log: the walk below is the fastest path an experienced user takes through the current UI,
-with target sizes measured in a 375 x 812 viewport (1 CSS px = 1 dp). Defaults describe the code as of 2026-10-27
-(after the first effort pack: two-tap end, auto-scroll to the next card; the user kept the 36 dp set number, the gym
-sheet on start and the long-press entry for "repeat last"). Flags re-create the earlier UI or model candidate
-changes, so a change can be scored before it is built.
+with target sizes measured in a 375 x 812 viewport (1 CSS px = 1 dp). Defaults describe the code as of 2026-12-03:
+one tap ends the workout, the page auto-scrolls to the next card, the gym has a 2.5 kg add-on plate for its pin
+stacks (the hero's add-on row), and the user kept the 36 dp set number, the gym sheet on start and the long-press
+entry for "repeat last". The end-workout key and the add-on key are sized from the code (98 px grid column x h-11;
+.load-addon button min 64 x 44 in plates.css), not measured in the viewport. Flags re-create the earlier UI or model
+candidate changes, so a change can be scored before it is built.
 
     python scripts/effort/fitlog_walk.py out.jsonl [flag=value ...]      write the log
     python scripts/effort/fitlog_walk.py --report [flag=value ...]       score it and print the numbers for effort-fitlog.md
@@ -13,7 +15,8 @@ changes, so a change can be scored before it is built.
 Flags (all integers):
     setnum=36      set-number short edge in dp (48 / 56 / 63 are the candidates; 48 was built and rejected 2026-10-27)
     gymsheet=1     0 = no "which gym" sheet on start, the last gym is reused (built and rejected 2026-10-27)
-    endconfirm=0   1 = the end-workout confirm dialog (before 2026-10-26); default is the same-button second tap
+    endconfirm=0   1 = the end-workout confirm dialog (before 2026-10-26); 2 = a second tap on the same button
+                   (2026-10-26 to 2026-11-29); default is one tap
     repeat=0       1 = a "repeat last" row on the home page instead of the timeline long-press menu (built and rejected 2026-10-27)
     autoscroll=1   0 = the page does not follow the pointer to the next card (one manual scroll per exercise)
     bottom=0       1 = fixed 343x56 bottom button marks the pointer's set done; 2 = 375x96 zone; 3 = 375x192 zone (eyes-free)
@@ -21,11 +24,13 @@ Flags (all integers):
     autofocus=0    1 = first exercise's empty weight field is focused automatically; 2 = every exercise's (ideal)
     keypad=0       1 = the app's own number pad (no keyboard slide-in wait)
     warm=0         1 = E1-s1 is tagged as a warm-up with one extra 44 dp tap
-    halfstep=0     1 = the gym profile offers the cable's add-on plate (+2.5) as a step key (E5-s3 needs no typing)
+    addon=1        the gym has a 2.5 kg add-on plate: E5-s3 reaches 17.5 with the +2.5 key under the hero;
+                   0 = no add-on set for the gym, 17.5 has to be typed (also the UI before
+                   add-on plates existed, 2026-11-18; they became a gym setting on 2026-11-30)
     scrub=1        first sets are entered by dragging the weight / reps cell (§12.3 scrub, 10 px per detent, a
                    moderate flick reaches the x2 tier); 0 = typed on the system keyboard; 2 = also replace the
                    ± keys on later sets with drags (slower than ± for small changes, kept for comparison)
-    old=1          shorthand for endconfirm=1 autoscroll=0 (the UI before the pack, 2026-10-26)
+    old=1          shorthand for endconfirm=1 autoscroll=0 addon=0 (the UI before the pack, 2026-10-26)
 """
 import contextlib
 import io
@@ -100,8 +105,8 @@ X_WUP, X_RDN = 140, 230          # +5 kg, −1 rep keys
 FAB = (187, 760)
 
 DEFAULTS = dict(setnum=36, gymsheet=1, endconfirm=0, repeat=0, autoscroll=1,
-                bottom=0, kbdone=0, autofocus=0, keypad=0, warm=0, halfstep=0, scrub=1)
-OLD = dict(endconfirm=1, autoscroll=0)
+                bottom=0, kbdone=0, autofocus=0, keypad=0, warm=0, addon=1, scrub=1)
+OLD = dict(endconfirm=1, autoscroll=0, addon=0)
 
 
 def walk(flags):
@@ -191,12 +196,12 @@ def walk(flags):
 
     def finish(ph):
         L.phase(ph)
-        L.tap("结束训练", 146, 44, px(300, 60))
-        if f["endconfirm"]:
+        L.tap("结束训练", 98, 44, px(310, 78))  # one tap ends it; "continue this workout" on the timeline is the way back
+        if f["endconfirm"] == 1:
             L.popup("弹窗：确认结束")
             L.tap("结束训练（确认）", 179, 51, px(280, 420))
-        else:
-            L.tap("结束训练", 146, 44, px(300, 60))  # same target: the second tap confirms, no new aim
+        elif f["endconfirm"] == 2:
+            L.tap("结束训练", 98, 44, px(310, 78))  # same target: the second tap confirms, no new aim
 
     # ---------------- T1: first time, blank workout ----------------
     L.phase("T1-start")
@@ -240,12 +245,13 @@ def walk(flags):
     L.phase("T1-E4-s2"); add_set(1); done_tap(1); change(1, "", 0, 0, 0, 2)
     L.phase("T1-E4-s3"); add_set(2); done_tap(2); change(2, "+5 kg", 2, 10, 1, 2)  # plain number: 1 kg per detent
     L.phase("T1-E4-s4"); add_set(3); done_tap(3)
-    # E5 15x15, 15x15, 17.5x12, 17.5x12 (the cable stack steps by 5: 17.5 has to be typed unless halfstep)
+    # E5 15x15, 15x15, 17.5x12, 17.5x12 (the cable stack steps by 5: 17.5 = pin 15 + one 2.5 add-on plate, hung with
+    # the +2.5 key at the right end of the row under the hero, above the set rows; typed when the gym has no add-on)
     L.phase("T1-E5-s1"); next_exercise(); first_set("15", "15", w_detents=detents(15, 5), r_detents=detents(15, 1))  # cable stack steps by 5
     L.phase("T1-E5-s2"); add_set(1); done_tap(1)
     L.phase("T1-E5-s3"); add_set(2)
-    if f["halfstep"]:
-        done_tap(2); steps("+2.5 kg", 1, 2, X_WUP); steps("−1 次", 3, 2, X_RDN)
+    if f["addon"]:
+        done_tap(2); L.tap("+2.5", 64, 44, px(315, ROW_Y - 84)); steps("−1 次", 3, 2, X_RDN)
     else:
         type_set(2, "17.5", "12")
     L.phase("T1-E5-s4"); add_set(3); done_tap(3)

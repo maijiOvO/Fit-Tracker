@@ -109,7 +109,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ lang, onAddGoal, onEditGoal 
             {progress != null && (
               <div className="mt-4 h-1.5 bg-inset rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-accent transition-ui duration-500 rounded-full"
+                  className="h-full bg-accent transition-ui duration-base rounded-full"
                   style={{ width: `${progress * 100}%` }}
                 />
               </div>

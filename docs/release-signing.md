@@ -20,7 +20,7 @@
 **先切到仓库根目录**（下面的路径是相对它的）：
 
 ```powershell
-cd "D:\Users\30257\Desktop\personal project\fitlog"
+cd "D:\Users\30257\Desktop\personal_project\fitlog"
 ```
 
 然后整条粘进去。**写成一行是刻意的** —— cmd 用 `^` 续行、PowerShell 用反引号，
@@ -71,9 +71,9 @@ RSA 4096 · 2026-09-15 生成
 对不上就说明这个包不是用同一把密钥签的（换了机器、换了 keystore、或者 key.properties 被改过）。
 而指纹一变，已装用户就无法覆盖更新了。
 
-```sh
+```powershell
 # 随时自己核一次
-"$env:LOCALAPPDATA\Android\Sdk\build-tools\35.0.0\apksigner.bat" verify --print-certs <apk>
+& "$env:LOCALAPPDATA\Android\Sdk\build-tools\35.0.0\apksigner.bat" verify --print-certs <apk>
 ```
 
 ## 打包
@@ -159,7 +159,7 @@ npm run build:solo; if ($?) { npx cap sync android }; if ($?) { cd android; .\gr
 导入前要把数据**双向**改脏（删几条 + 加几条），否则「恢复成功」和「什么都没发生」长得一样。
 完整做法见知识库 `patterns\每一段都验过不等于整条验过.md`。
 
-顺手看一眼单机版的界面：页头没有邮箱，首选项里没有「点按记录」和「账户」组，「重置全部数据」在「数据」组最后一行。
+顺手看一眼单机版的界面：首选项「数据」组里没有「同步」行，也没有「点按记录」和「账户」组，「重置全部数据」在「数据」组最后一行。
 
 ### 5. 传到 GitHub Release 草稿
 
@@ -212,7 +212,7 @@ npm run build:release; if ($?) { npx cap sync android }; if ($?) { npm run apk:p
 
 `uninstall` 是必要的：debug 与 release 签名不一致，覆盖装会报
 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`。训练记录在 NAS 上会自己同步回来，
-只丢主题 / 振动 / 动效三个纯本地设置。
+只存在本机的东西会丢，自动备份的文件夹要重新选（清单见下面「第一次装 personal 包会报签名不一致」）。
 
 ### 已知的产品缺口（发行说明里最好提一句）
 
@@ -235,7 +235,13 @@ INSTALL_FAILED_UPDATE_INCOMPATIBLE:
 ```
 
 `adb uninstall com.myron.fittracker` 再装即可。训练记录在 NAS 上，
-重装后会自己拉回来；只丢主题 / 振动 / 动效这三个纯本地设置。
+重装后会自己拉回来。只存在本机、不进同步的东西会丢：
+
+- **自动备份的文件夹授权和备份状态**：重装后要到首选项「数据 › 自动备份」重新选文件夹，不选就不再自动备份
+- 外观和手感：主题、强调色、动效、振动、滑动手感
+- 没保存的草稿：计划编辑器填到一半的、编辑旧训练改了没保存的
+- 各页记住的视图（首页视图、时间线粒度、图表范围）和刚结束那场的「继续这场」
+- 还没推上 NAS 的改动（比如离线时记的），卸载前先确认同步过
 
 ---
 

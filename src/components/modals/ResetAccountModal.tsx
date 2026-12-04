@@ -37,8 +37,7 @@ export const ResetAccountModal: React.FC<ResetAccountModalProps> = ({
       dismissOnScrim={false}
       size="md"
       footer={
-        // §6.6：这是全 App 唯一允许用 danger 实心的地方——
-        // 不可逆动作，且必须先手打确认词。
+        // §6.6：danger 实心只给确认键。这里是不可逆动作，还必须先手打确认词。
         <ModalFooter
           cancelLabel={translations.resetCancel[lang]}
           confirmLabel={isResetting ? translations.resetInProgress[lang] : translations.resetConfirm[lang]}

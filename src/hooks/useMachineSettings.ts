@@ -216,13 +216,13 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
   };
 
   /**
-   * ⋯「在 X，这台是 插销 / 挂片」（design-plates.md「换馆重量」A2）：库里是配重片或挂片式器械的动作才给。
+   * 大图药丸「在 X，这台是 插销 / 挂片」（design-plates.md「换馆重量」A2）：库里是配重片或挂片式器械的动作才给。
    * 和动作库一样就写墓碑（恢复动作库），不一样就记住；没做完、没改过的组按新形式重新取整。
    */
   const kindKey = rounder && gymSwitchableKind(loadInfo.libKind) ? gymKey : null;
   /**
    * 挂片时多一行「器械自重」（滑台 / 史密斯杠自重）：器械上标了就填，不知道就空着。
-   * 存 appPrefs.gymTares（带单位）。默认只进大图说明；这一台切成「算进记录」才当空杠算进记录和取整
+   * 存 appPrefs.gymTares（带单位）。默认只做参考；这一台切成「算进记录」才当空杠算进记录和取整
    * （2026-11-08 用户定：杠上标了重量的史密斯算，滑台那种不算，每台自己选）。
    */
   const tareKey = kindKey && loadKind === 'loaded' ? kindKey : null;

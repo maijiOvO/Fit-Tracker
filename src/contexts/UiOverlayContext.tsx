@@ -1,5 +1,5 @@
 /**
- * 全局 UI 覆盖层：确认对话框、Toast、带撤销的 Toast
+ * 全局 UI 覆盖层：确认对话框、Toast
  * 替代 window.confirm / alert，移动端体验一致。
  */
 import React, {
@@ -108,8 +108,7 @@ export const UiOverlayProvider: React.FC<UiOverlayProviderProps> = ({
     <UiOverlayContext.Provider value={{ confirm, toast, dismissToasts }}>
       {children}
 
-      {/* 确认对话框。§6.6：危险确认是唯一允许出现 danger 实心的地方，
-          且只存在于确认弹窗内——列表里的删除入口一律降级为墨色文字项。 */}
+      {/* 确认对话框。§6.6：danger 实心基本只在确认弹窗内（例外见 §6.6）——列表里的删除入口一律降级为墨色文字项。 */}
       <Modal
         isOpen={!!confirmState}
         onClose={() => closeConfirm(false)}
