@@ -168,6 +168,16 @@ export function distinctRigs(list: Rig[], sel: string): Rig[] {
   return out;
 }
 
+/**
+ * 一级入口（卡片大图上方、交替组成员面板）的药丸排只留和眼下这台同单位的（2026-12-03 用户定）：
+ * 那一排点一下就切、没做完的组跟着重新取整，另一种单位的混在里面，误点一下整张卡就换了单位。
+ * 换单位要进这台的设置（那里是全部）。选中的那枚找不到时原样返回。
+ */
+export function sameUnitRigs<T extends { id: string; u: PlateUnit }>(list: T[], sel: string): T[] {
+  const u = list.find(r => r.id === sel)?.u;
+  return u ? list.filter(r => r.u === u) : list;
+}
+
 /** 这个动作在这个馆实际用的刻度：选中的台 → 以前按动作单独设的（gymOverrides）→ undefined（馆默认）。选的台删了＝没选 */
 export function machineSpecOf(rigs: Rig[] | undefined, pick: string | undefined, own: IncSpec | undefined): IncSpec | undefined {
   return (pick ? rigs?.find(r => r.id === pick) : undefined) ?? own;

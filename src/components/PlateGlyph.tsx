@@ -27,7 +27,7 @@ import {
 } from '../utils/plates';
 import type { LoadKind } from '../hooks/useLoadKind';
 import type { ExRounder } from '../hooks/useLoadRounder';
-import { ADDON_EACH_MAX, ADDON_MAX, RIG_STEPS, baseOf, r2, sidePlates, splitStack, type Rig } from '../utils/loadable';
+import { ADDON_EACH_MAX, ADDON_MAX, RIG_STEPS, baseOf, r2, sameUnitRigs, sidePlates, splitStack, type Rig } from '../utils/loadable';
 import { TARE_MAX } from '../../services/appPrefs';
 import { ScrubNumber, listStepFn } from './ScrubNumber';
 import { STACK_PITCH } from '../utils/scrubFeel';
@@ -998,7 +998,7 @@ export function LoadHero({
             <RigChips
               kind={kind}
               isCn={isCn}
-              list={machine.rigs.list}
+              list={sameUnitRigs(machine.rigs.list, machine.rigs.sel)}
               sel={machine.rigs.sel}
               onPick={machine.rigs.onPick}
               onEdit={openFace}

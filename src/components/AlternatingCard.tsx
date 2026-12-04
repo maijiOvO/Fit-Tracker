@@ -14,6 +14,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MachineFace, MachineMissingNote, RigChips, rigLabel } from './PlateGlyph';
 import { ALT_RIG, useMachineSettings } from '../hooks/useMachineSettings';
+import { sameUnitRigs } from '../utils/loadable';
 import { useBackClose } from '../hooks/useBackClose';
 import { ChevronLeft, ChevronRight, MoreHorizontal, Plus, Scissors, Shuffle, StickyNote, Trash2, LogOut, Settings as SettingsIcon, RotateCcw } from 'lucide-react';
 import { Exercise, Language, SetLog } from '../../types';
@@ -166,7 +167,7 @@ const MemberRig: React.FC<{
         </button>
       )}
       {chipSlot && rigs && createPortal(
-        <RigChips kind={ms.loadKind} isCn={isCn} list={rigs.list} sel={rigs.sel} onPick={rigs.onPick} onEdit={onOpenSettings} />,
+        <RigChips kind={ms.loadKind} isCn={isCn} list={sameUnitRigs(rigs.list, rigs.sel)} sel={rigs.sel} onPick={rigs.onPick} onEdit={onOpenSettings} />,
         chipSlot,
       )}
       {settingsEl && createPortal(

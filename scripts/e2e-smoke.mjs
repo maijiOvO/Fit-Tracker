@@ -2352,13 +2352,19 @@ async function mainFlow(browser, escapedRemoteCalls) {
       if (rig.v !== 2.5 || rig.s !== 5 || rig.u !== other) throw new Error(`stored machine: ${JSON.stringify(rig)}`);
       const pick = async () => Object.entries((await prefs()).gymRigPick ?? {}).filter(([k]) => k.startsWith('E2E Gym|')).map(([, v]) => v).join(',');
       if ((await pick()) !== rig.id) throw new Error(`gymRigPick: ${await pick()}`);
-      // 卡片上一点切回默认，再一点切回来
-      await hero.locator('[data-testid="rig-chip"]').first().click();
+      // 卡面只留和眼下这台同单位的：另一种单位的默认不在卡面上，进设置一点切回默认，再一点切回来
+      const offUnit = () => hero.locator('[data-testid="rig-chip"]').count();
+      if (await offUnit()) throw new Error('the card face should not offer the other-unit default');
+      await chip.click();
+      await face.locator('[data-testid="rig-chip"]').first().click();
       await page.waitForTimeout(150);
       if ((await chip.innerText()).trim() !== t0 || (await pick()) !== '') throw new Error(`back to default: ${await chip.innerText()} / pick "${await pick()}"`);
-      await hero.locator('[data-testid="rig-chip"]').first().click();
+      if (await offUnit()) throw new Error('the card face should not offer the other-unit machine');
+      await face.locator('[data-testid="rig-chip"]').first().click();
       await page.waitForTimeout(150);
       if ((await chip.innerText()).trim() !== t1 || (await pick()) !== rig.id) throw new Error(`back to the machine: ${await chip.innerText()}`);
+      await page.locator('[data-testid="metric-modal-done"]').click();
+      await page.waitForTimeout(200);
       // 加片是馆的、不跟着形式走：设置里填每块多重；大图下那一行常驻，写着这一组挂几块，− / ＋ 少挂 / 多挂一块；
       // 这个动作还没开加片时写「不用」，点 ＋ 就开上（开关存 gymAddonPick）
       //（馆里没设过时那一行是去设置的入口）

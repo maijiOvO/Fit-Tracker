@@ -2092,6 +2092,21 @@ t('配重片形式全馆一份（馆|~stack）：龙门架和固定器械看到�
   assert.deepEqual(ids(L.LB.distinctRigs([r1, twin, named, r2], 't')), ['n', 'r2', 't']);
 });
 
+t('一级入口的药丸排只留和眼下这台同单位的：另一种单位的（含没存过台时那枚候选）要进设置才切得到', () => {
+  const ids = l => l.map(r => r.id);
+  const def = { id: '', v: 10, u: 'lbs' };
+  const lb = { id: 'a', v: 5, u: 'lbs', s: 2.5 };
+  const kg = { id: 'b', v: 5, u: 'kg' };
+  const alt = { id: '~alt', v: 5, u: 'kg' };
+  // 在默认（lb）上：kg 的那台和 kg 候选都不出
+  assert.deepEqual(ids(L.LB.sameUnitRigs([def, lb, kg], '')), ['', 'a']);
+  assert.deepEqual(ids(L.LB.sameUnitRigs([def, alt], '')), ['']);
+  // 选着 kg 的那台：lb 的默认和 lb 的台不出，自己留着
+  assert.deepEqual(ids(L.LB.sameUnitRigs([def, lb, kg], 'b')), ['b']);
+  // 选中的不在列表里（不该发生）：原样给，别把一排清空
+  assert.deepEqual(ids(L.LB.sameUnitRigs([def, kg], 'gone')), ['', 'b']);
+});
+
 t('固定器械上挂哑铃 / 壶铃的台存在「馆|tagMachine~画法」：不再被当成配重片旧键折进配重片、也不被存配重片清掉（上架审查 gap-3#2）', () => {
   const db = { id: 'd1', v: 2, u: 'kg' };
   const st = { id: 's1', v: 5, u: 'kg', s: 5 };
