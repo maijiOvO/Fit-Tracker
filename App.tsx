@@ -29,7 +29,7 @@ import React, {
 } from 'react';
 
 import { Exercise, ExerciseDefinition, Goal, Language, type WorkoutSession } from './types';
-import type { GymProfile } from './src/utils/loadable';
+import { defaultProfile, type GymProfile } from './src/utils/loadable';
 import { prefillSourceLookup, type LastHit } from './src/utils/prefillSource';
 import { translations } from './translations';
 import { db } from './services/db';
@@ -79,7 +79,7 @@ import {
   WeightInputModal,
 } from './src/components/modals';
 import type { NoteModalData } from './src/components/modals/NoteModal';
-import { appPrefsNow, gymSavePatch, keyedPatch, rigPickPatch } from './services/appPrefs';
+import { appPrefsNow, gymDropPatch, gymSavePatch, keyedPatch, rigPickPatch } from './services/appPrefs';
 import { initialMetricsOf } from './src/utils/metricDefaults';
 import { markGymRename, renameGymRows, unmarkGymRename } from './services/gymRename';
 import type { NewExerciseRig } from './src/components/modals/AddCustomExerciseModal';
@@ -276,6 +276,23 @@ const AppWithAuthShell: React.FC = () => {
   const [showWorkoutDatePicker, setShowWorkoutDatePicker] = useState(false);
   /** §12.11 场地选择器。候选从历史训练现算（最近用过的排最前），不落 prefs。 */
   const [showGymPicker, setShowGymPicker] = useState(false);
+  /**
+   * 历史训练上的馆名整批从 from 改成 to（改名、并入另一个馆共用）：一个事务写完才摘标记、报改了几场；
+   * 失败标记留着，下次打开续完（services/gymRename）。done 是成功那句的开头。
+   */
+  const moveGymRows = (from: string, to: string, liveId: string | undefined, done: string) =>
+    void renameGymRows(from, to, liveId).then(
+      n => {
+        unmarkGymRename({ from, to });
+        toast(done + (n ? (isCn ? `，${n} 场训练一起改了` : ` — ${n} ${plural(n, 'workout')} updated`) : ''), 'success');
+        scheduleDebouncedFitlogPush();
+        return workoutCtx.refreshFromDb();
+      },
+      err => {
+        console.error('Move gym on workouts failed:', err);
+        toast(done + (isCn ? '，历史训练下次打开时补改' : ", but past workouts weren't updated — will retry next launch"), 'error');
+      },
+    );
   const gymOptions = useMemo(() => listGyms(workouts), [workouts]);
 
   // ============== 目标弹窗 ==============
@@ -1552,6 +1569,22 @@ const AppWithAuthShell: React.FC = () => {
         }}
         profiles={settingsCtx.appPrefs.gyms}
         unit={unit}
+        onRemoveGym={(name, into) => {
+          // 并入另一个馆：同改名，先记标记再动首选项，训练整批改记到目标馆。目标馆的档案和器械设置原样，这个馆的丢弃
+          const stay = settingsCtx.appPrefs.gyms;
+          if (into) markGymRename({ from: name, to: into, profile: stay[into] ?? defaultProfile(unit === 'lbs' ? 'lbs' : 'kg'), merge: true });
+          settingsCtx.changeAppPrefs(gymDropPatch(name));
+          const liveId = !editingWorkoutId ? currentWorkout.id : undefined;
+          if (into) moveGymRows(name, into, liveId, isCn ? `「${name}」已并入「${into}」` : `"${name}" merged into "${into}"`);
+          else toast(isCn ? `已删除「${name}」` : `Deleted "${name}"`, 'success');
+          // 工作台上那场在这个馆：换到目标馆（没有目标＝清掉馆），没做完的组按那边的档案重新取整
+          const exs = currentWorkout.exercises ?? [];
+          if (currentWorkout.gym === name || exs.some(e => e.prefillGym === name)) {
+            const w = { ...currentWorkout, exercises: exs.map(e => (e.prefillGym === name ? { ...e, prefillGym: into } : e)) };
+            setCurrentWorkout(currentWorkout.gym === name ? switchGym(w, into, undefined, { keepUnit: !!editingWorkoutId }) : w);
+            window.setTimeout(() => workoutCtx.persistCurrentWorkout(), 0);
+          }
+        }}
         onSaveProfile={(name, profile, isNew, renamedFrom) => {
           // 改名先记「进行中」标记、再改首选项（同一个任务里的两笔 localStorage 写）：下面整批改训练之前被杀，下次打开按标记续完（services/gymRename）
           if (renamedFrom) markGymRename({ from: renamedFrom, to: name, profile });
@@ -1567,26 +1600,7 @@ const AppWithAuthShell: React.FC = () => {
             // 工作台上那场（进行中的或编辑草稿）由下面 switchGym 换名字，进行中的那场随它落盘
             const from = renamedFrom;
             const liveId = !editingWorkoutId ? currentWorkout.id : undefined;
-            void renameGymRows(from, name, liveId).then(
-              n => {
-                unmarkGymRename({ from, to: name });
-                toast(
-                  isCn
-                    ? `已改名为「${name}」${n ? `，${n} 场训练一起改了` : ''}`
-                    : `Renamed to "${name}"${n ? ` — ${n} ${plural(n, 'workout')} updated` : ''}`,
-                  'success',
-                );
-                scheduleDebouncedFitlogPush();
-                return workoutCtx.refreshFromDb();
-              },
-              err => {
-                console.error('Rename gym on workouts failed:', err);
-                toast(
-                  isCn ? `已改名为「${name}」，历史训练下次打开时补改` : `Renamed to "${name}", but past workouts weren't updated — will retry next launch`,
-                  'error',
-                );
-              },
-            );
+            moveGymRows(from, name, liveId, isCn ? `已改名为「${name}」` : `Renamed to "${name}"`);
             // 底稿眉批「在 X」记的也是馆名
             const renamePrefill = (w: WorkoutSession): WorkoutSession => ({
               ...w,

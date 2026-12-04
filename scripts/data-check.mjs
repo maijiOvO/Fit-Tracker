@@ -1424,6 +1424,20 @@ await t('馆改名续完：只记下了标记、首选项还没挪 —— 补一
   assert.equal((await gymsOf()).get('a1'), 'C');
 });
 
+// 防：并馆中途被杀，续完时按改名处理——把 A 的档案和器械设置挪到 C 上，盖掉 C 自己的
+await t('并馆续完：只记下了标记、首选项还没动 —— A 留墓碑、A|… 的键丢掉，C 的档案和设置原样；训练改记到 C', async () => {
+  const cProf = { ...D.defaultProfile('kg'), dumbbell: { v: 2, u: 'kg' } };
+  D.writeAppPrefs({ gyms: { A: D.defaultProfile('lbs'), C: cProf }, gymOverrides: { 'A|器械推肩|': { v: 10, u: 'lbs' }, 'A|腿举|': { v: 20, u: 'lbs' }, 'C|器械推肩|': { v: 4, u: 'kg' } } }, 1);
+  D.storage.setItem(RENAME_KEY, JSON.stringify([{ from: 'A', to: 'C', profile: cProf, merge: true }]));
+  await D.db.save('workouts', gymRow('a1', 'A'));
+  await D.resumeGymRenames();
+  const p = D.readAppPrefs().appPrefs;
+  assert.equal(p.gyms.A, '');
+  assert.deepEqual(p.gyms.C, cProf);
+  assert.deepEqual(p.gymOverrides, { 'C|器械推肩|': { v: 4, u: 'kg' } });
+  assert.equal((await gymsOf()).get('a1'), 'C');
+});
+
 await t('馆改名写库：整批写失败一场都不改、标记留着下次续；改名只调一次整批写，工作台上那场（skipId）不在里面', async () => {
   const profile = D.defaultProfile('kg');
   D.writeAppPrefs({ gyms: { A: '', C: profile } }, 1);

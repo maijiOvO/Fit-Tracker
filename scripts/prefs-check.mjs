@@ -240,6 +240,34 @@ t('馆改名同步：新的一边带墓碑，另一台设备上的旧名档案�
   }
 });
 
+// 防：删馆 / 并馆把源馆的器械设置挪到目标馆上盖掉目标的；防漏删一张表，另一台设备同步回来又把这个馆的设置带回来
+t('删馆（并入另一个馆也走它）：档案留墓碑，这个馆每张表的键都写墓碑，别的馆一个不动', () => {
+  const prof = { plateUnit: 'kg', plates: [20, 10, 5, 2.5], cable: { v: 5, u: 'kg' }, machine: { v: 5, u: 'kg' }, dumbbell: { v: 2.5, u: 'kg' } };
+  const rig = { id: 'r1', v: 5, u: 'kg' };
+  const raw = {
+    gyms: { 楼下: prof, 江边: prof },
+    gymOverrides: { '楼下|lat_pulldown|': { v: 5, u: 'kg' }, '江边|lat_pulldown|': { v: 10, u: 'kg' } },
+    gymKinds: { '楼下|leg_press|': 'pin', '江边|leg_press|': 'loaded' },
+    gymNotes: { '楼下|leg_press|': '凳子 3', '江边|leg_press|': '挂钩 5' },
+    gymTares: { '楼下|leg_press|': { v: 30, u: 'kg' } },
+    gymRigs: { '楼下|~stack': [rig], '江边|~stack': [rig] },
+    gymRigPick: { '楼下|lat_pulldown|': 'r1', '江边|lat_pulldown|': 'r1' },
+    gymAddons: { '楼下|~addon': { v: 1, u: 'kg', n: 2 } },
+    gymAddonPick: { '楼下|curl|': 1 },
+  };
+  const p = P.dropGymIn(raw, '楼下');
+  assert.deepEqual(p.gyms, { 楼下: '', 江边: prof });
+  assert.deepEqual(p.gymOverrides, { '江边|lat_pulldown|': { v: 10, u: 'kg' } });
+  assert.deepEqual(p.gymKinds, { '楼下|leg_press|': '', '江边|leg_press|': 'loaded' });
+  assert.deepEqual(p.gymNotes, { '楼下|leg_press|': '', '江边|leg_press|': '挂钩 5' });
+  assert.deepEqual(p.gymTares, { '楼下|leg_press|': '' });
+  assert.deepEqual(p.gymRigs, { '楼下|~stack': [], '江边|~stack': [rig] });
+  assert.deepEqual(p.gymRigPick, { '楼下|lat_pulldown|': '', '江边|lat_pulldown|': 'r1' });
+  assert.deepEqual(p.gymAddons, { '楼下|~addon': '' });
+  assert.deepEqual(p.gymAddonPick, { '楼下|curl|': '' });
+  assert.deepEqual(Object.keys(P.resolveAppPrefs({ ...raw, ...p }).gyms), ['江边']);
+});
+
 t('gymSavePatch 读存储里的原表：之后再存别的馆，改名墓碑还在', () => {
   const prof = { plateUnit: 'kg', plates: [20], cable: { v: 5, u: 'kg' }, machine: { v: 5, u: 'kg' }, dumbbell: { v: 2.5, u: 'kg' } };
   P.writeAppPrefs({ gyms: { 楼下: '', 公司楼下: prof } }, 7);

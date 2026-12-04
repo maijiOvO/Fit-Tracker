@@ -8,7 +8,9 @@
  * 可以反复进（2026-10-18 用户定）。底部「新建馆…」：起名 + 填档案，存好就用这个馆。
  * 已有的馆可以改名（2026-10-21 用户要的）：馆名记在每一场历史训练和这个馆每台器械的设置上，
  * 改名时一起改（App 的 onSaveProfile + services/appPrefs.ts renameGymIn；历史训练整批写、被杀能续见 services/gymRename.ts），按馆比的纪录照样连得上。
- * 改成已有的另一个馆的名字直接拦下，不做合并；新名字也不能带半角「|」（gymNameIssue）。没有删除（2026-10-21 用户定：正式版不做）。
+ * 改成已有的另一个馆的名字直接拦下；新名字也不能带半角「|」（gymNameIssue）。
+ * 删除（2026-12-01 用户定）：练过的馆只能并入另一个馆（历史训练改记过去，这个馆的档案和器械设置丢弃，先确认）；
+ * 一场都没练过的馆直接删。只剩一个练过的馆时没有可并的对象，不给入口。
  *
  * 开练先选馆（startMode，2026-10-21 用户定）：开新的一场先问「这场在哪个馆练」，选了 / 存了才开；
  * 一个馆都没有就直接进「新建馆」表单（新用户不用先去别处设馆）。关掉＝这次不开练。
@@ -53,6 +55,8 @@ interface GymPickerModalProps {
   unit?: string;
   /** 存档案。isNew：新的馆（存好就用它）；renamedFrom：这次把它从这个名字改了过来 */
   onSaveProfile: (name: string, profile: GymProfile, isNew: boolean, renamedFrom?: string) => void;
+  /** 删掉一个馆。into：并入的那个馆（练过的馆必给）；不给＝没练过，只删档案 */
+  onRemoveGym: (name: string, into?: string) => void;
   /** 开练前选馆：标题改问「这场在哪个馆练」，没有馆就直接开「新建馆」表单，表单关掉就整个关掉 */
   startMode?: boolean;
 }
@@ -71,6 +75,7 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
   profiles = {},
   unit = 'kg',
   onSaveProfile,
+  onRemoveGym,
   startMode = false,
 }) => {
   const isCn = lang === Language.CN;
@@ -121,6 +126,11 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
           name={editing}
           initial={profiles[editing] ?? defaultProfile(unit === 'lbs' ? 'lbs' : 'kg')}
           taken={allGyms}
+          hasHistory={options.includes(editing)}
+          onRemove={into => {
+            onRemoveGym(editing, into);
+            leaveForm();
+          }}
           onBack={leaveForm}
           onReview={back => {
             reviewBackRef.current = back;
@@ -447,6 +457,8 @@ function GymProfileForm({
   onBack,
   onSave,
   onReview,
+  hasHistory,
+  onRemove,
   starting = false,
 }: {
   isCn: boolean;
@@ -456,6 +468,9 @@ function GymProfileForm({
   taken: string[];
   onBack: () => void;
   onSave: (name: string, p: GymProfile) => void;
+  /** 这个馆有没有历史训练：有＝只能并入另一个馆，没有＝直接删 */
+  hasHistory: boolean;
+  onRemove: (into?: string) => void;
   /** 进 / 出核对单位页时报一次：在核对页上给「退回表单」，不在报 null（卸载时也报 null） */
   onReview: (back: (() => void) | null) => void;
   /** 开练前一个馆都没有、直接进的这张表：存好就开练，退出就是这次先不练 */
@@ -464,6 +479,9 @@ function GymProfileForm({
   const [p, setP] = useState<GymProfile>(() => JSON.parse(JSON.stringify(initial)));
   const [nm, setNm] = useState(name);
   const [err, setErr] = useState('');
+  /** 正在挑并入哪个馆 */
+  const [merging, setMerging] = useState(false);
+  const others = taken.filter(g => g !== name);
   /** 点了「下一步」：先过一遍单位确认页（2026-11-24 用户定），那里确认了才真的存 */
   const [review, setReview] = useState(false);
   useEffect(() => {
@@ -697,6 +715,53 @@ function GymProfileForm({
           data-testid="gym-profile-name"
         />
       </label>
+      {/* 删除挨着馆名（§6.6）。不放进上面的 label：点「馆名」两个字会变成点它 */}
+      {name && (!hasHistory || others.length > 0) && (
+        <div className="gym-field" data-testid="gym-remove">
+          {merging ? (
+            <>
+              <span className="text-label text-secondary">
+                {isCn ? `并入哪个馆？「${name}」的训练都改记到那边` : `Merge into which gym? Workouts at "${name}" move there`}
+              </span>
+              {others.map(g => (
+                <button
+                  key={g}
+                  type="button"
+                  className="min-h-[44px] px-3 rounded-control border border-divider text-left text-small text-primary active:bg-card-hover"
+                  onClick={async () => {
+                    // 合不回去：并过去的训练和那边原有的分不开了，这个馆的档案也没了（§12.5 通则 3 的例外）
+                    if (
+                      await confirm({
+                        message: isCn
+                          ? `把「${name}」并入「${g}」？「${name}」的训练都改记到「${g}」，它的片子和器械设置丢掉。并了就分不回来。`
+                          : `Merge "${name}" into "${g}"? Its workouts move to "${g}" and its plates and machine settings are dropped. This can't be split back.`,
+                        confirmLabel: isCn ? '并入' : 'Merge',
+                        danger: true,
+                      })
+                    )
+                      onRemove(g);
+                  }}
+                  data-testid="gym-merge-into"
+                >
+                  {g}
+                </button>
+              ))}
+              <button type="button" className="tap-44 self-end text-label font-semibold text-secondary" onClick={() => setMerging(false)}>
+                {isCn ? '不并了' : 'Cancel'}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="tap-44 self-end text-label font-semibold text-secondary"
+              onClick={() => (hasHistory ? setMerging(true) : onRemove())}
+              data-testid="gym-remove-btn"
+            >
+              {hasHistory ? (isCn ? '并入另一个馆…' : 'Merge into another gym…') : isCn ? '删除这个馆' : 'Delete this gym'}
+            </button>
+          )}
+        </div>
+      )}
       <div className="gym-row">
         <span className="text-label text-secondary">{isCn ? '片子' : 'Plates'}</span>
         <span className="gym-seg" role="group">

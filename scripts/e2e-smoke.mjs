@@ -1459,6 +1459,32 @@ const SEEDED = {
     await pickGym(GA);
     const wA2 = (await weights()).join();
     if (wA2 !== '42') throw new Error(`back at ${GA} the re-picked draft should be ${GA}'s 42 again, got ${wA2}`);
+
+    // 删馆（2026-12-01）：练过的乙馆并入甲馆——那场历史训练改记到甲馆并推到远端，乙馆档案留墓碑；没练过的丙馆直接删。
+    // 防的是 App 里那段接线（标记 → 删档案 → 整批改训练 → 推送）漏一环；档案怎么删、被杀怎么续在 prefs-check / data-check
+    const editGym = async name => {
+      if (!(await picker.isVisible())) await gymBtn.click();
+      await picker.waitFor({ state: 'visible', timeout: 3_000 });
+      const i = await picker.locator('[data-testid^="gym-option-"]').evaluateAll((els, nm) => els.findIndex(e => e.textContent.includes(nm)), name);
+      if (i < 0) throw new Error(`${name} missing from the gym list`);
+      await page.locator(`[data-testid="gym-edit-${i}"]`).click();
+      await form.waitFor({ state: 'visible', timeout: 3_000 });
+    };
+    await editGym(GB);
+    await page.locator('[data-testid="gym-remove-btn"]').click();
+    await page.locator('[data-testid="gym-merge-into"]', { hasText: GA }).click();
+    await page.getByRole('button', { name: /^并入$|^Merge$/ }).click();
+    await until(async () => (await readLs('fitlog_app_prefs'))?.gyms?.[GB] === '', `${GB}'s profile to be tombstoned`);
+    await until(() => remote.snapshot.workouts.find(w => w.id === 'seed_gym_b')?.gym === GA, `${GB}'s workout to reach the remote as ${GA}`);
+    if (remote.snapshot.workouts.find(w => w.id === 'seed_gym_a')?.gym !== GA) throw new Error(`${GA}'s own workout changed gym`);
+    if (!(await readLs('fitlog_app_prefs'))?.gyms?.[GA]?.plateUnit) throw new Error(`merging into ${GA} dropped its profile`);
+    await editGym(GC);
+    await page.locator('[data-testid="gym-remove-btn"]').click();
+    await until(async () => (await readLs('fitlog_app_prefs'))?.gyms?.[GC] === '', `${GC} (never used) to be deleted outright`);
+    await picker.waitFor({ state: 'visible', timeout: 3_000 });
+    if (await picker.locator('[data-testid^="gym-option-"]', { hasText: GB }).count()) throw new Error(`${GB} still listed after the merge`);
+    await page.keyboard.press('Escape');
+    await picker.waitFor({ state: 'hidden', timeout: 3_000 });
     await backAndDiscard(page);
     return `kg gym → kg · typed 60 → lb plates ${w2.join('/')} · ${GA} ${wA} → ${GB} ${wB} → ${GC} ${wC} (from ${GB}) → ${GA} ${wA2}`;
   },

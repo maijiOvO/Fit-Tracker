@@ -406,6 +406,28 @@ export function renameGymIn(
 }
 
 /**
+ * 删掉一个馆的档案和它每台器械的设置（并入另一个馆也走它：目标馆的档案和设置原样，源馆的不挪过去——
+ * 两个馆的片子、刻度本来就不一样，挪过去只会盖掉目标馆调好的）。档案和各张按键表写墓碑压住另一台设备上的旧值，
+ * 存的几台留空列表，gymOverrides 整块取新的一边、直接删键。纯函数，同 renameGymIn；历史训练上的馆名由调用方另改。
+ */
+export function dropGymIn(raw: AppPrefs | undefined, name: string): ReturnType<typeof renameGymIn> {
+  const pre = `${name}|`;
+  const tomb = <T,>(src: Record<string, T | ''> | undefined) =>
+    Object.fromEntries(Object.entries(src ?? {}).map(([k, v]) => [k, k.startsWith(pre) ? '' : v])) as Record<string, T | ''>;
+  return {
+    gyms: { ...(raw?.gyms ?? {}), [name]: '' },
+    gymOverrides: Object.fromEntries(Object.entries(raw?.gymOverrides ?? {}).filter(([k]) => !k.startsWith(pre))),
+    gymKinds: tomb(raw?.gymKinds) as AppPrefs['gymKinds'],
+    gymNotes: tomb(raw?.gymNotes) as AppPrefs['gymNotes'],
+    gymTares: tomb(raw?.gymTares) as AppPrefs['gymTares'],
+    gymRigs: Object.fromEntries(Object.entries(raw?.gymRigs ?? {}).map(([k, v]) => [k, k.startsWith(pre) ? [] : v])),
+    gymRigPick: tomb(raw?.gymRigPick) as AppPrefs['gymRigPick'],
+    gymAddons: tomb(raw?.gymAddons) as AppPrefs['gymAddons'],
+    gymAddonPick: tomb(raw?.gymAddonPick) as AppPrefs['gymAddonPick'],
+  };
+}
+
+/**
  * 并入动作时把源动作的馆设置复制到目标上（审查 C31）：键「馆|定义 id|做法 id」（gymOverrides 还有「…|one」）里的
  * 「|源 id|做法」换成 moves 给的「|目标 id|做法」，其余原样。只复制不移动：源键留着，拆回时自然恢复，不写反向迁移；
  * 墓碑 '' 不复制；目标键已有值不覆盖。gymRigs 按全馆或器材存，跟动作无关，不用动。
@@ -452,6 +474,11 @@ export function copyMachineKeysIn(
 }
 
 /** 存一个馆的档案（可带改名）：读存储里的原表，返回给 changeAppPrefs 的补丁 */
+/** 同 gymSavePatch：在存储里的原表上删（保留别的墓碑） */
+export function gymDropPatch(name: string) {
+  return dropGymIn(readAppPrefs().appPrefs, name);
+}
+
 export function gymSavePatch(name: string, profile: GymProfile, renamedFrom?: string) {
   return renameGymIn(readAppPrefs().appPrefs, name, profile, renamedFrom);
 }

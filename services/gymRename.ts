@@ -13,7 +13,7 @@
 import type { WorkoutSession } from '../types';
 import type { GymProfile } from '../src/utils/loadable';
 import { storage, parseJsonOr } from './appStorage';
-import { readAppPrefs, recordAppPrefs, renameGymIn } from './appPrefs';
+import { dropGymIn, readAppPrefs, recordAppPrefs, renameGymIn } from './appPrefs';
 import { db } from './db';
 import { undoJournal } from './undoJournal';
 
@@ -28,6 +28,8 @@ export interface GymRename {
   from: string;
   to: string;
   profile: GymProfile;
+  /** 并入另一个馆（2026-12-01）：to 是已有的馆，profile 是它的档案；首选项那半只删 from 的，不往 to 上挪 */
+  merge?: boolean;
   /** 记标记的时刻；库里那份靠它和 STAMP_KEY 比新旧 */
   at?: number;
 }
@@ -137,7 +139,7 @@ export async function resumeGymRenames(): Promise<number> {
   return undoJournal.withoutJournal(async () => {
     for (const m of marks) {
       const raw = readAppPrefs().appPrefs;
-      if (raw?.gyms?.[m.from] !== '') recordAppPrefs(renameGymIn(raw, m.to, m.profile, m.from));
+      if (raw?.gyms?.[m.from] !== '') recordAppPrefs(m.merge ? dropGymIn(raw, m.from) : renameGymIn(raw, m.to, m.profile, m.from));
       if (m.at && m.at > readStamp()) storage.setItem(STAMP_KEY, String(m.at));
       await renameGymRows(m.from, m.to);
       unmarkGymRename(m);
