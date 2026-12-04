@@ -1017,7 +1017,8 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     if (!list || !s) return;
     railPinRef.current = i;
     setRailOn(i);
-    list.scrollTo({ top: s.offsetTop - list.offsetTop, behavior: 'smooth' });
+    // 硬切（2026-12-03 用户定）：平滑滚动的时长跟着距离走，组多了要等；位置感靠竖栏亮的那一格，不靠动画
+    list.scrollTop = s.offsetTop - list.offsetTop;
   };
   const addedIn = (g: Group) =>
     g.items.reduce((n, it) => {
