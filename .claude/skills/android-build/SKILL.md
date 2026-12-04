@@ -21,6 +21,8 @@ description: 把 fitlog 装到安卓手机上验证 —— 选路（静态包 / 
 | 要个离开数据线也能用的包（默认） | `npm run android` |
 | 调界面，想改代码手机上秒刷 | `npm run android:live`（另一个终端得跑着 `npm run dev`） |
 | 拔插过数据线，live 不刷新了 | `npm run android:live -- -TunnelOnly` |
+| 不插线（adb 走 tailscale），之后各条照常 | `npm run android:connect`（手机重启后要插一次线再跑） |
+| 不占手机屏幕，在电脑窗口里操作 App | `npm run android:screen`（虚拟屏，关窗口 App 一起退） |
 | APK 没变，只想重装一遍 | `npm run android:reinstall` |
 | 要造假数据 / 不想碰真实记录 | **单机版测试包**，见第 5 节末「独立测试包」（已没有 `android:dev`，见下） |
 | 手机上是正式签名包，想真机试一个分支 | **同上，单机版测试包**，和正式版并存；别卸正式版去装 `npm run android` 的 debug 包 |

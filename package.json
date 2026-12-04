@@ -24,6 +24,8 @@
     "android": "powershell -ExecutionPolicy Bypass -File scripts/deploy-android.ps1",
     "android:reinstall": "powershell -ExecutionPolicy Bypass -File scripts/deploy-android.ps1 -SkipBuild",
     "android:live": "powershell -ExecutionPolicy Bypass -File scripts/live-android.ps1",
+    "android:connect": "powershell -ExecutionPolicy Bypass -File scripts/phone-connect.ps1",
+    "android:screen": "powershell -ExecutionPolicy Bypass -File scripts/phone-connect.ps1 -Screen",
     "apk:solo": "powershell -ExecutionPolicy Bypass -File scripts/build-apk.ps1 -Flavor solo",
     "apk:personal": "powershell -ExecutionPolicy Bypass -File scripts/build-apk.ps1 -Flavor personal",
     "gym:ship": "powershell -ExecutionPolicy Bypass -File scripts/gym-ship.ps1",
