@@ -984,9 +984,17 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
 
   // ===== 竖栏：跟着右边滚动亮当前组；点了跳到那组 =====
   const [railOn, setRailOn] = useState(0);
+  /**
+   * 点竖栏跳过去的那一组：手指再去滚列表之前，亮的就是它，不按滚动位置算。
+   * 靠后的短组（腿部的「小腿」）滚不到顶，列表先到底了，按位置算亮的是最后一组，看着像点不动（2026-12-03 用户报）
+   */
+  const railPinRef = useRef<number | null>(null);
+  const unpinRail = () => {
+    railPinRef.current = null;
+  };
   const syncRail = () => {
     const list = resultsRef.current;
-    if (!list) return;
+    if (!list || railPinRef.current !== null) return;
     const secs = [...list.querySelectorAll<HTMLElement>('section[data-sec]')];
     if (!secs.length) return;
     let cur = 0;
@@ -997,6 +1005,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     setRailOn(cur);
   };
   useEffect(() => {
+    unpinRail();
     setRailOn(0);
   }, [axis, arranging, q]);
   useEffect(() => {
@@ -1005,7 +1014,10 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   const jumpTo = (i: number) => {
     const list = resultsRef.current;
     const s = list?.querySelector<HTMLElement>(`section[data-sec="${i}"]`);
-    if (list && s) list.scrollTo({ top: s.offsetTop - list.offsetTop, behavior: 'smooth' });
+    if (!list || !s) return;
+    railPinRef.current = i;
+    setRailOn(i);
+    list.scrollTo({ top: s.offsetTop - list.offsetTop, behavior: 'smooth' });
   };
   const addedIn = (g: Group) =>
     g.items.reduce((n, it) => {
@@ -1394,6 +1406,8 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           <div
             ref={resultsRef}
             onScroll={syncRail}
+            onTouchStart={unpinRail}
+            onWheel={unpinRail}
             className={`flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain ${showRail ? 'pl-3 pr-4' : 'px-4'} pb-6 custom-scrollbar`}
           >
             {visible.map((g, i) => renderGroup(g, i))}
