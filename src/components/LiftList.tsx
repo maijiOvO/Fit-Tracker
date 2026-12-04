@@ -14,6 +14,9 @@ import { E1RM, type LiftSummary, chartMetricsFor, gymChoices, latestGymView, met
 import { metricDirOf } from '../utils/exerciseConfig';
 import { agoLabel, formatMetric, formatSet, gymLabel, metricUnit } from '../utils/liftDisplay';
 
+/** 搜索词和选中的部位：换页 / 切到「按时间」再回来，列表是重挂的，回到走之前筛的那一栏 */
+const kept: { query: string; pick: string | null } = { query: '', pick: null };
+
 /** 动作多到要翻屏时才出搜索框 */
 const SEARCH_THRESHOLD = 8;
 
@@ -55,10 +58,12 @@ export const LiftList: React.FC<LiftListProps> = ({
   groupName,
 }) => {
   const isCn = lang === Language.CN;
-  const [query, setQuery] = useState('');
+  const [query, setQueryState] = useState(kept.query);
+  const setQuery = (v: string) => setQueryState((kept.query = v));
   const chromeTop = useChromeTop();
   /** 选中的部位；null ＝ 全部 */
-  const [pick, setPick] = useState<string | null>(null);
+  const [pick, setPickState] = useState<string | null>(kept.pick);
+  const setPick = (g: string | null) => setPickState((kept.pick = g));
 
   const sorted = useMemo(
     () =>

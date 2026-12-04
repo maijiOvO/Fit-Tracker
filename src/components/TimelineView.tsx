@@ -46,6 +46,11 @@ function cardFormats(isCN: boolean) {
 
 /** 首页先渲染这么多场，滚到底再续一段（审查 F10：三年六百来张卡全量挂载，回首页随年限线性变慢） */
 const PAGE_SESSIONS = 60;
+/**
+ * 下次挂载先渲染多少场。换页回来首页整个重挂，只挂第一段的话页面不够长，App 恢复不到离开时的深度。
+ * 人在页顶附近就退回一段：不然翻过一次老记录，之后每次回首页都是全量挂载（F10 防的就是这个）。
+ */
+let keptLimit = PAGE_SESSIONS;
 
 interface TimelineViewProps {
   lang: Language;
@@ -624,9 +629,18 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   }, [workouts, granularity, lang, weekStart]);
 
   // 分段渲染：组头的场数 / 组数照旧按整组算，只是卡片先挂前 limit 场；哨兵进视口（提前 800px）就续一段
-  const [limit, setLimit] = useState(PAGE_SESSIONS);
+  const [limit, setLimit] = useState(keptLimit);
   const hasMore = workouts.length > limit;
   const sentinelRef = useRef<HTMLDivElement>(null);
+  // 用 layout effect：换页那次提交里就摘掉监听，新页面把滚动条夹短触发的 scroll 不会记到这里来
+  useLayoutEffect(() => {
+    const keep = () => {
+      keptLimit = window.scrollY > window.innerHeight ? limit : PAGE_SESSIONS;
+    };
+    keep();
+    window.addEventListener('scroll', keep, { passive: true });
+    return () => window.removeEventListener('scroll', keep);
+  }, [limit]);
   useEffect(() => {
     const el = sentinelRef.current;
     if (!hasMore || !el) return;

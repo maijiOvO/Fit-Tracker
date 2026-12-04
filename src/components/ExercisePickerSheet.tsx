@@ -44,6 +44,7 @@ import { ExerciseActionPanel } from './ExerciseActionPanel';
 import { EditPartsPanel } from './EditPartsPanel';
 import { VariantModal } from './modals/VariantModal';
 import { useBackClose } from '../hooks/useBackClose';
+import { useScrollLock } from '../hooks/useScrollLock';
 
 const NO_EQUIPS: ReadonlySet<string> = new Set();
 /** 弹层滑入 / 滑出的时长；挡板多留 50ms 盖住浏览器补发的 click */
@@ -597,14 +598,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   const kbOpen = inset > 0;
 
   // 弹层打开时锁定背景滚动
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, [open]);
+  useScrollLock(open);
 
   // 部位横滑：选中的那颗滚进可见
   useEffect(() => {

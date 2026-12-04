@@ -68,6 +68,12 @@ import { copyValues } from '../utils/setValues';
 import { SetActionStrip } from './SetActionStrip';
 import { NameEdit } from './NameEdit';
 
+/**
+ * 选中的那一组（组号实心）：去首页看一眼再回来，训练页是整页重挂的，不记的话实心没了、只剩指针，
+ * 底栏操作条也从这一组换成下一条待做组。按训练 id 记，换一场就不认。
+ */
+let keptPick: { workoutId: string; setId: string } | null = null;
+
 export interface NewWorkoutTabProps {
   lang: Language;
   unit: string;
@@ -224,7 +230,10 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
    * 删掉 / 拖书签之后清空选中。没选中时底栏操作条改的是指针下面那一组，小字写明第几组。
    */
   const exs = currentWorkout.exercises ?? [];
-  const [pickedSetId, setPickedSetId] = useState<string | null>(null);
+  const [pickedSetId, setPickedSetId] = useState<string | null>(() => (keptPick?.workoutId === currentWorkout.id ? keptPick.setId : null));
+  useEffect(() => {
+    keptPick = pickedSetId ? { workoutId: currentWorkout.id, setId: pickedSetId } : null;
+  }, [pickedSetId, currentWorkout.id]);
   const seam = pointerSeam(exs);
   const pickedFound: RowRef | null =
     (pickedSetId && exs.flatMap(e => e.sets.filter(s => String(s.id) === pickedSetId).map(s => ({ exId: e.id, setId: String(s.id) }))).at(0)) || null;

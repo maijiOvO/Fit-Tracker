@@ -36,6 +36,7 @@ import { useGymSwitch } from '../hooks/useGymSwitch';
 import { BackupPage, BackupRow, ExportPage, ImportPage } from './data/DataSafetySection';
 import { Go, Group, Line, Seg, Stack, Toggle, type Opt } from './prefsRows';
 import { useBackClose } from '../hooks/useBackClose';
+import { useScrollLock } from '../hooks/useScrollLock';
 import { useSheetSwipeClose } from '../hooks/useSheetSwipeClose';
 import { plural } from '../utils/format';
 import { copyDiagLog, exportDiagLog, hasDiagLog } from '../../services/fitlogDiag';
@@ -133,6 +134,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
   const [view, setView] = useState<View>('main');
   // 安卓返回键关首选项（审查 B11）；在二级页时先回主页（后登记的在上面）
   useBackClose(open, onClose);
+  useScrollLock(open);
   useBackClose(open && view !== 'main', () => setView('main'));
   // 手动切单位只换显示：存的 kg 一个不动，工作台上的组也不重新取整（useGymSwitch，2026-10-21 起）
   const { switchUnit } = useGymSwitch();

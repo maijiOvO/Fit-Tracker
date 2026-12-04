@@ -81,14 +81,22 @@ function statusBadge(status: ScheduledWorkout['status'], lang: Language) {
   return { label: translations.schedulePlanned[lang], cls: 'bg-accent-soft text-accent' };
 }
 
+/** 所看的月和选中的那天：切到「训练目标」或别的页再回来，日程是重挂的，不记就回到今天 */
+let keptView: { today: string; viewMonth: Date; selectedDate: string } | null = null;
+
 const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartScheduledSession, pickerHost }) => {
   const { schedules, schedulesByDate, updateSchedule, deleteSchedule } = useScheduleContext();
   // 计划里存的是排计划那天的名字；改过名后要显示现名
   const { resolveName, findExerciseDef, attrsOf, exerciseOverrides, getTagName } = useExercisePrefs();
 
   const todayKey = useToday();
-  const [viewMonth, setViewMonth] = useState<Date>(() => monthOfKey(todayKey));
-  const [selectedDate, setSelectedDate] = useState<string>(todayKey);
+  // 接着上次看的那天（同一天之内；隔了天就从今天起）
+  const resume = keptView?.today === todayKey ? keptView : null;
+  const [viewMonth, setViewMonth] = useState<Date>(() => resume?.viewMonth ?? monthOfKey(todayKey));
+  const [selectedDate, setSelectedDate] = useState<string>(resume?.selectedDate ?? todayKey);
+  useEffect(() => {
+    keptView = { today: todayKey, viewMonth, selectedDate };
+  }, [todayKey, viewMonth, selectedDate]);
   // 跨过零点（审查 C78）：选中日、所看的月还停在旧的今天就跟到新的今天；用户翻到别处的不动
   const prevToday = useRef(todayKey);
   useEffect(() => {

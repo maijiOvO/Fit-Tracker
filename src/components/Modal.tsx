@@ -30,6 +30,7 @@ import { useDismissAnimation } from '../hooks/useDismissAnimation';
 import { UserSettingsContext } from '../contexts/UserSettingsContext';
 import { Language } from '../../types';
 import { useBackClose } from '../hooks/useBackClose';
+import { useScrollLock } from '../hooks/useScrollLock';
 import { useSheetSwipeClose } from '../hooks/useSheetSwipeClose';
 
 export type ModalVariant = 'center' | 'sheet' | 'full';
@@ -95,6 +96,8 @@ export const Modal: React.FC<ModalProps> = ({
 
   // 安卓返回键先关最上面这一层（审查 B11）
   useBackClose(isOpen, onClose);
+  // 底下的页面不跟着滚：在遮罩、标题区上划会把页面滚走，关掉后停在别处
+  useScrollLock(isOpen);
 
   // Esc 关闭。移动端用不上，但桌面调试时省事，且是无障碍基本盘。
   useEffect(() => {

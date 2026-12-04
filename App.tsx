@@ -22,6 +22,7 @@ import React, {
   lazy,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -182,7 +183,15 @@ const AppWithAuthShell: React.FC = () => {
   // ============== 一级 UI 状态：Tab 切换 ==============
   const [activeTab, _setActiveTab] = useState<ActiveTab>('dashboard');
   const [previousTab, setPreviousTab] = useState<ActiveTab>('dashboard');
+  /**
+   * 各页离开时滚到多深。四个页共用 window 的滚动条、换页就整页重挂：不记的话，回首页沿用的是训练页滚到的深度
+   * （练到第六个动作退出来，落在时间线二三十场之前）。键是 scrollKeyRef：训练页只认进行中的那一场。
+   */
+  const tabScrollRef = useRef<Record<string, number>>({});
+  const scrollKeyRef = useRef<string | null>('dashboard');
   const setActiveTab = useCallback((tab: ActiveTab) => {
+    // 这时屏幕上还是要离开的那一页
+    if (scrollKeyRef.current) tabScrollRef.current[scrollKeyRef.current] = window.scrollY;
     _setActiveTab(prev => {
       if (prev !== 'new' && tab === 'new') {
         setPreviousTab(prev);
@@ -562,6 +571,13 @@ const AppWithAuthShell: React.FC = () => {
     }
   }, [activeTab, pendingScrollToPicker, setPendingScrollToPicker]);
 
+  // 离开训练页时还没用掉的「进页就弹添加动作」「滚到刚加的那张卡」作废：留着的话下次进训练页会自己弹层 / 自己滚走
+  useEffect(() => {
+    if (activeTab === 'new') return;
+    if (pendingScrollToPicker) setPendingScrollToPicker(false);
+    if (flashExerciseId) setFlashExerciseId(null);
+  }, [activeTab, pendingScrollToPicker, flashExerciseId, setPendingScrollToPicker]);
+
   // ============== 训练保存后回写关联日程为 completed ==============
   useEffect(() => {
     const pending = pendingScheduleCompletion.current;
@@ -652,6 +668,18 @@ const AppWithAuthShell: React.FC = () => {
 
   /** 工作台里有一场进行中的训练（不是在编辑旧训练）：FAB 变「回到训练」，首页顶上一行「进行中」 */
   const inProgress = !editingWorkoutId && !!currentWorkout.id && (currentWorkout.exercises?.length ?? 0) > 0;
+  // 训练页：进行中的那一场回到离开时的位置；编辑旧训练、新开一场没有「上次的位置」，从页顶起
+  scrollKeyRef.current = activeTab !== 'new' ? activeTab : inProgress ? `new:${currentWorkout.id}` : null;
+  // 只跟换页走：留在训练页里换了一场（id 变了）不动滚动条
+  useLayoutEffect(() => {
+    // 上一页刚发起、还没走完的平滑滚动（训练页滚到某张卡）不会被下面的 scrollTo 打断，剩下的位移会加在新页面上；
+    // 让根元素有一瞬间滚不动，才掐得掉它
+    const root = document.documentElement;
+    root.style.overflow = 'hidden';
+    root.getBoundingClientRect();
+    root.style.overflow = '';
+    window.scrollTo(0, (scrollKeyRef.current && tabScrollRef.current[scrollKeyRef.current]) || 0);
+  }, [activeTab]);
 
   /**
    * 「回到训练」之前先看工作台那场过没过期（上架审查 C03）：闲置满 12 小时的已经替它收尾、工作台清空，
@@ -1072,6 +1100,7 @@ const AppWithAuthShell: React.FC = () => {
       // 细分：竖栏正停在哪个细分组就带上那一组（new-ex-no-part-prefill）
       setNewExerciseRegions(preset?.regions ?? []);
       setNewExerciseWarm(!!preset?.warm);
+      setNewExerciseRig(null);
       const cat = preset?.category;
       setNewExerciseCategory(cat === 'CARDIO' || cat === 'FREE' || cat === 'OTHER' ? cat : 'STRENGTH');
       setShowAddExerciseModal(true);
@@ -1400,7 +1429,11 @@ const AppWithAuthShell: React.FC = () => {
             <PlanTab
               lang={lang}
               unit={unit}
-              onAddGoal={() => setShowGoalModal(true)}
+              onAddGoal={() => {
+                // 上次填了一半取消的不带出来
+                setNewGoal(GOAL_DRAFT_INIT);
+                setShowGoalModal(true);
+              }}
               onEditGoal={goal => {
                 setEditingGoal(goal);
                 setShowEditGoalModal(true);
