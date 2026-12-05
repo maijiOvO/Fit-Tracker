@@ -59,6 +59,7 @@ import { bodyPartTagFor } from './src/components/BodyPartPicker';
 import { NewWorkoutTab } from './src/components/NewWorkoutTab';
 import { DateTimePicker } from './src/components/DateTimePicker';
 import type { NewExercisePreset } from './src/components/ExercisePickerSheet';
+import type { AltPickerHost } from './src/components/AltCombosView';
 import { AppHeader } from './src/components/AppHeader';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { undoLabelOf, useUndoGestures } from './src/hooks/useUndoGestures';
@@ -1107,6 +1108,17 @@ const AppWithAuthShell: React.FC = () => {
     [],
   );
 
+  /** 不加进训练的选动作弹层（动作库、计划页的交替组）共用的弹窗接线：新建的动作只进动作库 */
+  const altPickerHost = useMemo<AltPickerHost>(
+    () => ({
+      onCreateCustomExercise: (name, preset) => openCreateCustomExerciseModal(name, 'library', preset),
+      onDeleteExercise: id => prefs.deleteLibraryExercise(id),
+      onOpenNote: name => setNoteModalData({ name, note: prefs.exerciseNotes[name] || '' }),
+      onOpenMetrics: name => setShowMetricModal({ name }),
+    }),
+    [openCreateCustomExerciseModal, prefs],
+  );
+
   // =========================================================
   // Render
   // =========================================================
@@ -1434,6 +1446,7 @@ const AppWithAuthShell: React.FC = () => {
               }}
               onStartScheduledSession={handleStartScheduledSession}
               onEditPlan={enterPlanEditing}
+              altPickerHost={altPickerHost}
             />
           </Suspense>
         )}
@@ -1483,10 +1496,7 @@ const AppWithAuthShell: React.FC = () => {
             addedCounts={NO_ADDED_COUNTS}
             sessionAdded={0}
             onPickExercise={() => {}}
-            onCreateCustomExercise={(name, preset) => openCreateCustomExerciseModal(name, 'library', preset)}
-            onDeleteExercise={id => prefs.deleteLibraryExercise(id)}
-            onOpenNote={name => setNoteModalData({ name, note: prefs.exerciseNotes[name] || '' })}
-            onOpenMetrics={name => setShowMetricModal({ name })}
+            {...altPickerHost}
           />
         </Suspense>,
         document.body,
