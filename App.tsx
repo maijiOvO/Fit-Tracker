@@ -81,7 +81,7 @@ import {
 } from './src/components/modals';
 import type { NoteModalData } from './src/components/modals/NoteModal';
 import { appPrefsNow, gymDropPatch, gymSavePatch, keyedPatch, rigPickPatch } from './services/appPrefs';
-import { initialMetricsOf } from './src/utils/metricDefaults';
+import { fallbackMetricsOf, initialMetricsOf } from './src/utils/metricDefaults';
 import { markGymRename, renameGymRows, unmarkGymRename } from './services/gymRename';
 import type { NewExerciseRig } from './src/components/modals/AddCustomExerciseModal';
 
@@ -260,6 +260,12 @@ const AppWithAuthShell: React.FC = () => {
   const [newExerciseWarm, setNewExerciseWarm] = useState(false);
   const [newExerciseCategory, setNewExerciseCategory] =
     useState<ExerciseCategory>('STRENGTH');
+  /** 新动作记录哪些数：null＝没动过，跟这个类型的默认走（力量：重量 × 次数）；换类型时清回 null */
+  const [newExerciseMetrics, setNewExerciseMetrics] = useState<string[] | null>(null);
+  const newExerciseMetricsShown =
+    newExerciseMetrics ??
+    initialMetricsOf({ id: '', category: newExerciseCategory }, appPrefsNow().cardioMetrics) ??
+    fallbackMetricsOf(newExerciseCategory, appPrefsNow().cardioMetrics);
 
   // ============== Dashboard PR 选择 / 图表偏好 ==============
   const [selectedPRProject, setSelectedPRProject] = useState<string | null>(null);
@@ -1106,6 +1112,7 @@ const AppWithAuthShell: React.FC = () => {
       setNewExerciseRegions(preset?.regions ?? []);
       setNewExerciseWarm(!!preset?.warm);
       setNewExerciseRig(null);
+      setNewExerciseMetrics(null);
       const cat = preset?.category;
       setNewExerciseCategory(cat === 'CARDIO' || cat === 'FREE' || cat === 'OTHER' ? cat : 'STRENGTH');
       setShowAddExerciseModal(true);
@@ -1192,7 +1199,16 @@ const AppWithAuthShell: React.FC = () => {
         newExerciseName={newExerciseName}
         setNewExerciseName={setNewExerciseName}
         newExerciseCategory={newExerciseCategory}
-        setNewExerciseCategory={setNewExerciseCategory}
+        setNewExerciseCategory={cat => {
+          setNewExerciseCategory(cat);
+          setNewExerciseMetrics(null);
+        }}
+        metrics={newExerciseMetricsShown}
+        onToggleMetric={m => {
+          const next = newExerciseMetricsShown.includes(m) ? newExerciseMetricsShown.filter(x => x !== m) : [...newExerciseMetricsShown, m];
+          // 最后一项关不掉：一项都不记的动作，组行什么都填不了
+          if (next.length) setNewExerciseMetrics(next);
+        }}
         newExerciseBodyPart={newExerciseBodyPart}
         setNewExerciseBodyPart={setNewExerciseBodyPart}
         newExerciseEquip={newExerciseEquip}
@@ -1272,8 +1288,8 @@ const AppWithAuthShell: React.FC = () => {
             ...(newExerciseWarm ? { warmParts: [newExerciseBodyPart || BODY_PARTS[0]] } : {}),
           };
           prefs.addCustomExercise(ex);
-          // 有氧按首选项「有氧默认记录」、自由类按时长先定好记录项（不然交给计划的、动作库里看的都还是重量 × 次数）
-          const initial = initialMetricsOf(ex, appPrefsNow().cardioMetrics);
+          // 弹窗里选过就按选的；没动过时有氧按首选项「有氧默认记录」、自由类按时长先定好（不然交给计划的、动作库里看的都还是重量 × 次数）
+          const initial = newExerciseMetrics ?? initialMetricsOf(ex, appPrefsNow().cardioMetrics);
           if (initial) prefs.seedMetricsIfUnset(ex.name.cn, initial);
 
           // 建的时候就选了在这个馆用哪一台：先记下，加进训练时取整器已经按它算（换器材时弹窗已经把选的清掉）

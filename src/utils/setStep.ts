@@ -48,3 +48,20 @@ export function nextDropShown(prevShown: number, dir: 1 | -1, rounder: ExRounder
   }
   return signed ? next : Math.max(0, next);
 }
+
+/** 单组时长的上限（秒）：一天以内。组行横拖和时长弹窗共用 */
+export const DURATION_MAX = 86399;
+
+/** 时长格换档的分界：这以内一档 5 秒（平板支撑这类按秒数的），以上一档 1 分钟（跑步机这类按分钟数的） */
+const DURATION_COARSE_FROM = 600;
+
+/**
+ * 时长格横拖一档（秒）。不在档上的值第一下先吸到那个方向最近的一档；
+ * 5 秒档往上不越过分界（9:55 甩两档停在 10:00，不落到 10:05 这种分钟档上没有的数）。mult＝甩起来的倍数。
+ */
+export function durationStep(sec: number, dir: 1 | -1, mult: number): number {
+  const unit = (dir > 0 ? sec >= DURATION_COARSE_FROM : sec > DURATION_COARSE_FROM) ? 60 : 5;
+  if (sec % unit !== 0) return (dir > 0 ? Math.ceil(sec / unit) : Math.floor(sec / unit)) * unit;
+  const next = Math.max(0, sec + dir * unit * mult);
+  return sec < DURATION_COARSE_FROM ? Math.min(next, DURATION_COARSE_FROM) : next;
+}

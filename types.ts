@@ -263,6 +263,16 @@ export interface ExerciseDefinition {
    * 底稿预填、PR、PR 列表、趋势图按「动作 + 练法」分开；备注与动作设置按动作共享。
    */
   variants?: ExerciseVariant[];
+  /**
+   * 默认做法（记录上没写做法的那些）的名字，用户自己起；不写＝「默认」。只是显示名，不进 liftKey / 稳定键。
+   * 内置动作写覆盖层、自建动作写定义本身。
+   */
+  standardName?: string;
+  /**
+   * 并回默认的做法 id：记录上带这些 id 的按默认做法认（utils/liftIdentity.variantIdIn），历史记录不改写。
+   * 做法从表上拿掉、不进墓碑（utils/exerciseMerge.planFoldVariant）。
+   */
+  foldedVariants?: string[];
   /** 用户删掉的内置做法 id（只写覆盖层）：读时合并内置做法时跳过它们（utils/exerciseAttrs.combineVariants） */
   removedVariants?: string[];
   /**

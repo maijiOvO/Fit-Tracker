@@ -194,7 +194,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
 }) => {
   const isCN = lang === Language.CN;
   // 动作名带练法（第 8 条）：「高位下拉（宽握）」
-  const { liftKey } = useExercisePrefs();
+  const { liftKey, variantTag, resolveName } = useExercisePrefs();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   /**
@@ -554,7 +554,8 @@ const SessionCard: React.FC<SessionCardProps> = ({
                   data-testid="timeline-exercise-edit"
                 >
                   <span className="font-semibold text-small text-primary truncate">
-                    {liftKey(ex)}
+                    {variantTag(ex) && <span className="variant-tag">{variantTag(ex)}</span>}
+                    {resolveName(ex.name)}
                     {ex.warm && <span className="ml-1.5 text-micro font-normal text-tertiary">{isCN ? '热身' : 'Warm-up'}</span>}
                   </span>
                   <span className="flex-none text-micro font-normal text-tertiary">

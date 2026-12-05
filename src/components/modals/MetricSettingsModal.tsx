@@ -72,6 +72,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
     setVariantAttrs,
     clearSignedLoad,
     signedLoadOf,
+    standardNameOf,
     renameExercise,
     resolveName,
     regionsOf,
@@ -159,7 +160,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
   };
 
   const variantLabel = (id: string | undefined) =>
-    id ? variants.find(x => x.id === id)?.name ?? '' : isCn ? '标准' : 'Standard';
+    id ? variants.find(x => x.id === id)?.name ?? '' : standardNameOf(name);
 
   /* ── 动作本身的属性：第一层改类型 / 部位 / 细分，第二层「标准」改器材 / 阻力 ── */
   const exAttrs: AttrValue | null = merged

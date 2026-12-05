@@ -8,7 +8,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { PITCH_PX, type ReorderStripState } from '../hooks/useCardReorder';
 
-export function ReorderStrip({ strip, labels, divider }: { strip: ReorderStripState | null; labels: string[]; divider?: number }) {
+export function ReorderStrip({ strip, labels, divider }: { strip: ReorderStripState | null; labels: React.ReactNode[]; divider?: number }) {
   if (!strip) return null;
   const { from, to, top, n } = strip;
   // 落定后的顺序：被拖的那张拿出来插到 to

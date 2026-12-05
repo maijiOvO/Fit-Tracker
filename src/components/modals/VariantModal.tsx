@@ -6,7 +6,8 @@
  *   - 做法可改名 / 删除（删除不确认，点错了用全局撤销；历史记录带着删时的名字，照样能显示；
  *     删的是并入生成的做法，先把并进来的旧动作拆回成独立动作；工作台上正用着它的卡当场回到标准）
  *   - 新做法：输入框 + 几个常用叫法的快捷 chip，建完直接选中
- * 「标准」＝没选做法，旧记录都在这里。
+ * 「默认」＝没选做法，旧记录都在这里。它也是一个做法：能起名（standardName），别的做法能并回它
+ *   （改名那一行下面的「并入…」：那个做法的记录以后都算默认的，做法从表上消失；并入生成的做法要先拆回，不给这颗键）。
  *
  * manage：从动作库（添加动作弹层的动作面板）进来时只管理 —— 改名 / 删除 / 新建，
  * 外加每个做法自己的细分和器材（2.3：不同的杆子、握法练不同的肌肉）。带细分的做法在添加动作的细分格里
@@ -65,8 +66,12 @@ export const VariantModal: React.FC<VariantModalProps> = ({
     attrsOf,
     mergedSourcesOf,
     unmergeExercise,
+    standardNameOf,
+    renameStandard,
+    foldVariant,
   } = useExercisePrefs();
   const [draft, setDraft] = useState('');
+  // id ''＝正在给默认做法改名
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   // 弹窗常驻挂着：换一个动作 / 重新打开时清掉上一回没提交的输入、展开、改名（审查 C：原来会串到下一个动作上）
@@ -102,31 +107,51 @@ export const VariantModal: React.FC<VariantModalProps> = ({
   };
   const suggestions = (isCn ? SUGGEST_CN : SUGGEST_EN).filter(n => !variants.some(v => v.name === n));
 
+  const stdName = standardNameOf(exerciseName);
   const row = (id: string | undefined, name: string) => {
     const on = !manage && (currentVariantId || undefined) === id;
-    if (id && editing?.id === id) {
+    if (editing && editing.id === (id ?? '')) {
+      const eid = editing.id;
+      // 默认做法清空＝改回「默认」，所以它允许空着保存
+      const save = () => {
+        if (eid ? renameVariant(exerciseName, eid, editing.value) : renameStandard(exerciseName, editing.value)) setEditing(null);
+      };
       return (
-        <div key={id} className="flex gap-2">
-          <input
-            className="ui-input flex-1 min-w-0"
-            value={editing.value}
-            onChange={e => setEditing({ id, value: e.target.value })}
-            onKeyDown={e => {
-              if (e.key === 'Enter' && renameVariant(exerciseName, id, editing.value)) setEditing(null);
-            }}
-            aria-label={isCn ? '做法名称' : 'Variant name'}
-            autoFocus
-          />
-          <button
-            type="button"
-            disabled={!editing.value.trim()}
-            onClick={() => {
-              if (renameVariant(exerciseName, id, editing.value)) setEditing(null);
-            }}
-            className="flex-shrink-0 px-4 rounded-control bg-accent text-on-accent font-semibold disabled:opacity-40"
-          >
-            {isCn ? '保存' : 'Save'}
-          </button>
+        <div key={eid || 'std'} className="space-y-2">
+          <div className="flex gap-2">
+            <input
+              className="ui-input flex-1 min-w-0"
+              value={editing.value}
+              onChange={e => setEditing({ id: eid, value: e.target.value })}
+              onKeyDown={e => {
+                if (e.key === 'Enter') save();
+              }}
+              aria-label={isCn ? '做法名称' : 'Variant name'}
+              data-testid="variant-rename-input"
+              autoFocus
+            />
+            <button
+              type="button"
+              disabled={!!eid && !editing.value.trim()}
+              onClick={save}
+              className="flex-shrink-0 px-4 rounded-control bg-accent text-on-accent font-semibold disabled:opacity-40"
+            >
+              {isCn ? '保存' : 'Save'}
+            </button>
+          </div>
+          {!!eid && mergedSourcesOf(exerciseName, eid).length === 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                foldVariant(exerciseName, eid);
+                setEditing(null);
+              }}
+              className="min-h-[36px] px-3 rounded-control text-xs font-bold text-secondary border border-divider active:bg-card-hover"
+              data-testid="variant-fold"
+            >
+              {isCn ? `并入「${stdName}」：这个做法的记录都算到它名下` : `Merge into "${stdName}" (its history moves there)`}
+            </button>
+          )}
         </div>
       );
     }
@@ -173,16 +198,17 @@ export const VariantModal: React.FC<VariantModalProps> = ({
             <ChevronDown size={15} className={expanded === id ? 'rotate-180' : ''} />
           </button>
         )}
+        <button
+          type="button"
+          onClick={() => setEditing({ id: id ?? '', value: name })}
+          className="w-11 flex items-center justify-center border-l border-divider text-tertiary active:bg-card-hover"
+          aria-label={isCn ? `改名 ${name}` : `Rename ${name}`}
+          data-testid={id ? 'variant-rename' : 'variant-rename-std'}
+        >
+          <PencilLine size={15} />
+        </button>
         {id && (
           <>
-            <button
-              type="button"
-              onClick={() => setEditing({ id, value: name })}
-              className="w-11 flex items-center justify-center border-l border-divider text-tertiary active:bg-card-hover"
-              aria-label={isCn ? `改名 ${name}` : `Rename ${name}`}
-            >
-              <PencilLine size={15} />
-            </button>
             <button
               type="button"
               onClick={() => {
@@ -212,7 +238,7 @@ export const VariantModal: React.FC<VariantModalProps> = ({
       bodyClassName="overflow-y-auto max-h-[65vh] custom-scrollbar space-y-5"
     >
       <div className="space-y-2">
-        {!manage && row(undefined, isCn ? '标准' : 'Standard')}
+        {row(undefined, stdName)}
         {variants.map(v => (
           <React.Fragment key={v.id}>
             {row(v.id, v.name)}

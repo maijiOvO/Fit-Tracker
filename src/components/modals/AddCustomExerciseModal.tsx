@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
+import { Check } from 'lucide-react';
 import { Language } from '../../../types';
 import { translations } from '../../../translations';
 import { Modal, ModalFooter } from '../Modal';
-import { ExerciseCategory } from '../../constants/exercises';
+import { ExerciseCategory, STANDARD_METRICS } from '../../constants/exercises';
 import { EQ_CABLE, effectiveResistance, type Resistance } from '../../utils/exerciseAttrs';
 import { ExerciseAttrFields } from '../ExerciseAttrFields';
 import { RigChips } from '../PlateGlyph';
@@ -39,6 +40,9 @@ interface AddCustomExerciseModalProps {
   gym?: string;
   newExerciseRig: NewExerciseRig | null;
   setNewExerciseRig: (r: NewExerciseRig | null) => void;
+  /** 记录哪些数：此刻选中的那组（没动过＝这个类型的默认）。建好以后在动作设置里是同一份 */
+  metrics: string[];
+  onToggleMetric: (m: string) => void;
   onClose: () => void;
   onConfirm: () => void;
 }
@@ -60,6 +64,8 @@ export const AddCustomExerciseModal: React.FC<AddCustomExerciseModalProps> = ({
   gym,
   newExerciseRig,
   setNewExerciseRig,
+  metrics,
+  onToggleMetric,
   onClose,
   onConfirm,
 }) => {
@@ -134,6 +140,22 @@ export const AddCustomExerciseModal: React.FC<AddCustomExerciseModalProps> = ({
           setNewExerciseEquip({ equipment: v.equipment, resistance: v.resistance });
         }}
       />
+
+      {/* 记录哪些数：和动作设置里那一排同一份选项（标准项 + 已经建过的自建项）；新的自建项建好动作后在动作设置里加 */}
+      <div className="space-y-2" data-testid="new-exercise-metrics">
+        <label className="text-micro font-semibold text-secondary px-1">{isCn ? '记录哪些数' : 'Track'}</label>
+        <div className="flex flex-wrap gap-2">
+          {[...STANDARD_METRICS, ...Object.keys(appPrefs.metricDefs)].map(m => {
+            const on = metrics.includes(m);
+            return (
+              <button key={m} type="button" aria-pressed={on} onClick={() => onToggleMetric(m)} className={`metric-chip ${on ? 'is-on' : ''}`}>
+                {on && <Check size={14} strokeWidth={2.5} />}
+                {translations[m as keyof typeof translations]?.[lang] || m.replace('custom_', '')}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       {listKey && rigList.length > 0 && (
         <div className="space-y-2" data-testid="new-exercise-rig">

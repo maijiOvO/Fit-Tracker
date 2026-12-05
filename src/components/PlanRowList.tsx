@@ -18,7 +18,7 @@ interface Props {
 
 const PlanRowList: React.FC<Props> = ({ rows, lang, unit }) => {
   // 计划里存的是排计划那天的名字；改过名后要显示现名
-  const { resolveName, findExerciseDef, attrsOf, exerciseOverrides } = useExercisePrefs();
+  const { resolveName, findExerciseDef, attrsOf, exerciseOverrides, variantTag } = useExercisePrefs();
   return (
     <ul className="space-y-1.5">
       {rows.map(ex => {
@@ -35,10 +35,10 @@ const PlanRowList: React.FC<Props> = ({ rows, lang, unit }) => {
           <li key={ex.id} className="border border-divider rounded-chip px-3 py-2">
             <div className="flex items-center justify-between gap-2 text-small">
               <span className="text-primary truncate">
-                {/* 交替组的成员前面带 ⇄；做法写在名字后面 */}
+                {/* 交替组的成员前面带 ⇄；做法标签在名字左边 */}
                 {ex.altGroup && <span className="text-tertiary">⇄ </span>}
+                {variantTag(ex) && <span className="variant-tag">{variantTag(ex)}</span>}
                 {resolveName(ex.name)}
-                {ex.variantName && <span className="text-tertiary"> · {ex.variantName}</span>}
               </span>
               <span className="flex items-center gap-2 font-mono tabular-nums text-secondary text-xs">
                 {side && <MiniPlates perSide={side.perSide} unit={unit} />}

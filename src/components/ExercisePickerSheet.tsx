@@ -67,8 +67,10 @@ const equipIconOf = ({ equipment, resistance: r }: { equipment: string; resistan
 
 interface PickerRowProps {
   name: string;
-  /** 做法名（「上斜」）：接在名字后面的小灰字 */
+  /** 做法名（「上斜」）：名字左边的做法标签（.variant-tag） */
   sub?: string;
+  /** 紧跟在母行下面的做法行：缩进、只写做法名，不重复动作名 */
+  child?: boolean;
   isStarred: boolean;
   /** 兼练（这个细分是它的次要细分）：名字后一个「兼」 */
   also?: boolean;
@@ -88,7 +90,7 @@ interface PickerRowProps {
  * 一行动作。长按要用 useLongPress，hook 不能写在 .map() 的回调里，所以提成组件。
  * 长按必须带自解释标签：不加的话连设计者本人都不记得这手势是干嘛的。
  */
-const PickerRow: React.FC<PickerRowProps> = ({ name, sub, isStarred, also, equip, meta, right, added, isCn, bindRef, onPick, onLongPress }) => {
+const PickerRow: React.FC<PickerRowProps> = ({ name, sub, child, isStarred, also, equip, meta, right, added, isCn, bindRef, onPick, onLongPress }) => {
   const press = useLongPress({ onLongPress: onLongPress ?? (() => {}), disabled: !onLongPress });
   return (
     <button
@@ -96,7 +98,7 @@ const PickerRow: React.FC<PickerRowProps> = ({ name, sub, isStarred, also, equip
       type="button"
       onClick={onPick}
       {...(onLongPress ? press.handlers : { onContextMenu: (e: React.SyntheticEvent) => e.preventDefault() })}
-      className={`picker-row select-none${added && right === 'add' ? ' is-added' : ''}`}
+      className={`picker-row select-none${child ? ' is-child' : ''}${added && right === 'add' ? ' is-added' : ''}`}
       data-testid="picker-sheet-exercise"
     >
       <span className="picker-row-ico" aria-hidden>
@@ -104,8 +106,8 @@ const PickerRow: React.FC<PickerRowProps> = ({ name, sub, isStarred, also, equip
       </span>
       <span className="picker-row-mid">
         <span className="picker-row-name">
-          {name}
-          {sub && <span className="picker-row-sub">· {sub}</span>}
+          {sub && <span className="variant-tag" data-testid="picker-row-variant">{sub}</span>}
+          {!child && name}
           {isStarred && <Star size={10} strokeWidth={0} className="picker-row-star fill-current" aria-label={isCn ? '收藏' : 'Starred'} />}
           {also && <span className="picker-row-also">{isCn ? '兼' : 'also'}</span>}
         </span>
@@ -257,6 +259,10 @@ interface ExercisePickerSheetProps {
 interface Item {
   ex: ExerciseDefinition;
   v?: ExerciseVariant;
+  /** 默认做法那一行（只在有别的做法的动作下面出）：点它加的一定是默认，母行加的是上一次的做法 */
+  std?: boolean;
+  /** 紧跟在自己母行下面（缩进成一层）；落在别的细分组里的做法行不算 */
+  child?: boolean;
   also?: boolean;
 }
 interface Group {
@@ -317,6 +323,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     attrsOf,
     variantIdOf,
     variantLabel,
+    standardNameOf,
     getActiveMetrics,
   } = useExercisePrefs();
   const { dismissToasts } = useUiOverlay();
@@ -376,7 +383,8 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     const liftsById = new Map(lifts.map(l => [l.stableId, l]));
     const cache = new Map<string, ReturnType<typeof rowLastSession>>();
     return (ex: ExerciseDefinition, vid?: string) => {
-      const k = `${ex.id}|${vid ?? ''}`;
+      // undefined＝不分做法（母行），''＝默认做法：两行各算各的
+      const k = `${ex.id}|${vid ?? '*'}`;
       if (!cache.has(k)) {
         const name = ex.name[lang] || ex.name.cn;
         // 同 useWorkoutMutations.preferGymFor：只有器械类（配重片 / 挂片）本馆优先
@@ -671,14 +679,20 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
       arranging || !equips.size || equips.has(attrsOf(ex, vid).equipment.toLowerCase());
     const rowOk = (ex: ExerciseDefinition) => equipOk(ex) || (ex.variants ?? []).some(v => equipOk(ex, v.id));
     const items = (arr: ExerciseDefinition[]): Item[] => arr.filter(rowOk).map(ex => ({ ex }));
-    /** 母行 + 紧跟着的各个做法行；elsewhere＝细分组里：做法带的细分是别的组的，落在那一组，这里不重复 */
+    /**
+     * 母行 + 缩进在它下面的各个做法行（有别的做法时先是默认做法一行）；
+     * elsewhere＝细分组里：做法带的细分是别的组的，落在那一组，这里不重复
+     */
     const rows = (arr: ExerciseDefinition[], elsewhere?: (region: string) => boolean): Item[] =>
-      arr.flatMap(ex => [
-        ...(equipOk(ex) ? [{ ex }] : []),
-        ...(arranging ? [] : (ex.variants ?? []))
-          .filter(v => !(elsewhere && v.region && elsewhere(v.region)) && equipOk(ex, v.id))
-          .map(v => ({ ex, v })),
-      ]);
+      arr.flatMap(ex => {
+        const mother = equipOk(ex);
+        const vs = arranging ? [] : ex.variants ?? [];
+        return [
+          ...(mother ? [{ ex }] : []),
+          ...(mother && vs.length ? [{ ex, std: true, child: true }] : []),
+          ...vs.filter(v => !(elsewhere && v.region && elsewhere(v.region)) && equipOk(ex, v.id)).map(v => ({ ex, v, child: mother })),
+        ];
+      });
     const inResults = new Set(results.map(r => r.ex.id));
     if (q) {
       // 搜索：当前部位的排前面、其他的接在下面。搜中做法名的只列那个做法一行（renderRow 认 variantHitOf）；搜中动作名的照常列母行和各做法
@@ -772,7 +786,8 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   // ===== 添加 =====
   const handlePick = (ex: ExerciseDefinition, variantId: string | undefined, altFrom: AltCombo | undefined, warm: boolean) => {
     const now = Date.now();
-    const pickKey = variantId ? `${ex.id}::${variantId}` : ex.id;
+    // '' ＝点的是默认做法那一行
+    const pickKey = variantId === undefined ? ex.id : `${ex.id}::${variantId}`;
     const tapKey = `${altFrom ? `${pickKey}|${altFrom.ex.id}` : pickKey}${warm ? '|warm' : ''}`;
     if (lastPickRef.current.id === tapKey && now - lastPickRef.current.t < 450) return;
     lastPickRef.current = { id: tapKey, t: now };
@@ -862,18 +877,21 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     return `${isCn ? '上次' : 'Last'} ${head ? `${head} · ` : ''}${agoLabel(s.ts, isCn)}`;
   };
 
-  /** 母行的 ×N：App 按动作数全部卡片（含各做法），做法各记在自己那行，母行减掉它们，不重复 */
-  const motherCount = (ex: ExerciseDefinition, key: string) =>
+  /** 默认做法的 ×N：App 按动作数全部卡片（含各做法），减掉各做法自己的。没有别的做法的动作，母行写的就是它 */
+  const stdCount = (ex: ExerciseDefinition, key: string) =>
     (addedCounts[key] || 0) - (ex.variants ?? []).reduce((n, v) => n + (addedCounts[`${key}::${v.id}`] || 0), 0);
 
   const renderRow = (it: Item, g: Group) => {
     const { ex, also } = it;
     const baseName = resolveName(ex.name[lang]);
     // 搜的是做法名（「宽握」）：这一行就是那个做法，点它加的也是那个做法（审查 A13）
-    const v = it.v ?? (q ? variantHitOf.get(ex.id) : undefined);
-    const vid = v?.id;
+    const v = it.v ?? (q && !it.std ? variantHitOf.get(ex.id) : undefined);
+    // 默认做法那一行：''（指定默认）；母行：undefined（按上一次的做法）
+    const vid = it.std ? '' : v?.id;
     const key = baseName.toLowerCase();
-    const pickKey = vid ? `${ex.id}::${vid}` : ex.id;
+    const pickKey = vid === undefined ? ex.id : `${ex.id}::${vid}`;
+    // 母行下面挂着做法行时，母行的 ×N 写全部做法加起来的
+    const hasKids = !it.v && !it.std && !arranging && (ex.variants ?? []).length > 0;
     const meta = arranging || q
       ? classLine(ex)
       : g.warmAll
@@ -883,18 +901,19 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           ? classLine(ex)
           : lastLine(ex, vid);
     // 搭配按动作名记、不分做法：只挂在母行下，做法行不再各挂一份
-    const combos = !it.v && !arranging && !g.deleted && g.key !== 'warm' && !targetLabel && appPrefs.inheritAltGroup ? altCombos?.get(baseName)?.slice(1, 4) : undefined;
+    const combos = !it.v && !it.std && !arranging && !g.deleted && g.key !== 'warm' && !targetLabel && appPrefs.inheritAltGroup ? altCombos?.get(baseName)?.slice(1, 4) : undefined;
     return (
       <React.Fragment key={`${g.key}:${pickKey}${also ? ':also' : ''}`}>
         <PickerRow
           name={baseName}
-          sub={v?.name}
-          isStarred={!vid && !g.deleted && isStarredName(baseName)}
+          sub={it.std ? standardNameOf(baseName) : v?.name}
+          child={it.child}
+          isStarred={vid === undefined && !g.deleted && isStarredName(baseName)}
           also={also}
-          equip={equipOf(ex, vid)}
+          equip={equipOf(ex, vid || undefined)}
           meta={g.deleted ? (isCn ? '已删除' : 'Deleted') : meta}
           right={g.deleted ? 'restore' : arranging ? 'more' : 'add'}
-          added={vid ? addedCounts[`${key}::${vid}`] || 0 : motherCount(ex, key)}
+          added={vid ? addedCounts[`${key}::${vid}`] || 0 : hasKids ? addedCounts[key] || 0 : stdCount(ex, key)}
           isCn={isCn}
           bindRef={bindItemRef(pickKey)}
           onPick={() => {
@@ -1022,9 +1041,10 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   };
   const addedIn = (g: Group) =>
     g.items.reduce((n, it) => {
-      if (it.also) return n;
+      // 默认做法那一行和母行是同一批卡，只数一次
+      if (it.also || it.std) return n;
       const key = resolveName(it.ex.name[lang]).toLowerCase();
-      return n + (it.v ? addedCounts[`${key}::${it.v.id}`] || 0 : motherCount(it.ex, key));
+      return n + (it.v ? addedCounts[`${key}::${it.v.id}`] || 0 : stdCount(it.ex, key));
     }, 0);
   /** 竖栏的分隔线：全部里「热身 | 各部位」之间、部位里「热身 | 各细分」之间、未细分之前 */
   const sepBefore = (g: Group, i: number) =>

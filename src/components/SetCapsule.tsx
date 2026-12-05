@@ -28,7 +28,8 @@ import { UserSettingsContext } from '../contexts/UserSettingsContext';
 import { appPrefsNow } from '../../services/appPrefs';
 import type { LoadKind } from '../hooks/useLoadKind';
 import type { ExRounder } from '../hooks/useLoadRounder';
-import { nextDropShown } from '../utils/setStep';
+import { durationStep, DURATION_MAX, nextDropShown } from '../utils/setStep';
+import { clockOf } from '../utils/liftDisplay';
 import { afterRemoveTap, removeTapOk } from '../utils/tap';
 
 /**
@@ -69,18 +70,29 @@ const ScrubGauge: React.FC<{
   /** 按器材走一格（weightScrubFor 的 stepFn）；不给＝加减 mult */
   stepTo?: (v: number, dir: 1 | -1, mult: number) => number;
   min: number;
-}> = ({ value, mult, stepTo, min }) => {
+  /** 两头的数怎么写（时长写成 1:30）；不给＝原数 */
+  fmt?: (n: number) => string;
+}> = ({ value, mult, stepTo, min, fmt = String }) => {
   const at = (dir: 1 | -1) => Math.round(Math.max(min, stepTo ? stepTo(value, dir, mult) : value + dir * mult) * 100) / 100;
   return (
     <span className="scrub-gauge" aria-hidden data-testid="scrub-gauge">
-      <span>{at(-1)}</span>
+      <span>{fmt(at(-1))}</span>
       <span className="scrub-gauge-track">
         <i />
       </span>
-      <span>{at(1)}</span>
+      <span>{fmt(at(1))}</span>
     </span>
   );
 };
+
+type Scrub = ReturnType<typeof useValueScrub>;
+
+/**
+ * 重量、次数以外的格子（时长、距离、速度、自建记录项）的横拖：这些格子有几个看动作的记录项，
+ * hook 不能在 map 里调，所以包一层组件，手势还是 useValueScrub 那一套。
+ */
+const FieldScrub: React.FC<{ opts: Parameters<typeof useValueScrub>[0]; children: (scrub: Scrub) => React.ReactElement }> = ({ opts, children }) =>
+  children(useValueScrub(opts));
 
 interface SetCapsuleProps {
   set: any;
@@ -308,9 +320,6 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
     onChange: next => update({ reps: next }),
     disabled: readOnly,
   });
-  const scrubFor = (m: string) =>
-    m === 'weight' ? weightScrub : m === 'reps' ? repsScrub : null;
-
   const handleSubSetUpdate = (subIdx: number, updates: Partial<SubSetLog>, holdFollow = false) => {
     const newSubSets = [...subSets];
     const cur = newSubSets[subIdx];
@@ -493,25 +502,36 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
           const unitLabel = unitLabels[m] || '';
 
           if (m === 'duration') {
-            const hms = secondsToHMS(set.duration || 0);
+            const sec = Number(set.duration) || 0;
+            const hms = secondsToHMS(sec);
+            // 和别的格子一个手势：横拖改值（一档多少见 setStep.durationStep），点一下才开时分秒的弹窗
             return (
-              <button
+              <FieldScrub
                 key={m}
-                type="button"
-                onClick={onDurationClick}
-                disabled={readOnly}
-                className={`ledger-field font-mono font-semibold leading-none text-primary tabular-nums ${readOnly ? 'text-h2' : 'min-h-[44px] text-xl'}${
-                  readOnly ? '' : ' ledger-fit'
-                }`}
-                // 居中而不是 .ledger-field 的 baseline：按钮 44px 高、只有一段文字，
-                // baseline 会把它顶到格子上沿，比同排的数字高出一截。
-                style={{ ['--ledger-chars' as string]: 8, alignItems: 'center' }}
+                opts={{ value: sec, onChange: next => update({ duration: next }), stepFn: durationStep, max: DURATION_MAX, disabled: readOnly }}
               >
-                <span className="ledger-fit-text">
-                  {pad2(hms.h)}:{pad2(hms.m)}:{pad2(hms.s)}
-                </span>
-                {pbTag(m)}
-              </button>
+                {scrub => (
+                  <button
+                    type="button"
+                    onClick={onDurationClick}
+                    disabled={readOnly}
+                    data-testid="ledger-field-duration"
+                    className={`ledger-field font-mono font-semibold leading-none text-primary tabular-nums ${readOnly ? 'text-h2' : 'min-h-[44px] text-xl ledger-fit is-scrubbable'}${
+                      scrub.scrubbing ? ' is-scrubbing' : ''
+                    }`}
+                    // 居中而不是 .ledger-field 的 baseline：按钮 44px 高、只有一段文字，
+                    // baseline 会把它顶到格子上沿，比同排的数字高出一截。
+                    style={{ ['--ledger-chars' as string]: 8, alignItems: 'center' }}
+                    {...scrub.handlers}
+                  >
+                    {scrub.scrubbing && <ScrubGauge value={sec} mult={scrub.step} stepTo={durationStep} min={0} fmt={clockOf} />}
+                    <span className="ledger-fit-text">
+                      {pad2(hms.h)}:{pad2(hms.m)}:{pad2(hms.s)}
+                    </span>
+                    {pbTag(m)}
+                  </button>
+                )}
+              </FieldScrub>
             );
           }
 
@@ -536,7 +556,6 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
             );
           }
 
-          const scrub = scrubFor(m);
           /**
            * 显示串先算出来，因为它的**长度**要喂给 --ledger-chars。
            * 26px 的等宽数字在 384px 手机上，两指标布局的输入框只有 88px 宽，
@@ -554,12 +573,14 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
           // 打字中显示原文；排版宽度也按它算（逗号当小数点，不然「62,05」按 5 位整数排、字会跳）
           const shown = draft?.m === m ? draft.text : display;
           const shownN = shown.replace(/[,，]/g, '.');
-          return (
+          /** 拖动用的数：显示单位下的当前值（距离 / 速度跟距离首选项） */
+          const scrubValue = m === 'weight' ? weightDisplay : m === 'reps' ? Number(set.reps) || 0 : Number(display) || 0;
+          const field = (scrub: Scrub) => (
             <label
               key={m}
               data-testid={`ledger-field-${m}`}
-              className={`ledger-field ledger-fit${scrub ? ' is-scrubbable' : ''}${
-                scrub?.scrubbing ? ' is-scrubbing' : ''
+              className={`ledger-field ledger-fit is-scrubbable${
+                scrub.scrubbing ? ' is-scrubbing' : ''
               }${isGhost && set.touched?.[m] ? ' is-edited' : ''}`}
               style={{
                 ['--ledger-chars' as string]: Math.max(shownN.length, 1),
@@ -574,12 +595,12 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                 })(),
                 ['--ledger-unit-w' as string]: `${Math.max(20, unitLabel.length * 6.5 + 4)}px`,
               }}
-              {...(scrub ? scrub.handlers : {})}
+              {...scrub.handlers}
             >
               {/* 量规只在拖动时出现：不拖的时候这一格必须是干净的数字。 */}
-              {scrub?.scrubbing && (
+              {scrub.scrubbing && (
                 <ScrubGauge
-                  value={m === 'weight' ? weightDisplay : Number(set.reps) || 0}
+                  value={scrubValue}
                   mult={scrub.step}
                   stepTo={m === 'weight' ? weightFeel.stepFn : undefined}
                   min={m === 'weight' && signed ? -Infinity : 0}
@@ -651,6 +672,22 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                   <span className="ledger-unit">{unitLabel}</span>
                 ))}
             </label>
+          );
+          if (m === 'weight') return field(weightScrub);
+          if (m === 'reps') return field(repsScrub);
+          // 距离 / 速度一档 0.1、甩起来 1（显示单位下）；自建记录项一档 1。不齐的值第一下先吸到档上
+          const fine = m === 'distance' || m === 'speed';
+          return (
+            <FieldScrub
+              key={m}
+              opts={{
+                value: scrubValue,
+                onChange: next => update({ [m]: distFromDisplay(m, next) }),
+                ...(fine ? { steps: [0.1, 1], grid: 0.1 } : {}),
+              }}
+            >
+              {field}
+            </FieldScrub>
           );
         })}
 

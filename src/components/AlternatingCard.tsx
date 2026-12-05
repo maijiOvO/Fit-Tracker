@@ -230,7 +230,7 @@ export const AlternatingCard = React.memo(function AlternatingCard({
 }: Props) {
   const isCn = lang === Language.CN;
   const rounderFor = useLoadRounder();
-  const { variantLabel, variantIdOf, liftKey } = useExercisePrefs();
+  const { variantTag, variantIdOf, liftKey } = useExercisePrefs();
   // 「杠铃片」§3：组行的拖动步长 / 方向和迷你配片跟着各自的器材走（交替组不画顶部大图）
   const loadInfoOf = useLoadInfoOf();
   const loadKindOf = (ex: Exercise, signed: boolean) => loadInfoOf(ex, signed, gym).kind;
@@ -347,8 +347,8 @@ export const AlternatingCard = React.memo(function AlternatingCard({
                   data-testid="alt-member"
                   data-reorder-ok
                 >
+                  {variantTag(m) && <span className="variant-tag">{variantTag(m)}</span>}
                   {names[i]}
-                  {variantLabel(m) && <span className="text-accent text-label font-sans font-medium ml-1">{variantLabel(m)}</span>}
                 </button>
               </React.Fragment>
             ))}
@@ -606,7 +606,7 @@ export const AlternatingCard = React.memo(function AlternatingCard({
           >
             <Shuffle size={16} className="text-accent" />
             {isCn ? '做法' : 'Variant'}
-            {variantLabel(memberEx) && <span className="ml-auto text-xs text-tertiary">{variantLabel(memberEx)}</span>}
+            {variantTag(memberEx) && <span className="ml-auto text-xs text-tertiary">{variantTag(memberEx)}</span>}
           </button>
           <button
             type="button"

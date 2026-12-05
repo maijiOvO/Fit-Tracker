@@ -174,10 +174,10 @@ export const ExerciseCard = React.memo(function ExerciseCard({
 }: ExerciseCardProps) {
   const isCn = lang === Language.CN;
   const exerciseName = resolveName(exercise.name);
-  const { variantsOf, variantLabel, variantIdOf, findExerciseDef, barOf, setBar } = useExercisePrefs();
+  const { variantTag, variantIdOf, findExerciseDef, barOf, setBar } = useExercisePrefs();
   const [variantOpen, setVariantOpen] = useState(false);
-  const variantName = variantLabel(exercise);
-  const variantCount = variantsOf(exercise.name).length;
+  // 做法标签：有别的做法时默认做法也带名字（ExercisePrefsContext.variantTag）
+  const variantName = variantTag(exercise);
   const hasDef = !!findExerciseDef(exercise.name);
   const activeMetrics = getActiveMetrics(exerciseName);
   const loadMode = getLoadMode(exercise);
@@ -488,15 +488,15 @@ export const ExerciseCard = React.memo(function ExerciseCard({
         {/* 组数·容量放在眉批行右侧，不和名字抢第一行：360 宽下两者同一行时
             「杠铃平板卧推」会被挤成「杠铃平板卧 / 推」（2026-10 手机排版摸底）。 */}
         <div className="flex items-center gap-4 mt-1.5">
-          {/* 做法（变体第一层）：选了做法时常驻；有做法但这张卡是标准时淡墨「标准」，点开换 */}
-          {onSwitchVariant && (variantName || variantCount > 0) && (
+          {/* 做法（变体第一层）：这个动作有不止一种做法时常驻，点开换。热区用 tap-44 补 */}
+          {onSwitchVariant && variantName && (
             <button
               type="button"
               onClick={() => setVariantOpen(true)}
-              className={`marginalia text-label font-medium ${variantName ? 'text-accent' : 'text-tertiary'}`}
+              className="variant-tag tap-44 !mr-0"
               data-testid="variant-marginalia"
             >
-              {variantName || (isCn ? '标准' : 'Standard')}
+              {variantName}
             </button>
           )}
             {!plan && exercise.exerciseTime &&

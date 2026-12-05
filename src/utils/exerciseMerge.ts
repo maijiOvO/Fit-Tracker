@@ -31,7 +31,8 @@ function mergedDef(builtins: ExerciseDefinition[], st: LibState, id: string): Ex
   return d && mergeOverride(d, st.overrides[id]);
 }
 
-function writeDef(st: LibState, id: string, patch: Partial<ExerciseDefinition>): LibState {
+/** 写一个动作的字段：自建动作写定义本身，内置动作写覆盖层 */
+export function writeDef(st: LibState, id: string, patch: Partial<ExerciseDefinition>): LibState {
   if (st.customs.some(c => c.id === id)) {
     return { ...st, customs: st.customs.map(c => (c.id === id ? { ...c, ...patch } : c)) };
   }
@@ -146,6 +147,30 @@ export function planRemoveVariant(
   if (!t) return { state: st, unmerged: [] };
   const raw = mergeOverride(rawDef(builtins, after, targetId)!, after.overrides[targetId]).variants ?? [];
   return { state: withVariantsIn(builtins, after, targetId, raw.filter(v => v.id !== variantId)), unmerged };
+}
+
+/**
+ * 做法并回默认：做法从表上拿掉、不留墓碑（同名再建是新做法，不接回这个 id），id 记进 foldedVariants，
+ * 之后带这个 id 的记录读成默认做法（liftIdentity.variantIdIn）。默认还没起名就用这个做法的名字。
+ * name：做法的显示名（内置做法的名字是读时补的器材名，由调用方给）。表上没有这个做法返回 null。
+ * 并入生成的做法不走这里（调用方先拦：它的旧记录靠别名认，要先拆回）。
+ */
+export function planFoldVariant(
+  builtins: ExerciseDefinition[],
+  st: LibState,
+  targetId: string,
+  variantId: string,
+  name: string,
+): LibState | null {
+  const t = mergedDef(builtins, st, targetId);
+  if (!t || !(t.variants ?? []).some(v => v.id === variantId)) return null;
+  const out = withVariantsIn(builtins, st, targetId, (t.variants ?? []).filter(v => v.id !== variantId));
+  const tomb = (mergedDef(builtins, out, targetId)!.deletedVariants ?? []).filter(v => v.id !== variantId);
+  return writeDef(out, targetId, {
+    deletedVariants: tomb,
+    foldedVariants: [...new Set([...(t.foldedVariants ?? []), variantId])],
+    ...(t.standardName || !name ? {} : { standardName: name }),
+  });
 }
 
 /**

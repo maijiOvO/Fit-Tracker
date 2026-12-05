@@ -48,6 +48,8 @@ import {
   orphanMergesIn,
   planAddVariant,
   planMerge,
+  planFoldVariant,
+  writeDef,
   planRemoveVariant,
   planUnmerge,
   variantRenameBlocked,
@@ -172,6 +174,9 @@ interface ExercisePrefsContextValue {
   unmergeExercise: (sourceId: string) => void;
   /** 一条记录的练法名：现名优先，练法被删了用墓碑里删时的名字、再退回记录里当时的名字；标准返回 '' */
   variantLabel: (ex: { name: string; variantId?: string; variantName?: string }) => string;
+  /** 界面上的做法标签：默认做法在有别的做法时也有名字（见实现处） */
+  variantTag: (ex: { name: string; variantId?: string; variantName?: string }) => string;
+  standardNameOf: (exerciseName: string) => string;
   /**
    * 「项目键」：现名，带练法时是「现名（练法）」。PR、PR 列表、趋势图、历史筛选都按它分开。
    */
@@ -239,6 +244,8 @@ interface ExercisePrefsContextValue {
   addVariant: (exerciseName: string, name: string) => string | null;
   renameVariant: (exerciseName: string, id: string, name: string) => boolean;
   removeVariant: (exerciseName: string, id: string) => void;
+  renameStandard: (exerciseName: string, name: string) => boolean;
+  foldVariant: (exerciseName: string, id: string) => void;
   /** 编辑部位里拖细分换位置：把 from 位挪到 to 位（regionsOf 的下标） */
   reorderRegions: (part: string, from: number, to: number) => void;
   /** 部位按用户排的顺序（编辑部位里拖过才有；没排到的按传进来的顺序接在后面） */
@@ -484,9 +491,9 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     (ex: { name: string; variantId?: string }) => {
       const def = findExerciseDef(ex.name);
       if (!def) return ex.variantId || undefined;
-      return variantIdIn(ex, variantAliasesOf(def), [...rawVariantsOf(ex.name), ...deletedVariantsOf(def)]);
+      return variantIdIn(ex, variantAliasesOf(def), [...rawVariantsOf(ex.name), ...deletedVariantsOf(def)], mergeOverride(def, exerciseOverrides[def.id]).foldedVariants);
     },
-    [deletedVariantsOf, findExerciseDef, rawVariantsOf, variantAliasesOf],
+    [deletedVariantsOf, exerciseOverrides, findExerciseDef, rawVariantsOf, variantAliasesOf],
   );
 
   const variantLabel = useCallback(
@@ -495,6 +502,30 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       return variantLabelIn(ex, variantIdOf(ex), variantsOf(ex.name), def ? deletedVariantsOf(def) : undefined);
     },
     [deletedVariantsOf, findExerciseDef, variantIdOf, variantsOf],
+  );
+
+  /** 默认做法的名字：用户起的，没起就是「默认」 */
+  const standardNameOf = useCallback(
+    (exerciseName: string) => {
+      const def = findExerciseDef(exerciseName);
+      return (def && mergeOverride(def, exerciseOverrides[def.id]).standardName) || (lang === Language.CN ? '默认' : 'Default');
+    },
+    [exerciseOverrides, findExerciseDef, lang],
+  );
+
+  /**
+   * 界面上的做法标签（.variant-tag）：选了做法写做法名；默认做法只在这个动作还有别的做法、或默认起过名时写它的名字，
+   * 只有一种做法的动作不带标签。只管显示，身份键仍用 variantLabel / liftKey（默认在那边是空串）。
+   */
+  const variantTag = useCallback(
+    (ex: { name: string; variantId?: string; variantName?: string }) => {
+      const v = variantLabel(ex);
+      if (v) return v;
+      const def = findExerciseDef(ex.name);
+      if (!def) return '';
+      return variantsOf(ex.name).length || mergeOverride(def, exerciseOverrides[def.id]).standardName ? standardNameOf(ex.name) : '';
+    },
+    [exerciseOverrides, findExerciseDef, standardNameOf, variantLabel, variantsOf],
   );
 
   const liftKey = useCallback(
@@ -526,6 +557,10 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
           return d ? mergeNamesOf(mergeOverride(d, exerciseOverrides[id])) : undefined;
         },
         isAlias: isMergeAlias,
+        foldedOf: id => {
+          const d = [...DEFAULT_EXERCISES, ...customExercises].find(x => x.id === id);
+          return d && mergeOverride(d, exerciseOverrides[id]).foldedVariants;
+        },
       }),
     [customExercises, exerciseOverrides, findExerciseDef, isMergeAlias, stableIdOf],
   );
@@ -1267,10 +1302,11 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   const variantClash = useCallback(
     (exerciseName: string, name: string, exceptId?: string) => {
       const n = name.trim();
-      const std = lang === Language.CN ? '标准' : 'Standard';
-      return n === std || variantsOf(exerciseName).some(v => v.id !== exceptId && v.name === n);
+      // 默认做法的名字（起过的、和没起时的「默认」）也算占用
+      const std = lang === Language.CN ? '默认' : 'Default';
+      return n === std || n === standardNameOf(exerciseName) || variantsOf(exerciseName).some(v => v.id !== exceptId && v.name === n);
     },
-    [lang, variantsOf],
+    [lang, standardNameOf, variantsOf],
   );
 
   const addVariant = useCallback(
@@ -1331,6 +1367,34 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       unmergeToast(unmerged, { cn: '，做法已删', en: '; the variant is deleted' });
     },
     [commitLib, findExerciseDef, libState, unmergeToast, variantsOf],
+  );
+
+  /** 给默认做法起名 / 改名；空＝改回「默认」。和别的做法重名就拒绝 */
+  const renameStandard = useCallback(
+    (exerciseName: string, name: string): boolean => {
+      const def = findExerciseDef(exerciseName);
+      if (!def) return false;
+      const n = name.trim();
+      if (n && variantsOf(exerciseName).some(v => v.name === n)) {
+        toast(lang === Language.CN ? `已经有「${n}」这个做法了` : `"${n}" already exists`, 'error');
+        return false;
+      }
+      commitLib(writeDef(libState, def.id, { standardName: n && n !== (lang === Language.CN ? '默认' : 'Default') ? n : undefined }));
+      return true;
+    },
+    [commitLib, findExerciseDef, lang, libState, toast, variantsOf],
+  );
+
+  /** 做法并回默认（utils/exerciseMerge.planFoldVariant）：它的记录以后按默认做法认；点错了用顶栏的全局撤销 */
+  const foldVariant = useCallback(
+    (exerciseName: string, id: string) => {
+      const def = findExerciseDef(exerciseName);
+      const v = variantsOf(exerciseName).find(x => x.id === id);
+      if (!def || !v) return;
+      const next = planFoldVariant(DEFAULT_EXERCISES, libState, def.id, id, v.name);
+      if (next) commitLib(next);
+    },
+    [commitLib, findExerciseDef, libState, variantsOf],
   );
 
   const updateVariant = useCallback(
@@ -1588,6 +1652,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       mergedSourcesOf,
       unmergeExercise,
       variantLabel,
+      variantTag,
+      standardNameOf,
       liftKey,
       effectiveRegion,
       effectiveRegions,
@@ -1620,6 +1686,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       addVariant,
       renameVariant,
       removeVariant,
+      renameStandard,
+      foldVariant,
       applyPrefsFromSnapshot,
     }),
     [
@@ -1653,6 +1721,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       mergedSourcesOf,
       unmergeExercise,
       variantLabel,
+      variantTag,
+      standardNameOf,
       liftKey,
       effectiveRegion,
       effectiveRegions,
@@ -1685,6 +1755,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       addVariant,
       renameVariant,
       removeVariant,
+      renameStandard,
+      foldVariant,
       applyPrefsFromSnapshot,
     ],
   );

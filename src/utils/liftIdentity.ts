@@ -27,16 +27,17 @@ export function variantHead(vid: string): string {
  * 一条记录的做法 id。aliases：记录名所属动作的 variantAliases；known：那个动作认得的做法 id（现有的 + 墓碑）。
  * 记录名是并入别名又自带一个目标不认得的 variantId（源自己的做法）→ 命名空间 id；其余照旧：
  * 记录上写了就用，没写按别名认，标准返回 undefined。
+ * folded：并回默认的做法 id（ExerciseDefinition.foldedVariants），认出来是它们就按默认（undefined）。
  */
 export function variantIdIn(
   ex: { name: string; variantId?: string },
   aliases: Record<string, string> | undefined,
   known: readonly { id: string }[],
+  folded?: readonly string[],
 ): string | undefined {
   const alias = (aliases && ownValue(aliases, (ex.name || '').trim())) || undefined;
-  if (!ex.variantId) return alias;
-  if (alias && !known.some(v => v.id === ex.variantId)) return `${alias}${NS}${ex.variantId}`;
-  return ex.variantId;
+  const id = !ex.variantId ? alias : alias && !known.some(v => v.id === ex.variantId) ? `${alias}${NS}${ex.variantId}` : ex.variantId;
+  return id && folded?.includes(id) ? undefined : id;
 }
 
 /**
@@ -77,6 +78,7 @@ export function stableIdIn(defId: string | undefined, vid: string | undefined, l
  * 目标 / 特别关注里存的旧稳定键 → 现在的稳定键（审查 C30）。读时规范化，不改写存的值：
  *   - 「name:X」：X 后来进了动作库（补建成自建动作）→ 按 X 现算；
  *   - 「源 id|v」：源已并入别处 → 拿源的一个并入别名当记录名现算（连环并入沿链找目标，名字索引已经做了）；
+ *   - 「id|v」：v 已并回默认 → 「id|」；
  *   - 其余原样。
  * mergedOf：已并入别处的动作的全部名字（没并入返回 undefined）；isAlias：这个名字现在是不是并入别名。
  */
@@ -87,6 +89,8 @@ export function canonicalLiftIdIn(
     known: (name: string) => boolean;
     mergedNamesOf: (defId: string) => string[] | undefined;
     isAlias: (name: string) => boolean;
+    /** 这个动作并回默认的做法 id */
+    foldedOf: (defId: string) => readonly string[] | undefined;
   },
 ): string {
   if (key.startsWith('name:')) {
@@ -97,8 +101,8 @@ export function canonicalLiftIdIn(
   if (i < 0) return key;
   const names = o.mergedNamesOf(key.slice(0, i));
   const n = names?.find(o.isAlias);
-  if (!n) return key;
   const v = key.slice(i + 1);
+  if (!n) return v && o.foldedOf(key.slice(0, i))?.includes(v) ? key.slice(0, i + 1) : key;
   return o.stableIdOf(v ? { name: n, variantId: v } : { name: n });
 }
 

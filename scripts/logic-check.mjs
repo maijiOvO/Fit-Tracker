@@ -3328,7 +3328,7 @@ function identity(st, builtins = []) {
   };
   const vid = ex => {
     const d = def(ex.name);
-    return d ? L.LI.variantIdIn(ex, aliases(d), [...(m(d).variants ?? []), ...(m(d).deletedVariants ?? [])]) : ex.variantId || undefined;
+    return d ? L.LI.variantIdIn(ex, aliases(d), [...(m(d).variants ?? []), ...(m(d).deletedVariants ?? [])], m(d).foldedVariants) : ex.variantId || undefined;
   };
   const label = ex => {
     const d = def(ex.name);
@@ -3350,6 +3350,10 @@ function identity(st, builtins = []) {
         return d && st.overrides[id]?.mergedInto ? L.EM.mergeNamesOf(m(d)) : undefined;
       },
       isAlias: n => !!aliasOf(n),
+      foldedOf: id => {
+        const d = all.find(x => x.id === id);
+        return d && m(d).foldedVariants;
+      },
     });
   return { def, vid, label, resolve, liftKey, stableId, aliasOf, aliases, canonical, isAlias: n => !!aliasOf(n) };
 }
@@ -3446,6 +3450,31 @@ t('并入后：源的记录项 / 备注 / 收藏不顶到目标上，读写都�
   assert.equal(I.resolve('Pull Up'), '加重引体向上');
 });
 
+// 防：并回默认后旧记录还按原做法单独算（纪录、底稿、列表各一份）；做法进了墓碑、同名新建又接回被并掉的 id；绑在它身上的目标失联
+t('做法并回默认：带这个 id 的记录按默认认、稳定键和默认同一个；做法从表上消失且不进墓碑；默认没起名就用它的名字；存的旧稳定键读成默认的', () => {
+  const st0 = { customs: [idDef('T', '坐姿单手划船', [{ id: 'v_low', name: '靠下' }, { id: 'v_up', name: '靠上' }])], overrides: {} };
+  const st = L.EM.planFoldVariant([], st0, 'T', 'v_low', '靠下');
+  const T = st.customs.find(d => d.id === 'T');
+  assert.deepEqual(T.variants.map(v => v.id), ['v_up']);
+  assert.deepEqual(T.deletedVariants ?? [], []);
+  assert.deepEqual(T.foldedVariants, ['v_low']);
+  assert.equal(T.standardName, '靠下');
+  const I = identity(st);
+  const old = { name: '坐姿单手划船', variantId: 'v_low', variantName: '靠下' };
+  assert.equal(I.vid(old), undefined);
+  assert.equal(I.label(old), '');
+  assert.equal(I.stableId(old), I.stableId({ name: '坐姿单手划船' }));
+  assert.equal(I.vid({ name: '坐姿单手划船', variantId: 'v_up' }), 'v_up');
+  assert.equal(I.canonical('T|v_low'), 'T|');
+  assert.equal(I.canonical('T|v_up'), 'T|v_up');
+  // 默认已经有名字：不被并进来的做法名顶掉
+  const named = { customs: [{ ...st0.customs[0], standardName: '老做法' }], overrides: {} };
+  assert.equal(L.EM.planFoldVariant([], named, 'T', 'v_low', '靠下').customs[0].standardName, '老做法');
+  // 表上没有的做法：不动
+  assert.equal(L.EM.planFoldVariant([], st0, 'T', 'v_x', 'x'), null);
+  // 同名再建是一个新做法，不接回并掉的 id
+  assert.equal(L.EM.planAddVariant(T.variants, T.deletedVariants, [], '靠下', 'v_new').id, 'v_new');
+});
 // 防 C29：删掉并入生成的做法只滤 variants，别名指向死 id、来源还挂着 mergedInto，旧记录整批落进目标的「标准」
 t('删并入生成的做法：一次拆回全部来源（别名、mergedInto、hidden 都清掉），做法进墓碑；名字各自解析回自己', () => {
   let st = { customs: [idDef('T', '高位下拉'), idDef('S1', '窄距高位下拉'), idDef('S2', '高位下拉（窄距）')], overrides: {} };

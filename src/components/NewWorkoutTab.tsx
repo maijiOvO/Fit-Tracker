@@ -192,7 +192,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   template = false,
 }) => {
   const planMode = !!onDiscardPlan;
-  const isCn = lang === Language.CN;  const { signedLoadOf, liftKey, variantIdOf } = useExercisePrefs();
+  const isCn = lang === Language.CN;  const { signedLoadOf, liftKey, variantIdOf, variantTag } = useExercisePrefs();
   // 训练中改过日期的场（补录）：和编辑旧训练一样，只看那一场之前的
   const backdated = !editingWorkoutId && isBackdated(currentWorkout);
   // 补加旧训练 / 补录：选动作列表只看那一场之前的（交替搭配、行上的「上次」和点行铺的底稿同一个范围，审查 C102）
@@ -840,11 +840,23 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
         )}
       </div>
 
-      {/* 拖动排序时浮出的位置条：每张卡一行（交替组一行写全部成员） */}
+      {/* 拖动排序时浮出的位置条：每张卡一行（交替组一行写全部成员）；做法标在名字左边，同一个动作的两张卡才分得开 */}
       <ReorderStrip
         strip={reorder.strip}
         labels={(() => {
-          const names = cards.map(c => c.exIds.map(id => resolveName(exs.find(e => e.id === id)?.name ?? '')).join(' ⇄ '));
+          const names = cards.map(c =>
+            c.exIds.map((id, i) => {
+              const e = exs.find(x => x.id === id);
+              const v = e ? variantTag(e) : '';
+              return (
+                <React.Fragment key={id}>
+                  {i > 0 && ' ⇄ '}
+                  {v && <span className="variant-tag">{v}</span>}
+                  {resolveName(e?.name ?? '')}
+                </React.Fragment>
+              );
+            }),
+          );
           return [...names.slice(0, warmN), isCn ? '以上是热身' : 'Warm-up above', ...names.slice(warmN)];
         })()}
         divider={warmN}
