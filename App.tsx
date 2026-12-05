@@ -208,7 +208,6 @@ const AppWithAuthShell: React.FC = () => {
   useGlobalUndoHost({
     activeTab,
     goTo: tab => setActiveTab(tab),
-    refreshSchedules: scheduleCtx.refreshFromDb,
     toast,
     isCn,
     restoreInProgress: workoutCtx.restoreInProgress,

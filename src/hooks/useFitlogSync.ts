@@ -26,6 +26,7 @@ import { resumeGymRenames } from '../../services/gymRename';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { useGoalsContext } from '../contexts/GoalsContext';
+import { useScheduleContext } from '../contexts/ScheduleContext';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useAvatar } from '../contexts/AvatarContext';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
@@ -59,6 +60,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
   const { applyPrefsFromSnapshot } = useExercisePrefs();
   const workoutCtx = useWorkoutContext();
   const goalsCtx = useGoalsContext();
+  const { refreshFromDb: refreshSchedules } = useScheduleContext();
   const settingsCtx = useUserSettingsContext();
   const { setAvatarUrl } = useAvatar();
   const { reloadLangUnit } = settingsCtx;
@@ -94,6 +96,8 @@ export function useFitlogSync(): UseFitlogSyncResult {
         await Promise.all([
           workoutCtx.refreshFromDb(),
           goalsCtx.refreshFromDb(),
+          // 计划也重读：它的 Provider 挂载时读库早于启动拉取，合并进来的计划不重读就得等下次打开 App 才出现
+          refreshSchedules(),
           settingsCtx.reloadFromIndexedDb(),
         ]);
         // 拉取 / 恢复进来的行里可能有过期没结束的场：照启动时一样收尾（上架审查 C01）
@@ -102,7 +106,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
         console.error('加载本地数据失败:', error);
       }
     },
-    [workoutCtx, goalsCtx, settingsCtx],
+    [workoutCtx, goalsCtx, settingsCtx, refreshSchedules],
   );
 
   const handleSnapshotApply = useCallback(

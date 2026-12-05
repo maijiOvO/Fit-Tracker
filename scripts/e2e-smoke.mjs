@@ -508,6 +508,13 @@ const DEF_C = { id: '1779000000000', name: { cn: 'E2E自建甲', en: 'E2E自建�
 const DEF_T = { id: '1779000000002', name: { cn: 'E2E目标乙', en: 'E2E目标乙' }, bodyPart: 'subChest', tags: [], category: 'STRENGTH', variants: [], variantAliases: { E2E并入丙: 'v_m' } };
 const DEF_ORPHAN = { id: '1779000000003', name: { cn: 'E2E并入丙', en: 'E2E并入丙' }, bodyPart: 'subChest', tags: [], category: 'STRENGTH' };
 
+// 只在远端有的计划：启动拉取合并进本机库之后，日程页得能看到（计划的 Provider 挂载时读库早于拉取）。
+// 已跳过的：首页「今天的计划」只认计划中的，不给别的片添卡
+const P_PULLED = {
+  id: 'seed_plan_pulled', userId: 'u_guest', date: torontoYmd(0), title: 'E2E 远端计划', bodyParts: [], exercises: [],
+  status: 'skipped', createdAt: torontoAt(torontoYmd(1), 9, 0).toISOString(), updatedAt: torontoAt(torontoYmd(1), 9, 0).toISOString(),
+};
+
 const seedSnapshot = () => ({
   schemaVersion: 2,
   workouts: [W_HEAT, W_DATE, W_DEL, W_ALT_NEW, W_ALT_OLD, W_ALT_LR, W_STALE, W_PROTO],
@@ -515,7 +522,7 @@ const seedSnapshot = () => ({
   weightLogs: [],
   customMetrics: [],
   prs: [],
-  scheduledWorkouts: [],
+  scheduledWorkouts: [P_PULLED],
   prefs: {
     customTags: [],
     customExercises: [DEF_C, DEF_PROTO, DEF_T, DEF_ORPHAN],
@@ -1274,6 +1281,8 @@ const SEEDED = {
   'seeded-plan-target-unit': async ({ page, remoteSnap }) => {
     await page.locator('[data-testid="tab-plan"]').click();
     await page.locator('[data-testid="plan-subview-schedule"]').click();
+    // 拉取合并进来的计划（种子里只有远端有）不用重开 App 就在日程页上
+    await page.locator(`[data-testid="schedule-item-${P_PULLED.id}"]`).waitFor({ state: 'visible', timeout: 3_000 });
     await page.locator('[data-testid="schedule-add-btn"]').click();
     await page.locator('[data-testid="schedule-editor"]').waitFor({ state: 'visible' });
     await page.locator('[data-testid="schedule-title-input"]').fill('E2E 计划多选');

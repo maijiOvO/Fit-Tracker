@@ -28,7 +28,6 @@ export function runGlobalUndo(d: Direction): Promise<void> {
 export interface GlobalUndoDeps {
   activeTab: string;
   goTo: (tab: 'new') => void;
-  refreshSchedules: () => Promise<void>;
   toast: (message: string, variant: 'error') => void;
   isCn: boolean;
   restoreInProgress: () => Promise<void>;
@@ -43,7 +42,7 @@ export function useGlobalUndoHost(deps: GlobalUndoDeps): void {
     host = async (d: Direction) => {
       const res = d === 'undo' ? await undoJournal.undo() : await undoJournal.redo();
       if (!res) return;
-      const { activeTab, goTo, refreshSchedules, toast, isCn, restoreInProgress } = ref.current;
+      const { activeTab, goTo, toast, isCn, restoreInProgress } = ref.current;
       if (res.outcome === 'blocked') {
         // 什么都没写，不用重读
         toast(
@@ -56,7 +55,6 @@ export function useGlobalUndoHost(deps: GlobalUndoDeps): void {
       }
       invalidateAppPrefsCache();
       window.dispatchEvent(new CustomEvent('fitlog:local-restored'));
-      if (res.stores.includes('scheduledWorkouts')) void refreshSchedules();
       // 撤销 / 重做动到了墓碑（撤销删除）：下一次推送以本机为准、启动时先推不拉。只标脏的话，推送没落地就被杀，
       // 下次启动先拉，服务器上那条墓碑并回来，撤销回来的记录又被删掉（墓碑取并集是单调的，审查 E6）
       if (res.keys.includes('fitlog_tombstones')) markLocalAuthoritative();
