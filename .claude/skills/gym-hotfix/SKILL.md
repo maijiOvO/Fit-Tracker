@@ -23,7 +23,7 @@ description: 用户人在健身房，用手机遥控这台电脑上的会话：�
    任何一步红了都不会发布。下载页永远只有最新的一个包。
 5. **把下载地址和构建戳发给用户**：<https://maiji-desktop-trt.taild995c6.ts.net:8443/>。
    用户下载、覆盖安装，到「我的 › 首选项」最底下核对同一个戳，然后验证改动。
-   手机的 Tailscale 开着时可以先试 `npm run android:connect`（adb 走 tailscale，不用插线），连上就把下载目录 `..\fitlog-gym` 里刚发布的那个 APK 用 `adb install -r` 替用户装（adb 不在 PATH 上，全路径见 android-build skill 的预检）；连不上照常走下载页。
+   手机的 Tailscale 开着时可以先试 `npm run android:connect`（adb 走 tailscale，不用插线），连上就把下载目录 `D:\Users\30257\fitlog-data\gym` 里刚发布的那个 APK 用 `adb install -r` 替用户装（adb 不在 PATH 上，全路径见 android-build skill 的预检）；连不上照常走下载页。
 6. **用户说好了再提交。** 说不行：接着改；改不动就 `git stash` 或 `git checkout` 回退这次改动，
    重新 `gym:ship` 一个和改之前一样的包给用户装回去（下载页不留旧包）。
 
@@ -53,5 +53,5 @@ description: 用户人在健身房，用手机遥控这台电脑上的会话：�
 | `[X] 没有 .env.local` | 在工作树里跑了。脚本只报错、不会自己去复制；热修在主仓做（第 2 步），回主仓跑 |
 | 装上了但戳没变 | 下载页是浏览器缓存的旧页，或点开的是手机里之前下过的旧文件。让用户刷新页面重新下载 |
 
-下载目录在主仓旁边：`..\fitlog-gym`（一个 APK 加一份每次重新生成的 `index.html`）。
+下载目录在仓库外：`D:\Users\30257\fitlog-data\gym`（一个 APK 加一份每次重新生成的 `index.html`）。
 别挪进 `%LOCALAPPDATA%`：桌面版 Claude 起的进程往那里写会被重定向，tailscaled 读不到，下载页全是 404。

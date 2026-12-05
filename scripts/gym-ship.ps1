@@ -21,11 +21,10 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 
-# 放主仓旁边的固定目录：包里带 NAS 地址和 key，不进任何工作树；工作树里打的包也发到同一处（所以按 git 公共目录找主仓）。
+# 放仓库外的固定绝对路径：包里带 NAS 地址和 key，不进任何工作树；主仓和工作树里打的包都发到同一处。
 # 不能放 %LOCALAPPDATA%：Claude 桌面版是 MSIX 应用，它起的进程往 AppData 写会被重定向进
 # Packages\Claude_*\LocalCache，自己 ls 看得到，tailscaled 去读真路径却是空的，下载页一律 404。
-$mainRepo = Split-Path -Parent (Resolve-Path (& git rev-parse --git-common-dir)).Path
-$drop = Join-Path (Split-Path -Parent $mainRepo) 'fitlog-gym'
+$drop = 'D:\Users\30257\fitlog-data\gym'
 $servePort = 8443
 
 function Fail($msg, $hint) {
@@ -154,7 +153,8 @@ $tailscale = Get-Command tailscale -ErrorAction SilentlyContinue
 $serveStatus = if ($tailscale) { (& tailscale serve status | Out-String) } else { '' }
 $secs = [math]::Round($watch.Elapsed.TotalSeconds)
 Write-Host ""
-if ($serveStatus -match ":$servePort\b") {
+# 只认端口不够：目录挪过以后 serve 还指着旧路径，照样会报完成，手机上却是 404
+if ($serveStatus -match ":$servePort\b" -and $serveStatus.Contains($drop)) {
     $hostLine = ($serveStatus -split "`n" | Where-Object { $_ -match "^https://\S+:$servePort" } | Select-Object -First 1)
     Write-Host "完成，用时 $secs 秒。手机打开：$(($hostLine -split '\s')[0])/" -ForegroundColor Green
 } else {

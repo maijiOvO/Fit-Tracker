@@ -33,7 +33,7 @@ description: 把 fitlog 装到安卓手机上验证 —— 选路（静态包 / 
 **往手机上装正式 App 时，内网下载页的包必须一起换成同一个**（2026-11-23 用户定）：手机上装的和
 下载页上放的永远是同一份代码，不出现「线装了新版、下载页还是旧包」。所以这条路只走 `gym:ship`，
 不单独跑 `apk:personal`；`GYM_NOTE` 写用户看得懂的改动（见 gym-hotfix skill）。装完核对
-`..\fitlog-gym` 里那个 APK 和 `android\app\build\outputs\apk\personal\release\app-personal-release.apk` 哈希一致。
+`D:\Users\30257\fitlog-data\gym` 里那个 APK 和 `android\app\build\outputs\apk\personal\release\app-personal-release.apk` 哈希一致。
 手机没连上线时照样发布，把下载页地址给用户，让他在手机上下载覆盖安装。
 测试包（soloDebug / live）不是正式 App，不动下载页。
 

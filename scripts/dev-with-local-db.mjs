@@ -3,7 +3,7 @@
  *
  *   node scripts/dev-with-local-db.mjs                  → http://localhost:3100（数据在 .dev-data/）
  *   node scripts/dev-with-local-db.mjs --reset          → 先用种子重置数据
- *   FITLOG_DEVDB_SEED=<快照.json> node scripts/...       → 指定种子（默认 ../fitlog-backups 里最新的 prod-snapshot-*.json）
+ *   FITLOG_DEVDB_SEED=<快照.json> node scripts/...       → 指定种子（默认 D:\Users\30257\fitlog-data\backups 里最新的 prod-snapshot-*.json）
  *
  * 为什么不直接用 NAS 的 state-dev：.env.local 没配 VITE_API_KEY_DEV，dev 会回落到 prod key，
  * 服务端按端点绑 key → 403。而且测试会大量写，跟生产在同一台机器上也不该。
@@ -27,7 +27,7 @@ const WEB_PORT = Number(process.env.FITLOG_DEVDB_WEB_PORT || 3100);
 const DEV_KEY = 'local-dev-key';
 
 function defaultSeed() {
-  const dir = path.resolve(ROOT, '..', 'fitlog-backups');
+  const dir = 'D:\\Users\\30257\\fitlog-data\\backups';
   if (!fs.existsSync(dir)) return null;
   const files = fs.readdirSync(dir).filter(f => /^prod-snapshot-.*\.json$/.test(f)).sort();
   return files.length ? path.join(dir, files[files.length - 1]) : null;
