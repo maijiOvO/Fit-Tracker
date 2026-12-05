@@ -53,6 +53,8 @@ interface Props {
   onMovePointer: (cardKey: string, gap: number) => void;
   selectedSetId: string | null;
   onNumTap: (r: RowRef) => void;
+  /** 排计划：卡头只写排了几组（没有做完数和容量），组行不给力竭键 */
+  plan?: boolean;
   onSetUpdate: (r: RowRef, updates: Partial<SetLog>) => void;
   onRemoveSet: (r: RowRef) => void;
   onRemoveSubSet: (r: RowRef, subIdx: number) => void;
@@ -203,6 +205,7 @@ export const AlternatingCard = React.memo(function AlternatingCard({
   onMovePointer,
   selectedSetId,
   onNumTap,
+  plan = false,
   onSetUpdate,
   onRemoveSet,
   onRemoveSubSet,
@@ -417,9 +420,10 @@ export const AlternatingCard = React.memo(function AlternatingCard({
         <div className="flex items-center gap-4 mt-1.5">
           <span className="text-label font-medium text-accent">{isCn ? '交替' : 'Alternating'}</span>
           <span className="ml-auto font-mono text-label text-tertiary tabular-nums whitespace-nowrap">
-            {isCn ? `第${cardNo}个` : `#${cardNo}`} · <span className="text-primary font-semibold">{done}</span>
-            {done < planned && <span className="text-tertiary">/{planned}</span>}
-            {isCn ? '组' : ` ${plural(done < planned ? planned : done, 'set')}`} · {volText}
+            {isCn ? `第${cardNo}个` : `#${cardNo}`} · <span className="text-primary font-semibold">{plan ? planned : done}</span>
+            {!plan && done < planned && <span className="text-tertiary">/{planned}</span>}
+            {isCn ? '组' : ` ${plural(plan || done < planned ? planned : done, 'set')}`}
+            {!plan && <> · {volText}</>}
           </span>
         </div>
         {/* 各成员眼下用的哪一台（有得选时才写，见 MemberRig）；点开成员面板切 */}
@@ -476,7 +480,7 @@ export const AlternatingCard = React.memo(function AlternatingCard({
             </span>
           );
         })}
-        <span className="text-center">{isCn ? '竭' : 'F'}</span>
+        <span className="text-center">{plan ? '' : isCn ? '竭' : 'F'}</span>
         <span />
       </div>
 
@@ -509,6 +513,7 @@ export const AlternatingCard = React.memo(function AlternatingCard({
                 selected={selectedSetId === r.setId}
                 isPR={prSetId.get(r.exId) === r.setId}
                 onNumTap={() => onNumTap(r)}
+                noFailure={plan}
                 signed={isSigned(ex) ? { sign: s => carrySign(ex, s) } : undefined}
                 loadKind={loadKindOf(ex, isSigned(ex))}
                 rounder={rounderFor(ex, gym)}

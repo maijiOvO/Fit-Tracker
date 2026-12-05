@@ -3,8 +3,11 @@
  * v3: 移除 draft/completed 分流，简化结束训练逻辑
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Exercise, Language, ScheduledExercise, SetLog, WorkoutSession } from '../../types';
-import { planCardSets } from '../utils/planBench';
+import { Exercise, Language, ScheduledExercise, ScheduledWorkout, SetLog, WorkoutSession } from '../../types';
+import { benchToPlan, planBenchId, planBenchKey, planCardSets, planDateIso, planDraftKeyOf, planScheduleIdOf } from '../utils/planBench';
+import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
+import { localYmd } from '../utils/dateUtils';
+import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { db } from '../../services/db';
 import { recordTombstone } from '../../services/fitlogTombstones';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
@@ -25,7 +28,7 @@ import { setActedOn, toGhostSets } from '../utils/setValues';
 import { useLoadRounder, roundPrefill } from './useLoadRounder';
 import { plateUnitOf } from '../utils/plates';
 import { useGymScopedPR } from './useLoadKind';
-import { fromSignedKg, signedKg, usesSignedLoad } from '../utils/load';
+import { cleanPlanExercise, fromSignedKg, linkPlanRow, signedKg, usesSignedLoad } from '../utils/load';
 import { altPartners, findLastAltGroup, findLastIn, isPristineDraftCard, planRowPicks, sourceCards, vsLastSession, type LastHit, type VsSet } from '../utils/prefillSource';
 import { sessionDurationMin } from '../utils/sessionDuration';
 import { cardSourceFor, switchedCardIdentity } from '../utils/liftIdentity';
@@ -115,6 +118,12 @@ export interface UseWorkoutMutationsResult {
 
   /** 从计划开练：同上，返回选好馆之后怎么铺这一场（App 交给 startAtGym）；null＝不开 */
   handleStartScheduledSession: (scheduleId: string) => Promise<StartPlan | null>;
+  /** 排计划：训练页以计划模式打开。新建传 null 和日程页选中的那天（'YYYY-MM-DD'） */
+  enterPlanEditing: (schedule: ScheduledWorkout | null, date: string) => void;
+  /** 放弃这次没保存的计划改动，回计划页 */
+  discardPlanEditing: () => void;
+  /** 工作台上是计划草稿（editingWorkoutId 这时是计划工作台的 id，不是哪一场训练） */
+  planMode: boolean;
 
   /**
    * 开新训练前的防误结束拆场闸门（FAB / 案头两个入口共用）。
@@ -180,6 +189,13 @@ export function useWorkoutMutations({
 
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [editingWorkoutId, setEditingWorkoutId] = useState<string | null>(null);
+  /**
+   * 排计划：训练页以计划模式打开，工作台上是计划铺成的卡（enterPlanEditing）。这是那份计划的草稿键，
+   * 从工作台那一场的 id 读（utils/planBench.planBenchId）；编辑旧训练、正常训练都是 null。
+   */
+  const planDraftKey = planDraftKeyOf(editingWorkoutId);
+  /** 只看这一场日期之前的历史：编辑旧训练、补录的场。排计划不算（底稿就是「现在最近的一次」，和保存时重铺比的是同一份） */
+  const pastOnly = (w: WorkoutSession) => planDraftKey === null && (!!editingWorkoutId || isBackdated(w));
   const [pendingScrollToPicker, setPendingScrollToPicker] = useState(false);
 
   const activeScheduleIdRef = useRef<string | null>(null);
@@ -262,8 +278,8 @@ export function useWorkoutMutations({
   const hasUnsavedChanges = useMemo(() => {
     const orig = editOriginalRef.current;
     if (!editingWorkoutId || !orig || orig.id !== currentWorkout.id) return false;
-    return editKey(currentWorkout) !== orig.key;
-  }, [currentWorkout, editingWorkoutId]);
+    return (planDraftKey === null ? editKey(currentWorkout) : planBenchKey(currentWorkout)) !== orig.key;
+  }, [currentWorkout, editingWorkoutId, planDraftKey]);
 
   /** 进编辑态，顺序不能换：先设草稿 id 再换工作台，App 的自动落盘 effect 不能先把这份写回库。bySystem 见 replaceWorkbench */
   const enterEditing = useCallback(
@@ -284,6 +300,17 @@ export function useWorkoutMutations({
   const wroteDraftRef = useRef(false);
   useEffect(() => {
     const orig = editOriginalRef.current;
+    // 计划草稿另存一处（utils/planDrafts，按计划分槽）：返回＝留着下次接着排，所以退出时不删；改回原样就删
+    if (planDraftKey !== null) {
+      if (orig?.id === currentWorkout.id)
+        writePlanDraft(
+          planDraftKey,
+          hasUnsavedChanges
+            ? { v: 2, title: currentWorkout.title ?? '', date: localYmd(new Date(currentWorkout.date)), notes: currentWorkout.notes ?? '', exercises: currentWorkout.exercises ?? [] }
+            : null,
+        );
+      return;
+    }
     if (editingWorkoutId && hasUnsavedChanges && orig) {
       wroteDraftRef.current = true;
       // 写失败 db.ts 已经提示过（reportWrite），这里不再报
@@ -292,7 +319,7 @@ export function useWorkoutMutations({
       wroteDraftRef.current = false;
       void db.delete('backups', EDIT_DRAFT_ID).catch(() => {});
     }
-  }, [currentWorkout, editingWorkoutId, hasUnsavedChanges]);
+  }, [currentWorkout, editingWorkoutId, hasUnsavedChanges, planDraftKey]);
 
   /**
    * 启动时接回被杀前没保存的编辑草稿（2026-11-24 作者定）：直接回到编辑页，「已修改」亮着，返回＝放弃草稿，不问。
@@ -399,10 +426,18 @@ export function useWorkoutMutations({
     }
   }, [currentWorkout.id, refreshFromDb, setActiveTab, setCurrentWorkout, unlinkPlanOf, workoutCtx]);
 
+  /** savePlan 定义在下面（要用 planCards），结束键这条路在它前面，经这个 ref 调 */
+  const savePlanRef = useRef<(draftKey: string) => Promise<void>>(async () => {});
+
   /**
    * 结束训练：标记 finishedAt → 写 DB → 清空 workbench → 跳转
    */
   const finishWorkout = useCallback(async () => {
+    // 排计划：保存的是计划，不是一场训练。挡在最前面 —— 往下走会把工作台当成一场训练写进 workouts
+    if (planDraftKey !== null) {
+      await savePlanRef.current(planDraftKey);
+      return;
+    }
     setSaveStatus('saving');
 
     try {
@@ -579,7 +614,7 @@ export function useWorkoutMutations({
       void workoutCtx.refreshFromDb();
       return;
     }
-    // 编辑旧训练：草稿从没写过库，返回＝放弃，不问
+    // 编辑旧训练：草稿从没写过库，返回＝放弃，不问。排计划：草稿留在 planDrafts，下次打开这份计划接着排
     exitEditing();
   }, [editingWorkoutId, exitEditing, getPreviousTab, setActiveTab, workoutCtx]);
 
@@ -882,9 +917,10 @@ export function useWorkoutMutations({
    *   - 计划编辑页存的、没写目标的：做法、交替组、热身照行上的，组按当时最近一次的记录；
    *   - 旧客户端存的（没有 variantId）：做法和交替组从历史里推，target* 写了的盖在底稿上。
    * 铺出来的组一律待做（第 4 条）：有数的结束时照样入册（willRecord），不做的删掉。
+   * round：逐组目标要不要按这个馆取整 —— 开练要；进计划编辑页不要（排的是多少就显示多少，存回去不漂）。
    */
   const planCards = useCallback(
-    (plan: ScheduledExercise[], g: string | undefined, gyms?: Record<string, GymProfile>): Exercise[] => {
+    (plan: ScheduledExercise[], g: string | undefined, gyms: Record<string, GymProfile> | undefined, round: boolean): Exercise[] => {
       const now = new Date().toISOString();
       // 旧行的做法和交替组：同名两行对上次的左 / 右，「卧推、深蹲、卧推」不并成一组（审查 gap-4#3）；上次交替做的几个动作这次计划里都有
       // 就照样排成交替组（planRowPicks 只给对到至少两张旧卡的行），首选项「连带交替搭档」关着就不排。
@@ -916,7 +952,7 @@ export function useWorkoutMutations({
         if (pe.sets?.length) {
           const blank = buildExercise(src.name, category, null, now, def?.exerciseConfig, variant, g, gyms);
           const card = { ...blank, ...(pe.instanceConfig ? { instanceConfig: pe.instanceConfig } : {}) };
-          return { ex: { ...card, id: `${card.id}_${i}`, ...meta, sets: planCardSets(pe.sets, card, rounderFor(card, g, undefined, gyms), g) }, group: pick.group };
+          return { ex: { ...card, id: `${card.id}_${i}`, ...meta, sets: planCardSets(pe.sets, card, round ? rounderFor(card, g, undefined, gyms) : null, g) }, group: pick.group };
         }
         // 计划里同一项目（名字 + 做法）排了几行：第 k 行抄上一场第 k 张同项目卡（sourceCards）；只有一行就抄那场合起来的全部组。
         // 不对应的话，没写组数的两行会各铺出全部组
@@ -966,6 +1002,87 @@ export function useWorkoutMutations({
     [buildExercise, exerciseMetricConfigs, exerciseOverrides, findExerciseDef, findLast, liftKey, pickSource, preferGymFor, resolveName, rounderFor, seedMetricsIfUnset, variantIdOf, variantsOf, workouts],
   );
 
+  /**
+   * 排计划（新建：schedule 传 null，date 是日程页选中的那天）：计划铺成卡放上工作台，训练页以计划模式打开。
+   * 和编辑旧训练同一套进出（enterEditing / exitEditing）：不自动落盘、不被自动收尾、在练的那场换下来记着、退出时放回。
+   * 有没保存的草稿就接着排；比较键按计划现在的样子算，草稿和它不一样「已修改」才亮。
+   */
+  const enterPlanEditing = useCallback(
+    (schedule: ScheduledWorkout | null, date: string) => {
+      const id = planBenchId(schedule);
+      // 计划不属于哪个馆：重量按显示单位的格子，开练选了馆再取整
+      const { gym: _gym, ...blank } = workoutCtx.createNewWorkout();
+      const base: WorkoutSession = {
+        ...blank,
+        id,
+        title: schedule?.title ?? '',
+        date: planDateIso(schedule?.date ?? date),
+        notes: schedule?.notes ?? '',
+        exercises: schedule ? planCards(schedule.exercises ?? [], undefined, undefined, false) : [],
+      };
+      const draft = readPlanDraft(planDraftKeyOf(id)!);
+      if (!editingWorkoutId) benchStashRef.current = workoutCtx.getLiveWorkbench();
+      if (!editingWorkoutId && hasDoneSets(currentWorkout)) {
+        toast(isCn ? '进行中的训练已暂存，排完计划后接回' : 'Your workout in progress is saved; it comes back after planning', 'info');
+      }
+      enterEditing(
+        id,
+        planBenchKey(base),
+        draft ? { ...base, title: draft.title, date: planDateIso(draft.date), notes: draft.notes, exercises: draft.exercises } : base,
+      );
+    },
+    [currentWorkout, editingWorkoutId, enterEditing, isCn, planCards, toast, workoutCtx],
+  );
+
+  /** 放弃这次没保存的改动：草稿删掉，回计划页（返回键留着草稿，见 handleNewWorkoutBack） */
+  const discardPlanEditing = useCallback(() => {
+    if (planDraftKey !== null) writePlanDraft(planDraftKey, null);
+    exitEditing();
+  }, [exitEditing, planDraftKey]);
+
+  /**
+   * 保存计划：卡转回计划行，写计划表，清草稿，回计划页。
+   * 没改过的卡不存逐组目标（utils/planBench）：「没改过」的参照是同一份计划按都没写目标重铺出来的卡。
+   * 库里没有的名字（旧计划手打的行）原样留着；有的按名字认回库，把部位 / 类型 / 器材携带进来（linkPlanRow）。
+   */
+  const savePlan = useCallback(
+    async (draftKey: string) => {
+      const cards = normalizeGroups(currentWorkout.exercises ?? []);
+      const bare = benchToPlan(cards, null).map(({ sets: _s, targetSets: _n, targetReps: _r, targetWeight: _w, instanceConfig: _c, ...row }) => row);
+      const rows = benchToPlan(cards, planCards(bare, undefined, undefined, false)).map(row => cleanPlanExercise(linkPlanRow(row, findExerciseDef(row.name))));
+      const sid = planScheduleIdOf(draftKey);
+      const existing = sid ? scheduleCtx.schedules.find(s => s.id === sid) : undefined;
+      const now = new Date().toISOString();
+      const date = localYmd(new Date(currentWorkout.date));
+      const next: ScheduledWorkout = {
+        id: existing?.id ?? `sw_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        userId: existing?.userId ?? FITLOG_SOLO_USER_ID,
+        date,
+        title: currentWorkout.title?.trim() || undefined,
+        // 部位不单独勾选，由各行的部位聚合
+        bodyParts: [...new Set(rows.flatMap(r => (r.bodyPart ? [r.bodyPart] : [])))],
+        exercises: rows,
+        notes: currentWorkout.notes?.trim() || undefined,
+        // 跳过的计划改了日期＝改天再练（审查 A21）：回到「计划中」
+        status: existing?.status === 'skipped' && date !== existing.date ? 'planned' : (existing?.status ?? 'planned'),
+        linkedWorkoutId: existing?.linkedWorkoutId,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+      try {
+        await (existing ? scheduleCtx.updateSchedule(next) : scheduleCtx.addSchedule(next));
+      } catch (err) {
+        // 写失败 db.ts 已经提示过（reportWrite）：留在页面上，草稿还在
+        console.error('[useWorkoutMutations] 保存计划失败:', err);
+        return;
+      }
+      writePlanDraft(draftKey, null);
+      exitEditing();
+    },
+    [currentWorkout, exitEditing, findExerciseDef, planCards, scheduleCtx],
+  );
+  savePlanRef.current = savePlan;
+
   const handleStartScheduledSession = useCallback(
     async (scheduleId: string): Promise<StartPlan | null> => {
       const target = scheduleCtx.schedules.find(s => s.id === scheduleId);
@@ -991,7 +1108,7 @@ export function useWorkoutMutations({
           ...(target.bodyParts?.length === 1 ? { focusPart: target.bodyParts[0] } : {}),
           notes: target.notes || '',
           fromSchedule: { scheduleId },
-          exercises: planCards(target.exercises || [], g, gyms),
+          exercises: planCards(target.exercises || [], g, gyms, true),
         };
       };
       return { make, replaces: live?.id ?? null };
@@ -1069,7 +1186,7 @@ export function useWorkoutMutations({
       } = {},
     ) => {
       // 旧训练和补录的场：动作时间落在那一场的时刻上，不是现在
-      const pastSession = !!editingWorkoutId || isBackdated(currentWorkout);
+      const pastSession = pastOnly(currentWorkout);
       const exerciseTime = pastSession ? currentWorkout.date : new Date().toISOString();
 
       const exerciseName = ex.name[lang];
@@ -1206,7 +1323,7 @@ export function useWorkoutMutations({
       setCurrentWorkout((p: WorkoutSession) => {
         const list = p.exercises ?? [];
         const was = new Map(list.map(e => [e.id, !!e.warm]));
-        const before = editingWorkoutId || isBackdated(p) ? p.date : undefined;
+        const before = pastOnly(p) ? p.date : undefined;
         const exercises = moveCardIn(list, from, to).map(e => {
           if (was.get(e.id) === !!e.warm || !isPristineDraftCard(e.sets)) return e;
           const vid = variantIdOf(e);
@@ -1271,7 +1388,7 @@ export function useWorkoutMutations({
           variantId ?? '',
           p.id,
           preferGymFor(ex.name, variantId, p.gym),
-          editingWorkoutId || isBackdated(p) ? p.date : undefined,
+          pastOnly(p) ? p.date : undefined,
         );
         const stamp = Date.now();
         if (hit) {
@@ -1345,6 +1462,9 @@ export function useWorkoutMutations({
     handleCopyWorkoutToToday,
     handleDeleteExerciseRecord,
     handleStartScheduledSession,
+    enterPlanEditing,
+    discardPlanEditing,
+    planMode: planDraftKey !== null,
     startWorkoutGuarded,
     resumeWorkout,
     pendingScrollToPicker,

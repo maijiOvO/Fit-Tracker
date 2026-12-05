@@ -3,11 +3,10 @@
  */
 import React, { useEffect, useState } from 'react';
 import { Calendar, Target } from 'lucide-react';
-import { Goal, Language } from '../../types';
+import { Goal, Language, ScheduledWorkout } from '../../types';
 import { translations } from '../../translations';
 import GoalsTab from './GoalsTab';
 import ScheduleView from './ScheduleView';
-import type { PlanPickerHost } from './ScheduleEditorModal';
 import { storage } from '../../services/appStorage';
 
 type PlanSubView = 'schedule' | 'goals';
@@ -20,8 +19,8 @@ interface PlanTabProps {
   onAddGoal: () => void;
   onEditGoal: (goal: Goal) => void;
   onStartScheduledSession: (scheduleId: string) => void;
-  /** 计划编辑器选动作弹层用的 App 层弹窗 */
-  planPickerHost: PlanPickerHost;
+  /** 排计划：打开训练页的计划模式（新建传 null 和选中的那天） */
+  onEditPlan: (schedule: ScheduledWorkout | null, date: string) => void;
 }
 
 const PlanTab: React.FC<PlanTabProps> = ({
@@ -30,7 +29,7 @@ const PlanTab: React.FC<PlanTabProps> = ({
   onAddGoal,
   onEditGoal,
   onStartScheduledSession,
-  planPickerHost,
+  onEditPlan,
 }) => {
   const [subView, setSubView] = useState<PlanSubView>(() => {
     const v = storage.getItem(STORAGE_KEY);
@@ -86,7 +85,7 @@ const PlanTab: React.FC<PlanTabProps> = ({
           lang={lang}
           unit={unit}
           onStartScheduledSession={onStartScheduledSession}
-          pickerHost={planPickerHost}
+          onEditPlan={onEditPlan}
         />
       ) : (
         <GoalsTab lang={lang} onAddGoal={onAddGoal} onEditGoal={onEditGoal} />

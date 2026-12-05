@@ -55,7 +55,8 @@ import { ExercisePickerSheet, type NewExercisePreset } from './ExercisePickerShe
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { altCombosByName, type LastHit } from '../utils/prefillSource';
 import { isBackdated } from '../utils/sessionDate';
-import { isToday, monthDay } from '../utils/dateUtils';
+import { isToday, localYmd, monthDay } from '../utils/dateUtils';
+import { planDateIso } from '../utils/planBench';
 import { isTypingTarget, nextKeyboardGuess } from '../utils/keyboardGuess';
 import { BodyPartPicker, isPartTitle, partTitleFor } from './BodyPartPicker';
 import { useCardReorder } from '../hooks/useCardReorder';
@@ -139,6 +140,11 @@ export interface NewWorkoutTabProps {
    * 命中时不再问「今天练哪里」，并把焦点交给标题输入框。
    */
   partPrechosenId?: string | null;
+  /**
+   * 排计划（给了就是计划模式，这时 editingWorkoutId 是计划工作台的 id）：放弃这次没保存的改动。
+   * 计划模式下组都是打算做的：点组号只选中、加的组保持待做、卡头只写排了几组、不给力竭键；日期用能选将来的日期框，馆那一格放「放弃」。
+   */
+  onDiscardPlan?: () => void;
 }
 
 export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
@@ -179,13 +185,16 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   onFlashDone,
   onMoveCard,
   partPrechosenId = null,
+  onDiscardPlan,
 }) => {
+  const planMode = !!onDiscardPlan;
   const isCn = lang === Language.CN;  const { signedLoadOf, liftKey } = useExercisePrefs();
   const { workouts } = useWorkoutContext();
   // 训练中改过日期的场（补录）：和编辑旧训练一样，只看那一场之前的
   const backdated = !editingWorkoutId && isBackdated(currentWorkout);
   // 补加旧训练 / 补录：选动作列表只看那一场之前的（交替搭配、行上的「上次」和点行铺的底稿同一个范围，审查 C102）
-  const historyBefore = editingWorkoutId || backdated ? currentWorkout.date : undefined;
+  // 排计划不算：计划在将来，历史全都看
+  const historyBefore = (editingWorkoutId && !planMode) || backdated ? currentWorkout.date : undefined;
   // 选动作列表里的交替搭配：范围和点行时带搭档的一样（跳过这一场自己）
   const altCombos = useMemo(
     () => (pickerOpen ? altCombosByName(workouts, resolveName, liftKey, currentWorkout.id || undefined, historyBefore) : undefined),
@@ -356,6 +365,12 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
    */
   const tapSetNum = (r: RowRef) => {
     if (r.setId === selectedSetId) return;
+    // 排计划：点组号只选中这一组（给底部操作条），不记做完
+    if (planMode) {
+      haptic(H.tap);
+      setPickedSetId(r.setId);
+      return;
+    }
     const res = editingWorkoutId ? tapSetNumEditing(exs, r) : tapSetNumPure(exs, r);
     if (res.outcome === 'noop') return;
     haptic(H.tap);
@@ -418,8 +433,8 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
         // 力竭是当日这一组的事实，不跟着抄；touched / 跳过 / 先后号同理。
         // 递减档照抄（2026-10-15 用户定：和普通组一样继承；不做那档就删掉），换新 id、去掉改过标记。
         const newId = `${Date.now()}`;
-        // 编辑旧训练时加的组是补记做过的（审查 B3）：直接按做完，不用再点一下组号；新训练照旧从待做开始
-        const asDone = !!editingWorkoutId;
+        // 编辑旧训练时加的组是补记做过的（审查 B3）：直接按做完，不用再点一下组号；新训练、排计划照旧从待做开始
+        const asDone = !!editingWorkoutId && !planMode;
         const newSet: SetLog = lastSet
           ? (() => {
               // 只抄值、只抄开着的记录项（setValues.copyValues）：关掉的次数 / 重量不再藏在新组里入册（上架审查 gap-2#2）；
@@ -573,6 +588,9 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     'h-11 w-full inline-flex items-center justify-center rounded-card bg-card/60 border border-divider text-secondary hover:text-primary active:scale-press-sm transition-ui';
   // 今天只给日历图标；编辑旧训练或补录到别的日子写日期文字，那时第一列按文字撑宽（只有这时两行左列不齐）
   const dateIsIcon = !editingWorkoutId && isToday(new Date(currentWorkout.date));
+  const dateText = isCn
+    ? new Date(currentWorkout.date).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric', weekday: 'short' })
+    : monthDay(new Date(currentWorkout.date), false);
   // 四列：返回 / 日期 · 标题 / 馆 · 备注 / 单位 · 结束 / 撤销重做；第四列 = 两个 44px 键加一道间距
   const headCols = `${dateIsIcon ? 'grid-cols-[44px_minmax(0,1fr)_52px_98px]' : 'grid-cols-[auto_minmax(0,1fr)_52px_98px]'} sm:grid-cols-[auto_minmax(0,1fr)_64px_130px]`;
 
@@ -581,6 +599,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     saveStatus === 'saving' ? (editingWorkoutId ? (isCn ? '保存中' : 'Saving') : isCn ? '结束中' : 'Ending')
     : saveStatus === 'saved' ? (isCn ? '已结束' : 'Ended')
     : saveStatus === 'error' ? (isCn ? '失败' : 'Failed')
+    : planMode ? (isCn ? '保存计划' : 'Save plan')
     : editingWorkoutId ? (isCn ? '保存修改' : 'Save') : isCn ? '结束训练' : 'End workout';
 
   return (
@@ -613,8 +632,9 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
               onChange={e =>
                 setCurrentWorkout({ ...currentWorkout, title: e.target.value })
               }
-              placeholder={translations.trainingTitlePlaceholder[lang]}
+              placeholder={planMode ? (isCn ? '如：上肢日' : 'e.g. Upper body day') : translations.trainingTitlePlaceholder[lang]}
               enterKeyHint="done"
+              data-testid="workout-title-input"
             />
           </NameEdit>
           <button
@@ -669,7 +689,23 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
 
         <div className={`grid ${headCols} items-center gap-2.5 text-small text-secondary`}>
           {/* 训练中也能改：忘了记、回头补录就把这场挪到那天（补录不新开首页入口，D2）。今天只给图标 */}
-          {currentWorkout.id ? (
+          {planMode ? (
+            // 排计划：原生日期框盖在这一格上，能选将来的日子（DateTimePicker 只回答「什么时候练的」，将来的点不了）
+            <label className={`${headChip} relative whitespace-nowrap px-3`}>
+              {dateText}
+              <input
+                type="date"
+                className="absolute inset-0 h-full w-full opacity-0"
+                value={localYmd(new Date(currentWorkout.date))}
+                onChange={e => {
+                  const ymd = e.target.value;
+                  if (ymd) setCurrentWorkout(w => ({ ...w, date: planDateIso(ymd) }));
+                }}
+                aria-label={isCn ? '计划日期' : 'Plan date'}
+                data-testid="schedule-date-input"
+              />
+            </label>
+          ) : currentWorkout.id ? (
             <button
               type="button"
               onClick={onChangeDate}
@@ -678,15 +714,24 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
               aria-label={isCn ? '修改训练日期' : 'Change workout date'}
               data-testid="workout-date-button"
             >
-              {dateIsIcon
-                ? <CalendarDays size={18} strokeWidth={1.75} />
-                : isCn
-                  ? new Date(currentWorkout.date).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric', weekday: 'short' })
-                  : monthDay(new Date(currentWorkout.date), false)}
+              {dateIsIcon ? <CalendarDays size={18} strokeWidth={1.75} /> : dateText}
             </button>
           ) : <span />}
           {/* §12.11 场地：占第二列，馆名太长就截断 */}
-          {onChangeGym ? (
+          {onDiscardPlan ? (
+            // 排计划没有馆：这一格放「放弃修改」（返回键是留着草稿、下次接着排）。没改动时空着
+            hasUnsavedChanges ? (
+              <button
+                type="button"
+                onClick={onDiscardPlan}
+                className={`${headChip} whitespace-nowrap px-3`}
+                aria-label={isCn ? '放弃修改' : 'Discard changes'}
+                data-testid="plan-discard"
+              >
+                {isCn ? '放弃' : 'Discard'}
+              </button>
+            ) : <span />
+          ) : onChangeGym ? (
             <button
               type="button"
               onClick={onChangeGym}
@@ -717,7 +762,11 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
 
         {/* 编辑旧训练写明「编辑训练」（保存语义和训练中不一样）、改过了亮「已修改」；本机存不进时的警示也在这。都没有时整行不占位 */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label [&>*]:whitespace-nowrap empty:hidden">
-          {editingWorkoutId && <span className="font-bold text-tertiary">{isCn ? '编辑训练' : 'Edit workout'}</span>}
+          {editingWorkoutId && (
+            <span className="font-bold text-tertiary" data-testid={planMode ? 'plan-editor' : undefined}>
+              {planMode ? (isCn ? '训练计划' : 'Workout plan') : isCn ? '编辑训练' : 'Edit workout'}
+            </span>
+          )}
           {/* 只在草稿和原样真不一样时亮；新训练每一下都已自动保存，不挂这个 */}
           {editingWorkoutId && hasUnsavedChanges && (
             <span className="inline-flex items-center gap-1 text-warning" data-testid="edit-dirty">
@@ -874,6 +923,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                 onMovePointer={cardFn('movePointer', movePointer)}
                 selectedSetId={selectedSetId}
                 onNumTap={cardFn('tapSetNum', tapSetNum)}
+                plan={planMode}
                 onSetUpdate={cardFn('updateSet', updateSet)}
                 onRemoveSet={cardFn('removeSet', removeSet)}
                 onRemoveSubSet={cardFn('removeSubSet', removeSubSet)}
@@ -922,6 +972,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
               onMovePointer={cardFn('movePointer', movePointer)}
               selectedSetId={selectedSetId}
               onNumTap={cardFn(at('numTap'), (setId: string) => tapSetNum({ exId: ex.id, setId }))}
+              plan={planMode}
               signed={isSigned(ex)}
               gym={currentWorkout.gym}
               // 场上三张及以上：先问和哪一张（不相邻的也能直接组，审查 A8；最后一张也有）；只有两张就直接和下一张
@@ -1026,9 +1077,10 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
         )}
         <div className="max-w-2xl mx-auto flex items-center gap-3 px-4 py-3">
           <span className="text-xs font-semibold text-secondary whitespace-nowrap tabular-nums">
-            {exerciseCount} {isCn ? '动作' : 'ex.'} · {setCount}
-            {plannedCount > setCount && <span className="text-tertiary">/{plannedCount}</span>}
-            {isCn ? ' 组' : ` ${plural(plannedCount > setCount ? plannedCount : setCount, 'set')}`}
+            {/* 排计划没有「做完几组」，只写排了几组 */}
+            {exerciseCount} {isCn ? '动作' : 'ex.'} · {planMode ? plannedCount : setCount}
+            {!planMode && plannedCount > setCount && <span className="text-tertiary">/{plannedCount}</span>}
+            {isCn ? ' 组' : ` ${plural(planMode || plannedCount > setCount ? plannedCount : setCount, 'set')}`}
           </span>
           <button
             type="button"

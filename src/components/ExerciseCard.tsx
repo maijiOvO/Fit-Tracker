@@ -110,6 +110,8 @@ interface ExerciseCardProps {
   selectedSetId?: string | null;
   /** 点组号（选中 / 做完 / 退回由工作台判） */
   onNumTap?: (setId: string) => void;
+  /** 排计划：卡头不写几点做的、做完几组和容量（都还没发生），只写排了几组；组行不给力竭键 */
+  plan?: boolean;
   /** 带正负的负荷（变体第二层）：这张卡按「辅助负、自重 0、负重正」记 */
   signed?: boolean;
   /** 刊头「第 N 个」：按卡算（交替组算一张） */
@@ -161,6 +163,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   onMovePointer,
   selectedSetId = null,
   onNumTap,
+  plan = false,
   signed = false,
   cardNo,
   prPool,
@@ -496,7 +499,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
               {variantName || (isCn ? '标准' : 'Standard')}
             </button>
           )}
-            {exercise.exerciseTime &&
+            {!plan && exercise.exerciseTime &&
               (onOpenExerciseTime ? (
                 <button
                   type="button"
@@ -531,11 +534,11 @@ export const ExerciseCard = React.memo(function ExerciseCard({
           )}
           <span className="ml-auto font-mono text-label text-tertiary tabular-nums whitespace-nowrap">
             {isCn ? `第${cardNo ?? exIdx + 1}个` : `#${cardNo ?? exIdx + 1}`} ·{' '}
-            <span className="text-primary font-semibold">{realSetCount}</span>
-            {ghostSetCount > 0 && <span className="text-tertiary">/{plannedCount}</span>}
+            <span className="text-primary font-semibold">{plan ? plannedCount : realSetCount}</span>
+            {!plan && ghostSetCount > 0 && <span className="text-tertiary">/{plannedCount}</span>}
             {/* 有分母时按分母定单复数（"1/4 sets"），没分母时还按原来的分子 */}
-            {isCn ? '组' : ` ${plural(ghostSetCount > 0 ? plannedCount : realSetCount, 'set')}`} ·{' '}
-            {formatVolume(totalVolumeKg(exercise), unit)}
+            {isCn ? '组' : ` ${plural(plan || ghostSetCount > 0 ? plannedCount : realSetCount, 'set')}`}
+            {!plan && <> · {formatVolume(totalVolumeKg(exercise), unit)}</>}
           </span>
         </div>
         {lastSession && lastOpen && (
@@ -625,7 +628,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
         })}
         {/* 力竭列的表头。给它一个列名而不是留空——这一列是全行唯一
             没有数字、也没有图标语义的控件，不写字就没人知道那个「竭」能点。 */}
-        <span className="text-center">{isCn ? '竭' : 'F'}</span>
+        <span className="text-center">{plan ? '' : isCn ? '竭' : 'F'}</span>
         <span />
       </div>
 
@@ -655,6 +658,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
               // 书签落在第 k 条缝 → 它正下方那一行是第 k 组（下标 k）
               selected={selectedSetId === String(set.id)}
               onNumTap={onNumTap ? () => onNumTap(String(set.id)) : undefined}
+              noFailure={plan}
               signed={signed ? { sign: s => carrySign(exercise, s) } : undefined}
               onDurationClick={() => handleDurationClick(setIdx)}
               loadKind={loadKind}

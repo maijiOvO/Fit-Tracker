@@ -94,6 +94,8 @@ interface SetCapsuleProps {
   unit: string;
   lang: Language;
   readOnly?: boolean;
+  /** 排计划：不给力竭键（力竭是当日的事实，不进计划，utils/planBench） */
+  noFailure?: boolean;
   onUpdate: (updates: Partial<SetLog>) => void;
   onRemove: () => void;
   onDurationClick?: () => void;
@@ -167,6 +169,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   unit: shownUnit,
   lang,
   readOnly = false,
+  noFailure = false,
   onUpdate,
   onRemove,
   onDurationClick,
@@ -655,7 +658,9 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
             再点一次取消。§5.7 两档触感：标记＝确认感，取消＝点击感。
             字形用正文字体（原来的印章体子集里没有「竭」，印章体已于 2026-10-22 退役），
             而且印章字体留给印章本身，别稀释掉 PR 那一处仪式。 */}
-        {!readOnly ? (
+        {noFailure ? (
+          <span />
+        ) : !readOnly ? (
           <button
             type="button"
             onClick={() => {

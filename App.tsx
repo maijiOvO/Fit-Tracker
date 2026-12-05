@@ -58,7 +58,6 @@ import TabNavigation from './src/components/TabNavigation';
 import { bodyPartTagFor } from './src/components/BodyPartPicker';
 import { NewWorkoutTab } from './src/components/NewWorkoutTab';
 import { DateTimePicker } from './src/components/DateTimePicker';
-import type { PlanPickerHost } from './src/components/ScheduleEditorModal';
 import type { NewExercisePreset } from './src/components/ExercisePickerSheet';
 import { AppHeader } from './src/components/AppHeader';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
@@ -220,7 +219,7 @@ const AppWithAuthShell: React.FC = () => {
    * 新建动作弹窗建好的动作交给谁：null＝加进当前训练；计划编辑器的选动作弹层打开它时放自己的回调（加进计划）；
    * 'library'＝从「动作库与标签」建的，只进动作库（审查 Cm2：原来传空回调，弹窗副标题说成「加入计划」）。
    */
-  const createdExerciseTargetRef = useRef<((ex: ExerciseDefinition) => void) | 'library' | null>(null);
+  const createdExerciseTargetRef = useRef<'library' | null>(null);
 
   // ============== 训练页「添加动作」弹层 ==============
   /** 首选项「动作库与标签 ›」打开的那一个：只管动作库，一打开就是整理态 */
@@ -334,6 +333,9 @@ const AppWithAuthShell: React.FC = () => {
     handleCopyWorkoutToToday: prepareCopyToToday,
     handleDeleteExerciseRecord,
     handleStartScheduledSession: prepareScheduledSession,
+    enterPlanEditing,
+    discardPlanEditing,
+    planMode,
     startWorkoutGuarded,
     resumeWorkout,
     pendingScrollToPicker,
@@ -1056,15 +1058,11 @@ const AppWithAuthShell: React.FC = () => {
     return names.length ? names.join(' ⇄ ') : null;
   }, [currentWorkout.exercises, pickerTargetGroup, prefs.resolveName]);
 
-  /** 新建 / 恢复出来的动作：交给计划编辑器（它打开的弹窗），否则加进当前训练 */
+  /** 新建 / 恢复出来的动作：从动作库（整理态）建的只进库，否则加进工作台上这一场（排计划时就是进计划） */
   const deliverCreatedExercise = (ex: ExerciseDefinition) => {
     const target = createdExerciseTargetRef.current;
     createdExerciseTargetRef.current = null;
     if (target === 'library') return;
-    if (target) {
-      target(ex);
-      return;
-    }
     // 从交替组「添加动作」弹层里新建 / 按名恢复的，照样进这个组（上架审查 C101）；弹层关着时 pickerTargetGroup 可能是上一次的残留
     const altGroup = pickerSheetOpen ? pickerTargetGroup : null;
     // 热身栏里新建的直接进热身区（同从热身栏点现成的动作）
@@ -1089,10 +1087,10 @@ const AppWithAuthShell: React.FC = () => {
   const openCreateCustomExerciseModal = useCallback(
     (
       prefilledName?: string,
-      onCreated?: ((ex: ExerciseDefinition) => void) | 'library',
+      target?: 'library',
       preset?: NewExercisePreset,
     ) => {
-      createdExerciseTargetRef.current = onCreated ?? null;
+      createdExerciseTargetRef.current = target ?? null;
       setNewExerciseName(prefilledName?.trim() || '');
       setNewExerciseBodyPart(preset?.bodyPart ?? '');
       setNewExerciseEquip({ equipment: preset?.equipment ?? '' });
@@ -1105,17 +1103,6 @@ const AppWithAuthShell: React.FC = () => {
       setShowAddExerciseModal(true);
     },
     [],
-  );
-
-  /** 计划编辑器里的选动作弹层：弹窗和训练页弹层共用，新建动作改加进计划 */
-  const planPickerHost = useMemo<PlanPickerHost>(
-    () => ({
-      onCreateCustomExercise: (prefilledName, onCreated, preset) => openCreateCustomExerciseModal(prefilledName, onCreated, preset),
-      onDeleteExercise: id => prefs.deleteLibraryExercise(id),
-      onOpenNote: name => setNoteModalData({ name, note: prefs.exerciseNotes[name] || '' }),
-      onOpenMetrics: name => setShowMetricModal({ name }),
-    }),
-    [openCreateCustomExerciseModal, prefs],
   );
 
   // =========================================================
@@ -1369,10 +1356,14 @@ const AppWithAuthShell: React.FC = () => {
             onOpenTimePicker={openTimePicker}
             lastSessionFor={lastSessionFor}
             prPoolFor={prPoolFor}
-            onOpenExerciseTime={exId => {
-              const ex = currentWorkout.exercises?.find(e => e.id === exId);
-              setShowTimePickerModal({ exerciseId: exId, currentTime: ex?.exerciseTime });
-            }}
+            onOpenExerciseTime={
+              planMode
+                ? undefined
+                : exId => {
+                    const ex = currentWorkout.exercises?.find(e => e.id === exId);
+                    setShowTimePickerModal({ exerciseId: exId, currentTime: ex?.exerciseTime });
+                  }
+            }
             onToggleNote={(name, gymKey) =>
               setNoteModalData({
                 name,
@@ -1386,7 +1377,9 @@ const AppWithAuthShell: React.FC = () => {
             onOpenMetricModal={(name, exIdx, focus) => setShowMetricModal({ name, exIdx, focus })}
             metricSlot={showMetricModal?.exIdx != null ? { exIdx: showMetricModal.exIdx, el: metricGymSlot } : null}
             onChangeDate={() => setShowWorkoutDatePicker(true)}
-            onChangeGym={() => setShowGymPicker(true)}
+            // 排计划：计划不属于哪个馆、动作也没有「几点做的」，这两处不给入口
+            onChangeGym={planMode ? undefined : () => setShowGymPicker(true)}
+            onDiscardPlan={planMode ? discardPlanEditing : undefined}
             onDeleteExerciseFromSession={exIdx => {
               const remaining = (currentWorkout.exercises ?? []).filter((_, i) => i !== exIdx);
               /**
@@ -1438,7 +1431,7 @@ const AppWithAuthShell: React.FC = () => {
                 setShowEditGoalModal(true);
               }}
               onStartScheduledSession={handleStartScheduledSession}
-              planPickerHost={planPickerHost}
+              onEditPlan={enterPlanEditing}
             />
           </Suspense>
         )}
@@ -1489,9 +1482,9 @@ const AppWithAuthShell: React.FC = () => {
             sessionAdded={0}
             onPickExercise={() => {}}
             onCreateCustomExercise={(name, preset) => openCreateCustomExerciseModal(name, 'library', preset)}
-            onDeleteExercise={planPickerHost.onDeleteExercise}
-            onOpenNote={planPickerHost.onOpenNote}
-            onOpenMetrics={planPickerHost.onOpenMetrics}
+            onDeleteExercise={id => prefs.deleteLibraryExercise(id)}
+            onOpenNote={name => setNoteModalData({ name, note: prefs.exerciseNotes[name] || '' })}
+            onOpenMetrics={name => setShowMetricModal({ name })}
           />
         </Suspense>,
         document.body,

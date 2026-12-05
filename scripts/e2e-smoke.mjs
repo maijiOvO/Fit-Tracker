@@ -327,7 +327,8 @@ const MAIN_STEPS = [
   // 落下的那场训练是时间线那条的靶子（finishedWorkoutId）
   ['plan-to-linked-workout', ['cold-load'], H],
   ['timeline-ops', ['plan-to-linked-workout'], H],
-  ['workout-log-sets', ['cold-load'], H],
+  // 卧推的底稿（三行待做）抄的是计划那一场记下的 3 × 10
+  ['workout-log-sets', ['plan-to-linked-workout'], H],
   // 全局撤销 / 重做（services/undoJournal.ts）：一下一步，撤销结束训练回到工作台
   ['global-undo', ['cold-load'], H],
   // 配重片刻度轨：只有轨能竖拖、一档一片；重量再大插销也画得出来
@@ -1275,8 +1276,8 @@ const SEEDED = {
     return `workout ${latest.id} kept (${w.exercises.length} exercise)`;
   },
 
-  // plan-picker-legacy-library / plan-target-weight-unit：计划编辑器选动作走训练页同一个弹层 ——
-  // 连续多选、本次加过的再点＝取消、新建动作进计划不进训练；目标重量按当前单位（lbs）填、存 kg；
+  // 排计划走训练页的计划模式：连续选动作、新建动作进计划不进训练；重量按当前单位（lbs）填、存 kg，改过的卡带逐组目标；
+  // 保存的是计划：远端快照的 workouts 里没有计划工作台那一场（往下走到结束训练那条路就会写进去）；
   // 开练底稿按今天的馆就近取整：137 lb 杠铃 → 135（原来的 bug 是把 lb 当 kg 再换一次：135 → 297.62）
   'seeded-plan-target-unit': async ({ page, remoteSnap }) => {
     await page.locator('[data-testid="tab-plan"]').click();
@@ -1284,57 +1285,52 @@ const SEEDED = {
     // 拉取合并进来的计划（种子里只有远端有）不用重开 App 就在日程页上
     await page.locator(`[data-testid="schedule-item-${P_PULLED.id}"]`).waitFor({ state: 'visible', timeout: 3_000 });
     await page.locator('[data-testid="schedule-add-btn"]').click();
-    await page.locator('[data-testid="schedule-editor"]').waitFor({ state: 'visible' });
-    await page.locator('[data-testid="schedule-title-input"]').fill('E2E 计划多选');
-    const rows = page.locator('[data-testid="schedule-exercise-row"]');
-    await page.locator('[data-testid="schedule-pick-library"]').click();
+    const editor = page.locator('[data-testid="plan-editor"]');
+    await editor.waitFor({ state: 'visible' });
+    await page.locator('[data-testid="workout-title-input"]').fill('E2E 计划多选');
+    const card = name => page.locator('.ui-card', { has: page.locator('h3', { hasText: name }) }).first();
+    await page.locator('[data-testid="open-picker-sheet"]').click();
     const sheet = page.locator('[data-testid="picker-sheet"]');
     const search = sheet.locator('input[type="text"]');
     await search.waitFor({ state: 'visible', timeout: 3_000 });
-    // 连点去重只管同一张卡：换一个动作不用等；同一个再点（＝取消）要凑够 450ms。点完等计划行数变了再往下
-    let last = { name: '', at: 0 };
-    const pick = async name => {
-      const n0 = await rows.count();
-      if (name === last.name) await paceFrom(last.at, PICK_DEDUPE_MS);
+    const BENCH = '杠铃平板卧推';
+    for (const name of [BENCH, '哑铃平板卧推']) {
       await search.fill(name);
       await sheet.locator('[data-testid="picker-sheet-exercise"]', { hasText: name }).first().click();
-      last = { name, at: Date.now() };
-      await until(async () => (await rows.count()) !== n0, `picking ${name} to change the plan rows`).catch(() => {});
-    };
-    await pick('杠铃平板卧推');
-    await pick('哑铃平板卧推');
-    if ((await rows.count()) !== 2) throw new Error(`2 picks should add 2 plan rows, got ${await rows.count()}`);
+      await card(name).waitFor({ timeout: 5_000 });
+    }
     const newName = 'E2E计划新动作';
     await search.fill(newName);
     await sheet.getByRole('button', { name: new RegExp(`新建「${newName}」`) }).click();
     const dlg = page.locator('[role="dialog"]').filter({ has: page.locator('input') }).last();
     await dlg.waitFor({ state: 'visible', timeout: 3_000 });
     await dlg.getByRole('button', { name: /^(保存|Save)$/ }).click();
-    await until(async () => (await rows.count()) === 3, 'the created exercise to join the plan').catch(() => {});
-    if (!(await rows.nth(2).locator('[data-testid="schedule-exercise-name"]').inputValue()).includes(newName)) throw new Error('created exercise did not join the plan');
+    await card(newName).waitFor({ timeout: 5_000 });
     await page.locator('[data-testid="picker-done"]').click();
-    await page.locator('[data-testid="schedule-add-exercise"]').click();
-    await rows.nth(3).locator('[data-testid="schedule-exercise-name"]').fill('E2E 手填');
-    await rows.nth(0).locator('[data-testid="schedule-exercise-weight"]').fill('137');
-    await page.locator('[data-testid="schedule-save-btn"]').click();
-    await page.locator('[data-testid="schedule-editor"]').waitFor({ state: 'detached', timeout: 5_000 });
+    await card(BENCH).locator('.ledger-row').first().locator('[data-testid="ledger-field-weight"] input').fill('137');
+    await page.locator('[data-testid="finish-button"]').click();
+    await editor.waitFor({ state: 'detached', timeout: 5_000 });
 
     const item = page.locator('[data-testid^="schedule-item-"]', { hasText: 'E2E 计划多选' }).first();
     await item.waitFor({ state: 'visible', timeout: 5_000 });
     const scheduleId = (await item.getAttribute('data-testid')).replace('schedule-item-', '');
     const snap = await remoteSnap();
     const saved = (snap?.scheduledWorkouts || []).find(s => s.id === scheduleId);
-    const kg = saved?.exercises?.[0]?.targetWeight;
+    const names = (saved?.exercises || []).map(e => e.name);
+    for (const n of [BENCH, '哑铃平板卧推', newName]) if (!names.includes(n)) throw new Error(`plan should keep ${n}, got ${names.join(' | ')}`);
+    const row = saved.exercises.find(e => e.name === BENCH);
+    const kg = row.targetWeight;
     if (!(Math.abs(kg - 137 / LBS) < 0.01)) throw new Error(`targetWeight should be stored as kg (${(137 / LBS).toFixed(2)}), got ${kg}`);
-    if (saved.exercises.length !== 4) throw new Error(`plan should keep 4 exercises, got ${saved.exercises.length}`);
+    if (row.sets?.[0]?.weight !== kg) throw new Error(`an edited card should keep its per-set targets, got ${JSON.stringify(row.sets)}`);
+    if ((snap.workouts || []).some(w => String(w.id).startsWith('plan:'))) throw new Error('the plan bench was saved as a workout');
     if ((snap.workouts || []).some(w => (w.exercises || []).some(e => e.name === newName))) throw new Error('created exercise leaked into a workout');
 
     await page.locator(`[data-testid="schedule-start-${scheduleId}"]`).click();
     await pickStartGym(page);
-    const w0 = await page.locator('.ledger-row').first().locator('[data-testid="ledger-field-weight"] input').inputValue();
+    const w0 = await card(BENCH).locator('.ledger-row').first().locator('[data-testid="ledger-field-weight"] input').inputValue();
     if (Number(w0) !== 135) throw new Error(`plan 137 lb should start snapped to 135 lbs, got ${w0}`);
     await backAndDiscard(page);
-    return `pick 3 / cancel 1 / create 1 → plan · 137 lbs ↔ ${kg.toFixed(2)} kg · start 135`;
+    return `pick 2 / create 1 → plan · 137 lbs ↔ ${kg.toFixed(2)} kg · start 135`;
   },
 
   // 馆档案：新的馆走档案表单（没起名不让存）；公斤片的馆 → 单位切 kg、底稿吸到公斤片；
@@ -1817,25 +1813,38 @@ async function mainFlow(browser, escapedRemoteCalls) {
     });
 
     // 计划 → 开练 → 结束：训练记录带上 fromSchedule.scheduleId，计划标完成并关联到这一场（plan-session-leaks-schedule-id），
-    // 都推到了远端。计划编辑器选动作走训练页同一个弹层（plan-picker-legacy-library）
+    // 都推到了远端
     await s('plan-to-linked-workout', async () => {
       const title = 'E2E_PLAN_' + Date.now();
+      const BENCH = '杠铃平板卧推';
       await page.locator('nav button', { hasText: /训练计划|Plan/ }).click();
       await page.locator('[data-testid="schedule-add-btn"]').click();
-      await page.locator('[data-testid="schedule-editor"]').waitFor({ state: 'visible' });
-      await page.locator('[data-testid="schedule-title-input"]').fill(title);
+      // 排计划就是训练页的计划模式：标题、选动作弹层、保存键都是训练页那一套
+      const editor = page.locator('[data-testid="plan-editor"]');
+      await editor.waitFor({ state: 'visible' });
+      await page.locator('[data-testid="workout-title-input"]').fill(title);
       await page.locator('[data-testid="schedule-date-input"]').fill(new Date().toLocaleDateString('en-CA'));
-      await page.locator('[data-testid="schedule-add-exercise"]').click();
-      await page.locator('[data-testid="schedule-exercise-name"]').first().fill('E2E Bench Press');
-      await page.locator('[data-testid="schedule-pick-library"]').click();
+      await page.locator('[data-testid="open-picker-sheet"]').click();
       const sheet = page.locator('[data-testid="picker-sheet"]');
-      const rows = page.locator('[data-testid="schedule-exercise-row"]');
-      const rows0 = await rows.count();
-      await sheet.locator('[data-testid="picker-sheet-exercise"]').first().click();
-      await until(async () => (await rows.count()) > rows0, 'the picked exercise to join the plan editor');
+      await sheet.locator('input[type="text"]').fill('E2E Bench Press');
+      await sheet.getByRole('button', { name: /新建「E2E Bench Press」|New "E2E Bench Press"/ }).click();
+      const dlg = page.locator('[role="dialog"]').filter({ has: page.locator('input') }).last();
+      await dlg.waitFor({ state: 'visible', timeout: 3_000 });
+      await dlg.getByRole('button', { name: /^(保存|Save)$/ }).click();
+      await page.locator('.ui-card h3', { hasText: 'E2E Bench Press' }).first().waitFor({ timeout: 5_000 });
+      // 再排一个逐组的：卧推 3 组 × 10 次。开练后这三组带着数待做，结束时照样入册 —— 也是 workout-log-sets 要的那份卧推历史
+      await sheet.locator('input[type="text"]').fill(BENCH);
+      await sheet.locator('[data-testid="picker-sheet-exercise"]', { hasText: BENCH }).first().click();
+      const benchCard = page.locator('.ui-card', { has: page.locator('h3', { hasText: BENCH }) }).first();
+      await benchCard.waitFor({ timeout: 5_000 });
       await page.locator('[data-testid="picker-done"]').click();
-      await page.locator('[data-testid="schedule-save-btn"]').click();
-      await page.locator('[data-testid="schedule-editor"]').waitFor({ state: 'detached', timeout: 5_000 });
+      await benchCard.locator('.ledger-row').first().locator('[data-testid="ledger-field-reps"] input').fill('10');
+      for (const n of [2, 3]) {
+        await benchCard.getByRole('button', { name: /^\+?\s*添加组$|Add set/ }).click();
+        await until(async () => (await benchCard.locator('.ledger-row').count()) === n, `set ${n} to join the planned card`);
+      }
+      await page.locator('[data-testid="finish-button"]').click();
+      await editor.waitFor({ state: 'detached', timeout: 5_000 });
       const item = page.locator('[data-testid^="schedule-item-"]', { hasText: title }).first();
       await item.waitFor({ state: 'visible', timeout: 5_000 });
       const scheduleId = (await item.getAttribute('data-testid')).replace('schedule-item-', '');
@@ -1876,6 +1885,8 @@ async function mainFlow(browser, escapedRemoteCalls) {
       if (!w) throw new Error('no workout linked to the schedule on the remote');
       if (!w.finishedAt || w.status !== 'completed') throw new Error(`an edit during the finish write reopened the workout: ${JSON.stringify({ finishedAt: w.finishedAt, status: w.status })}`);
       if (w.exercises[0].sets[0].reps !== 5) throw new Error(`the finished record took an edit made after confirming (reps=${w.exercises[0].sets[0].reps})`);
+      const benchReps = (w.exercises.find(e => e.name === BENCH)?.sets || []).map(x => x.reps);
+      if (benchReps.join() !== '10,10,10') throw new Error(`the plan's per-set targets (3 × 10) should be recorded as planned, got ${JSON.stringify(benchReps)}`);
       if (typeof snap.schemaVersion !== 'number') throw new Error('snapshot.schemaVersion missing');
       const sched = (snap.scheduledWorkouts || []).find(x => x.id === scheduleId);
       if (sched?.status !== 'completed' || sched?.linkedWorkoutId !== w.id) {

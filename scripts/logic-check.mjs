@@ -2319,13 +2319,14 @@ t('编辑草稿槽：对得上原记录且改过才接回；原记录被改 / �
   assert.equal(L.editKey(structuredClone(orig)), row.base);
 });
 
-t('计划编辑器草稿：坏 JSON、单位不对、exercises 不是数组的条目跳过，不抛；写一条不动别的，删到空就移除键', () => {
-  // 防的错：草稿从 localStorage 读回来，一条坏的让计划编辑器打不开，或者把错单位的目标重量当成现在单位的数
-  const ok = { unit: 'kg', title: 't', date: '2026-11-24', exercises: [{ id: 'x', name: '深蹲' }], notes: '' };
+t('计划草稿：坏 JSON、旧弹窗留下的草稿（存的是计划行，不是卡）、exercises 形状不对的条目跳过，不抛；写一条不动别的，删到空就移除键', () => {
+  // 防的错：草稿从 localStorage 读回来直接放上工作台 —— 一条坏的让计划打不开，旧格式的行（没有 sets）放上去训练页直接崩
+  const ok = { v: 2, title: 't', date: '2026-11-24', exercises: [{ id: 'x', name: '深蹲', category: 'STRENGTH', sets: [] }], notes: '' };
   assert.deepEqual(L.PD.parsePlanDrafts('{bad'), {});
   assert.deepEqual(L.PD.parsePlanDrafts(null), {});
   assert.deepEqual(L.PD.parsePlanDrafts('[1]'), {});
-  const got = L.PD.parsePlanDrafts(JSON.stringify({ a: ok, b: { ...ok, unit: 'st' }, c: { ...ok, exercises: 'x' }, d: { ...ok, exercises: [null] }, e: 3 }));
+  const old = { unit: 'kg', title: 't', date: '2026-11-24', exercises: [{ id: 'x', name: '深蹲', targetSets: 3 }], notes: '' };
+  const got = L.PD.parsePlanDrafts(JSON.stringify({ a: ok, b: old, c: { ...ok, exercises: 'x' }, d: { ...ok, exercises: [null] }, e: 3, f: { ...ok, exercises: [{ id: 'x', name: '深蹲' }] } }));
   assert.deepEqual(Object.keys(got), ['a']);
   localStorage.clear();
   L.PD.writePlanDraft('a', ok);
@@ -3904,6 +3905,26 @@ t('有逐组目标的行开练：组数就是计划的、全是待做、id 不�
   assert.equal(new Set(snapped.map(s => s.id)).size, 3);
   assert.equal(lbsOf(snapped[0])[0] % 10, 0, '按这个馆的格子取整');
   assert.equal(snapped[0].subSets[0].prefillRef.plan, true);
+});
+
+// 防：计划编辑沿用编辑旧训练的比较键（只看会入册的组）—— 刚加的没练过的动作只有一行空组，被当成没改，保存键灰着存不了
+t('计划改没改：加一张只有空组的卡、改标题 / 日期 / 备注、拆交替组、挪进热身都算改；底稿标记和 id 变了不算', () => {
+  const w = (over = {}) => ({ id: 'plan:new', title: '', date: L.PB.planDateIso('2026-12-05'), notes: '', exercises: [], ...over });
+  const k = L.PB.planBenchKey;
+  const empty = benchCard('a', '新动作', [benchSet('s0', 0, 0)]);
+  assert.notEqual(k(w({ exercises: [empty] })), k(w()));
+  const two = [benchCard('a', '内收', [benchSet('s0', 40, 12)], { altGroup: 'g' }), benchCard('b', '外展', [benchSet('t0', 40, 12)], { altGroup: 'g' })];
+  const base = k(w({ exercises: two }));
+  assert.equal(k(w({ exercises: two.map((e, i) => ({ ...e, id: `z${i}`, sets: e.sets.map(s => ({ ...s, id: 'q', prefillRef: { kg: 40, unit: 'kg' }, draftAuto: true })) })) })), base);
+  for (const over of [{ title: 'x' }, { notes: 'x' }, { date: L.PB.planDateIso('2026-12-06') }]) assert.notEqual(k(w({ exercises: two, ...over })), base, JSON.stringify(over));
+  assert.notEqual(k(w({ exercises: two.map(({ altGroup: _g, ...e }) => e) })), base, '拆开');
+  assert.notEqual(k(w({ exercises: [{ ...two[0], warm: true }, two[1]] })), base, '挪进热身');
+  // 草稿键：新建 / 已有计划往返
+  const id = L.PB.planBenchId({ id: 'sw_1_a@b', updatedAt: '2026-12-05T10:00:00.000Z' });
+  assert.equal(L.PB.planScheduleIdOf(L.PB.planDraftKeyOf(id)), 'sw_1_a@b');
+  assert.equal(L.PB.planScheduleIdOf(L.PB.planDraftKeyOf(L.PB.planBenchId(null))), null);
+  assert.equal(L.PB.planDraftKeyOf('1796504910953'), null, '普通训练的 id 不是计划工作台');
+  assert.equal(L.PB.planDraftKeyOf(null), null);
 });
 
 console.log(`\nlogic-check: ${n} passed`);

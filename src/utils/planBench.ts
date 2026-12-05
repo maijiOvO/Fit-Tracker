@@ -8,7 +8,7 @@
  * 「改没改」不靠标记：保存时把同一份计划按「都没写目标」重铺一遍（fresh），卡上的值和重铺出来的一样就是没改。
  * 这样草稿、撤销、换做法重铺都不用各自维护一个「动过」的位；隔了几天再打开的草稿，历史已经变了，卡上的旧数自然算成改过的。
  */
-import type { Exercise, ExerciseCategory, ScheduledExercise, SetLog, SubSetLog } from '../../types';
+import type { Exercise, ExerciseCategory, ScheduledExercise, SetLog, SubSetLog, WorkoutSession } from '../../types';
 import { roundPrefill, type ExRounder } from '../hooks/useLoadRounder';
 import { planSummary } from './load';
 import { isValueKey } from './setValues';
@@ -27,6 +27,31 @@ function setValues(s: SetLog): unknown {
 /** 一张卡「排成什么样」的比较键：各组的值和卡上的自重类型。id、底稿标记、登记单位不算 */
 const cardKey = (ex: Pick<Exercise, 'sets' | 'instanceConfig'>): string =>
   JSON.stringify([ex.instanceConfig?.bodyweightMode ?? 'none', (ex.sets ?? []).map(setValues)]);
+
+/**
+ * 计划编辑时工作台那一场的 id：'plan:' + 草稿键（计划 id@它的 updatedAt；新建是 'new'）。
+ * 「在排哪份计划」全从这个 id 读：它跟着编辑态一起进撤销、一起退出，不另存一份会对不上的状态。
+ */
+const PLAN_BENCH = 'plan:';
+export const planBenchId = (schedule: { id: string; updatedAt: string } | null): string =>
+  PLAN_BENCH + (schedule ? `${schedule.id}@${schedule.updatedAt}` : 'new');
+/** 草稿键；不是计划工作台就是 null */
+export const planDraftKeyOf = (benchId: string | null): string | null => (benchId?.startsWith(PLAN_BENCH) ? benchId.slice(PLAN_BENCH.length) : null);
+/** 草稿键对的是哪份计划；新建是 null */
+export const planScheduleIdOf = (draftKey: string): string | null => (draftKey === 'new' ? null : draftKey.slice(0, draftKey.lastIndexOf('@')));
+
+/** 计划的本地日期 'YYYY-MM-DD' → 工作台上那一场的 date（当地正午，哪个时区读回来都是同一天） */
+export const planDateIso = (ymd: string): string => {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(y, m - 1, d, 12).toISOString();
+};
+
+/**
+ * 计划编辑「改没改」的比较键。不用 workbench.editKey：那一把只看会入册的组，计划里的组全是待做，
+ * 刚加的没练过的动作（一行空组）也得算改过，不然保存键一直灰着。
+ */
+export const planBenchKey = (w: WorkoutSession): string =>
+  JSON.stringify([w.title ?? '', w.date, w.notes ?? '', (w.exercises ?? []).map(ex => [ex.name, ex.variantId ?? '', ex.altGroup ?? '', !!ex.warm, cardKey(ex)])]);
 
 /** 工作台上的一组 → 计划里存的样子：只留值。力竭是当日的事实，不进计划（底稿不抄力竭是同一个口径，setValues.copyValues） */
 function planSet(s: SetLog, j: number): SetLog {
