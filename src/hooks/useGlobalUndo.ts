@@ -11,6 +11,8 @@
  *     写回的工作台是当时退出编辑那一刻的样子（可能是空场），进行中那场接回是之后系统做的、不在这一步里（上架审查 C07）。
  */
 import { useEffect, useRef } from 'react';
+import { planDraftKeyOf } from '../utils/planBench';
+import { writePlanDraft } from '../utils/planDrafts';
 import type { WorkoutSession } from '../../types';
 import { undoJournal } from '../../services/undoJournal';
 import { invalidateAppPrefsCache } from '../../services/appPrefs';
@@ -77,7 +79,15 @@ export function useGlobalUndoHost(deps: GlobalUndoDeps): void {
 
       // 不能放进 editMode 的 set 里：写回先写 editMode、后写工作台，在那里接回会看到旧工作台、直接返回
       const em = res.sources.editMode;
-      if (em && (em.to as { id: string | null }).id === null) void restoreInProgress();
+      const emTo = em ? (em.to as { id: string | null }).id : undefined;
+      if (em && emTo === null) void restoreInProgress();
+      // 重做「保存计划 / 模板」：撤销回编辑页那会儿草稿被重新写过，保存已经重做了就把它删掉 ——
+      // 留着的话，下次「安排训练」打开的是这份已经存过的内容，再保存就多一份。只是「返回」被重做的（计划表没动）草稿照留
+      const planKey = em && emTo === null ? planDraftKeyOf((em.from as { id: string | null }).id) : null;
+      if (d === 'redo' && planKey !== null && res.stores.includes('scheduledWorkouts')) writePlanDraft(planKey, null);
+      // 写回之后在编辑态（编辑旧训练 / 排计划）却不在训练页：编辑态只在训练页上有出口，留在别的页是个看不见的状态
+      // （首页「进行中」没了，开练既不替换下来的那场收尾、也不放回）。空的计划台带不过下面那条按动作数的判断
+      if (typeof emTo === 'string' && activeTab !== 'new') goTo('new');
 
       const cw = res.sources.currentWorkout;
       // 工作台从空的变回有一场（撤销结束训练）或换了一场：跳回训练页。别的情况不跳页（2026-10-25 用户定）

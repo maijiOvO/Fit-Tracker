@@ -2019,6 +2019,22 @@ t('拖动到顶 / 到底：落在边界上，已经在边界就原地（不震�
   assert.equal(L.boundDetent(2.5, -2.5, -1, 0, 500), 0);
   assert.equal(L.boundDetent(0, -2.5, -1, 0, 500), 0);
 });
+// 防：时长横拖的档位在 10 分钟分界上走错（10:00 往下掉一整分钟、9:55 甩两档落到 10:05）、不齐的值不先吸档、拖到 0 以下
+t('时长横拖一档：10 分钟以内 5 秒、以上 1 分钟；不在档上先吸到那个方向最近的一档；5 秒档往上停在分界，不到 0 以下', () => {
+  const d = L.SS.durationStep;
+  assert.equal(d(30, 1, 1), 35);
+  assert.equal(d(30, -1, 2), 20);
+  assert.equal(d(32, 1, 1), 35);
+  assert.equal(d(32, -1, 2), 30);
+  assert.equal(d(5, -1, 2), 0);
+  assert.equal(d(0, -1, 1), 0);
+  assert.equal(d(595, 1, 2), 600);
+  assert.equal(d(600, -1, 1), 595);
+  assert.equal(d(600, 1, 1), 660);
+  assert.equal(d(1800, -1, 2), 1680);
+  assert.equal(d(1830, 1, 1), 1860);
+  assert.equal(d(660, -1, 2), 540);
+});
 t('配重片最重一格：± / 拖动到它为止，自动取整吸到它；不在格子上的最重一格按它以下最近的一格算', () => {
   const r = L.makeRounder(pinInfo, 'lbs', { ...lbCtx(5, 12.5), end: 52.5 }, false);
   assert.equal(r.stepToD(47.5, 1), 52.5);
@@ -2322,7 +2338,7 @@ t('编辑草稿槽：对得上原记录且改过才接回；原记录被改 / �
 
 t('计划草稿：坏 JSON、旧弹窗留下的草稿（存的是计划行，不是卡）、exercises 形状不对的条目跳过，不抛；写一条不动别的，删到空就移除键', () => {
   // 防的错：草稿从 localStorage 读回来直接放上工作台 —— 一条坏的让计划打不开，旧格式的行（没有 sets）放上去训练页直接崩
-  const ok = { v: 2, title: 't', date: '2026-11-24', exercises: [{ id: 'x', name: '深蹲', category: 'STRENGTH', sets: [] }], notes: '' };
+  const ok = { v: 3, rev: '', title: 't', date: '2026-11-24', exercises: [{ id: 'x', name: '深蹲', category: 'STRENGTH', sets: [] }], notes: '' };
   assert.deepEqual(L.PD.parsePlanDrafts('{bad'), {});
   assert.deepEqual(L.PD.parsePlanDrafts(null), {});
   assert.deepEqual(L.PD.parsePlanDrafts('[1]'), {});
@@ -2337,6 +2353,34 @@ t('计划草稿：坏 JSON、旧弹窗留下的草稿（存的是计划行，不
   assert.equal(L.PD.readPlanDraft('a'), undefined);
   L.PD.writePlanDraft('new', null);
   assert.equal(localStorage.getItem(L.PD.PLAN_DRAFTS_KEY), null);
+});
+
+// 防：版本里算进了状态 / updatedAt —— 计划卡上点一下「标为已跳过」、或者照计划练完标了完成，没保存的草稿就再也接不回；
+//     版本里漏了内容 —— 别的设备把这份计划改了，本机的旧草稿照样接回来、保存时盖掉那边的改动
+t('计划草稿的版本：只跟内容走（名字、日期、备注、各行）；状态、计划关联、updatedAt 变了不算', () => {
+  const row = { id: 'r0', name: '深蹲', category: 'STRENGTH', variantId: '' };
+  const p = { id: 'sw_1', date: '2026-12-08', title: '腿日', notes: '', exercises: [row], status: 'planned', updatedAt: 'a' };
+  const rev = L.PB.planRev(p);
+  assert.equal(L.PB.planRev({ ...p, status: 'skipped', updatedAt: 'b' }), rev);
+  assert.equal(L.PB.planRev({ ...p, status: 'completed', linkedWorkoutId: 'w1', updatedAt: 'c' }), rev);
+  assert.equal(L.PB.planRev(JSON.parse(JSON.stringify(p))), rev, '存取一趟不变');
+  for (const over of [{ title: '腿' }, { date: '2026-12-09' }, { notes: 'x' }, { exercises: [] }, { exercises: [{ ...row, sets: [{ id: 'p0', weight: 100, reps: 5 }] }] }, { exercises: [row, { ...row, id: 'r1' }] }])
+    assert.notEqual(L.PB.planRev({ ...p, ...over }), rev, JSON.stringify(over));
+});
+
+// 防：清过头 —— 新建到一半的草稿（不对着哪一行）被当成没主的清掉；漏清 —— 删掉的计划 / 模板留下的草稿永远占着存储
+t('清计划草稿：对的那一份、当底的那份模板不在了才清；纯新建的、还在的不动', () => {
+  const d = { v: 3, rev: '', title: '', date: '2026-12-05', exercises: [], notes: '' };
+  localStorage.clear();
+  const keys = ['new', 'tpl:new', 'sw_a', 'tpl:sw_t', 'new+sw_t', 'sw_gone', 'tpl:sw_gone2', 'new+sw_gone2'];
+  for (const k of keys) L.PD.writePlanDraft(k, d);
+  const left = () => keys.filter(k => L.PD.readPlanDraft(k));
+  assert.equal(left().length, keys.length);
+  L.PD.prunePlanDrafts(new Set(['sw_a', 'sw_t']));
+  assert.deepEqual(left(), ['new', 'tpl:new', 'sw_a', 'tpl:sw_t', 'new+sw_t']);
+  L.PD.prunePlanDrafts(new Set());
+  assert.deepEqual(left(), ['new', 'tpl:new']);
+  localStorage.clear();
 });
 
 // ── 忘了结束的训练要真的过期（审查 Fm0）：内容没变的自动落盘不重写、不刷新 updatedAt ──────────
@@ -3919,9 +3963,13 @@ t('计划改没改：加一张只有空组的卡、改标题 / 日期 / 备注�
   assert.equal(k(w({ exercises: two.map((e, i) => ({ ...e, id: `z${i}`, sets: e.sets.map(s => ({ ...s, id: 'q', prefillRef: { kg: 40, unit: 'kg' }, draftAuto: true })) })) })), base);
   for (const over of [{ title: 'x' }, { notes: 'x' }, { date: L.PB.planDateIso('2026-12-06') }]) assert.notEqual(k(w({ exercises: two, ...over })), base, JSON.stringify(over));
   assert.notEqual(k(w({ exercises: two.map(({ altGroup: _g, ...e }) => e) })), base, '拆开');
+  // 交替组只比谁和谁一组：组 id 每次铺卡都换，接回的草稿带着旧 id，不能因此一直算改过
+  assert.equal(k(w({ exercises: two.map(e => ({ ...e, altGroup: 'other' })) })), base, '组 id 换了、分组没变');
+  const four = [...two, ...two.map(e => ({ ...e, id: e.id + '2', altGroup: 'h' }))];
+  assert.notEqual(k(w({ exercises: four.map(e => ({ ...e, altGroup: 'g' })) })), k(w({ exercises: four })), '两组并成一组');
   assert.notEqual(k(w({ exercises: [{ ...two[0], warm: true }, two[1]] })), base, '挪进热身');
   // 草稿键：新建 / 已有计划往返
-  const id = L.PB.planBenchId({ id: 'sw_1_a@b', updatedAt: '2026-12-05T10:00:00.000Z' });
+  const id = L.PB.planBenchId({ id: 'sw_1_a@b', status: 'planned' });
   assert.equal(L.PB.planScheduleIdOf(L.PB.planDraftKeyOf(id)), 'sw_1_a@b');
   assert.equal(L.PB.planScheduleIdOf(L.PB.planDraftKeyOf(L.PB.planBenchId(null))), null);
   assert.equal(L.PB.planDraftKeyOf('1796504910953'), null, '普通训练的 id 不是计划工作台');
@@ -3931,7 +3979,7 @@ t('计划改没改：加一张只有空组的卡、改标题 / 日期 / 备注�
 // 防：从模板排到某天，保存时把那份模板当成要改的那一份写回去（模板变成一份带日期的计划）；编辑模板认不出来，存成排在今天的计划
 t('模板的草稿键：认得出是模板；新建模板、从模板排到某天都是新建，不指向存着的哪一份', () => {
   const key = (s, e) => L.PB.planDraftKeyOf(L.PB.planBenchId(s, e));
-  const tpl = { id: 'sw_9_t', updatedAt: '2026-12-05T10:00:00.000Z', status: 'template' };
+  const tpl = { id: 'sw_9_t', status: 'template' };
   assert.equal(L.PB.planIsTemplate(key(tpl)), true);
   assert.equal(L.PB.planScheduleIdOf(key(tpl)), 'sw_9_t');
   assert.equal(L.PB.planIsTemplate(key(null, { template: true })), true);

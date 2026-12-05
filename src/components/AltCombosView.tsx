@@ -3,7 +3,7 @@
  * 训练里交替做过的会自动出现在这里（hooks/useAltComboCollector）；这里的每一条就是选动作时行下面列的搭配、点行连带的搭档。
  * 删除不问：全局撤销兜底（design-ink-and-paper §12.5）。
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import { ExerciseDefinition, Language } from '../../types';
@@ -69,6 +69,24 @@ const AltCombosView: React.FC<Props> = ({ lang, pickerHost }) => {
     }
     save(p.sig, p.cards);
   };
+
+  // 弹层开着时 App 被切到后台（之后可能被系统回收）：这次选的够成组就先落下来，和关弹层同一条路；
+  // 还不够两个的留在弹层里，回来接着选
+  const closeRef = useRef(closePicker);
+  closeRef.current = closePicker;
+  const committable = !!picking && picking.cards.length >= 2 && picking.cards.length !== picking.kept;
+  useEffect(() => {
+    if (!committable) return;
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') closeRef.current();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onHide);
+    };
+  }, [committable]);
 
   const addedCounts = useMemo(() => {
     const out: Record<string, number> = {};

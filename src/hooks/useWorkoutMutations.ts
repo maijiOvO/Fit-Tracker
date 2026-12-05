@@ -4,7 +4,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Exercise, Language, ScheduledExercise, ScheduledWorkout, SetLog, WorkoutSession } from '../../types';
-import { barePlanRow, benchToPlan, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planCardSets, planDateIso, planDraftKeyOf, planIsTemplate, planScheduleIdOf, type PlanEntry } from '../utils/planBench';
+import { barePlanRow, benchToPlan, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planCardSets, planDateIso, planDraftKeyOf, planIsTemplate, planRev, planScheduleIdOf, type PlanEntry } from '../utils/planBench';
 import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
 import { altCombosFromList } from '../utils/altCombos';
 import { localYmd } from '../utils/dateUtils';
@@ -235,17 +235,19 @@ export function useWorkoutMutations({
     [scheduleCtx],
   );
 
+  /** rev：排计划时，草稿对的那一份（或当底的模板）进来时的内容版本（planBench.planRev）。跟着编辑态一起撤销 */
+  type EditOriginal = { id: string; key: string; rev?: string };
   /**
    * 编辑旧训练：进来时那场的原样（存的是比较键）。工作台上改的是一份深拷贝的草稿，
    * 库里只在「保存修改」时写（edit-history-cannot-discard）；返回＝放弃修改，什么都不写。
    * 深拷贝是因为工作台有些改动仍是原地写对象（set-update-mutates-shared-objects），浅拷贝会连 workouts 里的原场次一起改掉。
    */
-  const editOriginalRef = useRef<{ id: string; key: string } | null>(null);
+  const editOriginalRef = useRef<EditOriginal | null>(null);
 
   // 全局撤销：「在编辑哪一场」跟工作台那一场一起撤（services/undoJournal.ts）。
   // 只撤工作台、不撤这个，会把进行中的那场当成编辑草稿去「保存修改」。
   // stash 一起撤：撤回「进编辑 / 保存修改」时，退出编辑要放回的那场也回到当时的样子
-  type EditMode = { id: string | null; original: { id: string; key: string } | null; stash: WorkoutSession | null };
+  type EditMode = { id: string | null; original: EditOriginal | null; stash: WorkoutSession | null };
   /**
    * 进编辑时被换下工作台的那场进行中训练（上架审查 gap-r3-1#1）：退出编辑时同步放回。
    * 原来先放一场空训练、再异步整表读库接回，空档里点开练会把它顶掉
@@ -288,9 +290,9 @@ export function useWorkoutMutations({
 
   /** 进编辑态，顺序不能换：先设草稿 id 再换工作台，App 的自动落盘 effect 不能先把这份写回库。bySystem 见 replaceWorkbench */
   const enterEditing = useCallback(
-    (id: string, key: string, bench: WorkoutSession, bySystem?: boolean) => {
+    (id: string, key: string, bench: WorkoutSession, bySystem?: boolean, rev?: string) => {
       workoutCtx.setDraftWorkoutId(id);
-      editOriginalRef.current = { id, key };
+      editOriginalRef.current = rev === undefined ? { id, key } : { id, key, rev };
       workoutCtx.replaceWorkbench(bench, bySystem);
       setEditingWorkoutId(id);
       setActiveTab('new');
@@ -311,7 +313,7 @@ export function useWorkoutMutations({
         writePlanDraft(
           planDraftKey,
           hasUnsavedChanges
-            ? { v: 2, title: currentWorkout.title ?? '', date: localYmd(new Date(currentWorkout.date)), notes: currentWorkout.notes ?? '', exercises: currentWorkout.exercises ?? [] }
+            ? { v: 3, rev: orig.rev ?? '', title: currentWorkout.title ?? '', date: localYmd(new Date(currentWorkout.date)), notes: currentWorkout.notes ?? '', exercises: currentWorkout.exercises ?? [] }
             : null,
         );
       return;
@@ -345,9 +347,10 @@ export function useWorkoutMutations({
         if (!row) return;
         const id = (row as { draft?: { id?: unknown } }).draft?.id;
         const hit = resumableEditDraft(row, typeof id === 'string' ? await db.get<WorkoutSession>('workouts', id) : undefined);
-        // 读库这一会儿已经自己进了编辑：不抢
+        // 读库这一会儿已经自己进了编辑：不抢。进的是排计划（它不用这个槽）就把槽留着，下次启动再接；
+        // 删掉的话，那场旧训练没保存的修改就因为启动时点了一下「安排训练」没了
         if (!hit || editOriginalRef.current) {
-          await db.delete('backups', EDIT_DRAFT_ID);
+          if (!hit || planDraftKeyOf(editOriginalRef.current?.id ?? null) === null) await db.delete('backups', EDIT_DRAFT_ID);
           return;
         }
         const prevMode = editModeRef.current;
@@ -363,9 +366,9 @@ export function useWorkoutMutations({
 
   /** 离开编辑态（保存完 / 放弃）：进来前在练的那场同步放回工作台，回到进来前的页面 */
   const exitEditing = useCallback(() => {
-    // effect 也会删；这里直接删，缩短「刚放弃就被杀」草稿又复活的窗口
+    // effect 也会删；这里直接删，缩短「刚放弃就被杀」草稿又复活的窗口。排计划不用这个槽，退出时不碰（见启动接回）
     wroteDraftRef.current = false;
-    void db.delete('backups', EDIT_DRAFT_ID).catch(() => {});
+    if (planDraftKeyOf(editOriginalRef.current?.id ?? null) === null) void db.delete('backups', EDIT_DRAFT_ID).catch(() => {});
     const stash = benchStashRef.current;
     benchStashRef.current = null;
     workoutCtx.setDraftWorkoutId(null);
@@ -433,6 +436,8 @@ export function useWorkoutMutations({
 
   /** savePlan 定义在下面（要用 planCards），结束键这条路在它前面，经这个 ref 调 */
   const savePlanRef = useRef<(draftKey: string) => Promise<void>>(async () => {});
+  /** 保存计划 / 存为模板正在写库：这期间再点一下不再存一份 */
+  const savingPlanRef = useRef(false);
 
   /**
    * 结束训练：标记 finishedAt → 写 DB → 清空 workbench → 跳转
@@ -440,7 +445,16 @@ export function useWorkoutMutations({
   const finishWorkout = useCallback(async () => {
     // 排计划：保存的是计划，不是一场训练。挡在最前面 —— 往下走会把工作台当成一场训练写进 workouts
     if (planDraftKey !== null) {
-      await savePlanRef.current(planDraftKey);
+      // 连点两下：第二下落在第一下写库的空档里，新建的会再存出一份一模一样的。ref 同步挡住，按钮跟着置灰
+      if (savingPlanRef.current) return;
+      savingPlanRef.current = true;
+      setSaveStatus('saving');
+      try {
+        await savePlanRef.current(planDraftKey);
+      } finally {
+        savingPlanRef.current = false;
+        setSaveStatus('idle');
+      }
       return;
     }
     setSaveStatus('saving');
@@ -1028,11 +1042,18 @@ export function useWorkoutMutations({
         notes: schedule?.notes ?? '',
         exercises: schedule ? planCards(schedule.exercises ?? [], undefined, undefined, false) : [],
       };
-      const draft = readPlanDraft(key);
       const from = entry.from;
+      // 草稿对的那一份（或当底的模板）现在的内容版本：进来时定下、跟着编辑态走，草稿里记的就是它。
+      // 草稿开始排之后那一份的内容变过（别的设备改了、模板后来改了）：不接，照现在的样子重新排
+      const rev = schedule ? planRev(schedule) : from ? planRev(from) : '';
+      const kept = readPlanDraft(key);
+      const draft = kept && kept.rev === rev ? kept : undefined;
+      if (kept && !draft) writePlanDraft(key, null);
+      // 「安排训练」新建到一半的草稿换到这次点的那天（日程上点的是哪天就排哪天）；改已有计划、从模板排的草稿留着自己选过的日期
+      const draftDay = schedule || from ? draft?.date : date;
       // 从模板排到某天：比较键仍是空的新计划（一进来就是「已修改」、能直接保存），工作台上是照模板铺的卡
       const start: WorkoutSession = draft
-        ? { ...base, title: draft.title, date: day ? base.date : planDateIso(draft.date), notes: draft.notes, exercises: draft.exercises }
+        ? { ...base, title: draft.title, date: day ? base.date : planDateIso(draftDay ?? draft.date), notes: draft.notes, exercises: draft.exercises }
         : from
           ? { ...base, title: from.title ?? '', notes: from.notes ?? '', exercises: planCards(from.exercises ?? [], undefined, undefined, false) }
           : base;
@@ -1040,7 +1061,7 @@ export function useWorkoutMutations({
       if (!editingWorkoutId && hasDoneSets(currentWorkout)) {
         toast(isCn ? '进行中的训练已暂存，排完计划后接回' : 'Your workout in progress is saved; it comes back after planning', 'info');
       }
-      enterEditing(id, planBenchKey(base), start);
+      enterEditing(id, planBenchKey(base), start, undefined, rev);
     },
     [currentWorkout, editingWorkoutId, enterEditing, isCn, planCards, toast, workoutCtx],
   );
@@ -1115,12 +1136,23 @@ export function useWorkoutMutations({
         toast(isCn ? '里面没有动作，没有存' : 'Nothing to save: no exercises', 'info');
         return;
       }
+      const tpl = newTemplate('plan' in from ? from.plan : { title: w?.title }, rows, newPlanId(), new Date().toISOString());
+      // 同一份东西再点一次存为模板（按钮点完原地不动）：已经有一模一样的就不再建
+      const same = planRev(tpl);
+      if (scheduleCtx.templates.some(t => planRev(t) === same)) {
+        toast(isCn ? '已经有一份一样的模板了' : 'There is already an identical template', 'info');
+        return;
+      }
+      if (savingPlanRef.current) return;
+      savingPlanRef.current = true;
       try {
-        await scheduleCtx.addSchedule(newTemplate('plan' in from ? from.plan : { title: w?.title }, rows, newPlanId(), new Date().toISOString()));
+        await scheduleCtx.addSchedule(tpl);
       } catch (err) {
         // 写失败 db.ts 已经提示过（reportWrite）
         console.error('[useWorkoutMutations] 存为模板失败:', err);
         return;
+      } finally {
+        savingPlanRef.current = false;
       }
       toast(isCn ? '已存为模板，在「计划 › 模板」里' : 'Saved as a template (Plan › Templates)', 'success');
     },

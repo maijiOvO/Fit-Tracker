@@ -1287,7 +1287,12 @@ const SEEDED = {
   // 排计划走训练页的计划模式：连续选动作、新建动作进计划不进训练；重量按当前单位（lbs）填、存 kg，改过的卡带逐组目标；
   // 保存的是计划：远端快照的 workouts 里没有计划工作台那一场（往下走到结束训练那条路就会写进去）；
   // 开练底稿按今天的馆就近取整：137 lb 杠铃 → 135（原来的 bug 是把 lb 当 kg 再换一次：135 → 297.62）
-  'seeded-plan-target-unit': async ({ page, remoteSnap }) => {
+  'seeded-plan-target-unit': async ({ page, remoteSnap, startWorkout, addExercise }) => {
+    // 先留一场在练的（加了动作、一组没做）：下面排计划时它被换下工作台，排到一半进程被杀，它得还在
+    await startWorkout();
+    await addExercise('哑铃弯举');
+    await page.getByLabel(/^返回$|^Back$/).first().click();
+    await page.locator('[data-testid="in-progress"]').waitFor({ state: 'visible', timeout: 3_000 });
     await page.locator('[data-testid="tab-plan"]').click();
     await page.locator('[data-testid="plan-subview-schedule"]').click();
     // 拉取合并进来的计划（种子里只有远端有）不用重开 App 就在日程页上
@@ -1295,6 +1300,14 @@ const SEEDED = {
     await page.locator('[data-testid="schedule-add-btn"]').click();
     const editor = page.locator('[data-testid="plan-editor"]');
     await editor.waitFor({ state: 'visible' });
+    // 空的计划页按返回、再按顶栏撤销：撤销把编辑态写回来了，人得回到计划页上。留在日程页的话编辑态看不见也出不去，
+    // 首页「进行中」跟着没了（换下来的那场既不收尾也不放回）。跳页接在撤销之后的 App 层，下层测不到
+    await page.getByLabel(/^返回$|^Back$/).first().click();
+    await editor.waitFor({ state: 'detached', timeout: 3_000 });
+    await page.locator('[data-testid="global-undo"]').last().click();
+    await editor.waitFor({ state: 'visible', timeout: 3_000 }).catch(() => {
+      throw new Error('undo after leaving an empty plan page left plan mode on without showing the page');
+    });
     await page.locator('[data-testid="workout-title-input"]').fill('E2E 计划多选');
     const card = name => page.locator('.ui-card', { has: page.locator('h3', { hasText: name }) }).first();
     await page.locator('[data-testid="open-picker-sheet"]').click();
@@ -1316,13 +1329,39 @@ const SEEDED = {
     await card(newName).waitFor({ timeout: 5_000 });
     await page.locator('[data-testid="picker-done"]').click();
     await card(BENCH).locator('.ledger-row').first().locator('[data-testid="ledger-field-weight"] input').fill('137');
-    await page.locator('[data-testid="finish-button"]').click();
+    // 排到一半进程被杀（收不到 pagehide / visibilitychange）：重开后在练的那场还在首页「进行中」，
+    // 再点「安排训练」接回没保存的草稿（名字、动作、改过的数）。草稿改动即存、换下来的那场不被草稿顶掉，跨工作台和计划两个模块，下层测不到
+    await page.evaluate(() => (window.__simulateKill = true));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('html[data-fitlog-boot="done"]').waitFor({ state: 'attached', timeout: 15_000 });
+    await page.locator('[data-testid="in-progress"]').waitFor({ state: 'visible', timeout: 5_000 }).catch(() => {
+      throw new Error('the workout in progress was lost when the app was killed while planning');
+    });
+    await page.locator('[data-testid="tab-plan"]').click();
+    await page.locator('[data-testid="schedule-add-btn"]').click();
+    await editor.waitFor({ state: 'visible' });
+    const titleBack = await page.locator('[data-testid="workout-title-input"]').inputValue();
+    if (titleBack !== 'E2E 计划多选') throw new Error(`the unsaved plan draft did not come back after a kill, title = ${JSON.stringify(titleBack)}`);
+    await card(newName).waitFor({ timeout: 3_000 });
+    const weightBack = await card(BENCH).locator('.ledger-row').first().locator('[data-testid="ledger-field-weight"] input').inputValue();
+    if (weightBack !== '137') throw new Error(`the plan draft came back without the edited weight, got ${weightBack}`);
+    // 连点两下保存：第二下落在第一下写库的空档里，不能再存出一份一模一样的（存为模板同理）
+    await page.locator('[data-testid="finish-button"]').dblclick();
     await editor.waitFor({ state: 'detached', timeout: 5_000 });
 
     const item = page.locator('[data-testid^="schedule-item-"]', { hasText: 'E2E 计划多选' }).first();
     await item.waitFor({ state: 'visible', timeout: 5_000 });
     const scheduleId = (await item.getAttribute('data-testid')).replace('schedule-item-', '');
+    const saveTpl = page.locator(`[data-testid="schedule-save-template-${scheduleId}"]`);
+    await saveTpl.dblclick();
+    // 过一会儿再点一次（按钮点完原地不动）：已经有一份一样的，不再建
+    await page.locator('[data-testid="plan-subview-templates"]').click();
+    await page.locator('[data-testid="template-item"]', { hasText: 'E2E 计划多选' }).waitFor({ timeout: 3_000 });
+    await page.locator('[data-testid="plan-subview-schedule"]').click();
+    await saveTpl.click();
     const snap = await remoteSnap();
+    const twins = (snap?.scheduledWorkouts || []).filter(s => s.title === 'E2E 计划多选').map(s => s.status);
+    if (twins.sort().join() !== 'planned,template') throw new Error(`double taps should leave one plan and one template, got ${twins.join()}`);
     const saved = (snap?.scheduledWorkouts || []).find(s => s.id === scheduleId);
     const names = (saved?.exercises || []).map(e => e.name);
     for (const n of [BENCH, '哑铃平板卧推', newName]) if (!names.includes(n)) throw new Error(`plan should keep ${n}, got ${names.join(' | ')}`);
@@ -1570,7 +1609,7 @@ const SEEDED = {
 
   // 防三种下层测不到的错：搭配从列表到添加入口的四层传参断掉；点行之后换搭配，把刚带进来的搭档当「本场已有」弄丢；
   // 交替卡的面板改回就地渲染（落进 transform 包装层，被底栏压住）
-  'seeded-alt-combos': async ({ page, startWorkout }) => {
+  'seeded-alt-combos': async ({ page, startWorkout, readLs }) => {
     await startWorkout();
     await page.locator('[data-testid="open-picker-sheet"]').click();
     const sheet = page.locator('[data-testid="picker-sheet"]');
@@ -1619,7 +1658,26 @@ const SEEDED = {
     await page.locator('[data-testid="picker-sheet-close"]').click();
     await page.locator('[data-testid="picker-settle"]').waitFor({ state: 'detached', timeout: 3_000 });
     await backAndDiscard(page);
-    return 'row → latest pair · older combo → replaced with all three · member panel portaled · 左 ⇄ 右 pair keeps both sides';
+
+    // 交替组子页新建：选了两个动作、弹层还开着，App 被切到后台（之后可能被系统回收）—— 这次选的得已经在清单里，不能等关弹层才写
+    await page.locator('[data-testid="tab-plan"]').click();
+    await page.locator('[data-testid="plan-subview-combos"]').click();
+    await page.locator('[data-testid="alt-combo-add"]').click();
+    for (const name of ['杠铃平板卧推', '哑铃平板卧推']) {
+      await sheet.locator('input[type="text"]').fill(name);
+      await sheet.locator('[data-testid="picker-sheet-exercise"]', { hasText: name }).first().click();
+    }
+    const pair = sig => Object.keys(sig ?? {}).filter(k => k.includes('杠铃平板卧推') && k.includes('哑铃平板卧推'));
+    if (pair((await readLs('fitlog_app_prefs'))?.altCombos).length) throw new Error('picks should not be written before the sheet closes or the app hides');
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      delete document.visibilityState;
+    });
+    const kept = (await readLs('fitlog_app_prefs'))?.altCombos;
+    if (pair(kept).length !== 1) throw new Error(`going to the background should save the picked pair, got ${JSON.stringify(Object.keys(kept ?? {}))}`);
+    await page.locator('[data-testid="alt-combo-item"]', { hasText: '杠铃平板卧推' }).locator('[data-testid="alt-combo-delete"]').click();
+    return 'row → latest pair · older combo → replaced with all three · member panel portaled · 左 ⇄ 右 pair keeps both sides · picked pair saved on hide';
   },
 
   // 窄屏顶栏（审查 C46 / i18n-settings#4）：训练页顶栏中间列被撤销列和结束键挤扁、编辑态折行后 ::before 热区盖住上一行、

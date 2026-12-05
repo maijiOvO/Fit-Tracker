@@ -4,6 +4,7 @@ import { db } from '../../services/db';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
 import { recordTombstone } from '../../services/fitlogTombstones';
 import { cleanPlanExercise } from '../utils/load';
+import { prunePlanDrafts } from '../utils/planDrafts';
 
 interface ScheduleContextType {
   /** 排了日子的计划。模板和它们存在同一张表，在这里就分开：日程、首页、计划关联都只看得到这些 */
@@ -24,17 +25,24 @@ export const ScheduleProvider: React.FC<{ children: ReactNode }> = ({ children }
   const schedules = useMemo(() => rows.filter(r => r.status !== 'template'), [rows]);
   const templates = useMemo(() => rows.filter(r => r.status === 'template').sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)), [rows]);
 
-  const refreshFromDb = useCallback(async () => {
+  const readRows = useCallback(async () => {
     const rows = await db.getAll<ScheduledWorkout>('scheduledWorkouts');
     // 从库里读进来这一层规整目标值（上架审查 C77）：存量计划、恢复进来的计划都兜住，开练和计划卡不用再各自防
     const clean = rows.map(r => ({ ...r, exercises: (r.exercises ?? []).map(cleanPlanExercise) }));
     setSchedules(clean.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)));
+    return clean;
   }, []);
+  const refreshFromDb = useCallback(async () => {
+    await readRows();
+  }, [readRows]);
 
   useEffect(() => {
-    // 读不出来由 db.ts 报出去（首页显示「读不出本机数据」），这里只记日志，不留没人接的 rejection
-    refreshFromDb().catch(err => console.error('[ScheduleContext] 读计划失败:', err));
-  }, [refreshFromDb]);
+    // 读不出来由 db.ts 报出去（首页显示「读不出本机数据」），这里只记日志，不留没人接的 rejection。
+    // 启动这一次读完顺手清掉再也打不开的计划草稿；读不出来就不清
+    readRows()
+      .then(rows => prunePlanDrafts(new Set(rows.map(r => r.id))))
+      .catch(err => console.error('[ScheduleContext] 读计划失败:', err));
+  }, [readRows]);
 
   const addSchedule = async (s: ScheduledWorkout) => {
     await db.save('scheduledWorkouts', s);

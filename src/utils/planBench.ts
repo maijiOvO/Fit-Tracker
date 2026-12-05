@@ -37,16 +37,16 @@ export interface PlanEntry {
 
 /**
  * 计划编辑时工作台那一场的 id：'plan:' + 草稿键。草稿键：
- *   - 计划 id@它的 updatedAt：改一份计划；'new'：新建；'new+模板 id'：把模板排到某天；
- *   - 前面带 'tpl:' 的是模板：'tpl:模板 id@updatedAt'、'tpl:new'。
+ *   - 计划 id：改一份计划；'new'：新建；'new+模板 id'：把模板排到某天；
+ *   - 前面带 'tpl:' 的是模板：'tpl:模板 id'、'tpl:new'。
  * 「在排哪一份、是计划还是模板」全从这个 id 读：它跟着编辑态一起进撤销、一起退出，不另存一份会对不上的状态。
+ * 草稿是不是还对得上那一份，看草稿里记的内容版本（planRev），不看键。
  */
 const PLAN_BENCH = 'plan:';
 const TEMPLATE = 'tpl:';
-export const planBenchId = (schedule: Pick<ScheduledWorkout, 'id' | 'updatedAt' | 'status'> | null, entry: { template?: boolean; from?: string } = {}): string =>
-  PLAN_BENCH +
-  ((schedule ? schedule.status === 'template' : entry.template) ? TEMPLATE : '') +
-  (schedule ? `${schedule.id}@${schedule.updatedAt}` : entry.from ? `new+${entry.from}` : 'new');
+const SEEDED = 'new+';
+export const planBenchId = (schedule: Pick<ScheduledWorkout, 'id' | 'status'> | null, entry: { template?: boolean; from?: string } = {}): string =>
+  PLAN_BENCH + ((schedule ? schedule.status === 'template' : entry.template) ? TEMPLATE : '') + (schedule ? schedule.id : entry.from ? SEEDED + entry.from : 'new');
 /** 草稿键；不是计划工作台就是 null */
 export const planDraftKeyOf = (benchId: string | null): string | null => (benchId?.startsWith(PLAN_BENCH) ? benchId.slice(PLAN_BENCH.length) : null);
 /** 排的是模板 */
@@ -54,8 +54,24 @@ export const planIsTemplate = (draftKey: string): boolean => draftKey.startsWith
 /** 草稿键对的是存着的哪一份；新建是 null —— 从模板排出来的也是新建，保存不能写回那份模板 */
 export const planScheduleIdOf = (draftKey: string): string | null => {
   const k = planIsTemplate(draftKey) ? draftKey.slice(TEMPLATE.length) : draftKey;
-  return k === 'new' || k.startsWith('new+') ? null : k.slice(0, k.lastIndexOf('@'));
+  return k === 'new' || k.startsWith(SEEDED) ? null : k;
 };
+/** 这份草稿离不开的那一行（在改的那一份，或者当底的那份模板）：那一行没了，草稿就再也打不开；纯新建是 null */
+export const planDraftRowOf = (draftKey: string): string | null => {
+  const k = planIsTemplate(draftKey) ? draftKey.slice(TEMPLATE.length) : draftKey;
+  return k === 'new' ? null : k.startsWith(SEEDED) ? k.slice(SEEDED.length) : k;
+};
+
+/**
+ * 一份计划 / 模板的内容版本：名字、日期、备注、各行。草稿记着开始排时的版本，再进来对不上（别的设备改过、撤销改回去了）就不接。
+ * 状态、计划关联、updatedAt 不算：标成跳过、开练完成之后，没保存的草稿还接得回（原来键里带 updatedAt，这些操作一做草稿就再也打不开）。
+ */
+export function planRev(s: Pick<ScheduledWorkout, 'title' | 'date' | 'notes' | 'exercises'>): string {
+  const text = JSON.stringify([s.title ?? '', s.date, s.notes ?? '', s.exercises ?? []]);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return `${text.length}.${(h >>> 0).toString(36)}`;
+}
 
 export const newPlanId = (): string => `sw_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 /** 计划 / 模板的部位不单独勾选，由各行的部位聚合 */
@@ -90,8 +106,12 @@ export const planDateIso = (ymd: string): string => {
  * 计划编辑「改没改」的比较键。不用 workbench.editKey：那一把只看会入册的组，计划里的组全是待做，
  * 刚加的没练过的动作（一行空组）也得算改过，不然保存键一直灰着。
  */
-export const planBenchKey = (w: WorkoutSession): string =>
-  JSON.stringify([w.title ?? '', w.date, w.notes ?? '', (w.exercises ?? []).map(ex => [ex.name, ex.variantId ?? '', ex.altGroup ?? '', !!ex.warm, cardKey(ex)])]);
+export const planBenchKey = (w: WorkoutSession): string => {
+  // 交替组只比「谁和谁一组」：组 id 每次铺卡都是新的，接回的草稿带着旧 id，照 id 比的话改回原样也一直算改过
+  const groups = new Map<string, number>();
+  const groupNo = (g?: string) => (g ? (groups.get(g) ?? groups.set(g, groups.size + 1).get(g)!) : 0);
+  return JSON.stringify([w.title ?? '', w.date, w.notes ?? '', (w.exercises ?? []).map(ex => [ex.name, ex.variantId ?? '', groupNo(ex.altGroup), !!ex.warm, cardKey(ex)])]);
+};
 
 /** 工作台上的一组 → 计划里存的样子：只留值。力竭是当日的事实，不进计划（底稿不抄力竭是同一个口径，setValues.copyValues） */
 function planSet(s: SetLog, j: number): SetLog {
