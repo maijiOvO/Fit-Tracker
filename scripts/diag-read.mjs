@@ -48,6 +48,7 @@ for (const { at, msg } of lines) {
     continue;
   }
   if (msg === 'pause touch-open') openAtPause = true;
+  if (msg === 'touch closed at pause') openAtPause = 'closed';
   if (msg.startsWith('pause')) paused = true;
   if (!cur) continue;
   let m;
@@ -119,7 +120,8 @@ function judge(s, next) {
     // 窗口截图（2026-12-01 起的包）：单色占比 ≥ SNAP_UNI 当作整屏没内容；阈值按真机正常页面的 uni 再校
     const flat = s.snaps.filter(x => x.uni >= SNAP_UNI);
     if (flat.length) why.push(`窗口截图 ${flat.length}/${s.snaps.length} 张几乎单色（${flat.map(x => `${x.at} ${x.uni}% ${x.dom}`).join('，')}）`);
-    const bad = s.snaps.filter(x => x.err);
+    // 恢复瞬间那张（snap -）窗口多半还没有 surface，截不到是常态，不算
+    const bad = s.snaps.filter(x => x.err && x.at !== '-');
     if (bad.length) why.push(`窗口截图 ${bad.length} 张没截到（${bad.map(x => `${x.at} ${x.err}`).join('，')}；err=3 没数据 / 4 窗口无效）`);
     for (const h of s.heals) {
       const after = s.snaps[h.next];
@@ -127,7 +129,7 @@ function judge(s, next) {
       why.push(`自动重画（${h.how}）：${res}`);
     }
     if (s.vols) why.push(`你按了 ${s.vols} 次音量键标记灰屏`);
-    if (s.openAtPause) why.push('上次进后台时手指还按着、没收到抬起 / 取消');
+    if (s.openAtPause) why.push(s.openAtPause === 'closed' ? '上次进后台时手指还按着，原生层当场补了取消' : '上次进后台时手指还按着、没收到抬起 / 取消');
     if (next?.kind === 'cold') why.push('这段之后没有正常进后台，下一条就是冷启动');
   }
   if (s.events.some(e => /^(render gone|terminate|recreate)/.test(e))) why.push('渲染进程被结束 / 重建');
@@ -150,13 +152,14 @@ for (const s of segs) s.events = s.events.map(e => e.replace(/reason=(\d+)/, (_,
 
 const fmt = s => {
   const rtts = s.probes.map(p => p.rtt);
+  const unis = s.snaps.filter(x => !x.err).map(x => x.uni);
   const last = s.probes.at(-1);
   const parts = [
     s.at.slice(5, 19),
     ({ cold: "冷启动", resume: "回前台", refocus: "焦点回来" })[s.kind],
     s.kind !== "cold" ? (s.noFrame ? '无帧' : s.frame === null ? '帧?' : `帧 ${s.frame}ms`) : '',
     s.sent ? `探测 ${s.probes.length}/${s.sent} 往返≤${rtts.length ? Math.max(...rtts) : '-'}ms` : '',
-    s.snaps.length ? `截图 ${s.snaps.length} 张 单色占比 ${Math.min(...s.snaps.filter(x => !x.err).map(x => x.uni))}–${Math.max(...s.snaps.filter(x => !x.err).map(x => x.uni))}%` : '',
+    unis.length ? `截图 ${unis.length} 张 单色占比 ${Math.min(...unis)}–${Math.max(...unis)}%` : '',
     s.touchSent ? `补探出帧 ${s.touchFrames.length}/${s.touchSent}` : '',
     last ? `${last.v ?? '?'} 中心=${last.c ?? '?'}${last.fx ? ` fixed=${last.fx}` : ''}` : '',
     // 抬起 / 取消、网页计数是 2026-11-30 起的包才记的，旧日志不显示，免得「抬 0」被误读成没收尾

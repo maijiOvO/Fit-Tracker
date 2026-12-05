@@ -15,6 +15,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.PixelCopy;
@@ -35,8 +36,11 @@ public class MainActivity extends BridgeActivity {
     /**
      * 锁屏回来整屏发灰的看门狗（上架审查 C93）。
      *
-     * 现象：练到一半锁屏，解锁后整屏灰、点不动，有时十来秒自己恢复，有时要清后台。深色模式下灰的正是原生窗口的底色，
-     * 也就是网页那层没在画（小米会在后台用 cgroup 冻结主进程和渲染进程，解冻后渲染进程没及时出帧）。根因没在真机上取到证。
+     * 现象：练到一半锁屏，解锁后整屏灰，点一下屏幕才恢复。灰的是原生窗口的底色（深色模式 #303030），也就是 WebView 没画进窗口。
+     * 真机取到三次（2026-12-01 20:49、12-04 20:03、12-04 20:45，HyperOS 3 / WebView 158）：网页照常出帧、回话，窗口截图整片底色，
+     * invalidate 和藏显 WebView 都救不回，下一次手指按下的瞬间恢复。12-04 两次的前一次进后台都是手指还按着、窗口先停了，
+     * 拖动事件被系统丢掉、抬起变成取消才送到；为什么这样 WebView 回来就不画，没查到。对策见 closeTouch / heal。
+     * 另一种没取到证的可能：小米在后台用 cgroup 冻结渲染进程，解冻后不出帧 —— 下面的看门狗防的是这种。
      * 做法：回前台后第一次拿到焦点时向 WebView 要一帧（postVisualStateCallback），6 秒没回话就结束渲染进程，
      * onRenderProcessGone 里重建 Activity —— 页面冷加载，进行中的训练从本机库接回（services/workbenchPersist）。
      * 防误救：只在回前台后第一次拿到焦点时上弦，以及回前台 2 分钟内焦点被系统浮层抢走又拿回来时（冷启动首屏、平时下拉通知栏不算；
@@ -71,15 +75,16 @@ public class MainActivity extends BridgeActivity {
     private static final int SNAP_W = 48;
     private static final int SNAP_H = 106;
     /**
-     * 自救：回前台头 HEAL_WINDOW_MS 内截图单色占比 ≥ FLAT_UNI（和 scripts/diag-read.mjs 的 SNAP_UNI 同一个数），就逼窗口重画，
-     * 最多 HEAL_MAX 次、一次比一次重，每次之后 HEAL_CHECK_MS 再截一张看救没救回来。
-     * 灰屏只在「fitlog 里锁屏、解锁直接回 fitlog」时出现：解锁是把锁屏层移开、直接露出底下的窗口，不像切 App 那样等首帧；
-     * 怀疑 WebView 在锁屏后面恢复时以为自己看不见、没把网页画进窗口，之后又没人触发重画。
+     * 自救：回前台头 HEAL_WINDOW_MS 内截图单色占比 ≥ FLAT_UNI（和 scripts/diag-read.mjs 的 SNAP_UNI 同一个数），就按 heal() 的三档依次试，
+     * 两档之间至少隔 HEAL_CHECK_MS、中间截一张看上一档救没救回来，日志里才分得清是哪一档起的作用。
      */
     private static final int FLAT_UNI = 97;
     private static final long HEAL_WINDOW_MS = 3000;
-    private static final int HEAL_MAX = 2;
+    private static final int HEAL_MAX = 3;
     private static final long HEAL_CHECK_MS = 300;
+    /** 整页不透明度抖一下再还原：页面没变化时渲染进程不会交新帧，这样逼它交一帧 */
+    private static final String REPAINT_JS = "(function(){var s=document.documentElement.style,o=s.opacity;s.opacity='0.999';"
+        + "requestAnimationFrame(function(){requestAnimationFrame(function(){s.opacity=o})})})()";
     /** 静态的：recreate 之后也记得 */
     private static long lastRescueAt = -COOLDOWN_MS;
     private static long lastRecreateAt = -COOLDOWN_MS;
@@ -125,8 +130,9 @@ public class MainActivity extends BridgeActivity {
     /** 截图回调和像素统计放这条线程，不占主线程 */
     private HandlerThread snapThread;
     private Handler snapHandler;
-    /** 本次回前台已经自救了几次 */
+    /** 本次回前台已经自救了几次、上一次是什么时候 */
     private int healN = 0;
+    private long lastHealAt = 0;
     /** 手指按下了还没收到 UP / CANCEL：锁屏那一刻要是还开着，记一笔（怀疑没收尾的触摸把 WebView 的输入卡住） */
     private boolean touchOpen = false;
 
@@ -214,8 +220,9 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onPause() {
-        super.onPause();
         DiagLog.log(touchOpen ? "pause touch-open" : "pause");
+        if (touchOpen) closeTouch();
+        super.onPause();
         wasPaused = true;
         disarm();
         episodeAt = 0;
@@ -281,6 +288,20 @@ public class MainActivity extends BridgeActivity {
         return super.dispatchTouchEvent(ev);
     }
 
+    /**
+     * 进后台时手指还按着：趁窗口还没停，先给整棵视图树发一个取消，把 WebView 手里这次触摸收掉。
+     * 不收的话窗口先停，后面的移动被系统丢掉、抬起变成取消才送到，12-04 两次灰屏前都是这样（见类注释）。
+     * 之后真的移动 / 抬起到了也找不到接收的视图，WebView 不会再收到。
+     */
+    private void closeTouch() {
+        long t = SystemClock.uptimeMillis();
+        MotionEvent ev = MotionEvent.obtain(t, t, MotionEvent.ACTION_CANCEL, 0, 0, 0);
+        ev.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        getWindow().superDispatchTouchEvent(ev);
+        ev.recycle();
+        DiagLog.log("touch closed at pause");
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent ev) {
         int k = ev.getKeyCode();
@@ -331,6 +352,7 @@ public class MainActivity extends BridgeActivity {
         probeSeq++;
         probeN = 0;
         healN = 0;
+        lastHealAt = 0;
         scheduleProbe(wv, probeSeq, 1);
         final int seq = probeSeq;
         for (long d : SNAP_EARLY_MS) {
@@ -421,20 +443,37 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    /** 第 1 次只 invalidate；第 2 次把 WebView 藏一下再显示，让它重新认一遍自己可见（WebView 按可见性决定画不画） */
+    /**
+     * 三档，一次比一次重：
+     * 1 tap —— 往 WebView 左上角送一组按下 + 取消。真机上三次灰屏都是手指按下的瞬间恢复，这一档照着它做；取消不会变成点击。
+     * 2 jsframe —— 让页面交一帧（REPAINT_JS）。
+     * 3 wvresume —— WebView 走一遍 onPause / onResume，网页会收到一次 hidden → visible。
+     * 手指正按着时不试：真的触摸自己就能救，再送一组假的会搅乱这次手势。
+     * invalidate 和藏显 WebView 试过两次都没用（12-04），不再试。
+     */
     private void heal(int seq) {
-        if (seq != probeSeq || episodeAt == 0 || healN >= HEAL_MAX || bridge == null) return;
+        long now = SystemClock.uptimeMillis();
+        if (seq != probeSeq || episodeAt == 0 || healN >= HEAL_MAX || touchOpen || bridge == null) return;
+        if (healN > 0 && now - lastHealAt < HEAL_CHECK_MS) return;
         final WebView wv = bridge.getWebView();
         if (wv == null) return;
         healN++;
+        lastHealAt = now;
         if (healN == 1) {
-            DiagLog.log("heal 1 invalidate");
-            wv.invalidate();
-            getWindow().getDecorView().invalidate();
+            DiagLog.log("heal 1 tap");
+            for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_CANCEL}) {
+                MotionEvent ev = MotionEvent.obtain(now, now, action, 1f, 1f, 0);
+                ev.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                wv.dispatchTouchEvent(ev);
+                ev.recycle();
+            }
+        } else if (healN == 2) {
+            DiagLog.log("heal 2 jsframe");
+            wv.evaluateJavascript(REPAINT_JS, null);
         } else {
-            DiagLog.log("heal 2 toggle");
-            wv.setVisibility(android.view.View.INVISIBLE);
-            wv.setVisibility(android.view.View.VISIBLE);
+            DiagLog.log("heal 3 wvresume");
+            wv.onPause();
+            wv.onResume();
         }
         handler.postDelayed(() -> {
             if (seq == probeSeq && episodeAt != 0) snap();
