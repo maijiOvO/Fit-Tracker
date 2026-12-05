@@ -99,7 +99,7 @@ const groupOf = (hit: LastHit) => hit.workout.exercises.filter(e => e.altGroup =
  * 只算同组还有别的成员、且这个动作有做完的组的。不分馆；成员按 workbench.memberKeys 认 —— 不同名的搭档关系跟馆和做法无关，
  * 同名的（§12.10 左右分记）带做法：[左,右] 和 [左,中] 是两种搭配，mates 写「哑铃弯举（右）」（审查 gap-4#2）。
  * labelOf：调用方传 liftKey。
- * 2026-11-10 用户指出：123 交替之后做了一次 13，下次想按 123 就带不出来，所以全列出来给选动作列表用。
+ * 选动作列表和连带搭档读的是交替组清单（utils/altCombos）；这里只剩旧计划行推交替组在用（findLastAltGroup → planRowPicks）。
  */
 export function altCombosByName(
   workouts: WorkoutSession[],
