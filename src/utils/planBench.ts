@@ -1,0 +1,83 @@
+/**
+ * 计划 ⇄ 工作台。计划编辑页就是训练页（useWorkoutMutations 的计划模式借用工作台），卡片和计划行在这里互相转。
+ *
+ * 计划行存两种（types.ScheduledExercise）：
+ *   - 排计划时改过的卡：存逐组目标（sets），开练照它铺；
+ *   - 没改的卡：只存「排了这个动作」（名字、做法、交替组、热身），开练按当时最近一次的记录铺 ——
+ *     周日排好、周三又练了一次，周五开练拿到的是周三的数。
+ * 「改没改」不靠标记：保存时把同一份计划按「都没写目标」重铺一遍（fresh），卡上的值和重铺出来的一样就是没改。
+ * 这样草稿、撤销、换做法重铺都不用各自维护一个「动过」的位；隔了几天再打开的草稿，历史已经变了，卡上的旧数自然算成改过的。
+ */
+import type { Exercise, ExerciseCategory, ScheduledExercise, SetLog, SubSetLog } from '../../types';
+import { roundPrefill, type ExRounder } from '../hooks/useLoadRounder';
+import { planSummary } from './load';
+import { isValueKey } from './setValues';
+import { stripWorkbenchSet } from './workbench';
+
+/** 一组里算「排了什么」的东西：非零的值、单位、正负号；递减档的重量 / 次数 / 正负号 */
+function setValues(s: SetLog): unknown {
+  const rec = s as unknown as Record<string, unknown>;
+  const vals = Object.keys(rec)
+    .filter(k => (isValueKey(k) || k === 'timeUnit' || k === 'distanceUnit' || k === 'bodyweightMode') && !!rec[k])
+    .sort()
+    .map(k => [k, rec[k]]);
+  return [vals, (s.subSets ?? []).map(sub => [sub.weight || 0, sub.reps || 0, sub.bodyweightMode ?? ''])];
+}
+
+/** 一张卡「排成什么样」的比较键：各组的值和卡上的自重类型。id、底稿标记、登记单位不算 */
+const cardKey = (ex: Pick<Exercise, 'sets' | 'instanceConfig'>): string =>
+  JSON.stringify([ex.instanceConfig?.bodyweightMode ?? 'none', (ex.sets ?? []).map(setValues)]);
+
+/** 工作台上的一组 → 计划里存的样子：只留值。力竭是当日的事实，不进计划（底稿不抄力竭是同一个口径，setValues.copyValues） */
+function planSet(s: SetLog, j: number): SetLog {
+  const { ghost: _g, fromGhost: _fg, touched: _t, toFailure: _tf, subSets, ...rest } = stripWorkbenchSet(s);
+  const id = `p${j}`;
+  return {
+    ...rest,
+    id,
+    ...(subSets?.length ? { subSets: subSets.map(({ touched: _st, ...sub }, k): SubSetLog => ({ ...sub, id: `${id}_sub${k}` })) } : {}),
+  };
+}
+
+/**
+ * 工作台上的卡 → 计划行。fresh：同一份计划按「都没写目标」重铺出来的卡（和 cards 一一对应）；
+ * 对不上张数（不该发生）或传 null 时每张都照卡上的存。
+ */
+export function benchToPlan(cards: Exercise[], fresh: Exercise[] | null): ScheduledExercise[] {
+  const base = fresh && fresh.length === cards.length ? fresh : null;
+  return cards.map((ex, i) => {
+    const follows = !!base && cardKey(base[i]) === cardKey(ex);
+    const sets = follows ? null : (ex.sets ?? []).map(planSet);
+    return {
+      id: ex.id,
+      name: ex.name,
+      category: (ex.category || 'STRENGTH') as ExerciseCategory,
+      ...(ex.bodyPart ? { bodyPart: ex.bodyPart } : {}),
+      ...(ex.tags?.length ? { tags: ex.tags } : {}),
+      variantId: ex.variantId ?? '',
+      ...(ex.variantName ? { variantName: ex.variantName } : {}),
+      ...(ex.altGroup ? { altGroup: ex.altGroup } : {}),
+      ...(ex.warm ? { warm: true } : {}),
+      ...(sets ? { sets, ...planSummary(sets), ...(ex.instanceConfig ? { instanceConfig: ex.instanceConfig } : {}) } : {}),
+    };
+  });
+}
+
+/**
+ * 计划行的逐组目标 → 卡上的组：一律待做（点组号才算做完），组数就是计划的，不叠历史底稿。
+ * r：今天这个馆的取整（开练）——就近取整、记成计划来的参考（眉批「计划 x」，切单位从计划的数重算）；
+ * 进编辑页不取整（传 null）：排的是多少就显示多少，存回去不会越存越漂。
+ */
+export function planCardSets(planSets: SetLog[], ex: Exercise, r: ExRounder | null, gym: string | undefined): SetLog[] {
+  const ghosts = planSets.map((s, j): SetLog => {
+    const id = `${ex.id}_p${j}`;
+    return { ...s, id, ghost: true, ...(s.subSets?.length ? { subSets: s.subSets.map((sub, k) => ({ ...sub, id: `${id}_sub${k}` })) } : {}) };
+  });
+  if (!r) return ghosts;
+  const { prefillGym: _pg, ...card } = ex;
+  return roundPrefill(ghosts, card, r, gym).map(s => ({
+    ...s,
+    ...(s.prefillRef ? { prefillRef: { ...s.prefillRef, plan: true } } : {}),
+    ...(s.subSets?.length ? { subSets: s.subSets.map(sub => (sub.prefillRef ? { ...sub, prefillRef: { ...sub.prefillRef, plan: true } } : sub)) } : {}),
+  }));
+}

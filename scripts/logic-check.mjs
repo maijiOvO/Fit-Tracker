@@ -82,6 +82,7 @@ await build({
       "export * as LC from './services/localCensus.ts';",
       "export * as WP from './services/workbenchPersist.ts';",
       "export * as PD from './src/utils/planDrafts.ts';",
+      "export * as PB from './src/utils/planBench.ts';",
       "export * as FR from './services/fitlogRemote.ts';",
       "export * as FB from './services/fitlogBackup.ts';",
       "export * as FS from './services/fitlogSyncScheduler.ts';",
@@ -3822,6 +3823,87 @@ t('热身卡：不进纪录和逐场数据、不算容量；底稿热身只抄�
   assert.deepEqual(last(true, 'w2').exs.map(e => e.id), ['h0'], 'w1 没做热身：跳过它找更早的热身');
   assert.equal(L.findLastIn(ws, n => n, vOf, '绕环', ''), null, '只当热身做过的，加到正式区没有底稿');
   assert.equal(L.findLastIn(ws.slice(1, 2), n => n, vOf, '卧推', '', undefined, undefined, undefined, true), null, '没当热身做过：不借正式组的重量');
+});
+
+// ── 计划 ⇄ 工作台（utils/planBench）：计划编辑页就是训练页，卡片和计划行互相转 ─────────────────
+const benchCard = (id, name, sets, extra = {}) => ({ id, name, category: 'STRENGTH', sets, ...extra });
+const benchSet = (id, weight, reps, extra = {}) => ({ id, weight, reps, ghost: true, ...extra });
+
+// 防：底稿标记（ghost / prefillRef / draftAuto / touched / seq …）跟着计划进库、同步到别的设备，开练时被当成「已经取整过 / 已经动过」
+t('工作台 → 计划行：组上只留值，工作台标记一个不带（递减档一样）；做法没写记成标准，交替组 / 热身跟着卡走', () => {
+  const marks = { prefillRef: { kg: 60, unit: 'kg' }, draftAuto: true, touched: { weight: true }, seq: 3, added: true, want: 61, checkWeight: true, movedKg: 2 };
+  const [row, warm] = L.PB.benchToPlan(
+    [
+      benchCard('a', '卧推', [benchSet('s0', 60, 8, { ...marks, plateUnit: 'kg', subSets: [{ id: 'x', weight: 40, reps: 6, prefillRef: { kg: 40, unit: 'kg' }, draftAuto: true, touched: { reps: true } }] }), benchSet('s1', 60, 6, { toFailure: true })], { altGroup: 'g1', bodyPart: 'subChest', tags: ['tagBarbell'], prefillFrom: '2026-11-01', prefillIds: ['z'], instanceConfig: { bodyweightMode: 'none' } }),
+      benchCard('b', '绕环', [benchSet('t0', 0, 10)], { warm: true, variantId: 'v1', variantName: '左' }),
+    ],
+    null,
+  );
+  assert.deepEqual(row.sets, [
+    { id: 'p0', weight: 60, reps: 8, plateUnit: 'kg', subSets: [{ id: 'p0_sub0', weight: 40, reps: 6 }] },
+    // 力竭是当日的事实，不是排出来的目标：不进计划（和底稿不抄力竭同一个口径）
+    { id: 'p1', weight: 60, reps: 6 },
+  ]);
+  assert.deepEqual([row.variantId, row.altGroup, row.bodyPart, row.tags, row.instanceConfig], ['', 'g1', 'subChest', ['tagBarbell'], { bodyweightMode: 'none' }]);
+  assert.ok(!('prefillFrom' in row) && !('prefillIds' in row) && !('warm' in row));
+  // 摘要给旧客户端和计划卡：组数 + 第一组
+  assert.deepEqual([row.targetSets, row.targetReps, row.targetWeight], [2, 8, 60]);
+  assert.deepEqual([warm.warm, warm.variantId, warm.variantName, warm.targetSets, warm.targetReps, 'targetWeight' in warm], [true, 'v1', '左', 1, 10, false]);
+});
+
+// 防两头：没动过的卡把排计划那天的参考值钉死（开练时不跟最新记录）；动过的卡没存下来（开练时用户的改动没了）
+t('没改的卡不存逐组目标（开练跟当时的历史）；改一个数、删一组、换自重类型都存', () => {
+  const base = () => benchCard('a', '卧推', [benchSet('s0', 60, 8, { prefillRef: { kg: 60, unit: 'kg' }, draftAuto: true }), benchSet('s1', 60, 8)], { instanceConfig: { bodyweightMode: 'none' } });
+  // 重铺出来的那份 id 不一样、标记不一样：只比值
+  const fresh = [benchCard('zz', '卧推', [benchSet('q0', 60, 8), benchSet('q1', 60, 8)], { instanceConfig: { bodyweightMode: 'none' } })];
+  const save = card => L.PB.benchToPlan([card], fresh)[0];
+  const same = save(base());
+  assert.ok(!('sets' in same) && !('targetSets' in same) && !('targetReps' in same) && !('targetWeight' in same) && !('instanceConfig' in same), JSON.stringify(same));
+  assert.equal(same.variantId, '');
+  const edited = base();
+  edited.sets[1] = { ...edited.sets[1], reps: 6, touched: { reps: true } };
+  assert.equal(save(edited).sets.length, 2);
+  assert.deepEqual(save(edited).sets.map(s => s.reps), [8, 6]);
+  const shorter = base();
+  shorter.sets = shorter.sets.slice(0, 1);
+  assert.equal(save(shorter).targetSets, 1);
+  assert.ok(save({ ...base(), instanceConfig: { bodyweightMode: 'assisted' } }).sets, '换了自重类型');
+  // 重铺的张数对不上（不该发生）：全部照卡上的存，不猜
+  assert.ok(L.PB.benchToPlan([base(), base()], fresh).every(r => r.sets));
+});
+
+// 防：旧版客户端只认 target*，它改了组数 / 次数 / 重量后同步回来，新端还照旧的逐组目标铺，用户在手机上改的白改
+t('读计划行：逐组目标的摘要和 target* 对不上（旧客户端改过）就丢掉逐组目标；对得上、形状对才留', () => {
+  const c = pe => L.LD.cleanPlanExercise(pe);
+  const sets = [{ id: 'p0', weight: 60, reps: 8 }, { id: 'p1', weight: 55, reps: 8 }];
+  const row = { id: 'a', name: '卧推', category: 'STRENGTH', variantId: '', sets, ...L.LD.planSummary(sets) };
+  assert.deepEqual(c(row), row);
+  for (const patch of [{ targetSets: 3 }, { targetReps: 10 }, { targetWeight: 62.5 }, { targetWeight: undefined }]) {
+    const got = c({ ...row, ...patch });
+    assert.ok(!('sets' in got), JSON.stringify(patch));
+    assert.equal(got.variantId, '', '做法是行上的，留着');
+  }
+  for (const bad of [[], 'x', [null], [{ id: 'p0', weight: '60', reps: 8 }]]) assert.ok(!('sets' in c({ ...row, sets: bad })), JSON.stringify(bad));
+  // 有氧 / 辅助：摘要里没有重量，两边都没有就算对上
+  const cardio = [{ id: 'p0', weight: 0, reps: 0, duration: 600 }];
+  assert.deepEqual(L.LD.planSummary(cardio), { targetSets: 1 });
+  assert.ok(c({ id: 'r', name: '跑步', category: 'CARDIO', sets: cardio, targetSets: 1 }).sets);
+});
+
+// 防：有逐组目标的行开练时又叠上历史底稿（行数变成上一次的），或铺成做完的组（不点组号就直接入册）
+t('有逐组目标的行开练：组数就是计划的、全是待做、id 不撞；按今天的馆取整并标成计划来的；不取整（进编辑页）时原样', () => {
+  const plan = [{ id: 'p0', weight: 22 * LB, reps: 9, subSets: [{ id: 'p0_sub0', weight: 16.6 * LB, reps: 6 }] }, { id: 'p1', weight: 22 * LB, reps: 8 }, { id: 'p2', weight: 0, reps: 12 }];
+  const card = { ...ex1, id: 'card' };
+  const raw = L.PB.planCardSets(plan, card, null, undefined);
+  assert.deepEqual(raw.map(s => [s.id, s.ghost, s.weight, s.reps]), [['card_p0', true, 22 * LB, 9], ['card_p1', true, 22 * LB, 8], ['card_p2', true, 0, 12]]);
+  assert.equal(raw[0].subSets[0].id, 'card_p0_sub0');
+  assert.ok(raw.every(s => !s.prefillRef));
+  const snapped = L.PB.planCardSets(plan, card, L.makeRounder(pinInfo, 'lbs', lbCtx(10), false), 'G');
+  assert.equal(snapped.length, 3);
+  assert.ok(snapped.every(s => s.ghost && s.prefillRef?.plan === true), '计划来的：切单位从计划的数重算，眉批写「计划 x」');
+  assert.equal(new Set(snapped.map(s => s.id)).size, 3);
+  assert.equal(lbsOf(snapped[0])[0] % 10, 0, '按这个馆的格子取整');
+  assert.equal(snapped[0].subSets[0].prefillRef.plan, true);
 });
 
 console.log(`\nlogic-check: ${n} passed`);

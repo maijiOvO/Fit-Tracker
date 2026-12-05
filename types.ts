@@ -414,9 +414,30 @@ export interface ScheduledExercise {
   bodyPart?: string;
   /** 器材 / 通用 标签集合（取自 EQUIPMENT_TAGS 或自定义 equipment 标签） */
   tags?: string[];
+  /**
+   * 目标组数 / 次数 / 重量（kg）。有 sets 的行上是 sets 的摘要（组数 + 第一组，utils/load.planSummary），给计划卡和只认这三项的旧客户端；
+   * 没有 sets 的行上是旧客户端手填的目标，开练时盖在历史底稿上。
+   */
   targetSets?: number;
   targetReps?: number;
-  targetWeight?: number;         // kg，使用时按 unit 显示
+  targetWeight?: number;
+  /**
+   * 计划编辑页（训练页的计划模式）存的行才有，旧客户端存的行没有：
+   * 做法（'' ＝标准）。没有这个字段的行，做法和交替组开练时从历史里推（prefillSource.planRowPicks）。
+   */
+  variantId?: string;
+  variantName?: string;
+  /** 交替组：同一份计划里值相同的行是一组，开练时换成新的组 id */
+  altGroup?: string;
+  /** 热身卡 */
+  warm?: boolean;
+  /**
+   * 逐组目标：排计划时改过的卡才有（utils/planBench.benchToPlan），开练照它铺成待做的组、按当天的馆取整。
+   * 没有＝只排了这个动作，开练按当时最近一次的记录铺。组上只有值（kg），没有工作台标记。
+   */
+  sets?: SetLog[];
+  /** 跟着 sets 存：这些组的正负号按哪种自重类型读 */
+  instanceConfig?: Exercise['instanceConfig'];
 }
 
 export type ScheduleStatus = 'planned' | 'completed' | 'skipped';

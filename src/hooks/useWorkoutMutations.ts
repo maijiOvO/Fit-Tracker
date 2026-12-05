@@ -3,7 +3,8 @@
  * v3: 移除 draft/completed 分流，简化结束训练逻辑
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Exercise, Language, SetLog, WorkoutSession } from '../../types';
+import { Exercise, Language, ScheduledExercise, SetLog, WorkoutSession } from '../../types';
+import { planCardSets } from '../utils/planBench';
 import { db } from '../../services/db';
 import { recordTombstone } from '../../services/fitlogTombstones';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
@@ -874,6 +875,97 @@ export function useWorkoutMutations({
     [handleDeleteWorkout, isCn, refreshFromDb, toast],
   );
 
+  /**
+   * 计划行铺成工作台上的卡。每个动作和手动添加走同一条路（buildExercise）：上一次的底稿、动作设置里的自重类型、
+   * 有氧第一次加的默认记录项。行有三种（types.ScheduledExercise）：
+   *   - 有逐组目标（sets）：照它铺，不叠历史（planCardSets）；
+   *   - 计划编辑页存的、没写目标的：做法、交替组、热身照行上的，组按当时最近一次的记录；
+   *   - 旧客户端存的（没有 variantId）：做法和交替组从历史里推，target* 写了的盖在底稿上。
+   * 铺出来的组一律待做（第 4 条）：有数的结束时照样入册（willRecord），不做的删掉。
+   */
+  const planCards = useCallback(
+    (plan: ScheduledExercise[], g: string | undefined, gyms?: Record<string, GymProfile>): Exercise[] => {
+      const now = new Date().toISOString();
+      // 旧行的做法和交替组：同名两行对上次的左 / 右，「卧推、深蹲、卧推」不并成一组（审查 gap-4#3）；上次交替做的几个动作这次计划里都有
+      // 就照样排成交替组（planRowPicks 只给对到至少两张旧卡的行），首选项「连带交替搭档」关着就不排。
+      // 做法已经删了就不指定，按上一次（cardSourceFor 退回标准）
+      const picks = planRowPicks(
+        plan.map(pe => pe.name),
+        workouts,
+        resolveName,
+        liftKey,
+        variantIdOf,
+        n => findLast(n, null, undefined, preferGymFor(n, undefined, g)),
+        appPrefsNow().inheritAltGroup,
+      ).map((p, i) => {
+        const pe = plan[i];
+        const pick = pe.variantId !== undefined ? { variantId: pe.variantId, group: pe.altGroup ? `plan|${pe.altGroup}` : undefined } : p;
+        return pick.variantId && !variantsOf(pe.name).some(v => v.id === pick.variantId) ? { ...pick, variantId: undefined } : pick;
+      });
+      const built = plan.map((pe, i) => {
+        const raw = findExerciseDef(pe.name);
+        const def = raw && mergeOverride(raw, exerciseOverrides[raw.id]);
+        const category = pe.category || def?.category || 'STRENGTH';
+        const pick = picks[i];
+        const src = pickSource(pe.name, pick.variantId, undefined, preferGymFor(pe.name, pick.variantId || undefined, g), undefined, pe.warm);
+        // 「第一次加」按不分做法判（审查 cardio-default-metrics）：指定了做法、那个做法没记过，不等于这个动作没记过
+        const initial = seedMetricsOf({ id: def?.id ?? '', category }, pe.name, workouts, resolveName, exerciseMetricConfigs, appPrefsNow().cardioMetrics);
+        if (initial) seedMetricsIfUnset(pe.name, initial);
+        const variant = src.variantId ? { id: src.variantId } : undefined;
+        const meta = { ...(pe.bodyPart ? { bodyPart: pe.bodyPart } : {}), tags: pe.tags ?? [], ...(pe.warm ? { warm: true } : {}) };
+        if (pe.sets?.length) {
+          const blank = buildExercise(src.name, category, null, now, def?.exerciseConfig, variant, g, gyms);
+          const card = { ...blank, ...(pe.instanceConfig ? { instanceConfig: pe.instanceConfig } : {}) };
+          return { ex: { ...card, id: `${card.id}_${i}`, ...meta, sets: planCardSets(pe.sets, card, rounderFor(card, g, undefined, gyms), g) }, group: pick.group };
+        }
+        // 计划里同一项目（名字 + 做法）排了几行：第 k 行抄上一场第 k 张同项目卡（sourceCards）；只有一行就抄那场合起来的全部组。
+        // 不对应的话，没写组数的两行会各铺出全部组
+        const same = plan.filter((x, j) => resolveName(x.name) === resolveName(pe.name) && picks[j].variantId === pick.variantId);
+        const last = src.last ? { ...src.last, exs: sourceCards(src.last, same.indexOf(pe), same.length) } : null;
+        // 和上面 seed 的是同一份：没练过的按第一次的默认（seed 写进状态要等下一次渲染）；配置过的 initial 是 null，按配置
+        const metrics = initial ?? getActiveMetrics(pe.name);
+        const ex = buildExercise(src.name, category, last, now, def?.exerciseConfig, variant, g, gyms);
+        const r = rounderFor(ex, g, undefined, gyms);
+        // 目标重量也按这个馆就近取整；记一份 plan 参考（标「计划 x」，切单位从它重算，不会越换越漂）
+        const planWeight = (kg: number): Partial<SetLog> =>
+          r
+            ? {
+                weight: Math.abs(r.snapKg(kg)),
+                plateUnit: r.unit,
+                prefillRef: { kg, unit: plateUnitOf({ weight: kg }, r.unit), plan: true },
+                draftAuto: true,
+              }
+            : { weight: kg };
+        const n = pe.targetSets && pe.targetSets > 0 ? pe.targetSets : ex.sets.length;
+        const sets = Array.from({ length: n }, (_, j): SetLog => {
+          const src = ex.sets[Math.min(j, ex.sets.length - 1)];
+          const id = `${ex.id}_p${j}`;
+          let row: SetLog = {
+            ...src,
+            id,
+            ghost: true,
+            ...(src.subSets?.length ? { subSets: src.subSets.map((sub, k) => ({ ...sub, id: `${id}_sub${k}` })) } : {}),
+          };
+          // 只写这个动作记着的项：有氧 / 计时动作不记次数，计划里的「次数 10」原来藏进组里入册，出「0 → 10 次」的假 PB（上架审查 gap-5#1）
+          if (pe.targetReps && pe.targetReps > 0 && metrics.includes('reps')) row = { ...row, reps: pe.targetReps };
+          if (pe.targetWeight && pe.targetWeight > 0 && metrics.includes('weight')) row = { ...row, ...planWeight(pe.targetWeight) };
+          return row;
+        });
+        // 交替关系看最近一次交替做的那场（同 addExerciseToWorkout，不走「上一次在组里就用上一次」的按馆捷径）
+        return { ex: { ...ex, id: `${ex.id}_${i}`, ...meta, sets }, group: pick.group };
+      });
+      const ids = new Map<string, string>();
+      return normalizeGroups(
+        built.map(b => {
+          if (!b.group) return b.ex;
+          if (!ids.has(b.group)) ids.set(b.group, newGroupId());
+          return { ...b.ex, altGroup: ids.get(b.group) };
+        }),
+      );
+    },
+    [buildExercise, exerciseMetricConfigs, exerciseOverrides, findExerciseDef, findLast, liftKey, pickSource, preferGymFor, resolveName, rounderFor, seedMetricsIfUnset, variantIdOf, variantsOf, workouts],
+  );
+
   const handleStartScheduledSession = useCallback(
     async (scheduleId: string): Promise<StartPlan | null> => {
       const target = scheduleCtx.schedules.find(s => s.id === scheduleId);
@@ -884,90 +976,12 @@ export function useWorkoutMutations({
       const live = workoutCtx.getLiveWorkbench();
 
       /**
-       * 和 FAB 一样先选馆（App 的 startAtGym），选好再铺（审查 A12）。每个动作和手动添加走同一条路（buildExercise）：
-       * 上一次的底稿、动作设置里的自重类型、有氧第一次加的默认记录项、上次交替做的照样排成交替组；
-       * 计划写了的才盖上去（组数、次数、目标重量），没写的就是上一次的样子。
+       * 和 FAB 一样先选馆（App 的 startAtGym），选好再铺（planCards，审查 A12）。
        * fromSchedule 开练时就记在这场上：App 被回收、接回来再结束，计划照样标完成。
        */
       const make: StartMaker = (gym, gyms) => {
         const empty = workoutCtx.createNewWorkout();
         const g = gym ?? empty.gym;
-        const now = new Date().toISOString();
-        const inheritAlt = appPrefsNow().inheritAltGroup;
-        const plan = target.exercises || [];
-        // 每行的做法和交替组从历史里推（计划行不记做法）：同名两行对上次的左 / 右，「卧推、深蹲、卧推」不并成一组（审查 gap-4#3）。
-        // 推出来的做法已经删了就不指定，按上一次（cardSourceFor 退回标准）
-        const vids = planRowPicks(
-          plan.map(pe => pe.name),
-          workouts,
-          resolveName,
-          liftKey,
-          variantIdOf,
-          n => findLast(n, null, undefined, preferGymFor(n, undefined, g)),
-          inheritAlt,
-        ).map((p, i) => (p.variantId && !variantsOf(plan[i].name).some(v => v.id === p.variantId) ? { ...p, variantId: undefined } : p));
-        const built = plan.map((pe, i) => {
-          const raw = findExerciseDef(pe.name);
-          const def = raw && mergeOverride(raw, exerciseOverrides[raw.id]);
-          const category = pe.category || def?.category || 'STRENGTH';
-          const pick = vids[i];
-          const src = pickSource(pe.name, pick.variantId, undefined, preferGymFor(pe.name, pick.variantId || undefined, g));
-          // 计划里同一项目（名字 + 推出来的做法）排了几行：第 k 行抄上一场第 k 张同项目卡（sourceCards）；只有一行就抄那场合起来的全部组。
-          // 不对应的话，没写组数的两行会各铺出全部组
-          const same = plan.filter((x, j) => resolveName(x.name) === resolveName(pe.name) && vids[j].variantId === pick.variantId);
-          const last = src.last ? { ...src.last, exs: sourceCards(src.last, same.indexOf(pe), same.length) } : null;
-          // 「第一次加」按不分做法判（审查 cardio-default-metrics）：指定了做法、那个做法没记过，不等于这个动作没记过
-          const initial = seedMetricsOf({ id: def?.id ?? '', category }, pe.name, workouts, resolveName, exerciseMetricConfigs, appPrefsNow().cardioMetrics);
-          if (initial) seedMetricsIfUnset(pe.name, initial);
-          // 和上面 seed 的是同一份：没练过的按第一次的默认（seed 写进状态要等下一次渲染）；配置过的 initial 是 null，按配置
-          const metrics = initial ?? getActiveMetrics(pe.name);
-          const ex = buildExercise(src.name, category, last, now, def?.exerciseConfig, src.variantId ? { id: src.variantId } : undefined, g, gyms);
-          const r = rounderFor(ex, g, undefined, gyms);
-          // 计划里的目标重量也按这个馆就近取整；记一份 plan 参考（标「计划 x」，切单位从它重算，不会越换越漂）
-          const planWeight = (kg: number): Partial<SetLog> =>
-            r
-              ? {
-                  weight: Math.abs(r.snapKg(kg)),
-                  plateUnit: r.unit,
-                  prefillRef: { kg, unit: plateUnitOf({ weight: kg }, r.unit), plan: true },
-                  draftAuto: true,
-                }
-              : { weight: kg };
-          const n = pe.targetSets && pe.targetSets > 0 ? pe.targetSets : ex.sets.length;
-          // 计划里的组是「打算做的」，不是做完的：一律待做（第 4 条）；有数的结束时照样入册（willRecord），不做的删掉
-          const sets = Array.from({ length: n }, (_, j): SetLog => {
-            const src = ex.sets[Math.min(j, ex.sets.length - 1)];
-            const id = `${ex.id}_p${j}`;
-            let row: SetLog = {
-              ...src,
-              id,
-              ghost: true,
-              ...(src.subSets?.length ? { subSets: src.subSets.map((sub, k) => ({ ...sub, id: `${id}_sub${k}` })) } : {}),
-            };
-            // 只写这个动作记着的项：有氧 / 计时动作不记次数，计划里的「次数 10」原来藏进组里入册，出「0 → 10 次」的假 PB（上架审查 gap-5#1）
-            if (pe.targetReps && pe.targetReps > 0 && metrics.includes('reps')) row = { ...row, reps: pe.targetReps };
-            if (pe.targetWeight && pe.targetWeight > 0 && metrics.includes('weight')) row = { ...row, ...planWeight(pe.targetWeight) };
-            return row;
-          });
-          return {
-            ex: {
-              ...ex,
-              id: `${ex.id}_${i}`,
-              ...(pe.bodyPart ? { bodyPart: pe.bodyPart } : {}),
-              tags: pe.tags ?? [],
-              sets,
-            } as Exercise,
-            // 交替关系看最近一次交替做的那场（同 addExerciseToWorkout，不走「上一次在组里就用上一次」的按馆捷径）
-            group: pick.group,
-          };
-        });
-        // 上次交替做的几个动作这次计划里都有：照样排成交替组（planRowPicks 只给对到至少两张旧卡的行）；首选项「连带交替搭档」关着就不排
-        const ids = new Map<string, string>();
-        const exercises = built.map(b => {
-          if (!b.group) return b.ex;
-          if (!ids.has(b.group)) ids.set(b.group, newGroupId());
-          return { ...b.ex, altGroup: ids.get(b.group) };
-        });
         return {
           ...empty,
           ...(g ? { gym: g } : {}),
@@ -977,12 +991,12 @@ export function useWorkoutMutations({
           ...(target.bodyParts?.length === 1 ? { focusPart: target.bodyParts[0] } : {}),
           notes: target.notes || '',
           fromSchedule: { scheduleId },
-          exercises: normalizeGroups(exercises),
+          exercises: planCards(target.exercises || [], g, gyms),
         };
       };
       return { make, replaces: live?.id ?? null };
     },
-    [buildExercise, exerciseMetricConfigs, exerciseOverrides, findExerciseDef, findLast, isCn, liftKey, pickSource, preferGymFor, resolveName, rounderFor, scheduleCtx.schedules, seedMetricsIfUnset, variantIdOf, variantsOf, workoutCtx, workouts],
+    [isCn, planCards, scheduleCtx.schedules, workoutCtx],
   );
 
   /**

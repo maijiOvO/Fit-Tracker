@@ -61,24 +61,48 @@ export const PLAN_SETS_MAX = 30;
  * 计划里一个动作的目标值规整（上架审查 C77）：组数、次数取整（编辑器显示的就是整数，开练按截断铺行，原来 2.5 组两边对不上），
  * 小于 1 当没写；组数夹到 PLAN_SETS_MAX；次数不设上限（D4）；目标重量（kg）不是正数当没写，超过训练页的上限夹到 500 kg
  * —— 原来多打一个 0 绕过上限，开练后原样入册报假 PB。编辑器保存和从库里读计划（ScheduleContext）都过这一道。
+ *
+ * 逐组目标（sets）：它的摘要和规整后的 target* 对不上，就是只认 target* 的旧客户端改过这一行 —— 丢掉 sets、以 target* 为准
+ * （不丢的话，手机上改的组数 / 重量同步回来，开练还照旧的逐组目标铺）。形状不对的也丢。
  */
-export function cleanPlanExercise<T extends { targetSets?: number; targetReps?: number; targetWeight?: number }>(pe: T): T {
-  const out = { ...pe };
+export function cleanPlanExercise<T extends { targetSets?: number; targetReps?: number; targetWeight?: number; sets?: { weight: number; reps: number }[] }>(pe: T): T {
+  const out = { ...pe, ...planTargets(pe.targetSets, pe.targetReps, pe.targetWeight) };
+  for (const k of ['targetSets', 'targetReps', 'targetWeight'] as const) if (out[k] === undefined) delete out[k];
+  if ('sets' in out) {
+    const raw: unknown = pe.sets;
+    const ok =
+      Array.isArray(raw) && raw.length > 0 && raw.every(s => !!s && typeof s === 'object' && Number.isFinite(s.weight) && Number.isFinite(s.reps));
+    const sum = ok ? planSummary(raw as { weight: number; reps: number }[]) : null;
+    if (
+      !sum ||
+      sum.targetSets !== out.targetSets ||
+      sum.targetReps !== out.targetReps ||
+      Math.abs((sum.targetWeight ?? 0) - (out.targetWeight ?? 0)) > 1e-6
+    )
+      delete out.sets;
+  }
+  return out;
+}
+
+type PlanTargets = { targetSets?: number; targetReps?: number; targetWeight?: number };
+
+function planTargets(sets: unknown, reps: unknown, weight: unknown): PlanTargets {
   const whole = (v: unknown, max = Infinity) => {
     if (typeof v !== 'number' || !Number.isFinite(v)) return undefined;
     const r = Math.round(v);
     return r < 1 ? undefined : Math.min(r, max);
   };
-  const sets = whole(pe.targetSets, PLAN_SETS_MAX);
-  const reps = whole(pe.targetReps);
-  const kg = typeof pe.targetWeight === 'number' && Number.isFinite(pe.targetWeight) && pe.targetWeight > 0 ? Math.min(pe.targetWeight, LOAD_CAP.kg) : undefined;
-  if (sets === undefined) delete out.targetSets;
-  else out.targetSets = sets;
-  if (reps === undefined) delete out.targetReps;
-  else out.targetReps = reps;
-  if (kg === undefined) delete out.targetWeight;
-  else out.targetWeight = kg;
-  return out;
+  return {
+    targetSets: whole(sets, PLAN_SETS_MAX),
+    targetReps: whole(reps),
+    targetWeight: typeof weight === 'number' && Number.isFinite(weight) && weight > 0 ? Math.min(weight, LOAD_CAP.kg) : undefined,
+  };
+}
+
+/** 逐组目标的摘要：组数 + 第一组的次数和重量（没有的不带键），和 cleanPlanExercise 规整 target* 是同一套口径 */
+export function planSummary(sets: { weight: number; reps: number }[]): PlanTargets {
+  const t = planTargets(sets.length, sets[0]?.reps, sets[0]?.weight);
+  return Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined));
 }
 
 /**
