@@ -177,6 +177,9 @@ t('交替组清单按条目的时刻合并：较新的删除压住旧条目、�
   assert.deepEqual(m.appPrefs.altCombos, { a: A2 });
   const r = P.resolveAppPrefs({ altCombos: { ok: A, gone: goneA, one: { members: [{ name: 'x' }], at: 1 }, noAt: { members: A.members }, bad: '', badGone: { ...A, gone: false } } });
   assert.deepEqual(r.altCombos, { ok: A, gone: goneA });
+  // 脏条目不参加合并：本机某键是 null 时一比就抛（之后每次拉取都失败）；远端一条缺成员的大时刻条目会压掉这边好的那条
+  m = P.mergeAppPrefs({ altCombos: { a: null, b: B } }, 10, { altCombos: { a: A, b: { at: 9e9 } } }, 20);
+  assert.deepEqual(m.appPrefs.altCombos, { a: A, b: B });
 });
 
 t('自建记录项的定义：按键合并；方向不认识、单位不是字的读的时候丢掉，没设过的项读不到（＝未设方向）', () => {

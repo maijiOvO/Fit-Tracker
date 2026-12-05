@@ -192,7 +192,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   template = false,
 }) => {
   const planMode = !!onDiscardPlan;
-  const isCn = lang === Language.CN;  const { signedLoadOf, liftKey } = useExercisePrefs();
+  const isCn = lang === Language.CN;  const { signedLoadOf, liftKey, variantIdOf } = useExercisePrefs();
   // 训练中改过日期的场（补录）：和编辑旧训练一样，只看那一场之前的
   const backdated = !editingWorkoutId && isBackdated(currentWorkout);
   // 补加旧训练 / 补录：选动作列表只看那一场之前的（交替搭配、行上的「上次」和点行铺的底稿同一个范围，审查 C102）
@@ -201,8 +201,8 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   // 选动作列表里的交替搭配：读交替组清单（计划页管理），和点行时带搭档的是同一份
   const { appPrefs } = useUserSettingsContext();
   const altCombos = useMemo(
-    () => (pickerOpen ? altCombosFromList(appPrefs.altCombos, resolveName, liftKey) : undefined),
-    [pickerOpen, appPrefs.altCombos, resolveName, liftKey],
+    () => (pickerOpen ? altCombosFromList(appPrefs.altCombos, resolveName, liftKey, variantIdOf) : undefined),
+    [pickerOpen, appPrefs.altCombos, resolveName, liftKey, variantIdOf],
   );
   const rounderFor = useLoadRounder();
   const flashTimerRef = useRef<number | null>(null);

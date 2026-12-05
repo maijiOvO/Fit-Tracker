@@ -3,7 +3,7 @@
  * 选动作时行下面的搭配、点行连带的搭档都读它；训练记录只是收录的来源（collectAltCombos）。
  * 条目怎么存、怎么跨设备合并见 services/appPrefs.ts。
  */
-import type { AltComboEntry, AltMember } from '../../services/appPrefs';
+import { isAltCombo, type AltComboEntry, type AltMember } from '../../services/appPrefs';
 import type { Exercise, WorkoutSession } from '../../types';
 import type { AltCombo } from './prefillSource';
 import { memberKeys } from './workbench';
@@ -60,9 +60,10 @@ export function collectAltCombos(
       if (e.altGroup && e.sets?.some(s => !s.ghost)) groups.set(e.altGroup, [...(groups.get(e.altGroup) ?? []), e]);
     }
     for (const cards of groups.values()) {
-      const members = comboMembers(cards, resolveName, variantIdOf);
-      if (members.length < 2) continue;
-      const [sig, entry] = comboEntry(members, at);
+      const [sig, entry] = comboEntry(comboMembers(cards, resolveName, variantIdOf), at);
+      // 读首选项那一层不认的条目不收（不够两个成员、脏的训练行带来的空名字 / 不是字符串的做法 id）：
+      // 写进去读不回来，下一遍还当它是新的，收录就和自己的写入打转
+      if (!isAltCombo(entry)) continue;
       const had = out[sig];
       if (had && had.at >= at) continue;
       if (out === list) out = { ...list };
@@ -73,16 +74,23 @@ export function collectAltCombos(
 }
 
 /**
- * 还在的搭配，最近的在前。名字按现在的叫法重认一遍：动作改了名，旧条目和新收录的会落到同一个签名上，留 at 大的
- *（它是删除就不列）。sig 是这条在清单里的键（改、删用）。
+ * 还在的搭配，最近的在前。成员按现在的叫法和做法重认一遍（和收录同一个口径）：动作改了名、并进了别的动作当做法，
+ * 旧条目和新收录的会落到同一个签名上，留 at 大的（它是删除就不列）；重认之后不够两个不同成员的不列。
+ * 同一时刻的两条留着的那条赢：调先后时旧键写成删除、新键写进去是同一刻（putAltCombo），撤销重打也是（restampAltCombos）。
+ * sig 是这条在清单里的键（改、删用）。
  */
-export function liveAltCombos(list: List, resolveName: (n: string) => string): { sig: string; entry: AltComboEntry }[] {
+export function liveAltCombos(
+  list: List,
+  resolveName: (n: string) => string,
+  variantIdOf: (ex: Card) => string | undefined,
+): { sig: string; entry: AltComboEntry }[] {
   const latest = new Map<string, { sig: string; entry: AltComboEntry }>();
   for (const [sig, e] of Object.entries(list)) {
-    const members = e.members.map(m => ({ ...m, name: resolveName(m.name) }));
+    const members = comboMembers(e.members, resolveName, variantIdOf);
+    if (members.length < 2) continue;
     const now = comboSig(members);
     const had = latest.get(now);
-    if (!had || had.entry.at < e.at) latest.set(now, { sig, entry: { ...e, members } });
+    if (!had || had.entry.at < e.at || (had.entry.at === e.at && had.entry.gone && !e.gone)) latest.set(now, { sig, entry: { ...e, members } });
   }
   return [...latest.values()].filter(x => !x.entry.gone).sort((a, b) => b.entry.at - a.entry.at);
 }
@@ -96,9 +104,10 @@ export function altCombosFromList(
   list: List,
   resolveName: (n: string) => string,
   labelOf: (ex: Exercise) => string,
+  variantIdOf: (ex: Card) => string | undefined,
 ): Map<string, AltCombo[]> {
   const out = new Map<string, AltCombo[]>();
-  for (const { sig, entry } of liveAltCombos(list, resolveName)) {
+  for (const { sig, entry } of liveAltCombos(list, resolveName, variantIdOf)) {
     const exercises = entry.members.map(
       (m, i): Exercise => ({
         id: `${sig}#${i}`,
@@ -130,9 +139,10 @@ export function dropAltCombo(list: List, sig: string, at: number): List {
 
 /**
  * 改一条（成员或先后）：成员变了签名就变，旧签名留成删除、新签名写进去；只调先后签名不变，原地换。
- * sig 传 null＝新建。
+ * sig 传 null＝新建。不够两个成员不写（写进去读的时候会被丢掉，旧的那条却已经标成删除）。
  */
 export function putAltCombo(list: List, sig: string | null, members: AltMember[], at: number): List {
+  if (members.length < 2) return list;
   const [next, entry] = comboEntry(members, at);
   const base = sig !== null && sig !== next ? dropAltCombo(list, sig, at) : list;
   return { ...base, [next]: entry };

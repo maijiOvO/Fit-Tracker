@@ -3,7 +3,7 @@ import { ScheduledWorkout } from '../../types';
 import { db } from '../../services/db';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
 import { recordTombstone } from '../../services/fitlogTombstones';
-import { cleanPlanExercise } from '../utils/load';
+import { cleanPlanRow } from '../utils/load';
 import { prunePlanDrafts } from '../utils/planDrafts';
 
 interface ScheduleContextType {
@@ -28,7 +28,7 @@ export const ScheduleProvider: React.FC<{ children: ReactNode }> = ({ children }
   const readRows = useCallback(async () => {
     const rows = await db.getAll<ScheduledWorkout>('scheduledWorkouts');
     // 从库里读进来这一层规整目标值（上架审查 C77）：存量计划、恢复进来的计划都兜住，开练和计划卡不用再各自防
-    const clean = rows.map(r => ({ ...r, exercises: (r.exercises ?? []).map(cleanPlanExercise) }));
+    const clean = rows.map(r => cleanPlanRow(r) as ScheduledWorkout);
     setSchedules(clean.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)));
     return clean;
   }, []);

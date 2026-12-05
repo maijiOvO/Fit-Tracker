@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import { ExerciseDefinition, Language } from '../../types';
-import type { AltMember } from '../../services/appPrefs';
+import { appPrefsNow, type AltMember } from '../../services/appPrefs';
 import { useExercisePrefs, useUiOverlay, useUserSettingsContext } from '../contexts';
 import { comboMembers, dropAltCombo, liveAltCombos, putAltCombo } from '../utils/altCombos';
 import { monthDay } from '../utils/dateUtils';
@@ -35,16 +35,21 @@ const AltCombosView: React.FC<Props> = ({ lang, pickerHost }) => {
   const { appPrefs, changeAppPrefs } = useUserSettingsContext();
   const { resolveName, variantIdOf, variantsOf, liftKey } = useExercisePrefs();
   const { toast } = useUiOverlay();
-  const combos = useMemo(() => liveAltCombos(appPrefs.altCombos, resolveName), [appPrefs.altCombos, resolveName]);
+  const combos = useMemo(() => liveAltCombos(appPrefs.altCombos, resolveName, variantIdOf), [appPrefs.altCombos, resolveName, variantIdOf]);
 
   /** 弹层开着时正在凑的成员：sig＝往哪一条里加（null＝新建），kept＝打开时已有的那几个（弹层里点不掉） */
   const [picking, setPicking] = useState<{ sig: string | null; kept: number; cards: AltMember[] } | null>(null);
   const [memberFor, setMemberFor] = useState<{ sig: string; i: number } | null>(null);
 
   const label = (m: AltMember) => (m.variantId === undefined ? m.name : liftKey(m));
-  /** 写进清单：成员按现在的叫法和「同名才带做法」的口径重整一遍 */
-  const save = (sig: string | null, cards: AltMember[]) =>
-    changeAppPrefs({ altCombos: putAltCombo(appPrefs.altCombos, sig, comboMembers(cards, resolveName, variantIdOf), Date.now()) });
+  /**
+   * 写进清单：成员按现在的叫法和「同名才带做法」的口径重整一遍；重整后不够两个就不写。
+   * 在存储里的现表上改（同 keyedPatch）：拉取、自动收录刚写进存储而这一页还没重读时，不拿旧的 state 把它们盖掉
+   */
+  const save = (sig: string | null, cards: AltMember[]) => {
+    const members = comboMembers(cards, resolveName, variantIdOf);
+    if (members.length >= 2) changeAppPrefs({ altCombos: putAltCombo(appPrefsNow().altCombos, sig, members, Date.now()) });
+  };
 
   const pick = (ex: ExerciseDefinition, variantId: string | undefined) => {
     if (!picking) return;
@@ -157,7 +162,7 @@ const AltCombosView: React.FC<Props> = ({ lang, pickerHost }) => {
                   type="button"
                   onClick={() => {
                     haptic(H.tap);
-                    changeAppPrefs({ altCombos: dropAltCombo(appPrefs.altCombos, sig, Date.now()) });
+                    changeAppPrefs({ altCombos: dropAltCombo(appPrefsNow().altCombos, sig, Date.now()) });
                   }}
                   className="tap-44 inline-flex items-center justify-center px-2 text-tertiary active:opacity-60"
                   aria-label={isCn ? '删除这个交替组' : 'Delete this group'}

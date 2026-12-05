@@ -4027,7 +4027,7 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
     const sig = Object.keys(l1)[0];
     const dropped = L.AC.dropAltCombo(l1, sig, ms('2026-11-02T00:00:00Z'));
     assert.equal(L.AC.collectAltCombos(dropped, [w1], id, vid), null, '删掉之后，更早的训练不把它带回来');
-    assert.deepEqual(L.AC.liveAltCombos(dropped, id), [], '删掉的不列');
+    assert.deepEqual(L.AC.liveAltCombos(dropped, id, vid), [], '删掉的不列');
     const w2 = done('w2', '2026-11-03T10:00:00Z', [card('飞鸟', 'k'), card('卧推', 'k')]);
     const back = L.AC.collectAltCombos(dropped, [w2, w1], id, vid);
     assert.deepEqual(back[sig], { members: [{ name: '飞鸟' }, { name: '卧推' }], at: ms('2026-11-03T10:00:00Z') }, '之后又这样练了一次：回来，先后按这一次');
@@ -4048,7 +4048,7 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
         [{ name: '哑铃弯举', variantId: 'vl', variantName: '左' }, { name: '哑铃弯举', variantId: 'vr', variantName: '右' }],
       ],
     );
-    const by = L.AC.altCombosFromList(list, id, lbl);
+    const by = L.AC.altCombosFromList(list, id, lbl, vid);
     assert.deepEqual(by.get('卧推').map(c => c.mates), [['飞鸟']]);
     assert.deepEqual(by.get('飞鸟').map(c => c.mates), [['卧推']]);
     assert.deepEqual(by.get('哑铃弯举').map(c => c.mates), [['哑铃弯举（右）']], '同名组在这个名字下只列一次');
@@ -4057,7 +4057,7 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
     assert.deepEqual(slots.map(s => [s.member.variantId, s.self, s.byVariant]), [['vl', false, true], ['vr', true, true]], '点「右」占右的位置，搭档是「左」');
     // 最近的在前：第 0 种是点行连带的那一种
     const older = done('old', '2026-10-01T10:00:00Z', [card('卧推', 'g'), card('划船', 'g')]);
-    const two = L.AC.altCombosFromList(L.AC.collectAltCombos(list, [older], id, vid), id, lbl);
+    const two = L.AC.altCombosFromList(L.AC.collectAltCombos(list, [older], id, vid), id, lbl, vid);
     assert.deepEqual(two.get('卧推').map(c => c.mates), [['飞鸟'], ['划船']]);
   });
 
@@ -4070,7 +4070,7 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
     assert.deepEqual(swapped, { [sig]: { members: [B, A], at: 200 } });
     const changed = L.AC.putAltCombo(l0, sig, [A, C], 300);
     assert.deepEqual(changed[sig], { members: [A, B], at: 300, gone: true });
-    assert.deepEqual(L.AC.liveAltCombos(changed, id).map(x => x.entry.members), [[A, C]]);
+    assert.deepEqual(L.AC.liveAltCombos(changed, id, vid).map(x => x.entry.members), [[A, C]]);
     const [sigAC] = Object.keys(changed).filter(k => k !== sig);
     // 撤销「改成员」：存储写回 l0 的样子
     const undone = L.AC.restampAltCombos(changed, l0, 999);
@@ -4087,9 +4087,60 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
     const renamed = n => (n === '平板卧推' ? '卧推' : n);
     const oldE = L.AC.putAltCombo({}, null, [{ name: '平板卧推' }, { name: '飞鸟' }], 100);
     const both = L.AC.putAltCombo(oldE, null, [{ name: '飞鸟' }, { name: '卧推' }], 200);
-    assert.deepEqual(L.AC.liveAltCombos(both, renamed).map(x => x.entry.members), [[{ name: '飞鸟' }, { name: '卧推' }]]);
+    assert.deepEqual(L.AC.liveAltCombos(both, renamed, vid).map(x => x.entry.members), [[{ name: '飞鸟' }, { name: '卧推' }]]);
     const [newSig] = Object.keys(both).filter(k => !(k in oldE));
-    assert.deepEqual(L.AC.liveAltCombos(L.AC.dropAltCombo(both, newSig, 300), renamed), []);
+    assert.deepEqual(L.AC.liveAltCombos(L.AC.dropAltCombo(both, newSig, 300), renamed, vid), []);
+  });
+
+  t('交替组清单 · 改过名的组调先后：还在，先后换了；撤销再重做也还在', () => {
+    // 防的错：清单的键是存下时的名字，改名后调先后＝旧键写成删除、新键写进去，两条同一个时刻，按现名重认时删除那条赢，整组消失
+    //（没练过的手建组从历史里收不回来）。撤销 / 重做重打时刻也是两条同一刻
+    const renamed = n => (n === '卧推' ? '平板卧推' : n);
+    const live = l => L.AC.liveAltCombos(l, renamed, vid).map(x => x.entry.members.map(m => m.name));
+    const l0 = L.AC.putAltCombo({}, null, [{ name: '卧推' }, { name: '飞鸟' }], 100);
+    const [{ sig, entry }] = L.AC.liveAltCombos(l0, renamed, vid);
+    const moved = L.AC.putAltCombo(l0, sig, [entry.members[1], entry.members[0]], 200);
+    assert.deepEqual(live(moved), [['飞鸟', '平板卧推']]);
+    const undone = L.AC.restampAltCombos(moved, l0, 300);
+    assert.deepEqual(live(undone), [['平板卧推', '飞鸟']], '撤销');
+    assert.deepEqual(live(L.AC.restampAltCombos(undone, moved, 400)), [['飞鸟', '平板卧推']], '重做');
+  });
+
+  t('交替组清单 · 成员并进了另一个成员当做法：旧条目按「同名带做法」重认，和重新收录的是同一条；并入前删掉的不复活', () => {
+    // 防的错：旧条目只换名字，变成「A ⇄ A」的幽灵条（点它连带出两张标准做法的 A），和重新收录的「A ⇄ A（B）」并排；
+    // 删除留在旧签名上，压不住重新收录的那条
+    const merged = n => (n === '窄握卧推' ? '卧推' : n);
+    const mvid = e => (e.name === '窄握卧推' ? 'vNarrow' : e.variantId);
+    const live = l => L.AC.liveAltCombos(l, merged, mvid).map(x => x.entry.members.map(m => [m.name, m.variantId]));
+    const hand = L.AC.putAltCombo({}, null, [{ name: '卧推' }, { name: '窄握卧推' }], ms('2026-11-02T00:00:00Z'));
+    const w = done('w', '2026-11-01T10:00:00Z', [card('卧推', 'g'), card('窄握卧推', 'g')]);
+    const kept = L.AC.collectAltCombos(hand, [w], merged, mvid) ?? hand;
+    assert.deepEqual(live(kept), [[['卧推', ''], ['卧推', 'vNarrow']]], '只列一条，没有「卧推 ⇄ 卧推」');
+    const dropped = L.AC.dropAltCombo(hand, Object.keys(hand)[0], ms('2026-11-03T00:00:00Z'));
+    assert.deepEqual(live(L.AC.collectAltCombos(dropped, [w], merged, mvid) ?? dropped), [], '并入前删掉的，更早的训练带不回来');
+    // 重认之后不够两个不同成员的条目不列、也写不进去（写进去读的时候会被丢掉，旧的那条却已经标成删除）
+    assert.deepEqual(L.AC.liveAltCombos({ x: { members: [{ name: '窄握卧推' }, { name: '窄握卧推' }], at: 1 } }, merged, mvid), []);
+    assert.equal(L.AC.putAltCombo(hand, Object.keys(hand)[0], [{ name: '卧推' }], 999), hand, '不够两个成员不写');
+  });
+
+  t('交替组清单 · 收录出来的条目读首选项那一层都认：脏的训练行（名字是空白、做法 id 不是字符串）不收', () => {
+    // 防的错：写进去的条目读的时候被丢掉，收录每次都当它是新的 —— 写、重读、再写，一直转，推送也一直被往后推
+    const dirty = done('d', '2026-11-01T10:00:00Z', [
+      card('  ', 'g'), card('飞鸟', 'g'),
+      card('弯举', 'h', { id: 'a', variantId: 5 }), card('弯举', 'h', { id: 'b', variantId: 'vr' }),
+      card('卧推', 'k'), card('划船', 'k'),
+    ]);
+    const out = L.AC.collectAltCombos({}, [dirty], id, vid);
+    assert.deepEqual(Object.values(out).map(e => e.members), [[{ name: '卧推' }, { name: '划船' }]]);
+    assert.deepEqual(L.AP.resolveAppPrefs({ altCombos: out }).altCombos, out, '读回来一条不少');
+    assert.equal(L.AC.collectAltCombos(L.AP.resolveAppPrefs({ altCombos: out }).altCombos, [dirty], id, vid), null, '第二遍没有变化');
+  });
+
+  t('计划行读进来：远端来的行缺身体部位 / 动作表时补成空数组', () => {
+    // 防的错：模板页、日程卡直接读 bodyParts.length，缺字段的一行让整页崩（备份那条路有规整，拉取没有）
+    const r = L.LD.cleanPlanRow({ id: 't', date: '', status: 'template', createdAt: 'x', updatedAt: 'x' });
+    assert.deepEqual([r.bodyParts, r.exercises], [[], []]);
+    assert.deepEqual(L.LD.cleanPlanRow({ id: 't', bodyParts: ['chest'], exercises: [{ id: 'e', name: '卧推', targetSets: 0 }] }).bodyParts, ['chest']);
   });
 }
 

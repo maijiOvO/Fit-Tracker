@@ -1341,7 +1341,7 @@ export function useWorkoutMutations({
       const prefsNow = appPrefsNow();
       const altHit = gid || opts.warm
         ? null
-        : opts.altFrom ?? (prefsNow.inheritAltGroup ? altCombosFromList(prefsNow.altCombos, resolveName, liftKey).get(resolvedTarget)?.[0] ?? null : null);
+        : opts.altFrom ?? (prefsNow.inheritAltGroup ? altCombosFromList(prefsNow.altCombos, resolveName, liftKey, variantIdOf).get(resolvedTarget)?.[0] ?? null : null);
       const replaced = new Set(opts.replaceIds);
       // 成员顺序照清单里那一条（轮换的先后）：新卡占它在组里的位置。同名成员（左右分记）按做法认，各抄各自最近的数（审查 C103）
       const slots = altHit ? altPartners(altHit, newEx, resolveName, liftKey) : [];

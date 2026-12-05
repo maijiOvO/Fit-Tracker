@@ -268,7 +268,7 @@ const isMetricDef = (v: unknown): v is MetricDef => {
   const d = v as MetricDef;
   return !!d && typeof d === 'object' && (d.dir === 'up' || d.dir === 'down' || d.dir === 'none') && (d.unit === undefined || (isText(d.unit) && d.unit.length <= METRIC_UNIT_MAX));
 };
-const isAltCombo = (v: unknown): v is AltComboEntry => {
+export const isAltCombo = (v: unknown): v is AltComboEntry => {
   const e = v as AltComboEntry;
   return (
     !!e && typeof e === 'object' && Number.isFinite(e.at) && (e.gone === undefined || e.gone === true) &&
@@ -563,9 +563,11 @@ export function mergeAppPrefs(
   }
   // 交替组清单按条目的 at 取新的（删除也是一条带 at 的条目），跟哪边的容器新无关：
   // 另一台设备只是切了下单位，不能用它那张旧清单把这边刚删的带回来，也不能把这边刚收录的盖掉
+  // 两边先各自洗一遍（同读首选项那一层）：脏条目不参加比较 —— 某键是 null 一比就抛、之后每次拉取都失败；
+  // 缺成员的条目时刻再大也不能压掉另一边好的那条
   if (local?.altCombos || remote?.altCombos) {
-    const out = { ...(remote?.altCombos ?? {}) };
-    for (const [k, e] of Object.entries(local?.altCombos ?? {})) {
+    const out = cleanKeyed(remote?.altCombos, isAltCombo);
+    for (const [k, e] of Object.entries(cleanKeyed(local?.altCombos, isAltCombo))) {
       const r = out[k];
       if (!r || !(r.at > e.at)) out[k] = e;
     }

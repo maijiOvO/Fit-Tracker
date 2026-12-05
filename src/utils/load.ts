@@ -65,6 +65,13 @@ export const PLAN_SETS_MAX = 30;
  * 逐组目标（sets）：它的摘要和规整后的 target* 对不上，就是只认 target* 的旧客户端改过这一行 —— 丢掉 sets、以 target* 为准
  * （不丢的话，手机上改的组数 / 重量同步回来，开练还照旧的逐组目标铺）。形状不对的也丢。
  */
+/** 计划 / 模板的一行从库里读进来：缺的数组补上（拉取进来的行没有别的规整，界面直接读 bodyParts.length），各动作行过 cleanPlanExercise */
+export const cleanPlanRow = <R extends { bodyParts?: unknown; exercises?: unknown }>(r: R) => ({
+  ...r,
+  bodyParts: Array.isArray(r.bodyParts) ? (r.bodyParts as string[]) : [],
+  exercises: (Array.isArray(r.exercises) ? r.exercises : []).map(cleanPlanExercise),
+});
+
 export function cleanPlanExercise<T extends { targetSets?: number; targetReps?: number; targetWeight?: number; sets?: { weight: number; reps: number }[] }>(pe: T): T {
   const out = { ...pe, ...planTargets(pe.targetSets, pe.targetReps, pe.targetWeight) };
   for (const k of ['targetSets', 'targetReps', 'targetWeight'] as const) if (out[k] === undefined) delete out[k];

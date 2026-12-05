@@ -1,12 +1,14 @@
 /**
  * 交替组清单的自动收录：训练列表一变就把已结束的训练里交替做过的搭配收进清单（utils/altCombos.collectAltCombos）。
  * 挂在列表上而不是各个入口上：结束训练、保存旧训练、自动收尾、导入、从服务器拉取、第一次升级上来的全部历史，走的都是这一处。
- * 没有新搭配时什么都不写（收录是幂等的），所以不会和自己的写入打转。
+ * 没有新搭配时什么都不写（收录是幂等的），所以不会和自己的写入打转；写了没落地（存储写不进）就不重读，同样不转。
+ * 清单在存储里的现表上收，state 只当触发：拉取、恢复刚写进存储而界面还没重读的那一会儿，不拿旧 state 把它盖掉。
  *
  * 撤销 / 重做之后（fitlog:local-restored）单独处理：先按历史收一遍，再把和撤销前不一样的条目时刻改成现在（restampAltCombos 说了为什么）。
  */
 import { useEffect, useRef } from 'react';
 import { useExercisePrefs, useUserSettingsContext, useWorkoutContext } from '../contexts';
+import { getDataEnv } from '../../services/appEnv';
 import { appPrefsNow, writeAltCombos } from '../../services/appPrefs';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
 import { collectAltCombos, restampAltCombos } from '../utils/altCombos';
@@ -16,10 +18,18 @@ export function useAltComboCollector(): void {
   const { resolveName, variantIdOf } = useExercisePrefs();
   const { appPrefs, reloadAppPrefs } = useUserSettingsContext();
 
+  // 这份训练列表是在哪个数据环境里读出来的。切环境时存储和首选项先换、列表后换，中间那一拍列表还是旧环境的：
+  // 那时收，就把旧环境练过的搭配写进新环境的清单并推上去（开发环境的测试数据进正式环境）
+  const from = useRef({ workouts, env: getDataEnv() });
+  if (from.current.workouts !== workouts) from.current = { workouts, env: getDataEnv() };
+
   useEffect(() => {
-    const next = collectAltCombos(appPrefs.altCombos, workouts, resolveName, variantIdOf);
+    if (from.current.env !== getDataEnv()) return;
+    const next = collectAltCombos(appPrefsNow().altCombos, workouts, resolveName, variantIdOf);
     if (!next) return;
     writeAltCombos(next);
+    // 没落地就停在这：重读会换一份新的清单对象把这个 effect 再叫起来，一直转，推送的防抖也一直被重排
+    if (collectAltCombos(appPrefsNow().altCombos, workouts, resolveName, variantIdOf)) return;
     reloadAppPrefs();
     scheduleDebouncedFitlogPush();
   }, [appPrefs.altCombos, reloadAppPrefs, resolveName, variantIdOf, workouts]);
