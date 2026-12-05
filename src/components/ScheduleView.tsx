@@ -2,16 +2,12 @@
  * 训练计划 -> 日程：月历 + 当日详情
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Play, Trash2, Edit2, CalendarClock, Ban, RotateCcw } from 'lucide-react';
+import { BookmarkPlus, ChevronLeft, ChevronRight, Plus, Play, Trash2, Edit2, CalendarClock, Ban, RotateCcw } from 'lucide-react';
 import { Language, ScheduledWorkout } from '../../types';
 import { translations } from '../../translations';
 import { useScheduleContext } from '../contexts';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
-import { formatLoad } from '../utils/setWrite';
-import { MiniPlates, planSide, plateWords } from './MiniPlates';
-import { barWeight } from '../utils/plates';
-import { EQ_BARBELL } from '../utils/exerciseAttrs';
-import { mergeOverride } from '../utils/exerciseOverride';
+import PlanRowList from './PlanRowList';
 import { haptic, H } from '../utils/haptics';
 import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
 import { dayOfWeekIndex, localYmd, rotateWeekdays } from '../utils/dateUtils';
@@ -32,6 +28,8 @@ interface ScheduleViewProps {
   onStartScheduledSession: (scheduleId: string) => void;
   /** 排计划：打开训练页的计划模式（新建传 null 和选中的那天） */
   onEditPlan: (schedule: ScheduledWorkout | null, date: string) => void;
+  /** 把这份计划存为模板（计划页「模板」子页） */
+  onSaveAsTemplate: (plan: ScheduledWorkout) => void;
 }
 
 /** 日期键所在那个月的 1 号（本地零点） */
@@ -84,10 +82,9 @@ function statusBadge(status: ScheduledWorkout['status'], lang: Language) {
 /** 所看的月和选中的那天：切到「训练目标」或别的页再回来，日程是重挂的，不记就回到今天 */
 let keptView: { today: string; viewMonth: Date; selectedDate: string } | null = null;
 
-const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartScheduledSession, onEditPlan }) => {
+const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartScheduledSession, onEditPlan, onSaveAsTemplate }) => {
   const { schedules, schedulesByDate, updateSchedule, deleteSchedule } = useScheduleContext();
-  // 计划里存的是排计划那天的名字；改过名后要显示现名
-  const { resolveName, findExerciseDef, attrsOf, exerciseOverrides, getTagName } = useExercisePrefs();
+  const { getTagName } = useExercisePrefs();
 
   const todayKey = useToday();
   // 接着上次看的那天（同一天之内；隔了天就从今天起）
@@ -403,6 +400,15 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartSchedule
                   {/* 32px 的按钮补到 44 热区，两颗至少隔 12px 才不互相盖住（审查 D13）；删错了用顶栏全局撤销 */}
                   <div className="flex items-center gap-3 shrink-0">
                     <button
+                      onClick={() => onSaveAsTemplate(s)}
+                      aria-label={lang === Language.CN ? '存为模板' : 'Save as template'}
+                      title={lang === Language.CN ? '存为模板' : 'Save as template'}
+                      data-testid={`schedule-save-template-${s.id}`}
+                      className="tap-44 p-2 text-tertiary hover:text-accent hover:bg-accent-soft rounded-chip transition-colors"
+                    >
+                      <BookmarkPlus size={16} strokeWidth={1.75} />
+                    </button>
+                    <button
                       onClick={() => onEditPlan(s, s.date)}
                       aria-label="edit"
                       data-testid={`schedule-edit-${s.id}`}
@@ -423,49 +429,7 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartSchedule
                 {s.exercises.length === 0 ? (
                   <div className="text-xs text-tertiary">{translations.scheduleNoExercises[lang]}</div>
                 ) : (
-                  <ul className="space-y-1.5">
-                    {s.exercises.map(ex => {
-                      // 杠铃 / 挂片器械的目标重量画成配片，下面写每边要准备的片（「杠铃片」阶段二）：
-                      // 计划是「去之前想好挂什么」，正好是片子语言最有用的地方。哑铃、配重片照旧只写数字。
-                      const def = findExerciseDef(ex.name);
-                      // 器材按覆盖层之后的（内置动作改过器材 / 阻力的按现状，审查 C105）
-                      const a = def ? attrsOf(mergeOverride(def, exerciseOverrides[def.id])) : undefined;
-                      const side =
-                        a?.resistance === 'plates' && ex.targetWeight
-                          ? planSide(ex.targetWeight, unit, a.equipment === EQ_BARBELL ? barWeight(undefined, unit) : 0)
-                          : null;
-                      return (
-                        <li key={ex.id} className="border border-divider rounded-chip px-3 py-2">
-                          <div className="flex items-center justify-between gap-2 text-small">
-                            <span className="text-primary truncate">
-                              {/* 交替组的成员前面带 ⇄；做法写在名字后面 */}
-                              {ex.altGroup && <span className="text-tertiary">⇄ </span>}
-                              {resolveName(ex.name)}
-                              {ex.variantName && <span className="text-tertiary"> · {ex.variantName}</span>}
-                            </span>
-                            <span className="flex items-center gap-2 font-mono tabular-nums text-secondary text-xs">
-                              {side && <MiniPlates perSide={side.perSide} unit={unit} />}
-                              <span>
-                                {ex.targetSets ? `${ex.targetSets}×` : ''}
-                                {ex.targetReps ?? ''}
-                                {ex.targetWeight ? ` · ${Math.round(Number(formatLoad(ex.targetWeight, unit)) * 10) / 10}${unit === 'lbs' ? 'lb' : 'kg'}` : ''}
-                              </span>
-                            </span>
-                          </div>
-                          {side && (
-                            <div className="mt-0.5 text-micro font-normal text-tertiary">
-                              {lang === Language.CN ? '每边：' : 'Per side: '}
-                              {plateWords(side.perSide, unit, lang === Language.CN)}
-                              {side.approx !== null &&
-                                (lang === Language.CN
-                                  ? `（凑不整，最接近 ${side.approx} ${unit === 'lbs' ? 'lb' : 'kg'}）`
-                                  : ` (closest: ${side.approx} ${unit === 'lbs' ? 'lb' : 'kg'})`)}
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  <PlanRowList rows={s.exercises} lang={lang} unit={unit} />
                 )}
 
                 {s.notes && <p className="text-xs text-secondary whitespace-pre-line">{s.notes}</p>}

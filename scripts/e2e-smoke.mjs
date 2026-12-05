@@ -516,6 +516,14 @@ const P_PULLED = {
   status: 'skipped', createdAt: torontoAt(torontoYmd(1), 9, 0).toISOString(), updatedAt: torontoAt(torontoYmd(1), 9, 0).toISOString(),
 };
 
+// 只在远端有的模板（存在计划表里，status 'template'、没有日期）：不算日程里的计划；从它开练、练完，它还是模板
+const TPL_EX = 'E2E模板动作';
+const T_PULLED = {
+  id: 'seed_tpl_pulled', userId: 'u_guest', date: '', title: 'E2E 远端模板', bodyParts: [], status: 'template',
+  exercises: [{ id: 'seed_tpl_r0', name: TPL_EX, category: 'STRENGTH', variantId: '', sets: [{ id: 'p0', weight: 20, reps: 10 }], targetSets: 1, targetReps: 10, targetWeight: 20 }],
+  createdAt: torontoAt(torontoYmd(1), 9, 0).toISOString(), updatedAt: torontoAt(torontoYmd(1), 9, 0).toISOString(),
+};
+
 const seedSnapshot = () => ({
   schemaVersion: 2,
   workouts: [W_HEAT, W_DATE, W_DEL, W_ALT_NEW, W_ALT_OLD, W_ALT_LR, W_STALE, W_PROTO],
@@ -523,7 +531,7 @@ const seedSnapshot = () => ({
   weightLogs: [],
   customMetrics: [],
   prs: [],
-  scheduledWorkouts: [P_PULLED],
+  scheduledWorkouts: [P_PULLED, T_PULLED],
   prefs: {
     customTags: [],
     customExercises: [DEF_C, DEF_PROTO, DEF_T, DEF_ORPHAN],
@@ -1330,7 +1338,31 @@ const SEEDED = {
     const w0 = await card(BENCH).locator('.ledger-row').first().locator('[data-testid="ledger-field-weight"] input').inputValue();
     if (Number(w0) !== 135) throw new Error(`plan 137 lb should start snapped to 135 lbs, got ${w0}`);
     await backAndDiscard(page);
-    return `pick 2 / create 1 → plan · 137 lbs ↔ ${kg.toFixed(2)} kg · start 135`;
+
+    // 模板和计划存在同一张表：不出现在日程里；从它开练、练完，它还是模板，这一场不挂计划关联（时间线上不会写「来自计划」）。
+    // 开练和结束的接线在 App 层（fromSchedule、结束后回写计划），下层测不到
+    await page.locator('[data-testid="tab-plan"]').click();
+    if (await page.locator(`[data-testid="schedule-item-${T_PULLED.id}"]`).count()) throw new Error('a template showed up on the schedule');
+    await page.locator('[data-testid="plan-subview-templates"]').click();
+    await page.locator('[data-testid="template-item"]', { hasText: T_PULLED.title }).locator('[data-testid="template-start"]').click();
+    await pickStartGym(page);
+    await card(TPL_EX).locator('.ledger-row').first().locator('.set-num').click();
+    await endWorkout(page);
+    await dismissColophon(page);
+    const after = await remoteSnap();
+    const done = (after?.workouts || []).find(w => (w.exercises || []).some(e => e.name === TPL_EX));
+    if (!done?.finishedAt) throw new Error('the workout started from the template was not recorded');
+    if (done.fromSchedule) throw new Error(`a workout started from a template should not be linked to a plan, got ${JSON.stringify(done.fromSchedule)}`);
+    const tpl = (after.scheduledWorkouts || []).find(s => s.id === T_PULLED.id);
+    if (tpl?.status !== 'template' || tpl.linkedWorkoutId || tpl.date) throw new Error(`the template should stay a template, got ${JSON.stringify(tpl)}`);
+    // 这一场别留给同片后面的用例
+    const doneCard = page.locator(`[data-testid="timeline-session-${done.id}"]`);
+    await sessionMenu(page, doneCard, /^(删除|Delete)$/);
+    await acceptAppConfirm(page);
+    await doneCard.waitFor({ state: 'detached', timeout: 3_000 });
+    await page.locator('[data-testid="tab-plan"]').click();
+    await page.locator('[data-testid="plan-subview-schedule"]').click();
+    return `pick 2 / create 1 → plan · 137 lbs ↔ ${kg.toFixed(2)} kg · start 135 · template → workout, still a template`;
   },
 
   // 馆档案：新的馆走档案表单（没起名不让存）；公斤片的馆 → 单位切 kg、底稿吸到公斤片；

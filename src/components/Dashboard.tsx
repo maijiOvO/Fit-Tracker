@@ -53,6 +53,7 @@ export interface DashboardActions {
   onDeleteWorkout: (workoutId: string) => void | Promise<void>;
   onMergeIntoPrevious: (workoutId: string) => void | Promise<void>;
   onCopyWorkoutToToday: (workoutId: string) => void | Promise<void>;
+  onSaveWorkoutAsTemplate: (workoutId: string) => void | Promise<void>;
   /** 刚结束 10 分钟内的那场接回工作台（时间线长按菜单） */
   onResumeFinishedWorkout: (workoutId: string) => void;
   onDeleteExerciseRecord: (e: React.MouseEvent, workoutId: string, exerciseIds: string[]) => void;
@@ -430,6 +431,7 @@ const Dashboard: React.FC<DashboardProps> = ({
           onDeleteWorkout={actions.onDeleteWorkout}
           onMergeIntoPrevious={actions.onMergeIntoPrevious}
           onCopyToToday={actions.onCopyWorkoutToToday}
+          onSaveAsTemplate={id => void actions.onSaveWorkoutAsTemplate(id)}
           onResumeFinished={actions.onResumeFinishedWorkout}
         />
       )}

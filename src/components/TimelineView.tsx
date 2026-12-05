@@ -5,6 +5,7 @@ import {
   ChevronUp,
   Edit2,
   Plus,
+  BookmarkPlus,
   CopyPlus,
   Merge,
   Trash2,
@@ -68,6 +69,8 @@ interface TimelineViewProps {
   onResumeFinished: (workoutId: string) => void;
   /** 把这场的结构铺成今天的一次新训练（全部为底稿），进工作台 */
   onCopyToToday: (workoutId: string) => void;
+  /** 把这场排了哪些动作存成一份训练模板 */
+  onSaveAsTemplate: (workoutId: string) => void;
 }
 
 /**
@@ -145,6 +148,7 @@ interface SessionCardProps {
   onDelete: () => void;
   onMerge: () => void;
   onCopy: () => void;
+  onTemplate: () => void;
   onResume: () => void;
   /** 刚结束 10 分钟内才给「继续这场」 */
   canResume: boolean;
@@ -182,6 +186,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
   onDelete,
   onMerge,
   onCopy,
+  onTemplate,
   onResume,
   canResume,
   canMerge,
@@ -488,6 +493,16 @@ const SessionCard: React.FC<SessionCardProps> = ({
             <CopyPlus size={16} strokeWidth={1.75} className="text-tertiary" />
             {isCN ? '复制为今天的训练' : 'Copy to today'}
           </button>
+          {/* 这一套以后还要练：只存排了哪些动作，不带这天的数（计划页「模板」子页） */}
+          <button
+            type="button"
+            role="menuitem"
+            className={menuItem}
+            onClick={() => runMenuAction(onTemplate)}
+          >
+            <BookmarkPlus size={16} strokeWidth={1.75} className="text-tertiary" />
+            {isCN ? '存为模板' : 'Save as template'}
+          </button>
           {/* 误结束拆场的事后补救：把这场并回紧邻的前一场。点了就并，手滑了用顶栏的全局撤销。 */}
           {canMerge && (
             <button
@@ -594,6 +609,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   onDeleteWorkout,
   onMergeIntoPrevious,
   onCopyToToday,
+  onSaveAsTemplate,
   onResumeFinished,
 }) => {
   const isCN = lang === Language.CN;
@@ -742,6 +758,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   onDelete={() => onDeleteWorkout(w.id)}
                   onMerge={() => onMergeIntoPrevious(w.id)}
                   onCopy={() => onCopyToToday(w.id)}
+                  onTemplate={() => onSaveAsTemplate(w.id)}
                   onResume={() => onResumeFinished(w.id)}
                   canResume={canResumeFinished(w, finishMarks, now)}
                   canMerge={mergeable.has(w.id)}
@@ -806,6 +823,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   onDelete={() => onDeleteWorkout(w.id)}
                   onMerge={() => onMergeIntoPrevious(w.id)}
                   onCopy={() => onCopyToToday(w.id)}
+                  onTemplate={() => onSaveAsTemplate(w.id)}
                   onResume={() => onResumeFinished(w.id)}
                   canResume={canResumeFinished(w, finishMarks, now)}
                   canMerge={mergeable.has(w.id)}

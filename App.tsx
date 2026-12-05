@@ -338,7 +338,9 @@ const AppWithAuthShell: React.FC = () => {
     handleStartScheduledSession: prepareScheduledSession,
     enterPlanEditing,
     discardPlanEditing,
+    saveAsTemplate,
     planMode,
+    templateMode,
     startWorkoutGuarded,
     resumeWorkout,
     pendingScrollToPicker,
@@ -425,12 +427,13 @@ const AppWithAuthShell: React.FC = () => {
       await startAtGym(
         plan.make,
         () => {
-          activeScheduleIdRef.current = scheduleId;
+          // 从模板开练不关联计划（schedules 里没有模板）
+          activeScheduleIdRef.current = scheduleCtx.schedules.some(s => s.id === scheduleId) ? scheduleId : null;
         },
         plan.replaces,
       );
     },
-    [activeScheduleIdRef, prepareScheduledSession, startAtGym],
+    [activeScheduleIdRef, prepareScheduledSession, scheduleCtx.schedules, startAtGym],
   );
 
   const {
@@ -713,6 +716,7 @@ const AppWithAuthShell: React.FC = () => {
       onDeleteWorkout: handleDeleteWorkout,
       onMergeIntoPrevious: handleMergeIntoPrevious,
       onCopyWorkoutToToday: handleCopyWorkoutToToday,
+      onSaveWorkoutAsTemplate: (workoutId: string) => saveAsTemplate({ workoutId }),
       onDeleteExerciseRecord: handleDeleteExerciseRecord,
       onDeleteWeightEntry: handleDeleteWeightEntry,
       onLogWeight: () => {
@@ -728,6 +732,7 @@ const AppWithAuthShell: React.FC = () => {
       handleDeleteWorkout,
       handleMergeIntoPrevious,
       handleCopyWorkoutToToday,
+      saveAsTemplate,
       handleStartScheduledSession,
       handleDeleteExerciseRecord,
       handleDeleteWeightEntry,
@@ -1394,6 +1399,7 @@ const AppWithAuthShell: React.FC = () => {
             // 排计划：计划不属于哪个馆、动作也没有「几点做的」，这两处不给入口
             onChangeGym={planMode ? undefined : () => setShowGymPicker(true)}
             onDiscardPlan={planMode ? discardPlanEditing : undefined}
+            template={templateMode}
             onDeleteExerciseFromSession={exIdx => {
               const remaining = (currentWorkout.exercises ?? []).filter((_, i) => i !== exIdx);
               /**
@@ -1446,6 +1452,7 @@ const AppWithAuthShell: React.FC = () => {
               }}
               onStartScheduledSession={handleStartScheduledSession}
               onEditPlan={enterPlanEditing}
+              onSavePlanAsTemplate={plan => void saveAsTemplate({ plan })}
               altPickerHost={altPickerHost}
             />
           </Suspense>

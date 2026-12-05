@@ -3928,6 +3928,34 @@ t('计划改没改：加一张只有空组的卡、改标题 / 日期 / 备注�
   assert.equal(L.PB.planDraftKeyOf(null), null);
 });
 
+// 防：从模板排到某天，保存时把那份模板当成要改的那一份写回去（模板变成一份带日期的计划）；编辑模板认不出来，存成排在今天的计划
+t('模板的草稿键：认得出是模板；新建模板、从模板排到某天都是新建，不指向存着的哪一份', () => {
+  const key = (s, e) => L.PB.planDraftKeyOf(L.PB.planBenchId(s, e));
+  const tpl = { id: 'sw_9_t', updatedAt: '2026-12-05T10:00:00.000Z', status: 'template' };
+  assert.equal(L.PB.planIsTemplate(key(tpl)), true);
+  assert.equal(L.PB.planScheduleIdOf(key(tpl)), 'sw_9_t');
+  assert.equal(L.PB.planIsTemplate(key(null, { template: true })), true);
+  assert.equal(L.PB.planScheduleIdOf(key(null, { template: true })), null);
+  const seeded = key(null, { from: 'sw_9_t' });
+  assert.equal(L.PB.planIsTemplate(seeded), false, '排出来的是计划');
+  assert.equal(L.PB.planScheduleIdOf(seeded), null, '保存是新建一份，不写回模板');
+  assert.notEqual(seeded, key(null), '和「安排训练」的新建草稿分槽');
+  assert.equal(L.PB.planIsTemplate(key({ ...tpl, status: 'planned' })), false);
+});
+
+// 防：把练过的一场存成模板时带上了那天的数 —— 模板钉死在旧数上，之后每次开练都不跟最新记录
+t('存为模板：练过的一场只存排了哪些动作，不带逐组目标；模板没有日期和计划关联', () => {
+  const cards = [
+    benchCard('a', '内收', [benchSet('s0', 40, 12)], { altGroup: 'g', variantId: 'v1', variantName: '单腿' }),
+    benchCard('b', '外展', [benchSet('t0', 45, 10)], { altGroup: 'g', warm: true }),
+  ];
+  const rows = L.PB.benchToPlan(cards, null).map(L.PB.barePlanRow);
+  assert.deepEqual(rows.map(r => [r.name, r.variantId, r.altGroup, !!r.warm]), [['内收', 'v1', 'g', false], ['外展', '', 'g', true]]);
+  for (const r of rows) for (const k of ['sets', 'targetSets', 'targetReps', 'targetWeight', 'instanceConfig']) assert.equal(k in r, false, k);
+  const tpl = L.PB.newTemplate({ title: ' 腿日 ', notes: '' }, rows, 'sw_1_x', '2026-12-05T10:00:00.000Z');
+  assert.deepEqual([tpl.status, tpl.date, tpl.title, tpl.notes, tpl.linkedWorkoutId], ['template', '', '腿日', undefined, undefined]);
+});
+
 // ── 交替组清单（utils/altCombos，2026-12-05）─────────
 {
   const id = n => n;

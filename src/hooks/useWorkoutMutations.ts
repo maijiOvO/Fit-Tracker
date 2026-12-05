@@ -4,7 +4,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Exercise, Language, ScheduledExercise, ScheduledWorkout, SetLog, WorkoutSession } from '../../types';
-import { benchToPlan, planBenchId, planBenchKey, planCardSets, planDateIso, planDraftKeyOf, planScheduleIdOf } from '../utils/planBench';
+import { barePlanRow, benchToPlan, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planCardSets, planDateIso, planDraftKeyOf, planIsTemplate, planScheduleIdOf, type PlanEntry } from '../utils/planBench';
 import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
 import { altCombosFromList } from '../utils/altCombos';
 import { localYmd } from '../utils/dateUtils';
@@ -120,11 +120,15 @@ export interface UseWorkoutMutationsResult {
   /** 从计划开练：同上，返回选好馆之后怎么铺这一场（App 交给 startAtGym）；null＝不开 */
   handleStartScheduledSession: (scheduleId: string) => Promise<StartPlan | null>;
   /** 排计划：训练页以计划模式打开。新建传 null 和日程页选中的那天（'YYYY-MM-DD'） */
-  enterPlanEditing: (schedule: ScheduledWorkout | null, date: string) => void;
+  enterPlanEditing: (schedule: ScheduledWorkout | null, date: string, entry?: PlanEntry) => void;
   /** 放弃这次没保存的计划改动，回计划页 */
   discardPlanEditing: () => void;
+  /** 把一份计划或一场练过的训练存为模板 */
+  saveAsTemplate: (from: { plan: ScheduledWorkout } | { workoutId: string }) => Promise<void>;
   /** 工作台上是计划草稿（editingWorkoutId 这时是计划工作台的 id，不是哪一场训练） */
   planMode: boolean;
+  /** 计划模式里排的是模板（不属于哪一天） */
+  templateMode: boolean;
 
   /**
    * 开新训练前的防误结束拆场闸门（FAB / 案头两个入口共用）。
@@ -1009,28 +1013,34 @@ export function useWorkoutMutations({
    * 有没保存的草稿就接着排；比较键按计划现在的样子算，草稿和它不一样「已修改」才亮。
    */
   const enterPlanEditing = useCallback(
-    (schedule: ScheduledWorkout | null, date: string) => {
-      const id = planBenchId(schedule);
+    (schedule: ScheduledWorkout | null, date: string, entry: PlanEntry = {}) => {
+      const id = planBenchId(schedule, { template: entry.template, from: entry.from?.id });
+      const key = planDraftKeyOf(id)!;
+      // 模板不属于哪一天：工作台上那一场记成今天，日期格不显示，草稿里的日期也不用
+      const day = planIsTemplate(key) ? localYmd(new Date()) : null;
       // 计划不属于哪个馆：重量按显示单位的格子，开练选了馆再取整
       const { gym: _gym, ...blank } = workoutCtx.createNewWorkout();
       const base: WorkoutSession = {
         ...blank,
         id,
         title: schedule?.title ?? '',
-        date: planDateIso(schedule?.date ?? date),
+        date: planDateIso(day ?? schedule?.date ?? date),
         notes: schedule?.notes ?? '',
         exercises: schedule ? planCards(schedule.exercises ?? [], undefined, undefined, false) : [],
       };
-      const draft = readPlanDraft(planDraftKeyOf(id)!);
+      const draft = readPlanDraft(key);
+      const from = entry.from;
+      // 从模板排到某天：比较键仍是空的新计划（一进来就是「已修改」、能直接保存），工作台上是照模板铺的卡
+      const start: WorkoutSession = draft
+        ? { ...base, title: draft.title, date: day ? base.date : planDateIso(draft.date), notes: draft.notes, exercises: draft.exercises }
+        : from
+          ? { ...base, title: from.title ?? '', notes: from.notes ?? '', exercises: planCards(from.exercises ?? [], undefined, undefined, false) }
+          : base;
       if (!editingWorkoutId) benchStashRef.current = workoutCtx.getLiveWorkbench();
       if (!editingWorkoutId && hasDoneSets(currentWorkout)) {
         toast(isCn ? '进行中的训练已暂存，排完计划后接回' : 'Your workout in progress is saved; it comes back after planning', 'info');
       }
-      enterEditing(
-        id,
-        planBenchKey(base),
-        draft ? { ...base, title: draft.title, date: planDateIso(draft.date), notes: draft.notes, exercises: draft.exercises } : base,
-      );
+      enterEditing(id, planBenchKey(base), start);
     },
     [currentWorkout, editingWorkoutId, enterEditing, isCn, planCards, toast, workoutCtx],
   );
@@ -1041,32 +1051,38 @@ export function useWorkoutMutations({
     exitEditing();
   }, [exitEditing, planDraftKey]);
 
+  /** 按 id 找存着的那一份，计划和模板都算 */
+  const planById = useCallback(
+    (id: string) => scheduleCtx.schedules.find(s => s.id === id) ?? scheduleCtx.templates.find(s => s.id === id),
+    [scheduleCtx.schedules, scheduleCtx.templates],
+  );
+
   /**
-   * 保存计划：卡转回计划行，写计划表，清草稿，回计划页。
+   * 保存计划 / 模板：卡转回计划行，写计划表，清草稿，回计划页。模板没有日期、状态固定是 'template'。
    * 没改过的卡不存逐组目标（utils/planBench）：「没改过」的参照是同一份计划按都没写目标重铺出来的卡。
    * 库里没有的名字（旧计划手打的行）原样留着；有的按名字认回库，把部位 / 类型 / 器材携带进来（linkPlanRow）。
    */
   const savePlan = useCallback(
     async (draftKey: string) => {
       const cards = normalizeGroups(currentWorkout.exercises ?? []);
-      const bare = benchToPlan(cards, null).map(({ sets: _s, targetSets: _n, targetReps: _r, targetWeight: _w, instanceConfig: _c, ...row }) => row);
+      const bare = benchToPlan(cards, null).map(barePlanRow);
       const rows = benchToPlan(cards, planCards(bare, undefined, undefined, false)).map(row => cleanPlanExercise(linkPlanRow(row, findExerciseDef(row.name))));
+      const tpl = planIsTemplate(draftKey);
       const sid = planScheduleIdOf(draftKey);
-      const existing = sid ? scheduleCtx.schedules.find(s => s.id === sid) : undefined;
+      const existing = sid ? planById(sid) : undefined;
       const now = new Date().toISOString();
-      const date = localYmd(new Date(currentWorkout.date));
+      const date = tpl ? '' : localYmd(new Date(currentWorkout.date));
       const next: ScheduledWorkout = {
-        id: existing?.id ?? `sw_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        id: existing?.id ?? newPlanId(),
         userId: existing?.userId ?? FITLOG_SOLO_USER_ID,
         date,
         title: currentWorkout.title?.trim() || undefined,
-        // 部位不单独勾选，由各行的部位聚合
-        bodyParts: [...new Set(rows.flatMap(r => (r.bodyPart ? [r.bodyPart] : [])))],
+        bodyParts: planBodyParts(rows),
         exercises: rows,
         notes: currentWorkout.notes?.trim() || undefined,
         // 跳过的计划改了日期＝改天再练（审查 A21）：回到「计划中」
-        status: existing?.status === 'skipped' && date !== existing.date ? 'planned' : (existing?.status ?? 'planned'),
-        linkedWorkoutId: existing?.linkedWorkoutId,
+        status: tpl ? 'template' : existing?.status === 'skipped' && date !== existing.date ? 'planned' : (existing?.status ?? 'planned'),
+        linkedWorkoutId: tpl ? undefined : existing?.linkedWorkoutId,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };
@@ -1080,14 +1096,43 @@ export function useWorkoutMutations({
       writePlanDraft(draftKey, null);
       exitEditing();
     },
-    [currentWorkout, exitEditing, findExerciseDef, planCards, scheduleCtx],
+    [currentWorkout, exitEditing, findExerciseDef, planById, planCards, scheduleCtx],
   );
   savePlanRef.current = savePlan;
 
+  /**
+   * 存为模板。一份计划照它的行存（排过逐组目标的照样带着）；一场练过的训练只存「排了哪些动作」
+   * （做法、交替组、热身区）、不带那天的数和备注 —— 模板开练时按当时最近一次的记录铺。
+   */
+  const saveAsTemplate = useCallback(
+    async (from: { plan: ScheduledWorkout } | { workoutId: string }) => {
+      const w = 'plan' in from ? null : workouts.find(x => x.id === from.workoutId);
+      const rows =
+        'plan' in from
+          ? (from.plan.exercises ?? [])
+          : benchToPlan(normalizeGroups(w?.exercises ?? []), null).map(row => cleanPlanExercise(linkPlanRow(barePlanRow(row), findExerciseDef(row.name))));
+      if (!rows.length) {
+        toast(isCn ? '里面没有动作，没有存' : 'Nothing to save: no exercises', 'info');
+        return;
+      }
+      try {
+        await scheduleCtx.addSchedule(newTemplate('plan' in from ? from.plan : { title: w?.title }, rows, newPlanId(), new Date().toISOString()));
+      } catch (err) {
+        // 写失败 db.ts 已经提示过（reportWrite）
+        console.error('[useWorkoutMutations] 存为模板失败:', err);
+        return;
+      }
+      toast(isCn ? '已存为模板，在「计划 › 模板」里' : 'Saved as a template (Plan › Templates)', 'success');
+    },
+    [findExerciseDef, isCn, scheduleCtx, toast, workouts],
+  );
+
   const handleStartScheduledSession = useCallback(
     async (scheduleId: string): Promise<StartPlan | null> => {
-      const target = scheduleCtx.schedules.find(s => s.id === scheduleId);
+      const target = planById(scheduleId);
       if (!target) return null;
+      // 模板练完还是模板：这场不记计划关联，结束时没有哪一份要标完成
+      const tpl = target.status === 'template';
       // 工作台上还有没结束的一场：新的一场会替它结束、记进时间线（replaces），不问。
       // 先等启动接回落定、读工作台此刻的样子：渲染闭包里可能还是接回之前的空场（上架审查 C06）
       await workoutCtx.whenHydrated();
@@ -1103,18 +1148,18 @@ export function useWorkoutMutations({
         return {
           ...empty,
           ...(g ? { gym: g } : {}),
-          title: target.title || (isCn ? '计划训练' : 'Planned session'),
+          title: target.title || (tpl ? empty.title : isCn ? '计划训练' : 'Planned session'),
           tags: target.bodyParts ?? [],
           // 计划只练一个部位：当开练时选的部位；练好几个部位的不猜
           ...(target.bodyParts?.length === 1 ? { focusPart: target.bodyParts[0] } : {}),
           notes: target.notes || '',
-          fromSchedule: { scheduleId },
+          ...(tpl ? {} : { fromSchedule: { scheduleId } }),
           exercises: planCards(target.exercises || [], g, gyms, true),
         };
       };
       return { make, replaces: live?.id ?? null };
     },
-    [isCn, planCards, scheduleCtx.schedules, workoutCtx],
+    [isCn, planById, planCards, workoutCtx],
   );
 
   /**
@@ -1466,7 +1511,9 @@ export function useWorkoutMutations({
     handleStartScheduledSession,
     enterPlanEditing,
     discardPlanEditing,
+    saveAsTemplate,
     planMode: planDraftKey !== null,
+    templateMode: planDraftKey !== null && planIsTemplate(planDraftKey),
     startWorkoutGuarded,
     resumeWorkout,
     pendingScrollToPicker,

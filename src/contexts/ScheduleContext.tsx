@@ -6,7 +6,10 @@ import { recordTombstone } from '../../services/fitlogTombstones';
 import { cleanPlanExercise } from '../utils/load';
 
 interface ScheduleContextType {
+  /** 排了日子的计划。模板和它们存在同一张表，在这里就分开：日程、首页、计划关联都只看得到这些 */
   schedules: ScheduledWorkout[];
+  /** 训练模板（status 'template'，没有日期），新建的在前 */
+  templates: ScheduledWorkout[];
   addSchedule: (s: ScheduledWorkout) => Promise<void>;
   updateSchedule: (s: ScheduledWorkout) => Promise<void>;
   deleteSchedule: (id: string) => Promise<void>;
@@ -17,7 +20,9 @@ interface ScheduleContextType {
 const ScheduleContext = createContext<ScheduleContextType | undefined>(undefined);
 
 export const ScheduleProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [schedules, setSchedules] = useState<ScheduledWorkout[]>([]);
+  const [rows, setSchedules] = useState<ScheduledWorkout[]>([]);
+  const schedules = useMemo(() => rows.filter(r => r.status !== 'template'), [rows]);
+  const templates = useMemo(() => rows.filter(r => r.status === 'template').sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)), [rows]);
 
   const refreshFromDb = useCallback(async () => {
     const rows = await db.getAll<ScheduledWorkout>('scheduledWorkouts');
@@ -66,7 +71,7 @@ export const ScheduleProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   return (
     <ScheduleContext.Provider
-      value={{ schedules, addSchedule, updateSchedule, deleteSchedule, refreshFromDb, schedulesByDate }}
+      value={{ schedules, templates, addSchedule, updateSchedule, deleteSchedule, refreshFromDb, schedulesByDate }}
     >
       {children}
     </ScheduleContext.Provider>

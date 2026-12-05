@@ -146,6 +146,8 @@ export interface NewWorkoutTabProps {
    * 计划模式下组都是打算做的：点组号只选中、加的组保持待做、卡头只写排了几组、不给力竭键；日期用能选将来的日期框，馆那一格放「放弃」。
    */
   onDiscardPlan?: () => void;
+  /** 计划模式里排的是模板：不属于哪一天，日期那一格不给 */
+  template?: boolean;
 }
 
 export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
@@ -187,6 +189,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   onMoveCard,
   partPrechosenId = null,
   onDiscardPlan,
+  template = false,
 }) => {
   const planMode = !!onDiscardPlan;
   const isCn = lang === Language.CN;  const { signedLoadOf, liftKey } = useExercisePrefs();
@@ -600,7 +603,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     saveStatus === 'saving' ? (editingWorkoutId ? (isCn ? '保存中' : 'Saving') : isCn ? '结束中' : 'Ending')
     : saveStatus === 'saved' ? (isCn ? '已结束' : 'Ended')
     : saveStatus === 'error' ? (isCn ? '失败' : 'Failed')
-    : planMode ? (isCn ? '保存计划' : 'Save plan')
+    : planMode ? (template ? (isCn ? '保存模板' : 'Save') : isCn ? '保存计划' : 'Save plan')
     : editingWorkoutId ? (isCn ? '保存修改' : 'Save') : isCn ? '结束训练' : 'End workout';
 
   return (
@@ -690,7 +693,9 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
 
         <div className={`grid ${headCols} items-center gap-2.5 text-small text-secondary`}>
           {/* 训练中也能改：忘了记、回头补录就把这场挪到那天（补录不新开首页入口，D2）。今天只给图标 */}
-          {planMode ? (
+          {template ? (
+            <span className="px-1 whitespace-nowrap text-tertiary">{isCn ? '不排日期' : 'No date'}</span>
+          ) : planMode ? (
             // 排计划：原生日期框盖在这一格上，能选将来的日子（DateTimePicker 只回答「什么时候练的」，将来的点不了）
             <label className={`${headChip} relative whitespace-nowrap px-3`}>
               {dateText}
@@ -765,7 +770,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label [&>*]:whitespace-nowrap empty:hidden">
           {editingWorkoutId && (
             <span className="font-bold text-tertiary" data-testid={planMode ? 'plan-editor' : undefined}>
-              {planMode ? (isCn ? '训练计划' : 'Workout plan') : isCn ? '编辑训练' : 'Edit workout'}
+              {planMode ? (template ? (isCn ? '训练模板' : 'Template') : isCn ? '训练计划' : 'Workout plan') : isCn ? '编辑训练' : 'Edit workout'}
             </span>
           )}
           {/* 只在草稿和原样真不一样时亮；新训练每一下都已自动保存，不挂这个 */}

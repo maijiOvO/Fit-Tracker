@@ -8,7 +8,8 @@
  * 「改没改」不靠标记：保存时把同一份计划按「都没写目标」重铺一遍（fresh），卡上的值和重铺出来的一样就是没改。
  * 这样草稿、撤销、换做法重铺都不用各自维护一个「动过」的位；隔了几天再打开的草稿，历史已经变了，卡上的旧数自然算成改过的。
  */
-import type { Exercise, ExerciseCategory, ScheduledExercise, SetLog, SubSetLog, WorkoutSession } from '../../types';
+import type { Exercise, ExerciseCategory, ScheduledExercise, ScheduledWorkout, SetLog, SubSetLog, WorkoutSession } from '../../types';
+import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { roundPrefill, type ExRounder } from '../hooks/useLoadRounder';
 import { planSummary } from './load';
 import { isValueKey } from './setValues';
@@ -28,17 +29,56 @@ function setValues(s: SetLog): unknown {
 const cardKey = (ex: Pick<Exercise, 'sets' | 'instanceConfig'>): string =>
   JSON.stringify([ex.instanceConfig?.bodyweightMode ?? 'none', (ex.sets ?? []).map(setValues)]);
 
+/** 进计划模式时新建的另两种开法：template＝建一份模板；from＝把这份模板排到某天（一份新计划，卡照模板铺） */
+export interface PlanEntry {
+  template?: boolean;
+  from?: ScheduledWorkout;
+}
+
 /**
- * 计划编辑时工作台那一场的 id：'plan:' + 草稿键（计划 id@它的 updatedAt；新建是 'new'）。
- * 「在排哪份计划」全从这个 id 读：它跟着编辑态一起进撤销、一起退出，不另存一份会对不上的状态。
+ * 计划编辑时工作台那一场的 id：'plan:' + 草稿键。草稿键：
+ *   - 计划 id@它的 updatedAt：改一份计划；'new'：新建；'new+模板 id'：把模板排到某天；
+ *   - 前面带 'tpl:' 的是模板：'tpl:模板 id@updatedAt'、'tpl:new'。
+ * 「在排哪一份、是计划还是模板」全从这个 id 读：它跟着编辑态一起进撤销、一起退出，不另存一份会对不上的状态。
  */
 const PLAN_BENCH = 'plan:';
-export const planBenchId = (schedule: { id: string; updatedAt: string } | null): string =>
-  PLAN_BENCH + (schedule ? `${schedule.id}@${schedule.updatedAt}` : 'new');
+const TEMPLATE = 'tpl:';
+export const planBenchId = (schedule: Pick<ScheduledWorkout, 'id' | 'updatedAt' | 'status'> | null, entry: { template?: boolean; from?: string } = {}): string =>
+  PLAN_BENCH +
+  ((schedule ? schedule.status === 'template' : entry.template) ? TEMPLATE : '') +
+  (schedule ? `${schedule.id}@${schedule.updatedAt}` : entry.from ? `new+${entry.from}` : 'new');
 /** 草稿键；不是计划工作台就是 null */
 export const planDraftKeyOf = (benchId: string | null): string | null => (benchId?.startsWith(PLAN_BENCH) ? benchId.slice(PLAN_BENCH.length) : null);
-/** 草稿键对的是哪份计划；新建是 null */
-export const planScheduleIdOf = (draftKey: string): string | null => (draftKey === 'new' ? null : draftKey.slice(0, draftKey.lastIndexOf('@')));
+/** 排的是模板 */
+export const planIsTemplate = (draftKey: string): boolean => draftKey.startsWith(TEMPLATE);
+/** 草稿键对的是存着的哪一份；新建是 null —— 从模板排出来的也是新建，保存不能写回那份模板 */
+export const planScheduleIdOf = (draftKey: string): string | null => {
+  const k = planIsTemplate(draftKey) ? draftKey.slice(TEMPLATE.length) : draftKey;
+  return k === 'new' || k.startsWith('new+') ? null : k.slice(0, k.lastIndexOf('@'));
+};
+
+export const newPlanId = (): string => `sw_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+/** 计划 / 模板的部位不单独勾选，由各行的部位聚合 */
+export const planBodyParts = (rows: ScheduledExercise[]): string[] => [...new Set(rows.flatMap(r => (r.bodyPart ? [r.bodyPart] : [])))];
+
+/** 计划行去掉逐组目标，只剩「排了这个动作」：开练时按当时最近一次的记录铺 */
+export const barePlanRow = ({ sets: _s, targetSets: _n, targetReps: _r, targetWeight: _w, instanceConfig: _c, ...row }: ScheduledExercise): ScheduledExercise => row;
+
+/** 一份新模板：名字和备注照来源（一份计划或一场训练），行由调用方给 */
+export function newTemplate(src: { title?: string; notes?: string }, rows: ScheduledExercise[], id: string, now: string): ScheduledWorkout {
+  return {
+    id,
+    userId: FITLOG_SOLO_USER_ID,
+    date: '',
+    title: src.title?.trim() || undefined,
+    bodyParts: planBodyParts(rows),
+    exercises: rows,
+    notes: src.notes?.trim() || undefined,
+    status: 'template',
+    createdAt: now,
+    updatedAt: now,
+  };
+}
 
 /** 计划的本地日期 'YYYY-MM-DD' → 工作台上那一场的 date（当地正午，哪个时区读回来都是同一天） */
 export const planDateIso = (ymd: string): string => {

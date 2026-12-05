@@ -440,12 +440,13 @@ export interface ScheduledExercise {
   instanceConfig?: Exercise['instanceConfig'];
 }
 
-export type ScheduleStatus = 'planned' | 'completed' | 'skipped';
+/** 'template'：训练模板 —— 不属于哪一天（date 是空串）、没有完成与否，其余和计划同形，存在同一张表里（utils/planBench） */
+export type ScheduleStatus = 'planned' | 'completed' | 'skipped' | 'template';
 
 export interface ScheduledWorkout {
   id: string;
   userId: string;
-  date: string;                  // 'YYYY-MM-DD' 本地日期
+  date: string;                  // 'YYYY-MM-DD' 本地日期；模板是 ''
   title?: string;
   bodyParts: string[];           // tag id（沿用 customTags.bodyPart）
   exercises: ScheduledExercise[];
