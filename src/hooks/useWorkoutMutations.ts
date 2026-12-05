@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Exercise, Language, ScheduledExercise, ScheduledWorkout, SetLog, WorkoutSession } from '../../types';
 import { benchToPlan, planBenchId, planBenchKey, planCardSets, planDateIso, planDraftKeyOf, planScheduleIdOf } from '../utils/planBench';
 import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
+import { altCombosFromList } from '../utils/altCombos';
 import { localYmd } from '../utils/dateUtils';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { db } from '../../services/db';
@@ -29,7 +30,7 @@ import { useLoadRounder, roundPrefill } from './useLoadRounder';
 import { plateUnitOf } from '../utils/plates';
 import { useGymScopedPR } from './useLoadKind';
 import { cleanPlanExercise, fromSignedKg, linkPlanRow, signedKg, usesSignedLoad } from '../utils/load';
-import { altPartners, findLastAltGroup, findLastIn, isPristineDraftCard, planRowPicks, sourceCards, vsLastSession, type LastHit, type VsSet } from '../utils/prefillSource';
+import { altPartners, findLastIn, isPristineDraftCard, planRowPicks, sourceCards, vsLastSession, type LastHit, type VsSet } from '../utils/prefillSource';
 import { sessionDurationMin } from '../utils/sessionDuration';
 import { cardSourceFor, switchedCardIdentity } from '../utils/liftIdentity';
 import { isBackdated, redateEdited, redateLiveSession, sessionsBefore } from '../utils/sessionDate';
@@ -1258,13 +1259,14 @@ export function useWorkoutMutations({
       const partnerNames: string[] = [];
       const joinIds: string[] = [];
       let gid: string | undefined = opts.altGroup ?? undefined;
-      // 搭档关系看最近一次交替做的那场，不一定是上一次（上一次单练了也能把搭档找回来，2026-11-02 用户指出）；
+      // 搭档关系看交替组清单里这个动作最近的那一种（上一次单练了也能把搭档找回来，2026-11-02 用户指出）；
       // 必须和选动作列表的第 0 种搭配同一个口径，否则行下面列出来的会和点行带的重复
+      const prefsNow = appPrefsNow();
       const altHit = gid || opts.warm
         ? null
-        : opts.altFrom ?? (appPrefsNow().inheritAltGroup ? findLastAltGroup(workouts, resolveName, liftKey, exerciseName, currentWorkout.id || undefined, before) : null);
+        : opts.altFrom ?? (prefsNow.inheritAltGroup ? altCombosFromList(prefsNow.altCombos, resolveName, liftKey).get(resolvedTarget)?.[0] ?? null : null);
       const replaced = new Set(opts.replaceIds);
-      // 成员顺序照交替那一场（轮换的先后）：新卡占它在旧组里的位置。同名成员（左右分记）按做法认，各抄各自最近的数（审查 C103）
+      // 成员顺序照清单里那一条（轮换的先后）：新卡占它在组里的位置。同名成员（左右分记）按做法认，各抄各自最近的数（审查 C103）
       const slots = altHit ? altPartners(altHit, newEx, resolveName, liftKey) : [];
       const ordered: Exercise[] = [];
       if (slots.length > 1) {
@@ -1283,9 +1285,9 @@ export function useWorkoutMutations({
             if (!inSession.altGroup) joinIds.push(inSession.id);
             continue;
           }
-          // 搭档的底稿抄它自己最近一次的数（交替那场可能已经是几周前）；没有更近的就抄交替那场
+          // 搭档的底稿抄它自己最近一次的数；没练过（清单里手动搭的）就是一行空的待做。清单成员不带类型，按动作库的来
           const mSrc = pickSource(m.name, vid ?? undefined, currentWorkout.id || undefined, preferGymFor(mName, vid || undefined, currentWorkout.gym), before);
-          const p = buildExercise(mSrc.name, m.category, mSrc.last ?? { ex: m, workout: altHit!.workout }, exerciseTime, undefined, mSrc.variantId ? { id: mSrc.variantId } : undefined);
+          const p = buildExercise(mSrc.name, findExerciseDef(mName)?.category || 'STRENGTH', mSrc.last, exerciseTime, undefined, mSrc.variantId ? { id: mSrc.variantId } : undefined);
           ordered.push(p);
           // 提示条「已连带加入 X」：同名搭档写明做法
           partnerNames.push(byVariant ? liftKey(p) : resolveName(p.name));
@@ -1311,7 +1313,7 @@ export function useWorkoutMutations({
       onPersist?.();
       return newEx.id;
     },
-    [buildExercise, currentWorkout.date, currentWorkout.exercises, currentWorkout.gym, currentWorkout.id, editingWorkoutId, exerciseMetricConfigs, isCn, lang, liftKey, onPersist, pickSource, preferGymFor, resolveName, seedMetricsIfUnset, setCurrentWorkout, toast, variantIdOf, workouts],
+    [buildExercise, currentWorkout.date, currentWorkout.exercises, currentWorkout.gym, currentWorkout.id, editingWorkoutId, exerciseMetricConfigs, findExerciseDef, isCn, lang, liftKey, onPersist, pickSource, preferGymFor, resolveName, seedMetricsIfUnset, setCurrentWorkout, toast, variantIdOf, workouts],
   );
 
   /**

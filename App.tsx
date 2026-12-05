@@ -108,6 +108,7 @@ import { useKeyboardScroll } from './src/hooks/useKeyboardScroll';
 import { useTheme } from './src/hooks/useTheme';
 import { useExerciseStats } from './src/hooks/useFilteredExercises';
 import { useFitlogSync } from './src/hooks/useFitlogSync';
+import { useAltComboCollector } from './src/hooks/useAltComboCollector';
 import { useWorkoutMutations, type ActiveTab } from './src/hooks/useWorkoutMutations';
 import { useWeightLog } from './src/hooks/useWeightLog';
 import { useMeasurementLog } from './src/hooks/useMeasurementLog';
@@ -313,6 +314,7 @@ const AppWithAuthShell: React.FC = () => {
   // ============== 业务 hooks ==============
   const { syncStatus, setSyncStatus, lastSyncedAt, pushState, performFullSync, loadLocalData, whenBooted } =
     useFitlogSync();
+  useAltComboCollector();
   /** 导出 / 导入在忙：自己一个状态，不再借同步的（原来导出时首选项那一行会显示「同步中」，审查 B12） */
   const [dataBusy, setDataBusy] = useState<'idle' | 'syncing' | 'error'>('idle');
 

@@ -52,8 +52,9 @@ import { usesSignedLoad } from '../utils/load';
 import { useLoadRounder } from '../hooks/useLoadRounder';
 import { haptic, H } from '../utils/haptics';
 import { ExercisePickerSheet, type NewExercisePreset } from './ExercisePickerSheet';
-import { useWorkoutContext } from '../contexts/WorkoutContext';
-import { altCombosByName, type LastHit } from '../utils/prefillSource';
+import { useUserSettingsContext } from '../contexts/UserSettingsContext';
+import { type LastHit } from '../utils/prefillSource';
+import { altCombosFromList } from '../utils/altCombos';
 import { isBackdated } from '../utils/sessionDate';
 import { isToday, localYmd, monthDay } from '../utils/dateUtils';
 import { planDateIso } from '../utils/planBench';
@@ -189,16 +190,16 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
 }) => {
   const planMode = !!onDiscardPlan;
   const isCn = lang === Language.CN;  const { signedLoadOf, liftKey } = useExercisePrefs();
-  const { workouts } = useWorkoutContext();
   // 训练中改过日期的场（补录）：和编辑旧训练一样，只看那一场之前的
   const backdated = !editingWorkoutId && isBackdated(currentWorkout);
   // 补加旧训练 / 补录：选动作列表只看那一场之前的（交替搭配、行上的「上次」和点行铺的底稿同一个范围，审查 C102）
   // 排计划不算：计划在将来，历史全都看
   const historyBefore = (editingWorkoutId && !planMode) || backdated ? currentWorkout.date : undefined;
-  // 选动作列表里的交替搭配：范围和点行时带搭档的一样（跳过这一场自己）
+  // 选动作列表里的交替搭配：读交替组清单（计划页管理），和点行时带搭档的是同一份
+  const { appPrefs } = useUserSettingsContext();
   const altCombos = useMemo(
-    () => (pickerOpen ? altCombosByName(workouts, resolveName, liftKey, currentWorkout.id || undefined, historyBefore) : undefined),
-    [pickerOpen, workouts, resolveName, liftKey, currentWorkout.id, historyBefore],
+    () => (pickerOpen ? altCombosFromList(appPrefs.altCombos, resolveName, liftKey) : undefined),
+    [pickerOpen, appPrefs.altCombos, resolveName, liftKey],
   );
   const rounderFor = useLoadRounder();
   const flashTimerRef = useRef<number | null>(null);

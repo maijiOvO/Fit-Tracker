@@ -83,6 +83,7 @@ await build({
       "export * as WP from './services/workbenchPersist.ts';",
       "export * as PD from './src/utils/planDrafts.ts';",
       "export * as PB from './src/utils/planBench.ts';",
+      "export * as AC from './src/utils/altCombos.ts';",
       "export * as FR from './services/fitlogRemote.ts';",
       "export * as FB from './services/fitlogBackup.ts';",
       "export * as FS from './services/fitlogSyncScheduler.ts';",
@@ -3926,5 +3927,94 @@ t('计划改没改：加一张只有空组的卡、改标题 / 日期 / 备注�
   assert.equal(L.PB.planDraftKeyOf('1796504910953'), null, '普通训练的 id 不是计划工作台');
   assert.equal(L.PB.planDraftKeyOf(null), null);
 });
+
+// ── 交替组清单（utils/altCombos，2026-12-05）─────────
+{
+  const id = n => n;
+  const vid = e => e.variantId;
+  const lbl = e => (e.variantId ? `${e.name}（${e.variantName}）` : e.name);
+  const set = { id: 's', reps: 5 };
+  const card = (name, g, extra = {}) => ({ id: `${name}@${g}`, name, category: 'STRENGTH', sets: [set], altGroup: g, ...extra });
+  const done = (wid, at, exercises) => ({ id: wid, date: at, finishedAt: at, status: 'completed', exercises });
+  const ms = s => Date.parse(s);
+
+  t('交替组清单 · 收录：已结束的训练里做完的交替组进清单，跑两遍第二遍没变化；删过的不被更早的训练带回，之后又这样练了一次才回来', () => {
+    // 防的错：每次列表变化都重写清单（和自己的写入打转）；清单里删掉的下次启动又从历史里冒出来
+    const w1 = done('w1', '2026-11-01T10:00:00Z', [
+      card('卧推', 'g'), card('飞鸟', 'g'), card('深蹲', 'solo'),
+      card('弯举', 'h'), card('下压', 'h', { sets: [{ id: 'x', reps: 5, ghost: true }] }),
+    ]);
+    const open = { id: 'open', date: '2026-11-05T10:00:00Z', exercises: [card('硬拉', 'g'), card('划船', 'g')] };
+    const l1 = L.AC.collectAltCombos({}, [open, w1], id, vid);
+    assert.deepEqual(Object.values(l1), [{ members: [{ name: '卧推' }, { name: '飞鸟' }], at: ms('2026-11-01T10:00:00Z') }], '只有一个成员做完的组、没结束的那场都不收');
+    assert.equal(L.AC.collectAltCombos(l1, [open, w1], id, vid), null, '第二遍没有变化');
+    const sig = Object.keys(l1)[0];
+    const dropped = L.AC.dropAltCombo(l1, sig, ms('2026-11-02T00:00:00Z'));
+    assert.equal(L.AC.collectAltCombos(dropped, [w1], id, vid), null, '删掉之后，更早的训练不把它带回来');
+    assert.deepEqual(L.AC.liveAltCombos(dropped, id), [], '删掉的不列');
+    const w2 = done('w2', '2026-11-03T10:00:00Z', [card('飞鸟', 'k'), card('卧推', 'k')]);
+    const back = L.AC.collectAltCombos(dropped, [w2, w1], id, vid);
+    assert.deepEqual(back[sig], { members: [{ name: '飞鸟' }, { name: '卧推' }], at: ms('2026-11-03T10:00:00Z') }, '之后又这样练了一次：回来，先后按这一次');
+  });
+
+  t('交替组清单 · 成员：同名的带做法（左右分记），不同名的不带；铺给选动作的样子接得上点行连带搭档', () => {
+    // 防的错：「宽握卧推 ⇄ 飞鸟」和「卧推 ⇄ 飞鸟」存成两条；「左 ⇄ 右」存下来塌成一个成员、连带进来变成「左 ⇄ 左」
+    const lr = done('lr', '2026-11-01T10:00:00Z', [
+      card('哑铃弯举', 'g', { id: 'L', variantId: 'vl', variantName: '左' }),
+      card('哑铃弯举', 'g', { id: 'R', variantId: 'vr', variantName: '右' }),
+    ]);
+    const bf = done('bf', '2026-11-02T10:00:00Z', [card('卧推', 'g', { variantId: 'wide', variantName: '宽握' }), card('飞鸟', 'g')]);
+    const list = L.AC.collectAltCombos({}, [bf, lr], id, vid);
+    assert.deepEqual(
+      Object.values(list).map(e => e.members),
+      [
+        [{ name: '卧推' }, { name: '飞鸟' }],
+        [{ name: '哑铃弯举', variantId: 'vl', variantName: '左' }, { name: '哑铃弯举', variantId: 'vr', variantName: '右' }],
+      ],
+    );
+    const by = L.AC.altCombosFromList(list, id, lbl);
+    assert.deepEqual(by.get('卧推').map(c => c.mates), [['飞鸟']]);
+    assert.deepEqual(by.get('飞鸟').map(c => c.mates), [['卧推']]);
+    assert.deepEqual(by.get('哑铃弯举').map(c => c.mates), [['哑铃弯举（右）']], '同名组在这个名字下只列一次');
+    const hit = by.get('哑铃弯举')[0];
+    const slots = L.altPartners(hit, { name: '哑铃弯举', variantId: 'vr', variantName: '右' }, id, lbl);
+    assert.deepEqual(slots.map(s => [s.member.variantId, s.self, s.byVariant]), [['vl', false, true], ['vr', true, true]], '点「右」占右的位置，搭档是「左」');
+    // 最近的在前：第 0 种是点行连带的那一种
+    const older = done('old', '2026-10-01T10:00:00Z', [card('卧推', 'g'), card('划船', 'g')]);
+    const two = L.AC.altCombosFromList(L.AC.collectAltCombos(list, [older], id, vid), id, lbl);
+    assert.deepEqual(two.get('卧推').map(c => c.mates), [['飞鸟'], ['划船']]);
+  });
+
+  t('交替组清单 · 手改和撤销：改成员＝旧签名留成删除、新签名写进去，只调先后原地换；撤销写回旧样子后变了的条目时刻改成现在、被写没的补一条删除', () => {
+    // 防的错：改了成员旧的那条还在（下次从历史又收一遍变成两条）；撤销之后服务器上较新的条目在下次拉取把撤销盖回去
+    const A = { name: '卧推' }, B = { name: '飞鸟' }, C = { name: '划船' };
+    const l0 = L.AC.putAltCombo({}, null, [A, B], 100);
+    const [sig] = Object.keys(l0);
+    const swapped = L.AC.putAltCombo(l0, sig, [B, A], 200);
+    assert.deepEqual(swapped, { [sig]: { members: [B, A], at: 200 } });
+    const changed = L.AC.putAltCombo(l0, sig, [A, C], 300);
+    assert.deepEqual(changed[sig], { members: [A, B], at: 300, gone: true });
+    assert.deepEqual(L.AC.liveAltCombos(changed, id).map(x => x.entry.members), [[A, C]]);
+    const [sigAC] = Object.keys(changed).filter(k => k !== sig);
+    // 撤销「改成员」：存储写回 l0 的样子
+    const undone = L.AC.restampAltCombos(changed, l0, 999);
+    assert.deepEqual(undone, { [sig]: { members: [A, B], at: 999 }, [sigAC]: { members: [A, C], at: 999, gone: true } });
+    assert.equal(L.AC.restampAltCombos(l0, l0, 999), null, '没动到清单的撤销不写');
+    // 撤销别的首选项时顺带被写没的自动收录条目：按历史重收出来的和撤销前一模一样（时刻取自训练，不取现在），不会被重打成删除
+    const w = done('w', '2026-11-01T10:00:00Z', [card('卧推', 'g'), card('飞鸟', 'g')]);
+    const had = L.AC.collectAltCombos({}, [w], id, vid);
+    assert.equal(L.AC.restampAltCombos(had, L.AC.collectAltCombos({}, [w], id, vid), 999), null);
+  });
+
+  t('交替组清单 · 动作改了名：旧条目和新收录的落到同一个搭配上，只列较新的那条；较新的是删除就不列', () => {
+    // 防的错：改名后同一个搭配在管理页和选动作弹层里各出现两次
+    const renamed = n => (n === '平板卧推' ? '卧推' : n);
+    const oldE = L.AC.putAltCombo({}, null, [{ name: '平板卧推' }, { name: '飞鸟' }], 100);
+    const both = L.AC.putAltCombo(oldE, null, [{ name: '飞鸟' }, { name: '卧推' }], 200);
+    assert.deepEqual(L.AC.liveAltCombos(both, renamed).map(x => x.entry.members), [[{ name: '飞鸟' }, { name: '卧推' }]]);
+    const [newSig] = Object.keys(both).filter(k => !(k in oldE));
+    assert.deepEqual(L.AC.liveAltCombos(L.AC.dropAltCombo(both, newSig, 300), renamed), []);
+  });
+}
 
 console.log(`\nlogic-check: ${n} passed`);

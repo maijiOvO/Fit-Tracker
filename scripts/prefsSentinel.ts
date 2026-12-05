@@ -50,6 +50,10 @@ export const PREFS_SENTINEL = {
     featuredMode: 'e1rm',
     inheritAltGroup: false,
     metricDefs: { custom_哨兵项: { dir: 'down', unit: '分' } },
+    altCombos: {
+      '哨兵动作\n哨兵搭档': { members: [{ name: '哨兵搭档' }, { name: '哨兵动作' }], at: 1700000000006 },
+      '哨兵左右\u0001\n哨兵左右\u0001V_sentinel': { members: [{ name: '哨兵左右', variantId: '' }, { name: '哨兵左右', variantId: 'V_sentinel', variantName: '右' }], at: 1700000000007, gone: true },
+    },
   } satisfies Required<AppPrefs>,
   appPrefsUpdatedMs: 1700000000005,
 } satisfies Required<FitlogSyncedPrefs>;

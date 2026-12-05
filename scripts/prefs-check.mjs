@@ -164,6 +164,21 @@ t('空载按键合并、可以是 0 / 负数；坏值（NaN、没单位）读的
   assert.deepEqual(r.gymTares, { a: { v: 0, u: 'kg' }, e: { v: 25, u: 'lbs', counted: true } }, '算进记录的标记跟着值一起存');
 });
 
+t('交替组清单按条目的时刻合并：较新的删除压住旧条目、较新的条目盖过旧删除，跟哪边的容器新无关；坏条目读的时候丢掉', () => {
+  // 防的错：另一台设备只是切了下单位，就用它那张旧清单把这边刚删的带回来 / 把这边刚收录的盖掉
+  const A = { members: [{ name: '卧推' }, { name: '飞鸟' }], at: 100 };
+  const goneA = { ...A, at: 200, gone: true };
+  const B = { members: [{ name: '弯举' }, { name: '下压' }], at: 150 };
+  let m = P.mergeAppPrefs({ altCombos: { a: goneA } }, 10, { unit: 'lbs', altCombos: { a: A, b: B } }, 999);
+  assert.equal(m.appPrefs.unit, 'lbs', '容器照旧是新的一边赢');
+  assert.deepEqual(m.appPrefs.altCombos, { a: goneA, b: B });
+  const A2 = { members: [{ name: '飞鸟' }, { name: '卧推' }], at: 300 };
+  m = P.mergeAppPrefs({ unit: 'kg', altCombos: { a: goneA } }, 999, { altCombos: { a: A2 } }, 10);
+  assert.deepEqual(m.appPrefs.altCombos, { a: A2 });
+  const r = P.resolveAppPrefs({ altCombos: { ok: A, gone: goneA, one: { members: [{ name: 'x' }], at: 1 }, noAt: { members: A.members }, bad: '', badGone: { ...A, gone: false } } });
+  assert.deepEqual(r.altCombos, { ok: A, gone: goneA });
+});
+
 t('自建记录项的定义：按键合并；方向不认识、单位不是字的读的时候丢掉，没设过的项读不到（＝未设方向）', () => {
   const m = P.mergeAppPrefs({ metricDefs: { custom_RPE: { dir: 'none' } } }, 100, { metricDefs: { custom_配速: { dir: 'down', unit: '分/km' } } }, 200);
   assert.deepEqual(m.appPrefs.metricDefs, { custom_RPE: { dir: 'none' }, custom_配速: { dir: 'down', unit: '分/km' } });

@@ -81,6 +81,25 @@ export interface AppPrefs {
    * （weight / reps / duration / distance / speed / custom_名字）。不写＝全关，改一组只改这一组。规则见 workbench.applySetUpdate。
    */
   followMetrics?: string[];
+  /**
+   * 交替组清单（2026-12-05）：键是成员签名（utils/altCombos.comboSig），计划页「交替组」子页管理，选动作时的搭配读它。
+   * 训练里这样练过的自动收进来（collectAltCombos）；删掉的留着 gone 的条目，压住更早的历史，之后又这样练了一次才回来。
+   * 按条目的 at 合并（mergeAppPrefs），不跟容器时间戳走：自动收录不是用户改首选项，不能借它赢下整块。
+   */
+  altCombos?: Record<string, AltComboEntry>;
+}
+
+/** 清单里的一个成员。做法只在组里有同名成员时写（§12.10 左右分记，''＝标准）：不同名的搭档关系跟做法无关 */
+export interface AltMember {
+  name: string;
+  variantId?: string;
+  variantName?: string;
+}
+/** at＝最后一次这样练 / 手改 / 删除的时刻（ms）；成员按轮换的先后 */
+export interface AltComboEntry {
+  members: AltMember[];
+  at: number;
+  gone?: true;
 }
 
 /** 越大越好 / 越小越好 / 只记录不比（RPE、心率：没有「最好」，不画纪录线） */
@@ -120,6 +139,7 @@ const APP_PREF_DEFAULTS = {
   featuredMode: 'weight',
   inheritAltGroup: true,
   metricDefs: {},
+  altCombos: {},
 } as const satisfies Omit<Required<AppPrefs>, 'unit' | 'lang' | 'featuredLifts'>;
 
 export type ResolvedAppPrefs = {
@@ -146,6 +166,8 @@ export type ResolvedAppPrefs = {
   featuredMode: 'weight' | 'e1rm';
   inheritAltGroup: boolean;
   metricDefs: Record<string, MetricDef>;
+  /** 删掉的（gone）还在里面：收录要靠它压住旧历史，列出来给人看的走 utils/altCombos.liveAltCombos */
+  altCombos: Record<string, AltComboEntry>;
 };
 
 const isUnit = (u: unknown): u is 'kg' | 'lbs' => u === 'kg' || u === 'lbs';
@@ -246,6 +268,14 @@ const isMetricDef = (v: unknown): v is MetricDef => {
   const d = v as MetricDef;
   return !!d && typeof d === 'object' && (d.dir === 'up' || d.dir === 'down' || d.dir === 'none') && (d.unit === undefined || (isText(d.unit) && d.unit.length <= METRIC_UNIT_MAX));
 };
+const isAltCombo = (v: unknown): v is AltComboEntry => {
+  const e = v as AltComboEntry;
+  return (
+    !!e && typeof e === 'object' && Number.isFinite(e.at) && (e.gone === undefined || e.gone === true) &&
+    Array.isArray(e.members) && e.members.length >= 2 &&
+    e.members.every(m => !!m && isText(m.name) && (m.variantId === undefined || typeof m.variantId === 'string') && (m.variantName === undefined || typeof m.variantName === 'string'))
+  );
+};
 /** 挂片式器械的自重：v / u 同 IncSpec（可为 0 或负数）；counted＝算进记录（没有＝只做参考） */
 export interface TareSpec extends IncSpec {
   counted?: boolean;
@@ -284,6 +314,7 @@ export function resolveAppPrefs(raw: AppPrefs | undefined): ResolvedAppPrefs {
     featuredMode: p?.featuredMode === 'e1rm' ? 'e1rm' : 'weight',
     inheritAltGroup: p?.inheritAltGroup !== false,
     metricDefs: cleanKeyed(p?.metricDefs, isMetricDef),
+    altCombos: cleanKeyed(p?.altCombos, isAltCombo),
   };
 }
 
@@ -491,6 +522,15 @@ export function recordAppPrefs(patch: AppPrefs): void {
 }
 
 /**
+ * 系统改交替组清单（自动收录、撤销后重打时刻）：只换这一张表，容器时间戳不动。
+ * 用户在计划页手改走 changeAppPrefs。两条路写进去的条目都自带 at，合并只看它。
+ */
+export function writeAltCombos(altCombos: Record<string, AltComboEntry>): void {
+  const { appPrefs, appPrefsUpdatedMs } = readAppPrefs();
+  writeAppPrefs({ ...(appPrefs ?? {}), altCombos }, appPrefsUpdatedMs);
+}
+
+/**
  * 合并两边的 appPrefs：时间戳新的一方整体赢，它没有的字段用另一方的补（旧设备的对象字段可能更少）。
  * 两边都没有 → undefined（调用方退回旧口径）。
  */
@@ -520,6 +560,16 @@ export function mergeAppPrefs(
     const older = remoteWins ? local?.[f] : remote?.[f];
     const newer = remoteWins ? remote?.[f] : local?.[f];
     (appPrefs as Record<string, unknown>)[f] = { ...(older ?? {}), ...(newer ?? {}) };
+  }
+  // 交替组清单按条目的 at 取新的（删除也是一条带 at 的条目），跟哪边的容器新无关：
+  // 另一台设备只是切了下单位，不能用它那张旧清单把这边刚删的带回来，也不能把这边刚收录的盖掉
+  if (local?.altCombos || remote?.altCombos) {
+    const out = { ...(remote?.altCombos ?? {}) };
+    for (const [k, e] of Object.entries(local?.altCombos ?? {})) {
+      const r = out[k];
+      if (!r || !(r.at > e.at)) out[k] = e;
+    }
+    appPrefs.altCombos = out;
   }
   return { appPrefs, appPrefsUpdatedMs: Math.max(localMs, remoteMs) };
 }
