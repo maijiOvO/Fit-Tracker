@@ -684,6 +684,19 @@
 }
 /* 交替组的组号只有 30px：点的范围往左右、往下补到约 44×37（审查 F9），样子不变。
    不往上扩 —— 正上方 2px 就是简称按钮（点它是改记到别的动作），盖住它就点不到了 */
+/* 写动作全名的排法（交替卡 long）：不限在首列宽里，往右伸到格子上方；压在格子上面那一条归它，点得到 */
+.set-badge.is-full {
+  align-self: flex-start;
+  position: relative;
+  z-index: 1;
+  max-width: calc(100vw - 64px);
+  /* 名字会伸到重量数字的正上方：多让 12px（行高 +12），和大号数字的字顶不贴着 */
+  margin-bottom: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-label);
+  color: var(--text-primary);
+}
 .set-badge + .set-num::before {
   content: '';
   position: absolute;

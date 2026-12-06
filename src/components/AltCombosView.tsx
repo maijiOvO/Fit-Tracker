@@ -1,18 +1,18 @@
 /**
- * 计划页「交替组」子页：交替组清单（appPrefs.altCombos）的管理 —— 新建、加成员、调轮换的先后、移出成员、删除。
+ * 计划页「交替组」子页：交替组清单（appPrefs.altCombos）的管理 —— 新建、起名、加成员、调轮换的先后、移出成员、删除。
  * 训练里交替做过的会自动出现在这里（hooks/useAltComboCollector）；这里的每一条就是选动作时行下面列的搭配、点行连带的搭档。
  * 删除不问：全局撤销兜底（design-ink-and-paper §12.5）。
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { ExerciseDefinition, Language } from '../../types';
 import { appPrefsNow, type AltMember } from '../../services/appPrefs';
 import { useExercisePrefs, useUiOverlay, useUserSettingsContext } from '../contexts';
 import { comboMembers, dropAltCombo, liveAltCombos, putAltCombo } from '../utils/altCombos';
 import { monthDay } from '../utils/dateUtils';
 import { haptic, H } from '../utils/haptics';
-import { Panel, panelBtn } from './AlternatingCard';
+import { GroupNamePanel, Panel, panelBtn } from './AlternatingCard';
 import { ExercisePickerSheet, type NewExercisePreset } from './ExercisePickerSheet';
 
 /** 选动作弹层里要开的 App 层弹窗（新建动作只进动作库，建完在弹层里点它） */
@@ -46,10 +46,15 @@ const AltCombosView: React.FC<Props> = ({ lang, pickerHost }) => {
    * 写进清单：成员按现在的叫法和「同名才带做法」的口径重整一遍；重整后不够两个就不写。
    * 在存储里的现表上改（同 keyedPatch）：拉取、自动收录刚写进存储而这一页还没重读时，不拿旧的 state 把它们盖掉
    */
-  const save = (sig: string | null, cards: AltMember[]) => {
+  const save = (sig: string | null, cards: AltMember[], rename?: { name: string }) => {
     const members = comboMembers(cards, resolveName, variantIdOf);
-    if (members.length >= 2) changeAppPrefs({ altCombos: putAltCombo(appPrefsNow().altCombos, sig, members, Date.now()) });
+    const list = appPrefsNow().altCombos;
+    // 改成员、调先后不动名字：把这一条原来的名字传回去
+    const name = rename ? rename.name : sig !== null ? list[sig]?.name : undefined;
+    if (members.length >= 2) changeAppPrefs({ altCombos: putAltCombo(list, sig, members, Date.now(), name) });
   };
+  const [namingSig, setNamingSig] = useState<string | null>(null);
+  const naming = namingSig !== null ? combos.find(c => c.sig === namingSig) : undefined;
 
   const pick = (ex: ExerciseDefinition, variantId: string | undefined) => {
     if (!picking) return;
@@ -129,6 +134,7 @@ const AltCombosView: React.FC<Props> = ({ lang, pickerHost }) => {
       ) : (
         combos.map(({ sig, entry }) => (
           <div key={sig} className="ui-card p-4 space-y-3" data-testid="alt-combo-item">
+            {entry.name && <h3 className="title-face text-lg text-primary leading-tight break-words" data-testid="alt-combo-name">{entry.name}</h3>}
             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2">
               {entry.members.map((m, i) => (
                 <React.Fragment key={`${m.name}|${m.variantId ?? ''}`}>
@@ -149,6 +155,15 @@ const AltCombosView: React.FC<Props> = ({ lang, pickerHost }) => {
                 {isCn ? '最近' : 'Last'} {monthDay(new Date(entry.at), isCn)}
               </span>
               <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setNamingSig(sig)}
+                  className="tap-44 inline-flex items-center gap-1 px-2 text-small font-medium text-secondary active:opacity-60"
+                  data-testid="alt-combo-rename"
+                >
+                  <Pencil size={14} strokeWidth={2} />
+                  {entry.name ? (isCn ? '改名' : 'Rename') : isCn ? '起名' : 'Name'}
+                </button>
                 <button
                   type="button"
                   onClick={() => setPicking({ sig, kept: entry.members.length, cards: entry.members })}
@@ -221,6 +236,10 @@ const AltCombosView: React.FC<Props> = ({ lang, pickerHost }) => {
             {isCn ? '移出这个交替组' : 'Remove from group'}
           </button>
         </Panel>
+      )}
+
+      {naming && (
+        <GroupNamePanel isCn={isCn} name={naming.entry.name ?? ''} onSave={name => save(naming.sig, naming.entry.members, { name })} onClose={() => setNamingSig(null)} />
       )}
 
       {/* 自己 portal 到 body：计划页外面包着 anim-tab-enter 的 transform，就地渲染 fixed 会按这一页定位 */}

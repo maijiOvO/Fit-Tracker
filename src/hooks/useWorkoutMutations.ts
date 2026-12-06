@@ -868,6 +868,7 @@ export function useWorkoutMutations({
               ...(from.date && from.gym ? { prefillGym: from.gym } : {}),
               ...(ex.instanceConfig ? { instanceConfig: { bodyweightMode: ex.instanceConfig.bodyweightMode } } : {}),
               ...(ex.altGroup ? { altGroup: regroup(ex.altGroup) } : {}),
+              ...(ex.altGroup && ex.altName ? { altName: ex.altName } : {}),
               ...(ex.warm ? { warm: true } : {}),
             };
           })
@@ -967,7 +968,7 @@ export function useWorkoutMutations({
         const initial = seedMetricsOf({ id: def?.id ?? '', category }, pe.name, workouts, resolveName, exerciseMetricConfigs, appPrefsNow().cardioMetrics);
         if (initial) seedMetricsIfUnset(pe.name, initial);
         const variant = src.variantId ? { id: src.variantId } : undefined;
-        const meta = { ...(pe.bodyPart ? { bodyPart: pe.bodyPart } : {}), tags: pe.tags ?? [], ...(pe.warm ? { warm: true } : {}) };
+        const meta = { ...(pe.bodyPart ? { bodyPart: pe.bodyPart } : {}), tags: pe.tags ?? [], ...(pe.warm ? { warm: true } : {}), ...(pe.altName ? { altName: pe.altName } : {}) };
         if (pe.sets?.length) {
           const blank = buildExercise(src.name, category, null, now, def?.exerciseConfig, variant, g, gyms);
           const card = { ...blank, ...(pe.instanceConfig ? { instanceConfig: pe.instanceConfig } : {}) };
@@ -1370,7 +1371,9 @@ export function useWorkoutMutations({
           partnerNames.push(byVariant ? liftKey(p) : resolveName(p.name));
         }
       }
-      const fresh = (ordered.length ? ordered : [newEx]).map(e => (gid ? { ...e, altGroup: gid } : e));
+      // 连带进来的整组带上清单里那一条的名字；往现成的组里加的由 normalizeGroups 补
+      const altName = ordered.length ? altHit?.ex.altName : undefined;
+      const fresh = (ordered.length ? ordered : [newEx]).map(e => (gid ? { ...e, altGroup: gid, ...(altName ? { altName } : {}) } : e));
 
       opts.onCreated?.(fresh.map(e => e.id), partnerNames);
       setCurrentWorkout((p: WorkoutSession) => {

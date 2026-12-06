@@ -108,11 +108,38 @@ t('交替组：成员左右移只重排待做，做完的不动；改记到另�
   let exs = W.groupExercises([ex('A', [[1, 1], [1, 1]]), ex('B', [[2, 2], [2, 2]])], ['A', 'B']);
   assert.equal(read(exs), '| A1[p] B1[p] A2[p] B2[p]');
   exs = tap(exs, 'A1').exs;
-  exs = W.moveGroupMember(exs, 'B', -1); // 轮换顺序 B, A
+  exs = W.moveGroupMember(exs, 'B', 0); // 轮换顺序 B, A
   assert.equal(read(exs), 'A1[D] | B1[p] A2[p] B2[p]');
   const r = W.flatRows(exs).find(x => x.setId === 'A2');
   exs = W.moveSetToExercise(exs, r, 'B');
   assert.equal(exs.find(e => e.id === 'B').sets.length, 3);
+});
+
+t('交替组：成员挪到组内第几个（长按拖动），组外的卡不动；挪不动的原样返回', () => {
+  // 防的错：按整场的下标挪（组前面有别的卡时挪出组）；拖到原位 / 越界也重写一遍
+  const base = W.groupExercises([ex('X', [[9, 9]]), ex('A', [[1, 1]]), ex('B', [[2, 2]]), ex('C', [[3, 3]]), ex('D', [[4, 4]])], ['A', 'B', 'C', 'D']);
+  const order = l => l.map(e => e.id).join('');
+  assert.equal(order(W.moveGroupMember(base, 'D', 0)), 'XDABC');
+  assert.equal(order(W.moveGroupMember(base, 'A', 2)), 'XBCAD');
+  assert.equal(read(W.moveGroupMember(base, 'C', 0)), '| X1[p] C1[p] A1[p] B1[p] D1[p]');
+  assert.equal(W.moveGroupMember(base, 'B', 1), base, '原位');
+  assert.equal(W.moveGroupMember(base, 'B', 4), base, '越界');
+  assert.equal(W.moveGroupMember(base, 'X', 0), base, '不在组里');
+});
+
+t('交替组的名字：全组一个，新加进来的成员补上，移出 / 拆开 / 只剩一个的不带', () => {
+  // 防的错：往起了名的组里加动作后名字只在一部分成员上（换了先后名字就没了）；移出去的单卡还带着组名
+  const nameOf = l => l.map(e => `${e.id}:${e.altName ?? '-'}`).join(' ');
+  let exs = W.groupExercises([ex('A', [[1, 1]]), ex('B', [[2, 2]]), ex('C', [[3, 3]])], ['A', 'B']);
+  const gid = exs[0].altGroup;
+  exs = W.renameGroup(exs, gid, '  腹肌撕裂者 ');
+  assert.equal(nameOf(exs), 'A:腹肌撕裂者 B:腹肌撕裂者 C:-');
+  exs = W.groupExercises(exs, ['A', 'C']);
+  assert.equal(nameOf(exs), 'A:腹肌撕裂者 B:腹肌撕裂者 C:腹肌撕裂者');
+  assert.equal(nameOf(W.removeFromGroup(exs, 'A')), 'B:腹肌撕裂者 C:腹肌撕裂者 A:-');
+  assert.equal(nameOf(W.removeFromGroup(W.removeFromGroup(exs, 'A'), 'B')), 'C:- B:- A:-');
+  assert.equal(nameOf(W.splitGroup(exs, gid)), 'A:- B:- C:-');
+  assert.equal(nameOf(W.renameGroup(exs, gid, ' ')), 'A:- B:- C:-');
 });
 
 t('移出交替 / 拆开：状态原样带走；只剩一个成员的组自动拆掉', () => {

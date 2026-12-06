@@ -124,7 +124,8 @@ interface SetCapsuleProps {
   /** 显示的组号（交替组里按动作各数各的）；不传＝setIdx + 1 */
   displayNo?: number;
   /** 交替组：组号前的动作简称，点它＝改记到组里另一个动作名下 */
-  badge?: { label: string; onClick: () => void; title: string };
+  /** drag：有它＝写动作全名的排法（交替卡 long），标签不限在首列宽里，长按它拖动调组内先后（useCardReorder 的热区） */
+  badge?: { label: string; onClick: () => void; title: string; drag?: React.DOMAttributes<HTMLElement> };
   /** 首列宽（交替组放宽到能放下简称） */
   firstCol?: number;
   /**
@@ -455,8 +456,9 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
               onClick={badge.onClick}
               title={badge.title}
               aria-label={badge.title}
-              className="set-badge marginalia"
+              className={`set-badge marginalia${badge.drag ? ' is-full touch-pan-y select-none' : ''}`}
               data-testid="set-badge"
+              {...(badge.drag ? { ...badge.drag, 'data-reorder-ok': true } : {})}
             >
               {badge.label}
             </button>

@@ -34,6 +34,7 @@ import {
   groupExercises,
   isJustDone,
   moveGroupMember,
+  renameGroup,
   warmCardCount,
   doneCount,
   movePointerTo,
@@ -426,17 +427,20 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
       exercises: applySetUpdate(w.exercises ?? [], r, updates, e => rounderFor(e, w.gym)?.snapKg ?? null, new Set(appPrefsNow().followMetrics)),
     }));
 
-  /** 添加组：克隆这个动作最后一组的值，新行从待做开始；有数就入册（workbench.willRecord），全零的不入册 */
-  const addSetTo = (exId: string) =>
+  /**
+   * 添加组：克隆这个动作最后一组的值，新行从待做开始；有数就入册（workbench.willRecord），全零的不入册。
+   * 传几个动作就各加一组（交替卡的「再来一轮」）：同一刻建的组 id 带上第几个，不撞号
+   */
+  const addSetTo = (...exIds: string[]) =>
     setCurrentWorkout(w => ({
       ...w,
       exercises: (w.exercises ?? []).map(e => {
-        if (e.id !== exId) return e;
+        if (!exIds.includes(e.id)) return e;
         const lastSet = e.sets.length > 0 ? e.sets[e.sets.length - 1] : null;
         // 克隆上一行的值，新行落在指针下面。
         // 力竭是当日这一组的事实，不跟着抄；touched / 跳过 / 先后号同理。
         // 递减档照抄（2026-10-15 用户定：和普通组一样继承；不做那档就删掉），换新 id、去掉改过标记。
-        const newId = `${Date.now()}`;
+        const newId = `${Date.now()}${exIds.length > 1 ? `_${exIds.indexOf(e.id)}` : ''}`;
         // 编辑旧训练时加的组是补记做过的（审查 B3）：直接按做完，不用再点一下组号；新训练、排计划照旧从待做开始
         const asDone = !!editingWorkoutId && !planMode;
         const newSet: SetLog = lastSet
@@ -950,7 +954,8 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                 lastSessionFor={lastSessionFor}
                 // 编辑旧训练不判纪录（同单卡）
                 prPoolFor={!editingWorkoutId ? prPoolFor : undefined}
-                onMoveMember={cardFn(at('moveMember'), (exId: string, dir: -1 | 1) => setExs(list => moveGroupMember(list, exId, dir)))}
+                onMoveMember={cardFn(at('moveMember'), (exId: string, to: number) => setExs(list => moveGroupMember(list, exId, to)))}
+                onRename={cardFn(at('rename'), (name: string) => setExs(list => renameGroup(list, card.group!, name)))}
                 onRemoveMember={cardFn(at('removeMember'), (exId: string) => setExs(list => removeFromGroup(list, exId)))}
                 onDeleteMember={cardFn(at('deleteMember'), (exId: string) => onDeleteExerciseFromSession(indexOf(exId)))}
                 onSplit={cardFn(at('split'), () => setExs(list => splitGroup(list, card.group!)))}

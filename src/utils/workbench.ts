@@ -65,13 +65,22 @@ export function warmFirst(exs: Exercise[]): Exercise[] {
 /**
  * 把交替组成员挪到一起（以第一个成员的位置为准），只剩一个成员的组拆掉；
  * 交替组整组在一个区（跟第一个成员），热身区的卡排在最前。
+ * 组名（altName）全组一个：跟第一个有名字的成员，新加进来的成员补上；不在组里的卡不带。
  */
 export function normalizeGroups(exs: Exercise[]): Exercise[] {
   const count = new Map<string, number>();
   for (const e of exs) if (e.altGroup) count.set(e.altGroup, (count.get(e.altGroup) ?? 0) + 1);
+  const nameOf = new Map<string, string>();
+  for (const e of exs) if (e.altGroup && e.altName && !nameOf.has(e.altGroup)) nameOf.set(e.altGroup, e.altName);
   const cleaned = exs.map(e => {
-    if (!e.altGroup || (count.get(e.altGroup) ?? 0) >= 2) return e;
-    const { altGroup: _g, ...rest } = e;
+    if (e.altGroup && (count.get(e.altGroup) ?? 0) >= 2) {
+      const name = nameOf.get(e.altGroup);
+      if (e.altName === name) return e;
+      const { altName: _n, ...rest } = e;
+      return (name ? { ...rest, altName: name } : rest) as Exercise;
+    }
+    if (!e.altGroup && !e.altName) return e;
+    const { altGroup: _g, altName: _n, ...rest } = e;
     return rest as Exercise;
   });
   const out: Exercise[] = [];
@@ -641,16 +650,28 @@ export function groupExercises(exs: Exercise[], exIds: string[]): Exercise[] {
   return normalizeGroups([...rest.slice(0, at), ...members, ...rest.slice(at)]);
 }
 
-/** 交替组里挪成员（左移 / 右移）：只改轮换顺序，做完的组不动 */
-export function moveGroupMember(exs: Exercise[], exId: string, dir: -1 | 1): Exercise[] {
+/** 交替组里把成员挪到组内第 to 个（从 0 数；左移 / 右移、长按拖动）：只改轮换顺序，做完的组不动 */
+export function moveGroupMember(exs: Exercise[], exId: string, to: number): Exercise[] {
   const ex = exs.find(e => e.id === exId);
   if (!ex?.altGroup) return exs;
-  const idx = exs.indexOf(ex);
-  const j = idx + dir;
-  if (j < 0 || j >= exs.length || exs[j].altGroup !== ex.altGroup) return exs;
+  const first = exs.findIndex(e => e.altGroup === ex.altGroup);
+  const n = exs.filter(e => e.altGroup === ex.altGroup).length;
+  const from = exs.indexOf(ex);
+  if (to < 0 || to >= n || first + to === from) return exs;
   const next = [...exs];
-  [next[idx], next[j]] = [next[j], next[idx]];
+  next.splice(from, 1);
+  next.splice(first + to, 0, ex);
   return next;
+}
+
+/** 给交替组起名 / 改名；空的＝去掉名字 */
+export function renameGroup(exs: Exercise[], gid: string, name: string): Exercise[] {
+  const altName = name.trim();
+  return exs.map(e => {
+    if (e.altGroup !== gid) return e;
+    const { altName: _n, ...rest } = e;
+    return (altName ? { ...rest, altName } : rest) as Exercise;
+  });
 }
 
 /** 移出交替：这个动作的组带着状态变回一张单独的卡，放在交替组下面 */
@@ -658,7 +679,7 @@ export function removeFromGroup(exs: Exercise[], exId: string): Exercise[] {
   const ex = exs.find(e => e.id === exId);
   if (!ex?.altGroup) return exs;
   const gid = ex.altGroup;
-  const { altGroup: _g, ...single } = ex;
+  const { altGroup: _g, altName: _n, ...single } = ex;
   const rest = exs.filter(e => e.id !== exId);
   const lastIdx = rest.map(e => e.altGroup).lastIndexOf(gid);
   rest.splice(lastIdx + 1, 0, single as Exercise);
@@ -674,7 +695,7 @@ export function splitGroup(exs: Exercise[], gid: string): Exercise[] {
   const ordered = [...members]
     .sort((a, b) => first(a) - first(b))
     .map(e => {
-      const { altGroup: _g, ...rest } = e;
+      const { altGroup: _g, altName: _n, ...rest } = e;
       return rest as Exercise;
     });
   const at = exs.findIndex(e => e.altGroup === gid);

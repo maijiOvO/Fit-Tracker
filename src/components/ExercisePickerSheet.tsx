@@ -951,7 +951,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                 }}
                 data-testid="picker-alt-combo"
               >
-                + {c.mates.join(' · ')}
+                + {c.ex.altName ? `${c.ex.altName} · ${isCn ? `${c.mates.length + 1} 个动作` : `${c.mates.length + 1} exercises`}` : c.mates.join(' · ')}
               </button>
             ))}
           </div>

@@ -95,11 +95,12 @@ export interface AltMember {
   variantId?: string;
   variantName?: string;
 }
-/** at＝最后一次这样练 / 手改 / 删除的时刻（ms）；成员按轮换的先后 */
+/** at＝最后一次这样练 / 手改 / 删除的时刻（ms）；成员按轮换的先后；name＝这个组起的名字（「腹肌撕裂者」） */
 export interface AltComboEntry {
   members: AltMember[];
   at: number;
   gone?: true;
+  name?: string;
 }
 
 /** 越大越好 / 越小越好 / 只记录不比（RPE、心率：没有「最好」，不画纪录线） */
@@ -271,7 +272,7 @@ const isMetricDef = (v: unknown): v is MetricDef => {
 export const isAltCombo = (v: unknown): v is AltComboEntry => {
   const e = v as AltComboEntry;
   return (
-    !!e && typeof e === 'object' && Number.isFinite(e.at) && (e.gone === undefined || e.gone === true) &&
+    !!e && typeof e === 'object' && Number.isFinite(e.at) && (e.gone === undefined || e.gone === true) && (e.name === undefined || typeof e.name === 'string') &&
     Array.isArray(e.members) && e.members.length >= 2 &&
     e.members.every(m => !!m && isText(m.name) && (m.variantId === undefined || typeof m.variantId === 'string') && (m.variantName === undefined || typeof m.variantName === 'string'))
   );

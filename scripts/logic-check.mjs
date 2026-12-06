@@ -4097,6 +4097,13 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
     const [sig] = Object.keys(l0);
     const swapped = L.AC.putAltCombo(l0, sig, [B, A], 200);
     assert.deepEqual(swapped, { [sig]: { members: [B, A], at: 200 } });
+    // 组名：训练里起的名字跟着收进来，铺回选动作那边的卡上带着；手改传名字，空的＝去掉
+    // 防的错：起了名的组结束后清单里没名字，下次整组带进来又是没名字的十几个动作
+    const named = L.AC.collectAltCombos({}, [done('wn', '2026-11-02T10:00:00Z', [card('卧推', 'g', { altName: '推胸组' }), card('飞鸟', 'g', { altName: '推胸组' })])], id, vid);
+    assert.equal(Object.values(named)[0].name, '推胸组');
+    assert.deepEqual(L.AC.altCombosFromList(named, id, lbl, vid).get('卧推')[0].workout.exercises.map(e => e.altName), ['推胸组', '推胸组']);
+    assert.equal(L.AC.putAltCombo(named, Object.keys(named)[0], [B, A], 300, ' 新名字 ')[Object.keys(named)[0]].name, '新名字');
+    assert.equal('name' in L.AC.putAltCombo(named, Object.keys(named)[0], [B, A], 300, '')[Object.keys(named)[0]], false);
     const changed = L.AC.putAltCombo(l0, sig, [A, C], 300);
     assert.deepEqual(changed[sig], { members: [A, B], at: 300, gone: true });
     assert.deepEqual(L.AC.liveAltCombos(changed, id, vid).map(x => x.entry.members), [[A, C]]);

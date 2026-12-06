@@ -110,7 +110,7 @@ export const planBenchKey = (w: WorkoutSession): string => {
   // 交替组只比「谁和谁一组」：组 id 每次铺卡都是新的，接回的草稿带着旧 id，照 id 比的话改回原样也一直算改过
   const groups = new Map<string, number>();
   const groupNo = (g?: string) => (g ? (groups.get(g) ?? groups.set(g, groups.size + 1).get(g)!) : 0);
-  return JSON.stringify([w.title ?? '', w.date, w.notes ?? '', (w.exercises ?? []).map(ex => [ex.name, ex.variantId ?? '', groupNo(ex.altGroup), !!ex.warm, cardKey(ex)])]);
+  return JSON.stringify([w.title ?? '', w.date, w.notes ?? '', (w.exercises ?? []).map(ex => [ex.name, ex.variantId ?? '', groupNo(ex.altGroup), ex.altName ?? '', !!ex.warm, cardKey(ex)])]);
 };
 
 /** 工作台上的一组 → 计划里存的样子：只留值。力竭是当日的事实，不进计划（底稿不抄力竭是同一个口径，setValues.copyValues） */
@@ -142,6 +142,7 @@ export function benchToPlan(cards: Exercise[], fresh: Exercise[] | null): Schedu
       variantId: ex.variantId ?? '',
       ...(ex.variantName ? { variantName: ex.variantName } : {}),
       ...(ex.altGroup ? { altGroup: ex.altGroup } : {}),
+      ...(ex.altGroup && ex.altName ? { altName: ex.altName } : {}),
       ...(ex.warm ? { warm: true } : {}),
       ...(sets ? { sets, ...planSummary(sets), ...(ex.instanceConfig ? { instanceConfig: ex.instanceConfig } : {}) } : {}),
     };

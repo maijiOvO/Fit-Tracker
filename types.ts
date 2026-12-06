@@ -151,6 +151,8 @@ export interface Exercise {
    * 不影响纪录 / 统计：每个动作还是各算各的。
    */
   altGroup?: string;
+  /** 这个交替组的名字（「腹肌撕裂者」）：组里每个成员都带同一个（workbench.normalizeGroups 保持一致），没起名就没有 */
+  altName?: string;
   /**
    * 热身区的卡（2026-11-29 用户定）：这一场里这张卡是热身，不是正式组。热身卡排在这一场的最前面（workbench.normalizeGroups），
    * 不进纪录 / 最佳 / 容量（prRecords.prSetsOf），底稿只抄上一次的热身卡（prefillSource.findLastIn）。
@@ -439,6 +441,8 @@ export interface ScheduledExercise {
   variantName?: string;
   /** 交替组：同一份计划里值相同的行是一组，开练时换成新的组 id */
   altGroup?: string;
+  /** 交替组的名字（同 Exercise.altName） */
+  altName?: string;
   /** 热身卡 */
   warm?: boolean;
   /**

@@ -1842,6 +1842,20 @@ button {
   height: 1px;
   background: var(--divider);
 }
+/* 组内先后的那条：上方一行标题，左边一道强调色，和整场动作的那条区分开 */
+.reorder-title {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  margin: 0 auto;
+  max-width: 480px;
+  transform: translateY(calc(-100% - 6px));
+  padding: 0 4px;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--accent-text);
+}
+.reorder-strip.is-inner { border-left: 3px solid var(--accent); }
 .reorder-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ScrubNumber（全站「调一个数」）：数字下一条虚线＝能左右横划改值，点一下打字 */

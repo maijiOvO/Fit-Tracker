@@ -9,6 +9,7 @@ import type { AltCombo } from './prefillSource';
 import { memberKeys } from './workbench';
 
 type Card = Pick<Exercise, 'name' | 'variantId' | 'variantName'>;
+type GroupCard = Card & Pick<Exercise, 'altName'>;
 type List = Record<string, AltComboEntry>;
 
 const keyOf = (m: AltMember) => (m.variantId === undefined ? m.name : `${m.name}\u0001${m.variantId}`);
@@ -37,7 +38,7 @@ export function comboMembers(
 }
 
 /** 一条新条目（手动新建 / 改成员 / 调顺序 / 收录）：键和值 */
-const comboEntry =(members: AltMember[], at: number): [string, AltComboEntry] => [comboSig(members), { members, at }];
+const comboEntry =(members: AltMember[], at: number, name?: string): [string, AltComboEntry] => [comboSig(members), { members, at, ...(name ? { name } : {}) }];
 
 /**
  * 把已结束的训练里交替做过的搭配收进清单；没有要改的返回 null（调用方靠它不重复写）。
@@ -55,12 +56,13 @@ export function collectAltCombos(
     if (!w.finishedAt && w.status !== 'completed') continue;
     const at = Date.parse(w.finishedAt || w.date);
     if (!Number.isFinite(at)) continue;
-    const groups = new Map<string, Exercise[]>();
+    const groups = new Map<string, GroupCard[]>();
     for (const e of w.exercises ?? []) {
       if (e.altGroup && e.sets?.some(s => !s.ghost)) groups.set(e.altGroup, [...(groups.get(e.altGroup) ?? []), e]);
     }
     for (const cards of groups.values()) {
-      const [sig, entry] = comboEntry(comboMembers(cards, resolveName, variantIdOf), at);
+      const named = cards.find(c => typeof c.altName === 'string' && c.altName.trim())?.altName;
+      const [sig, entry] = comboEntry(comboMembers(cards, resolveName, variantIdOf), at, named);
       // 读首选项那一层不认的条目不收（不够两个成员、脏的训练行带来的空名字 / 不是字符串的做法 id）：
       // 写进去读不回来，下一遍还当它是新的，收录就和自己的写入打转
       if (!isAltCombo(entry)) continue;
@@ -115,6 +117,7 @@ export function altCombosFromList(
         category: '',
         sets: [],
         altGroup: sig,
+        ...(entry.name ? { altName: entry.name } : {}),
         ...(m.variantId === undefined ? {} : { variantId: m.variantId }),
         ...(m.variantName ? { variantName: m.variantName } : {}),
       }),
@@ -140,10 +143,11 @@ export function dropAltCombo(list: List, sig: string, at: number): List {
 /**
  * 改一条（成员或先后）：成员变了签名就变，旧签名留成删除、新签名写进去；只调先后签名不变，原地换。
  * sig 传 null＝新建。不够两个成员不写（写进去读的时候会被丢掉，旧的那条却已经标成删除）。
+ * name：这一条的名字，空的＝没有名字（改成员、调先后时调用方把原来的名字传回来）。
  */
-export function putAltCombo(list: List, sig: string | null, members: AltMember[], at: number): List {
+export function putAltCombo(list: List, sig: string | null, members: AltMember[], at: number, name?: string): List {
   if (members.length < 2) return list;
-  const [next, entry] = comboEntry(members, at);
+  const [next, entry] = comboEntry(members, at, name?.trim());
   const base = sig !== null && sig !== next ? dropAltCombo(list, sig, at) : list;
   return { ...base, [next]: entry };
 }
