@@ -3,6 +3,8 @@
  *
  * 用在训练页的动作卡列表上：长按刊头行 500ms 抬起，屏上浮出一条「位置条」——
  * 每张卡（交替组整张算一张）一行、固定行距，手指上下挪一行就换一个位置，松手落定。
+ * 训练页挂两份：按卡排的（长按交替卡刊头，整组一起挪）和按动作排的（长按单卡刊头、交替组里的动作名，
+ * 行见 workbench.reorderRows，能把动作拖进、拖出交替组）。行是什么、落定怎么算都在调用方，这里只管手势和行号。
  *
  * 为什么不再拖卡本身（2026-10-21 用户定）：原来按「被拖卡的中心越过谁的原始中心」换位，
  * 交替组那种很高的卡要拖过大半屏才换得动一格。现在目标位置只看手指离位置条顶的距离：
@@ -31,13 +33,14 @@ import { haptic, H } from '../utils/haptics';
 const HOLD_MS = 500;
 /** 长按满之前移动超过它 = 用户想滚动，取消手势 */
 const CANCEL_PX = 10;
-/** 位置条的行距：手指挪这么多换一个位置 */
-export const PITCH_PX = 40;
+/** 位置条的行距：手指挪这么多换一个位置。行多到一屏放不下时压到 MIN_PITCH_PX 为止 */
+const PITCH_PX = 40;
+const MIN_PITCH_PX = 26;
 /** 位置条离视口上下缘至少留这么多 */
 const EDGE_PX = 16;
 
 /** 第 0 行中心在 top 处、行距 pitch 时，手指 y 对应的位置（夹在 0…n-1） */
-function slotAt(y: number, top: number, n: number, pitch = PITCH_PX): number {
+function slotAt(y: number, top: number, n: number, pitch: number): number {
   return Math.max(0, Math.min(n - 1, Math.round((y - top) / pitch)));
 }
 
@@ -45,7 +48,7 @@ function slotAt(y: number, top: number, n: number, pitch = PITCH_PX): number {
  * 抬起时第 0 行中心放哪：被拖那张卡的那一行正好在手指下；整条放不下时往视口里推
  *（推过之后手指不在那一行上，第一下挪动会就近落到手指下那一格——位置条整个都看得见更要紧）。
  */
-function stripTopFor(y: number, idx: number, n: number, vh: number, pitch = PITCH_PX): number {
+function stripTopFor(y: number, idx: number, n: number, vh: number, pitch: number): number {
   const top = y - idx * pitch;
   const min = EDGE_PX + pitch / 2;
   const max = vh - EDGE_PX - pitch / 2 - (n - 1) * pitch;
@@ -67,6 +70,8 @@ export interface ReorderStripState {
   /** 第 0 行中心离视口顶多远（px） */
   top: number;
   n: number;
+  /** 这一次的行距（px） */
+  pitch: number;
 }
 
 interface Options {
@@ -77,7 +82,7 @@ interface Options {
 }
 
 interface Result {
-  /** 注册每张卡的外层元素（落定后把挪过的那张卷进视口） */
+  /** 注册每一行的外层元素：落定后把挪过的那行卷进视口。训练页不用它，自己按卡找（落定后卡可能并进了交替组） */
   itemRef: (i: number) => (el: HTMLElement | null) => void;
   /** 摊到第 i 张卡的拖动热区（刊头行）上 */
   handleProps: (i: number) => CardReorderHandle;
@@ -108,7 +113,7 @@ export function useCardReorder({ count, onReorder }: Options): Result {
   } | null>(null);
   /** 拖完之后这一刻之前的 click 吞掉（按在按钮上起的拖，松手会带出一次 click） */
   const swallowUntilRef = useRef(0);
-  const dragRef = useRef<{ pid: number; from: number; to: number; top: number; n: number; onButton: boolean } | null>(null);
+  const dragRef = useRef<{ pid: number; from: number; to: number; top: number; n: number; pitch: number; onButton: boolean } | null>(null);
   const hintTimerRef = useRef<number | null>(null);
 
   const countRef = useRef(count);
@@ -152,24 +157,26 @@ export function useCardReorder({ count, onReorder }: Options): Result {
 
     const n = countRef.current;
     if (n < 2) return;
-    const top = stripTopFor(p.y0, p.idx, n, window.innerHeight);
-    dragRef.current = { pid: p.pid, from: p.idx, to: p.idx, top, n, onButton: p.onButton };
+    const vh = window.innerHeight;
+    const pitch = Math.max(MIN_PITCH_PX, Math.min(PITCH_PX, Math.floor((vh - 2 * EDGE_PX) / n)));
+    const top = stripTopFor(p.y0, p.idx, n, vh, pitch);
+    dragRef.current = { pid: p.pid, from: p.idx, to: p.idx, top, n, pitch, onButton: p.onButton };
     try {
       p.el.setPointerCapture(p.pid);
     } catch {
       /* 合成事件没有真指针 */
     }
-    setStrip({ from: p.idx, to: p.idx, top, n });
+    setStrip({ from: p.idx, to: p.idx, top, n, pitch });
     haptic(H.longpress);
   }, []);
 
   const moveTo = useCallback((y: number) => {
     const d = dragRef.current;
     if (!d) return;
-    const to = slotAt(y, d.top, d.n);
+    const to = slotAt(y, d.top, d.n, d.pitch);
     if (to === d.to) return;
     d.to = to;
-    setStrip({ from: d.from, to, top: d.top, n: d.n });
+    setStrip({ from: d.from, to, top: d.top, n: d.n, pitch: d.pitch });
     haptic(H.tap); // 每换一格一记「点击感」
   }, []);
 
@@ -183,7 +190,7 @@ export function useCardReorder({ count, onReorder }: Options): Result {
     const { from, to } = d;
     if (to !== from) {
       onReorderRef.current(from, to);
-      // 等重排渲染完，把挪过去的那张卷进视口（不然拖到最后一格，人还停在原来那屏）
+      // 等重排渲染完，把挪过去的那行卷进视口（不然拖到最后一格，人还停在原来那屏）
       requestAnimationFrame(() =>
         requestAnimationFrame(() => els.current[to]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })),
       );

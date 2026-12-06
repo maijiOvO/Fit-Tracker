@@ -1842,20 +1842,23 @@ button {
   height: 1px;
   background: var(--divider);
 }
-/* 组内先后的那条：上方一行标题，左边一道强调色，和整场动作的那条区分开 */
-.reorder-title {
-  position: fixed;
-  left: 16px;
-  right: 16px;
-  margin: 0 auto;
-  max-width: 480px;
-  transform: translateY(calc(-100% - 6px));
-  padding: 0 4px;
-  font-size: var(--fs-label);
-  font-weight: 600;
-  color: var(--accent-text);
+/* 按动作排的那条：交替组＝组头 + 缩进的组员 + 组尾，左边一道强调色把一个组括起来 */
+.reorder-strip li.is-head { color: var(--text-primary); font-weight: 600; }
+.reorder-strip li.is-member,
+.reorder-strip li.is-tail {
+  margin-left: 26px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0;
 }
-.reorder-strip.is-inner { border-left: 3px solid var(--accent); }
+.reorder-strip li.is-member.is-moving { border-radius: 0 var(--radius-control) var(--radius-control) 0; }
+/* 组尾：只画半行高的收口，下半行空着——落在它下面就是组外 */
+.reorder-strip li.is-tail {
+  height: calc(var(--pitch) / 2);
+  margin-bottom: calc(var(--pitch) / 2);
+  border-bottom: 2px solid var(--accent);
+  border-bottom-left-radius: 8px;
+  width: 28px;
+}
 .reorder-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ScrubNumber（全站「调一个数」）：数字下一条虚线＝能左右横划改值，点一下打字 */

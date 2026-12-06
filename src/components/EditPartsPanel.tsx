@@ -76,7 +76,7 @@ const EditList: React.FC<{
   );
   return (
     <div className="rounded-card border border-divider bg-card divide-y divide-divider overflow-hidden">
-      <ReorderStrip strip={reorder.strip} labels={items.map(i => i.name)} />
+      <ReorderStrip strip={reorder.strip} rows={items.map(i => ({ kind: 'item' as const, label: i.name }))} />
       {head}
       {items.map((it, i) => (
         <div

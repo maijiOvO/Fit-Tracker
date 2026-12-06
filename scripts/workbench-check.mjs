@@ -127,6 +127,38 @@ t('交替组：成员挪到组内第几个（长按拖动），组外的卡不�
   assert.equal(W.moveGroupMember(base, 'X', 0), base, '不在组里');
 });
 
+t('拖一个动作：拖进交替组、组内换位、拖出组、跨组、跨热身线；组头组尾拖不动', () => {
+  // 防的错：组尾和「紧跟在组后」算成同一个落点；拖出后剩一个的组没拆；换组把旧组名带进新组；组里的成员区不一致
+  const ids = exs => W.buildCards(exs).map(c => (c.group ? `(${c.exIds.join('')})` : c.exIds[0]) + (exs.find(e => e.id === c.exIds[0]).warm ? '*' : '')).join(' ');
+  const one = id => ex(id, [[1, 1]]);
+  let exs = W.groupExercises([one('X'), one('A'), one('B'), one('C'), one('Y')], ['A', 'B', 'C']);
+  exs = W.renameGroup(exs, exs[1].altGroup, '甲');
+  // 行：0 线 1 X 2 组头 3 A 4 B 5 C 6 组尾 7 Y
+  assert.deepEqual(W.reorderRows(exs).map(r => r.kind[0] + (r.exId ?? '')).join(' '), 'l eX h eA eB eC t eY');
+  assert.equal(ids(W.moveRow(exs, 5, 3)), 'X (CAB) Y', '组内换位');
+  const joined = W.moveRow(exs, 7, 5);
+  assert.equal(ids(joined), 'X (ABYC)', 'Y 拖到 B 和 C 之间＝进组');
+  assert.equal(joined.find(e => e.id === 'Y').altName, '甲');
+  assert.equal(ids(W.moveRow(exs, 7, 6)), 'X (ABCY)', '落在组尾上面＝组里最后一个');
+  assert.equal(ids(W.moveRow(exs, 1, 6)), '(ABC) X Y', '落在组尾下面＝紧跟在组后');
+  const out = W.moveRow(exs, 3, 1);
+  assert.equal(ids(out), 'A X (BC) Y', '拖出组');
+  assert.equal('altGroup' in out[0] || 'altName' in out[0], false);
+  assert.equal(ids(W.moveRow(exs, 4, 0)), 'B* X (AC) Y', '成员拖到线上面＝单独一张热身卡');
+  // 两人组拖走一个：组拆掉，名字不留
+  const solo = W.moveRow(W.groupExercises([one('A'), one('B'), one('Y')], ['A', 'B']), 3, 5);
+  assert.equal(ids(solo), 'A Y B');
+  assert.equal(solo.some(e => e.altGroup), false);
+  // 跨组：从甲组拖到另一个组的第一位，不把「甲」带过去
+  let two = W.groupExercises([...exs.filter(e => e.id !== 'X' && e.id !== 'Y'), one('P'), one('Q')], ['P', 'Q']);
+  // 行：0 线 1 头 2 A 3 B 4 C 5 尾 6 头 7 P 8 Q 9 尾
+  two = W.moveRow(two, 2, 6);
+  assert.equal(ids(two), '(BC) (APQ)');
+  assert.deepEqual(two.map(e => e.altName ?? '-').join(''), '甲甲---');
+  // 组头、组尾、分界线拖不动；拖到原位、越界原样返回
+  for (const [f, t2] of [[2, 0], [6, 0], [0, 3], [3, 3], [3, 99]]) assert.equal(W.moveRow(exs, f, t2), exs);
+});
+
 t('交替组的名字：全组一个，新加进来的成员补上，移出 / 拆开 / 只剩一个的不带', () => {
   // 防的错：往起了名的组里加动作后名字只在一部分成员上（换了先后名字就没了）；移出去的单卡还带着组名
   const nameOf = l => l.map(e => `${e.id}:${e.altName ?? '-'}`).join(' ');

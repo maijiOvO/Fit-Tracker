@@ -34,6 +34,8 @@ import {
   groupExercises,
   isJustDone,
   moveGroupMember,
+  moveRow,
+  reorderRows,
   renameGroup,
   warmCardCount,
   doneCount,
@@ -62,7 +64,7 @@ import { planDateIso } from '../utils/planBench';
 import { isTypingTarget, nextKeyboardGuess } from '../utils/keyboardGuess';
 import { BodyPartPicker, isPartTitle, partTitleFor } from './BodyPartPicker';
 import { useCardReorder } from '../hooks/useCardReorder';
-import { ReorderStrip } from './ReorderStrip';
+import { ReorderStrip, type StripRow } from './ReorderStrip';
 import { plural } from '../utils/format';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { UndoRedoButtons } from './UndoRedoButtons';
@@ -127,8 +129,8 @@ export interface NewWorkoutTabProps {
   /** 本次弹层会话累计添加数 */
   sessionAdded: number;
   onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, warm: boolean) => void;
-  /** 拖动排序落定（位置条行号，见 workbench.moveCard） */
-  onMoveCard: (from: number, to: number) => void;
+  /** 拖动排序落定（位置条行号）：byRow＝按动作排的那条（workbench.moveRow），否则按卡排（workbench.moveCard） */
+  onMoveCard: (from: number, to: number, byRow: boolean) => void;
   onCreateCustomExercise: (prefilled?: string, preset?: NewExercisePreset) => void;
   /** 弹层动作面板里的「部位与器材」（转发到 App 层的弹窗） */
   /** 换练法（第 8 条） */
@@ -545,11 +547,36 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     }
   }, [partPrechosenId, currentWorkout.id, currentWorkout.title, exerciseCount]);
 
-  /** §12.7 长按刊头拖动排序 */
-  // 按卡排：交替组整张一起挪。位置条在热身卡之后多一行分区线，卡拖到线上面就进热身区（没有热身卡时线在最上面）
+  /** §12.7 长按拖动排序。两条位置条都在热身卡之后多一行分区线，拖到线上面就进热身区（没有热身卡时线在最上面） */
   const warmN = warmCardCount(exs);
   const slotOf = (ci: number) => (ci < warmN ? ci : ci + 1);
-  const reorder = useCardReorder({ count: cards.length + 1, onReorder: onMoveCard });
+  /** 落定后等重排渲染完，把挪过的那张卷进视口（不然拖到最后一格，人还停在原来那屏） */
+  const revealCard = (key: string) =>
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => document.querySelector(`[data-card-key="${key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })),
+    );
+  // 按卡排：长按交替卡刊头，整组一起挪
+  const reorder = useCardReorder({
+    count: cards.length + 1,
+    onReorder: (from, to) => {
+      const card = cards[from < warmN ? from : from - 1];
+      onMoveCard(from, to, false);
+      if (card) revealCard(card.key);
+    },
+  });
+  // 按动作排：长按单卡刊头、交替组里的动作名。交替组展开成组头 + 成员 + 组尾，动作能拖进、拖出、在组里换位
+  const exRows = reorderRows(exs);
+  const rowOf = (exId: string) => exRows.findIndex(r => r.kind === 'ex' && r.exId === exId);
+  const rowReorder = useCardReorder({
+    count: exRows.length,
+    onReorder: (from, to) => {
+      const row = exRows[from];
+      if (row.kind !== 'ex') return;
+      const after = moveRow(exs, from, to).find(e => e.id === row.exId);
+      onMoveCard(from, to, true);
+      if (after) revealCard(after.altGroup ? `g:${after.altGroup}` : after.id);
+    },
+  });
 
   /**
    * 一次加完几个动作（审查 G7）：弹层打开时记下已有的动作，关掉时落在这批里排在最前、还在的那张卡 ——
@@ -844,34 +871,54 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
         )}
       </div>
 
-      {/* 拖动排序时浮出的位置条：每张卡一行（交替组一行写全部成员）；做法标在名字左边，同一个动作的两张卡才分得开 */}
-      <ReorderStrip
-        strip={reorder.strip}
-        labels={(() => {
-          const names = cards.map(c =>
-            c.exIds.map((id, i) => {
-              const e = exs.find(x => x.id === id);
-              const v = e ? variantTag(e) : '';
-              return (
-                <React.Fragment key={id}>
-                  {i > 0 && ' ⇄ '}
-                  {v && <span className="variant-tag">{v}</span>}
-                  {resolveName(e?.name ?? '')}
-                </React.Fragment>
-              );
+      {/* 拖动排序时浮出的位置条；做法标在名字左边，同一个动作的两张卡才分得开 */}
+      {(() => {
+        if (!reorder.strip && !rowReorder.strip) return null;
+        const exLabel = (id: string) => {
+          const e = exs.find(x => x.id === id);
+          const v = e ? variantTag(e) : '';
+          return (
+            <React.Fragment key={id}>
+              {v && <span className="variant-tag">{v}</span>}
+              {resolveName(e?.name ?? '')}
+            </React.Fragment>
+          );
+        };
+        const groupName = (c: { exIds: string[] }) => exs.find(x => x.id === c.exIds[0])?.altName || (isCn ? '交替组' : 'Group');
+        const line: StripRow = { kind: 'line', label: isCn ? '以上是热身' : 'Warm-up above' };
+        // 按卡排：交替组一行，写组名（没起名、成员不多的写全部成员）
+        if (reorder.strip) {
+          const items = cards.map(
+            (c): StripRow => ({
+              kind: 'item',
+              label: c.group && (c.exIds.length > 3 || exs.find(x => x.id === c.exIds[0])?.altName) ? `${groupName(c)} · ${isCn ? `${c.exIds.length} 个动作` : c.exIds.length}` : c.exIds.map((id, i) => [i > 0 && ' ⇄ ', exLabel(id)]),
             }),
           );
-          return [...names.slice(0, warmN), isCn ? '以上是热身' : 'Warm-up above', ...names.slice(warmN)];
-        })()}
-        divider={warmN}
-      />
+          return <ReorderStrip strip={reorder.strip} rows={[...items.slice(0, warmN), line, ...items.slice(warmN)]} />;
+        }
+        return (
+          <ReorderStrip
+            strip={rowReorder.strip}
+            rows={exRows.map(
+              (r): StripRow =>
+                r.kind === 'line'
+                  ? line
+                  : r.kind === 'ex'
+                    ? { kind: 'item', label: exLabel(r.exId) }
+                    : { kind: r.kind, label: r.kind === 'head' ? groupName(cards.find(c => c.group === r.gid)!) : undefined },
+            )}
+          />
+        );
+      })()}
 
       {/* 动作卡列表；底部为常驻添加栏（操作条露出时再高一截）预留空间 */}
       <div className={`space-y-6 ${stripRow ? 'pb-48' : 'pb-32'}`}>
         {cards.map((card, ci) => {
           // 编辑旧训练不画书签：拖它往上会把后面的组退回待做，保存时整段被剥掉
           const pointerGap = !editingWorkoutId && seam?.cardKey === card.key ? seam.gap : null;
-          const slot = slotOf(ci);
+          // 交替卡的刊头拖整张卡（按卡排），单卡的刊头拖这一个动作（按动作排，能拖进交替组）
+          const drag = card.group ? reorder : rowReorder;
+          const dragIdx = card.group ? slotOf(ci) : rowOf(card.exIds[0]);
           // 有热身卡时两个区各带一行小标题；卡号各从 1 数
           const zone = warmN > 0 && (ci === 0 || ci === warmN) ? (ci < warmN ? (isCn ? '热身' : 'Warm-up') : isCn ? '正式组' : 'Working sets') : null;
           const cardNo = ci < warmN ? ci + 1 : ci - warmN + 1;
@@ -884,9 +931,8 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
               )}
               <div
                 data-card-key={card.key}
-                ref={reorder.itemRef(slot)}
                 // scroll-mt：自动跟到下一张卡时别钻到吸顶页头底下
-                className={`relative rounded-card bg-base scroll-mt-28${reorder.draggingIdx === slot ? ' reorder-lifted' : ''}`}
+                className={`relative rounded-card bg-base scroll-mt-28${drag.draggingIdx === dragIdx ? ' reorder-lifted' : ''}`}
               >
                 {body}
               </div>
@@ -894,7 +940,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
           );
           const at = (name: string) => `${card.key}|${name}`;
           // 只有一张卡也能拖：拖过分区线换区
-          const handleProps = reorder.handleProps(slot);
+          const handleProps = drag.handleProps(dragIdx);
           const dragHandle = handleProps
             ? keep(
                 at('drag'),
@@ -906,9 +952,9 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                     onPointerCancel: cardFn(at('drag.cancel'), handleProps.onPointerCancel),
                     onContextMenu: cardFn(at('drag.menu'), handleProps.onContextMenu),
                   },
-                  pressing: reorder.pressingIdx === slot,
-                  hinting: reorder.hintingIdx === slot,
-                  drawMs: reorder.drawMs,
+                  pressing: drag.pressingIdx === dragIdx,
+                  hinting: drag.hintingIdx === dragIdx,
+                  drawMs: drag.drawMs,
                 },
                 (a, b) => a.pressing === b.pressing && a.hinting === b.hinting && a.drawMs === b.drawMs,
               )
@@ -955,6 +1001,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                 // 编辑旧训练不判纪录（同单卡）
                 prPoolFor={!editingWorkoutId ? prPoolFor : undefined}
                 onMoveMember={cardFn(at('moveMember'), (exId: string, to: number) => setExs(list => moveGroupMember(list, exId, to)))}
+                memberDrag={cardFn('memberDrag', (exId: string) => rowReorder.handleProps(rowOf(exId)))}
                 onRename={cardFn(at('rename'), (name: string) => setExs(list => renameGroup(list, card.group!, name)))}
                 onRemoveMember={cardFn(at('removeMember'), (exId: string) => setExs(list => removeFromGroup(list, exId)))}
                 onDeleteMember={cardFn(at('deleteMember'), (exId: string) => onDeleteExerciseFromSession(indexOf(exId)))}

@@ -119,6 +119,56 @@ export function moveCard(exs: Exercise[], from: number, to: number): Exercise[] 
   return order.flatMap((c, i) => (c ? c.exIds.map(id => setWarm(m.get(id)!, i < line)) : []));
 }
 
+/**
+ * 位置条按动作排的行（长按单卡刊头、交替组里的动作名）：单卡一行；交替组＝组头、各成员、组尾；热身卡之后一行分界线。
+ * 组尾单占一行：「组里最后一个」和「紧跟在组后面」才是两个落点。
+ */
+export type ReorderRow = { kind: 'ex'; exId: string } | { kind: 'head' | 'tail'; gid: string } | { kind: 'line' };
+
+export function reorderRows(exs: Exercise[]): ReorderRow[] {
+  const cs = buildCards(exs);
+  const cut = warmCardCount(exs);
+  const rows: ReorderRow[] = [];
+  cs.forEach((c, i) => {
+    if (i === cut) rows.push({ kind: 'line' });
+    const members = c.exIds.map(exId => ({ kind: 'ex' as const, exId }));
+    if (c.group) rows.push({ kind: 'head', gid: c.group }, ...members, { kind: 'tail', gid: c.group });
+    else rows.push(...members);
+  });
+  if (cut === cs.length) rows.push({ kind: 'line' });
+  return rows;
+}
+
+/**
+ * 拖一个动作（from / to 是 reorderRows 的行号）：落在组头和组尾之间＝进那个组、排在那一位；落在外面＝单独一张卡
+ *（原来的组只剩一个就拆掉）；落在分界线上面＝热身区。组头、组尾、分界线自己拖不动。
+ */
+export function moveRow(exs: Exercise[], from: number, to: number): Exercise[] {
+  const rows = reorderRows(exs);
+  const moved = rows[from];
+  if (moved?.kind !== 'ex' || to === from || to < 0 || to >= rows.length) return exs;
+  rows.splice(from, 1);
+  rows.splice(to, 0, moved);
+  const m = byId(exs);
+  let gid: string | undefined;
+  let warm = true;
+  const out: Exercise[] = [];
+  for (const r of rows) {
+    if (r.kind === 'line') warm = false;
+    else if (r.kind !== 'ex') gid = r.kind === 'head' ? r.gid : undefined;
+    else {
+      const e = setWarm(m.get(r.exId)!, warm);
+      if (r !== moved || e.altGroup === gid) out.push(e);
+      else {
+        // 换了组：旧组名不带走（排在新组第一个时会被 normalizeGroups 当成新组的名字），新组的名字由它补
+        const { altGroup: _g, altName: _n, ...rest } = e;
+        out.push((gid ? { ...rest, altGroup: gid } : rest) as Exercise);
+      }
+    }
+  }
+  return normalizeGroups(out);
+}
+
 export function buildCards(exs: Exercise[]): WorkbenchCard[] {
   const cards: WorkbenchCard[] = [];
   for (const e of exs) {

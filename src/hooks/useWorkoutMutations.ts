@@ -24,7 +24,7 @@ import { ExerciseCategory } from '../constants/exercises';
 import { detectPRs, sessionSummary, stampsInUnit, PRHit } from '../utils/prDetect';
 import { prRuleFor, prSetsOf } from '../utils/prRecords';
 import { KG_TO_LBS } from '../constants';
-import { editKey, groupExercises, hasDoneSets, isDefaultTitle, moveCard as moveCardIn, newGroupId, normalizeGroups, recordedExercises, refillDraft, toRecorded } from '../utils/workbench';
+import { editKey, groupExercises, hasDoneSets, isDefaultTitle, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, recordedExercises, refillDraft, toRecorded } from '../utils/workbench';
 import { setActedOn, toGhostSets } from '../utils/setValues';
 import { useLoadRounder, roundPrefill } from './useLoadRounder';
 import { plateUnitOf } from '../utils/plates';
@@ -160,8 +160,8 @@ export interface UseWorkoutMutationsResult {
     ex: { id: string; name: { en: string; cn: string }; category?: ExerciseCategory; exerciseConfig?: any },
     opts?: { altGroup?: string | null; variantId?: string; warm?: boolean; altFrom?: LastHit; replaceIds?: string[]; onCreated?: (ids: string[], partnerNames: string[]) => void },
   ) => string;
-  /** 拖动排序落定：from / to 是位置条的行号（workbench.moveCard），拖过分界线就换区 */
-  moveCard: (from: number, to: number) => void;
+  /** 拖动排序落定：from / to 是位置条的行号，拖过分界线就换区。byRow＝按动作排的那条（workbench.moveRow，能进出交替组），否则按卡排（workbench.moveCard） */
+  moveCard: (from: number, to: number, byRow: boolean) => void;
 }
 
 export function useWorkoutMutations({
@@ -1401,12 +1401,12 @@ export function useWorkoutMutations({
    *（正式组的重量不借给热身，反过来也一样）。有做完 / 改过的组的卡原样带过去。
    */
   const moveCard = useCallback(
-    (from: number, to: number) => {
+    (from: number, to: number, byRow: boolean) => {
       setCurrentWorkout((p: WorkoutSession) => {
         const list = p.exercises ?? [];
         const was = new Map(list.map(e => [e.id, !!e.warm]));
         const before = pastOnly(p) ? p.date : undefined;
-        const exercises = moveCardIn(list, from, to).map(e => {
+        const exercises = (byRow ? moveRow : moveCardIn)(list, from, to).map(e => {
           if (was.get(e.id) === !!e.warm || !isPristineDraftCard(e.sets)) return e;
           const vid = variantIdOf(e);
           const hit = findLast(e.name, vid ?? '', p.id, preferGymFor(e.name, vid, p.gym), before, !!e.warm);

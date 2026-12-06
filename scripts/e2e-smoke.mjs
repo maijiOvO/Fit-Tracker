@@ -1642,6 +1642,29 @@ const SEEDED = {
     if (!hit.hitsCancel) throw new Error(`the member panel's cancel button is covered by: ${hit.at}`);
     await panel.locator('button').last().click();
     await panel.waitFor({ state: 'detached', timeout: 3_000 });
+    // 长按标题里的动作名拖的是这一个成员（按动作排的位置条），拖过组尾＝移出组。防的错：按下冒到刊头，起的是拖整张卡的那条
+    //（成员数不变）；位置条的行号和 workbench.moveRow 对不上
+    const name = await page.locator('[data-testid="alt-member"]').first().boundingBox();
+    await page.mouse.move(name.x + name.width / 2, name.y + name.height / 2);
+    await page.mouse.down();
+    const strip = page.locator('[data-testid="reorder-strip"]');
+    await strip.waitFor({ timeout: 3_000 });
+    if ((await strip.locator('li.is-tail').count()) !== 1) throw new Error('holding a member name should open the per-exercise strip (group head + members + tail)');
+    const tail = await strip.locator('li.is-tail').boundingBox();
+    await page.mouse.move(name.x + name.width / 2, tail.y + tail.height + 30, { steps: 6 });
+    await page.mouse.up();
+    await members(2);
+    // 再从单卡刊头把它拖回组里
+    const solo = page.locator('[data-card-key]:not([data-card-key^="g:"]) .masthead-rule').first();
+    // hover 等元素停稳：落定后会把挪过的卡平滑卷进视口
+    await solo.hover({ position: { x: 40, y: 12 } });
+    const sb = await solo.boundingBox();
+    await page.mouse.down();
+    await strip.waitFor({ timeout: 3_000 });
+    const head = await strip.locator('li.is-head').boundingBox();
+    await page.mouse.move(sb.x + 40, head.y + head.height * 1.5, { steps: 6 });
+    await page.mouse.up();
+    await members(3);
     await backAndDiscard(page);
     // 左右分记的组（审查 C103）：纯函数对了，hook 没把做法传给底稿 / 建卡时连带进来仍是「左 ⇄ 左」，只有走一遍添加入口看得到
     await startWorkout();

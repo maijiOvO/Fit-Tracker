@@ -6,8 +6,9 @@
  * 全场还是一个指针，在这张卡里一行一行往下走。
  *
  * 组可以起名（「腹肌撕裂者」，altName）。起了名、或成员超过 3 个时换一套排法（long）：标题只写组名，
- * 组行上方写动作全名（十几个成员时一个词的简称认不出谁是谁）；点它开成员面板，长按它拖动调组内的先后
- *（位置条带标题，和长按卡头调整场动作顺序的那条区分开）。成员超过 3 个时卡底是一颗「再来一轮」。
+ * 组行上方写动作全名（十几个成员时一个词的简称认不出谁是谁）；点它开成员面板。成员超过 3 个时卡底是一颗「再来一轮」。
+ * 拖动：长按一个成员的名字（long 在组行上，否则在标题里）拖的是这一个成员——组内换位、拖出组、拖进别的组；
+ * 长按刊头别处拖的是整张卡。两条位置条都在 NewWorkoutTab。
  *
  * 改错一律低成本、可逆（合并 / 移出 / 拆开 / 换动作都不丢数据，所以不弹确认，点错走顶栏全局撤销）：
  *   - 卡头动作名可点：左移 / 右移（只重排待做的组）、做法、备注、动作设置（改名在里面）、移出交替、删除动作
@@ -27,8 +28,7 @@ import { SetCapsule } from './SetCapsule';
 import { restoreKgOf, restoreUpdate } from '../utils/setWrite';
 import { RestBookmark } from './RestBookmark';
 import { LongPressAffordance } from './LongPressAffordance';
-import { ReorderStrip } from './ReorderStrip';
-import { useCardReorder } from '../hooks/useCardReorder';
+import type { CardReorderHandle } from '../hooks/useCardReorder';
 import { VariantModal } from './modals/VariantModal';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { gymMachineKey, useLoadInfoOf } from '../hooks/useLoadKind';
@@ -68,6 +68,8 @@ interface Props {
   onAddSet: (...exIds: string[]) => void;
   /** 把成员挪到组内第 to 个（从 0 数） */
   onMoveMember: (exId: string, to: number) => void;
+  /** 长按一个成员的名字拖它：组内换位、拖出组、拖进别的组（训练页按动作排的那条位置条） */
+  memberDrag: (exId: string) => CardReorderHandle;
   /** 给这个组起名 / 改名；空的＝去掉名字 */
   onRename: (name: string) => void;
   onRemoveMember: (exId: string) => void;
@@ -147,7 +149,7 @@ export const GroupNamePanel: React.FC<{ isCn: boolean; name: string; onSave: (na
   return (
     <Panel
       title={isCn ? '给这个组起个名字' : 'Name this group'}
-      subtitle={isCn ? '比如「腹肌撕裂者」。留空就不起名' : 'Leave empty for no name'}
+      subtitle={isCn ? '留空就不起名' : 'Leave empty for no name'}
       onClose={onClose}
       cancel={isCn ? '取消' : 'Cancel'}
       testId="alt-name-panel"
@@ -258,6 +260,7 @@ export const AlternatingCard = React.memo(function AlternatingCard({
   onRemoveSubSet,
   onAddSet,
   onMoveMember,
+  memberDrag,
   onRename,
   onRemoveMember,
   onDeleteMember,
@@ -301,8 +304,18 @@ export const AlternatingCard = React.memo(function AlternatingCard({
   const many = members.length > 3;
   /** 标题只写组名、组行写动作全名的排法（见文件头） */
   const long = !!groupName || many;
-  // 长按组行上的动作名调组内先后：自己一条位置条，和整场的那条（NewWorkoutTab）各管各的
-  const inner = useCardReorder({ count: members.length, onReorder: (from, to) => onMoveMember(members[from].id, to) });
+  // 长按动作名拖这一个成员。每次事件现取 memberDrag：卡包了 memo，别的卡增删后行号会变。
+  // 按下不往上冒：刊头自己挂着拖整张卡的手势
+  const dragOf = (exId: string): CardReorderHandle => ({
+    onPointerDown: e => {
+      e.stopPropagation();
+      memberDrag(exId).onPointerDown(e);
+    },
+    onPointerMove: e => memberDrag(exId).onPointerMove(e),
+    onPointerUp: e => memberDrag(exId).onPointerUp(e),
+    onPointerCancel: e => memberDrag(exId).onPointerCancel(e),
+    onContextMenu: e => e.preventDefault(),
+  });
   const [naming, setNaming] = useState(false);
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -395,7 +408,7 @@ export const AlternatingCard = React.memo(function AlternatingCard({
         )}
         <div className="flex items-baseline gap-3">
           <h3 className="title-face text-xl text-primary leading-tight flex-1 min-w-0 break-words">
-            {/* long：标题是组名（没起名的写「第一个动作 等 N 个」），点它起名；按满照常拖整张卡 */}
+            {/* long：标题是组名（没起名的写「第一个动作 等 N 个」），点它起名；按满拖整张卡 */}
             {long && (
               <button type="button" onClick={() => setNaming(true)} className="marginalia text-left" data-testid="alt-title" data-reorder-ok>
                 {groupName || (isCn ? `${names[0]} 等 ${members.length} 个动作` : `${names[0]} + ${members.length - 1} more`)}
@@ -404,16 +417,17 @@ export const AlternatingCard = React.memo(function AlternatingCard({
             {!long && members.map((m, i) => (
               <React.Fragment key={m.id}>
                 {i > 0 && <span className="text-tertiary font-sans font-medium mx-1">⇄</span>}
-                {/* data-reorder-ok：按满也能拖排序（短按照常开成员面板，见 useCardReorder 文件头） */}
+                {/* 短按开成员面板；按满拖这一个成员（data-reorder-ok，见 useCardReorder 文件头）。拖整张卡按刊头别处 */}
                 <button
                   type="button"
                   onClick={() => {
                     setMemberRow(null);
                     setMemberFor(m.id);
                   }}
-                  className="marginalia"
+                  className="marginalia touch-pan-y select-none"
                   data-testid="alt-member"
                   data-reorder-ok
+                  {...dragOf(m.id)}
                 >
                   {variantTag(m) && <span className="variant-tag">{variantTag(m)}</span>}
                   {names[i]}
@@ -603,7 +617,7 @@ export const AlternatingCard = React.memo(function AlternatingCard({
                           setMemberRow(r);
                           setMemberFor(r.exId);
                         },
-                        drag: inner.handleProps(idx(r.exId)),
+                        drag: dragOf(r.exId),
                       }
                     : {
                         label: abbrs[idx(r.exId)],
@@ -684,7 +698,7 @@ export const AlternatingCard = React.memo(function AlternatingCard({
           title={labels[idx(memberEx.id)]}
           subtitle={
             (isCn ? `第 ${idx(memberFor) + 1} 个 · 共 ${members.length} 个` : `${idx(memberFor) + 1} of ${members.length}`) +
-            (long ? (isCn ? ' · 长按组行上的动作名可以拖动排序' : ' · hold a name on a row to reorder') : '')
+            (isCn ? ' · 长按动作名可以拖动换位、拖出这个组' : ' · hold a name to move it')
           }
           onClose={() => setMemberFor(null)}
           cancel={isCn ? '取消' : 'Cancel'}
@@ -830,17 +844,6 @@ export const AlternatingCard = React.memo(function AlternatingCard({
       )}
 
       {naming && <GroupNamePanel isCn={isCn} name={groupName} onSave={onRename} onClose={() => setNaming(false)} />}
-
-      <ReorderStrip
-        strip={inner.strip}
-        title={isCn ? `${groupName || '交替组'} · 组内先后` : `${groupName || 'Group'} · order`}
-        labels={members.map((m, i) => (
-          <React.Fragment key={m.id}>
-            {variantTag(m) && <span className="variant-tag">{variantTag(m)}</span>}
-            {names[i]}
-          </React.Fragment>
-        ))}
-      />
 
       {variantFor && byId.get(variantFor) && (
         <VariantModal
