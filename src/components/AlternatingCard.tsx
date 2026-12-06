@@ -402,8 +402,8 @@ export const AlternatingCard = React.memo(function AlternatingCard({
           <LongPressAffordance
             active={dragHandle.pressing}
             hint={dragHandle.hinting}
-            label={isCn ? '拖动排序' : 'Drag to reorder'}
-            hintLabel={isCn ? '按住拖动排序' : 'Hold to reorder'}
+            label={isCn ? '拖动整组' : 'Drag the group'}
+            hintLabel={isCn ? '按住拖动整组' : 'Hold to move the group'}
             drawMs={dragHandle.drawMs}
             placement="down"
           />
@@ -625,23 +625,17 @@ export const AlternatingCard = React.memo(function AlternatingCard({
                 unit={unit}
                 lang={lang}
                 firstCol={ALT_FIRST_COL}
-                badge={
-                  long
-                    ? {
-                        label: labels[idx(r.exId)],
-                        title: isCn ? `${labels[idx(r.exId)]} · 点开设置，长按拖动排序` : `${labels[idx(r.exId)]} · tap for settings, hold to reorder`,
-                        onClick: () => {
-                          setMemberRow(r);
-                          setMemberFor(r.exId);
-                        },
-                        drag: dragOf(r.exId),
-                      }
-                    : {
-                        label: abbrs[idx(r.exId)],
-                        title: isCn ? `${labels[idx(r.exId)]} · 改记到别的动作` : `${labels[idx(r.exId)]} · move to another exercise`,
-                        onClick: () => setBadgeFor(r),
-                      }
-                }
+                // 动作名在哪儿都一个行为：点＝这个动作的面板（从组行点开的多一颗「这一组改记到别的动作」），长按＝拖这一个动作
+                badge={{
+                  label: long ? labels[idx(r.exId)] : abbrs[idx(r.exId)],
+                  full: long,
+                  title: isCn ? `${labels[idx(r.exId)]} · 点开设置，长按拖动` : `${labels[idx(r.exId)]} · tap for settings, hold to move`,
+                  onClick: () => {
+                    setMemberRow(r);
+                    setMemberFor(r.exId);
+                  },
+                  drag: dragOf(r.exId),
+                }}
                 selected={selectedSetId === r.setId}
                 isPR={prSetId.get(r.exId) === r.setId}
                 onNumTap={() => onNumTap(r)}
