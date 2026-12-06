@@ -38,7 +38,7 @@ import { getLoadMode, ledgerCols, metricUnitLabel } from '../utils/exerciseConfi
 import { carrySign, memberAbbrs, memberKeys, RowRef } from '../utils/workbench';
 import { setVolumeKg, signedKg } from '../utils/load';
 import { formatLoad, lastSetLine } from '../utils/liftDisplay';
-import { prSetIndex, type PRPool } from './ExerciseCard';
+import { prSetIndex, revealMenu, type PRPool } from './ExerciseCard';
 import { haptic, H } from '../utils/haptics';
 import { monthDay } from '../utils/dateUtils';
 import { formatVolume, plural } from '../utils/format';
@@ -317,6 +317,8 @@ export const AlternatingCard = React.memo(function AlternatingCard({
     onContextMenu: e => e.preventDefault(),
   });
   const [naming, setNaming] = useState(false);
+  /** long 排法的成员清单面板（⋯ 里的「组里的动作」） */
+  const [listing, setListing] = useState(false);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -451,7 +453,7 @@ export const AlternatingCard = React.memo(function AlternatingCard({
               <MoreHorizontal size={20} strokeWidth={1.75} />
             </button>
             {menuOpen && (
-              <div role="menu" className="anim-reveal absolute right-0 top-full z-20 mt-1 w-48 py-1 bg-card border border-divider rounded-card shadow-overlay">
+              <div role="menu" ref={revealMenu} className="card-menu anim-reveal absolute right-0 top-full z-20 mt-1 w-48 py-1 bg-card border border-divider rounded-card shadow-overlay">
                 <button
                   type="button"
                   role="menuitem"
@@ -478,7 +480,22 @@ export const AlternatingCard = React.memo(function AlternatingCard({
                   <Pencil size={16} strokeWidth={1.75} className="text-tertiary" />
                   {groupName ? (isCn ? '改组名' : 'Rename group') : isCn ? '给组起名' : 'Name group'}
                 </button>
-                {/* long 排法不列：每一行上就有动作名可点，十几个成员也排不下。 */}
+                {/* long 排法十几个成员菜单里排不下：一项「组里的动作」开清单面板。不能只靠组行上的动作名——一组都没有的成员没有行 */}
+                {long && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={menuItem}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setListing(true);
+                    }}
+                    data-testid="alt-members"
+                  >
+                    <SettingsIcon size={16} strokeWidth={1.75} className="text-tertiary flex-shrink-0" />
+                    {isCn ? '组里的动作' : 'Exercises in group'}
+                  </button>
+                )}
                 {/* 每个成员一行直达它的面板（做法 / 备注 / 动作设置 / 移出 / 删除）：原来只能点标题里的动作名，看不出能点（2026-11-02） */}
                 {!long && members.map((m, i) => (
                   <button
@@ -840,6 +857,32 @@ export const AlternatingCard = React.memo(function AlternatingCard({
               </button>
             );
           })}
+        </Panel>
+      )}
+
+      {listing && (
+        <Panel
+          title={isCn ? '组里的动作' : 'Exercises in group'}
+          subtitle={isCn ? '点一个：换位、设置、移出或删除' : 'Tap one to move, set up, remove or delete'}
+          onClose={() => setListing(false)}
+          cancel={isCn ? '取消' : 'Cancel'}
+          testId="alt-members-panel"
+        >
+          {members.map((m, i) => (
+            <button
+              key={m.id}
+              type="button"
+              className={panelBtn}
+              onClick={() => {
+                setListing(false);
+                setMemberRow(null);
+                setMemberFor(m.id);
+              }}
+            >
+              <span className="w-5 flex-none text-right font-mono text-label text-tertiary tabular-nums">{i + 1}</span>
+              <span className="min-w-0 truncate">{labels[i]}</span>
+            </button>
+          ))}
         </Panel>
       )}
 

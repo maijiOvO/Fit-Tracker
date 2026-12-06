@@ -645,7 +645,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     <>
       <div className="anim-tab-enter">
         {/* 本页唯一顶栏（AppHeader 在训练页隐藏），pt-14 为状态栏留白 */}
-      <div className="sticky top-0 -mx-4 md:-mx-8 px-4 md:px-8 pt-14 pb-3 md:pt-[calc(env(safe-area-inset-top)+0.75rem)] bg-base z-sticky border-b border-divider mb-4 space-y-2.5">
+      <div data-workbench-top className="sticky top-0 -mx-4 md:-mx-8 px-4 md:px-8 pt-14 pb-3 md:pt-[calc(env(safe-area-inset-top)+0.75rem)] bg-base z-sticky border-b border-divider mb-4 space-y-2.5">
         {/* 两行对齐成四列（2026-11-26 用户定）：返回 / 日期 · 标题 / 馆 · 备注 / 单位 · 结束 / 撤销重做。
             列宽两行共用（headCols），每条竖线上下对齐，标题和馆名一样宽；键一律 44px 高、间距 10px。
             原来日期、馆、单位挤在标题上方一条 10px 的小字行里，靠往外伸的隐形热区才点得到，还互相抢。 */}
@@ -1128,6 +1128,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
 
       {/* 底部常驻添加栏 —— fixed，故意在 anim-tab-enter 之外；选中组操作条叠在它上面 */}
       <div
+        data-workbench-bottom
         className="fixed bottom-0 inset-x-0 z-bar bg-base border-t border-divider"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >

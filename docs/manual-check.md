@@ -163,3 +163,4 @@ node scripts\phone-webview-probe.mjs
 
 原生壳里有看门狗（`MainActivity`，logcat tag `FitlogWebView`，`phone-gray-diag.ps1` 会把它算作高价值行）：每次解锁回来记一行 `frame after resume: NNms`；6 秒没出帧记 `no frame 6000ms after resume` → `terminate render process` → `render process gone`，随后页面重载、进行中的训练接回。
 读法：灰屏时日志里有 `frame after resume` 且毫秒数正常 → 网页照常在画，问题在窗口 / 合成那一层，看门狗管不到；有 `no frame` 但没恢复 → 看 `rescued within` / `no render process handle` 那几行（60 秒内只救一次，API 29 以下拿不到渲染进程）。
+- [ ] **卡片 ⋯ 菜单**：把一张卡拖到屏幕最下面（包括最后一张、一组都没有的矮卡）再点 ⋯，页面自己往上卷，菜单每一项（最后的「删除」）都在底栏上方、点得到。成员多的交替组 ⋯ 里有「组里的动作」，一组都没有的成员也能从这里点开、删除。

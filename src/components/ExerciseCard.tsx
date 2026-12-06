@@ -134,6 +134,23 @@ interface ExerciseCardProps {
 }
 
 /**
+ * 卡片 ⋯ 菜单的 ref：一挂上就把整张菜单卷到吸顶页头和底栏之间。菜单往下展开，卡在屏幕下半截时后几项会落到底栏后面
+ *（删除在最后一项，正好点不到）。两条栏量实际的（data-workbench-top / -bottom，底栏带不带操作条高度不一样）。
+ * --menu-clear：菜单下面垫出底栏那么高（index.css .card-menu::after）——最后一张卡很矮时页面本来卷不了那么远。
+ * 放在模块顶层：身份不变，只在挂上那一下跑，开着菜单时不跟人的滚动较劲。
+ */
+export const revealMenu = (el: HTMLElement | null) => {
+  if (!el) return;
+  const top = (document.querySelector('[data-workbench-top]')?.getBoundingClientRect().bottom ?? 0) + 8;
+  const bottom = (document.querySelector('[data-workbench-bottom]')?.getBoundingClientRect().top ?? window.innerHeight) - 8;
+  el.style.setProperty('--menu-clear', `${window.innerHeight - bottom}px`);
+  const r = el.getBoundingClientRect();
+  // 菜单比两条栏之间还高：顶对齐，前几项先露出来
+  const dy = Math.min(r.bottom - bottom, r.top - top);
+  if (dy > 0) window.scrollBy({ top: dy, behavior: 'smooth' });
+};
+
+/**
  * 包了 memo（审查 F4）：录一组 / 拖一档只重渲染被改的那张卡。所以 props 里的回调要身份稳定（NewWorkoutTab.cardFn），
  * 渲染时就要调用的函数（getActiveMetrics、resolveName）必须是它们本身，不能套一层转发，否则它们变了卡不会跟着重画。
  */
@@ -380,7 +397,8 @@ export const ExerciseCard = React.memo(function ExerciseCard({
             {menuOpen && (
               <div
                 role="menu"
-                className="anim-reveal absolute right-0 top-full z-20 mt-1 w-44 py-1 bg-card border border-divider rounded-card shadow-overlay"
+                ref={revealMenu}
+                className="card-menu anim-reveal absolute right-0 top-full z-20 mt-1 w-44 py-1 bg-card border border-divider rounded-card shadow-overlay"
               >
                 <button
                   type="button"

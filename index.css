@@ -1776,6 +1776,17 @@ button {
   pointer-events: none;
 }
 
+/* 卡片 ⋯ 菜单下面垫出底栏的高度（ExerciseCard.revealMenu 量了写进 --menu-clear）：看不见、点不到，只为页面能卷到那儿 */
+.card-menu::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 1px;
+  height: var(--menu-clear, 0px);
+  pointer-events: none;
+}
+
 /* ── 动作卡拖动排序 §12.7 ── */
 .reorder-lifted {
   z-index: 30;

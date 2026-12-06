@@ -1665,6 +1665,33 @@ const SEEDED = {
     await page.mouse.move(sb.x + 40, head.y + head.height * 1.5, { steps: 6 });
     await page.mouse.up();
     await members(3);
+    // ⋯ 菜单往下展开：最后一张卡的菜单每一项都得点得到（不落到底栏后面、不钻到吸顶页头底下）。命中测试只有真浏览器给得出来
+    // 屏幕压矮到菜单在卡头下面放不下
+    const tall = page.viewportSize();
+    await page.setViewportSize({ width: tall.width, height: 660 });
+    await page.locator('[data-alt-card] button[aria-haspopup="menu"]').click();
+    const covered = await page.waitForFunction(
+      () => {
+        const items = [...document.querySelectorAll('[data-alt-card] [role="menuitem"]')];
+        if (!items.length) return null;
+        // 等展开动画（裁剪式，没露出来的部分点不到）走完、卷动停稳（连着两帧位置不变）
+        if (items[0].parentElement.getAnimations().some(a => a.playState === 'running')) return null;
+        const tops = items.map(el => el.getBoundingClientRect().top).join();
+        if (window.__menuTops !== tops) return void (window.__menuTops = tops);
+        const bad = items.filter(el => {
+          const r = el.getBoundingClientRect();
+          const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return !at || !el.contains(at);
+        });
+        return { bad: bad.map(el => el.textContent) };
+      },
+      null,
+      { timeout: 3_000, polling: 'raf' },
+    );
+    const { bad } = await covered.jsonValue();
+    await page.setViewportSize(tall);
+    if (bad.length) throw new Error(`card menu items are covered / off-screen: ${JSON.stringify(bad)}`);
+    await page.mouse.click(5, 300);
     await backAndDiscard(page);
     // 左右分记的组（审查 C103）：纯函数对了，hook 没把做法传给底稿 / 建卡时连带进来仍是「左 ⇄ 左」，只有走一遍添加入口看得到
     await startWorkout();
