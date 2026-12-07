@@ -146,6 +146,19 @@ t('拖一个动作：拖进交替组、组内换位、拖出组、跨组、跨�
   assert.equal('altGroup' in out[0] || 'altName' in out[0], false);
   assert.equal(ids(W.moveRow(exs, 4, 0)), 'B* X (AC) Y', '成员拖到线上面＝单独一张热身卡');
   // 两人组拖走一个：组拆掉，名字不留
+  // 连带搭档落进本场（placeNewGroup）。防的错：搭档本场已有一张单卡时，新卡的单人组先被拆掉再重组，组名丢了；
+  // 三个成员时已有的那张排到最前，不照清单里的先后
+  const tag = (id, name) => ({ ...one(id), altGroup: 'gn', ...(name ? { altName: name } : {}) });
+  const pair = W.placeNewGroup([one('X'), one('B'), one('Y')], [tag('A', '推胸组')], ['B'], ['A', 'B']);
+  assert.deepEqual(pair.map(e => [e.id, e.altGroup, e.altName]), [['X', undefined, undefined], ['A', 'gn', '推胸组'], ['B', 'gn', '推胸组'], ['Y', undefined, undefined]]);
+  const trio = W.placeNewGroup([one('B'), one('Y')], [tag('A'), tag('C')], ['B'], ['A', 'B', 'C']);
+  assert.deepEqual(trio.map(e => e.id), ['A', 'B', 'C', 'Y'], '成员照清单里的先后，整组落在已有那张的位置');
+  assert.deepEqual(W.placeNewGroup([one('X')], [tag('A'), tag('C')], [], ['A', 'C']).map(e => e.id), ['X', 'A', 'C'], '没有已有的搭档：追加在末尾');
+  assert.deepEqual(W.placeNewGroup([one('X')], [one('A')], [], ['A']).map(e => [e.id, e.altGroup]), [['X', undefined], ['A', undefined]], '单独一张');
+  // 「和哪个交替做」的候选（pairableCards）：只列同一个区的别的卡。防的错：正式卡选了热身卡，整组（连做完的组）跟着进热身区
+  const zones = [{ ...one('W'), warm: true }, { ...one('V'), warm: true }, ...W.groupExercises([one('A'), one('B'), one('Y')], ['A', 'B'])];
+  assert.deepEqual(W.pairableCards(zones, 'Y').map(c => c.exIds.join('')), ['AB']);
+  assert.deepEqual(W.pairableCards(zones, 'W').map(c => c.exIds.join('')), ['V']);
   const solo = W.moveRow(W.groupExercises([one('A'), one('B'), one('Y')], ['A', 'B']), 3, 5);
   assert.equal(ids(solo), 'A Y B');
   assert.equal(solo.some(e => e.altGroup), false);
@@ -1106,7 +1119,6 @@ t('带动后面的组（首选项按记录项打开）：重量保持差值、�
   assert.equal(exs[1].sets[0].weight, 20);
 });
 
-console.log(`== ${n} passed ==`);
 t('位置条的原位线：缝在原来上下家之间，另一头在被拖行的中心', () => {
   // 5 行 0…4，拖第 2 行。落定后的顺序里原来的上家是第 1 行、下家是第 3 行
   const shown = (from, to) => {
@@ -1129,3 +1141,4 @@ t('位置条的原位线：缝在原来上下家之间，另一头在被拖行�
   assert.equal(W.RT.originTrail(2, 2), null, '回到原位不画');
 });
 
+console.log(`== ${n} passed ==`);

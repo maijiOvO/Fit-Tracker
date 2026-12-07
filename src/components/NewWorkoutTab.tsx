@@ -29,6 +29,7 @@ import { AlternatingCard, Panel, panelBtn } from './AlternatingCard';
 import {
   applySetUpdate,
   buildCards,
+  pairableCards,
   cardRows,
   findSet,
   groupExercises,
@@ -1026,7 +1027,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
 
           const ex = exs.find(e => e.id === card.exIds[0])!;
           const exIdx = exs.indexOf(ex);
-          const next = cards[ci + 1];
+          const mates = pairableCards(exs, ex.id);
           const prev = cards[ci - 1];
           return wrap(
             <ExerciseCard
@@ -1045,18 +1046,18 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
               plan={planMode}
               signed={isSigned(ex)}
               gym={currentWorkout.gym}
-              // 场上三张及以上：先问和哪一张（不相邻的也能直接组，审查 A8；最后一张也有）；只有两张就直接和下一张
+              // 能组的只有同一个区的卡（pairableCards）。两张及以上：先问和哪一张（不相邻的也能直接组，审查 A8）；只有一张就直接和它；没有就不给这一项
               onAlternateWithNext={cardFn(
                 at('altNext'),
-                cards.length > 2
+                mates.length > 1
                   ? () => setPairFor(ex.id)
-                  : next
-                    ? () => setExs(list => groupExercises(list, [ex.id, ...next.exIds]))
+                  : mates.length
+                    ? () => setExs(list => groupExercises(list, [ex.id, ...mates[0].exIds]))
                     : undefined,
               )}
               onJoinGroupAbove={cardFn(
                 at('joinAbove'),
-                prev?.group ? () => setExs(list => groupExercises(list, [...prev.exIds, ex.id])) : undefined,
+                prev?.group && mates.some(c => c.key === prev.key) ? () => setExs(list => groupExercises(list, [...prev.exIds, ex.id])) : undefined,
               )}
               onUpdateExercise={cardFn('updateExercise', (idx: number, updates: Partial<Exercise>) => {
                 setCurrentWorkout(w => {
@@ -1175,9 +1176,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
             cancel={isCn ? '取消' : 'Cancel'}
             testId="alt-pair-panel"
           >
-            {cards
-              .filter(c => !c.exIds.includes(pairFor))
-              .map(c => (
+            {pairableCards(exs, pairFor).map(c => (
                 <button
                   key={c.key}
                   type="button"

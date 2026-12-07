@@ -700,6 +700,32 @@ export function groupExercises(exs: Exercise[], exIds: string[]): Exercise[] {
   return normalizeGroups([...rest.slice(0, at), ...members, ...rest.slice(at)]);
 }
 
+/**
+ * 「和哪个交替做」的候选：和这张卡同一个区的别的卡。整组的区跟第一个成员、热身卡排在最前，
+ * 正式卡和热身卡成组会让整组（连做完的组）变成热身。
+ */
+export function pairableCards(exs: Exercise[], exId: string): WorkbenchCard[] {
+  const warm = !!exs.find(e => e.id === exId)?.warm;
+  return buildCards(exs).filter(c => !c.exIds.includes(exId) && !!exs.find(e => e.id === c.exIds[0])?.warm === warm);
+}
+
+/**
+ * 新建的卡落进本场（添加动作连带搭档）：fresh 已经带好组 id 和组名；本场已有的搭档（joinIds）并进这个组、跟着带上，
+ * 成员按 order（清单里的先后，卡 id）排，整组放在最靠前那张已有搭档的位置。没有已有的搭档就追加在末尾。
+ * 不能先规整再并：只有一张新卡时它的单人组会先被拆掉，组名跟着丢。
+ */
+export function placeNewGroup(exs: Exercise[], fresh: Exercise[], joinIds: string[], order: string[]): Exercise[] {
+  const join = new Set(joinIds);
+  const at = exs.findIndex(e => join.has(e.id));
+  if (at < 0) return normalizeGroups([...exs, ...fresh]);
+  const { altGroup, altName } = fresh[0];
+  const members = [...exs.filter(e => join.has(e.id)).map(e => ({ ...e, altGroup, ...(altName ? { altName } : {}) })), ...fresh].sort(
+    (a, b) => order.indexOf(a.id) - order.indexOf(b.id),
+  );
+  const rest = exs.filter(e => !join.has(e.id));
+  return normalizeGroups([...rest.slice(0, at), ...members, ...rest.slice(at)]);
+}
+
 /** 交替组里把成员挪到组内第 to 个（从 0 数；左移 / 右移、长按拖动）：只改轮换顺序，做完的组不动 */
 export function moveGroupMember(exs: Exercise[], exId: string, to: number): Exercise[] {
   const ex = exs.find(e => e.id === exId);

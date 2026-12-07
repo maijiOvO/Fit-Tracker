@@ -1607,21 +1607,22 @@ const SEEDED = {
     return `${X}: delete last entry → detail closed · undo → entry back, detail stays closed`;
   },
 
-  // 防三种下层测不到的错：搭配从列表到添加入口的四层传参断掉；点行之后换搭配，把刚带进来的搭档当「本场已有」弄丢；
-  // 交替卡的面板改回就地渲染（落进 transform 包装层，被底栏压住）
+  // 防三种下层测不到的错：菜单里选的那一组从列表到添加入口的四层传参断掉（断了带的是最近那组，两个成员）；
+  // 在几个组里的动作点行就直接加了（没经过菜单）；交替卡的面板改回就地渲染（落进 transform 包装层，被底栏压住）
   'seeded-alt-combos': async ({ page, startWorkout, readLs }) => {
     await startWorkout();
     await page.locator('[data-testid="open-picker-sheet"]').click();
     const sheet = page.locator('[data-testid="picker-sheet"]');
     await sheet.locator('input[type="text"]').fill('悬垂举腿');
     const combo = sheet.locator('[data-testid="picker-alt-combo"]');
-    await combo.first().waitFor({ timeout: 3_000 });
-    if ((await combo.count()) !== 1) throw new Error(`row should list only the older combo, got ${await combo.count()}`);
     const members = n =>
       page.waitForFunction(k => document.querySelectorAll('[data-testid="alt-member"]').length === k, n, { timeout: 3_000 });
     await sheet.locator('[data-testid="picker-sheet-exercise"]', { hasText: '悬垂举腿' }).first().click();
-    await members(2);
-    await combo.click();
+    await combo.first().waitFor({ timeout: 3_000 });
+    if ((await combo.count()) !== 2) throw new Error(`the row's menu should list both groups, got ${await combo.count()}`);
+    if (await page.locator('[data-testid="alt-member"]').count()) throw new Error('tapping a row that is in several groups added it before a group was chosen');
+    // 第 1 项＝较早的那一组（三个成员）；最近的那组只有两个
+    await combo.nth(1).click();
     await members(3);
     await page.locator('[data-testid="picker-sheet-close"]').click();
     // 交替卡的简称紧挨书签：书签的热区不能盖住它（审查 C42）。弹层关闭动画期间整页盖着一层挡点击的罩子，等它撤掉
@@ -1727,7 +1728,7 @@ const SEEDED = {
     const kept = (await readLs('fitlog_app_prefs'))?.altCombos;
     if (pair(kept).length !== 1) throw new Error(`going to the background should save the picked pair, got ${JSON.stringify(Object.keys(kept ?? {}))}`);
     await page.locator('[data-testid="alt-combo-item"]', { hasText: '杠铃平板卧推' }).locator('[data-testid="alt-combo-delete"]').click();
-    return 'row → latest pair · older combo → replaced with all three · member panel portaled · 左 ⇄ 右 pair keeps both sides · picked pair saved on hide';
+    return 'row → group menu, nothing added · older group → all three · member panel portaled · 左 ⇄ 右 pair keeps both sides · picked pair saved on hide';
   },
 
   // 窄屏顶栏（审查 C46 / i18n-settings#4）：训练页顶栏中间列被撤销列和结束键挤扁、编辑态折行后 ::before 热区盖住上一行、

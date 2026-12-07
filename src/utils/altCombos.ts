@@ -1,6 +1,6 @@
 /**
  * 交替组清单（appPrefs.altCombos）：收录、列出、改、删。清单是「我有哪些交替组」的唯一出处 ——
- * 选动作时行下面的搭配、点行连带的搭档都读它；训练记录只是收录的来源（collectAltCombos）。
+ * 选动作时行下面的交替组菜单、点行连带的搭档都读它；训练记录只是收录的来源（collectAltCombos）。
  * 条目怎么存、怎么跨设备合并见 services/appPrefs.ts。
  */
 import { isAltCombo, type AltComboEntry, type AltMember } from '../../services/appPrefs';
@@ -43,7 +43,7 @@ const comboEntry =(members: AltMember[], at: number, name?: string): [string, Al
 /**
  * 把已结束的训练里交替做过的搭配收进清单；没有要改的返回 null（调用方靠它不重复写）。
  * 同一种搭配取 at 大的那条：at＝那场结束的时刻，所以清单里更晚的删除 / 手改压得住更早的训练，之后又这样练了一次才盖过去。
- * 只算有做完的组的成员，够两个才成组。
+ * 只算有做完的组的成员，够两个才成组。先后跟较晚的那一场；名字也跟它，它没带名字就留清单里原来的。
  */
 export function collectAltCombos(
   list: List,
@@ -69,7 +69,8 @@ export function collectAltCombos(
       const had = out[sig];
       if (had && had.at >= at) continue;
       if (out === list) out = { ...list };
-      out[sig] = entry;
+      // 这一场的组没带名字（照旧模板练的、复制旧训练来的、当场手组的）：清单里起的名字留着。要去掉名字在清单里改
+      out[sig] = !entry.name && had?.name && !had.gone ? { ...entry, name: had.name } : entry;
     }
   }
   return out === list ? null : out;
@@ -98,7 +99,7 @@ export function liveAltCombos(
 }
 
 /**
- * 清单里的搭配铺成选动作那边认的样子（键：动作名；每个名字下最近的在前，第 0 种＝点行连带的那一种）。
+ * 清单里的搭配铺成选动作那边认的样子（键：动作名；每个名字下最近的在前；只有一种时点行连带的就是它，几种时选动作列表让用户在菜单里选）。
  * 成员是只有名字和做法的空卡（没有组、没有类型）：底稿和类型由调用方按它最近一次的记录、按动作库去取。
  * 同名组（左 ⇄ 右）在这个名字下只列一次，挂在排在前面的那个成员上。labelOf：调用方传 liftKey。
  */

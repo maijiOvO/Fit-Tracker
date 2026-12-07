@@ -568,9 +568,7 @@ const AppWithAuthShell: React.FC = () => {
   useEffect(() => {
     if (activeTab === 'new' && pendingScrollToPicker) {
       const timer = setTimeout(() => {
-        // 打开就要复位这次的点选记录和交替组目标，同 handlePickerSheetOpenChange（上架审查 C22）：不复位的话，
-        // 结束后「补记动作」带着上一次的点选记录，点行下面的搭配会把上一次加的、已记录的那张卡当成「刚加的」顶掉
-        sheetPicksRef.current = new Map();
+        // 打开就要复位交替组目标和这次的添加数，同 handlePickerSheetOpenChange
         setPickerTargetGroup(null);
         setSheetSessionAdded(0);
         lastAddedExerciseIdRef.current = null;
@@ -993,17 +991,10 @@ const AppWithAuthShell: React.FC = () => {
   }, [prHistoryByLift, isSignedEx, prefs.liftKey, prefs.getActiveMetrics, prefs.resolveName, gymScopedPR, currentWorkout.gym, peerGroups]);
 
   // ============== 训练页弹层：pick / 开关 / 徽标数据 ==============
-  /** 本次打开弹层里每次点选建出的卡片 id（按「动作::做法」分组、后进先出）：点行下面的某种搭配时，把刚加的换成那一种 */
-  const sheetPicksRef = useRef<Map<string, string[][]>>(new Map());
   const handlePickFromSheet = useCallback(
-    (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, warm: boolean) => {
-      // 热身栏和别处各记各的
-      const key = `${variantId ? `${ex.id}::${variantId}` : ex.id}${warm ? '|warm' : ''}`;
-      const stack = sheetPicksRef.current.get(key) ?? [];
-      // 点一下加一张，再点再加一张（2026-11-29 用户定：加错了删掉就是，不拦、不当成取消）。
-      // 只有点搭配才顶掉刚加的那张（addExerciseToWorkout 的 replaceIds）
-      const prev = altFrom ? stack.pop() : undefined;
-      let created: string[] = [];
+    (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | null | undefined, warm: boolean) => {
+      // 点一下加一张，再点再加一张（2026-11-29 用户定：加错了删掉就是，不拦、不当成取消）
+      let created = 0;
       let partnerNames: string[] = [];
       const newId = addExerciseToWorkout(ex, {
         altGroup: pickerTargetGroup,
@@ -1011,22 +1002,17 @@ const AppWithAuthShell: React.FC = () => {
         // 往交替组里加的跟着那个组所在的区
         warm: warm && !pickerTargetGroup,
         altFrom,
-        replaceIds: prev,
         onCreated: (ids, partners) => {
-          created = ids;
+          created = ids.length;
           partnerNames = partners;
         },
       });
       lastAddedExerciseIdRef.current = newId;
       if (partnerNames.length && !altFrom) {
-        // 上次是交替做的：搭档连带进来了，说一声（不要的在卡上删）；自己点的搭配不用说
+        // 上次是交替做的：搭档连带进来了，说一声（不要的在卡上删）；在菜单里自己点的组不用说
         toast(isCn ? `已连带加入 ${partnerNames.join('、')}（上次交替做的）` : `Also added ${partnerNames.join(', ')} (alternated last time)`, 'info');
       }
-      if (created.length) {
-        stack.push(created);
-        sheetPicksRef.current.set(key, stack);
-        if (!prev) setSheetSessionAdded(n => n + 1);
-      }
+      if (created) setSheetSessionAdded(n => n + 1);
     },
     [addExerciseToWorkout, isCn, pickerTargetGroup, toast],
   );
@@ -1037,7 +1023,6 @@ const AppWithAuthShell: React.FC = () => {
       setPickerFocusPart(focusPart ?? sessionFocusPartRef.current);
       setPickerTargetGroup(targetGroup ?? null);
       setSheetSessionAdded(0);
-      sheetPicksRef.current = new Map();
       lastAddedExerciseIdRef.current = null;
     } else if (lastAddedExerciseIdRef.current) {
       // 关闭后滚动定位：这次加了几张时落在排在最前的那张（NewWorkoutTab 按弹层打开时的快照认）

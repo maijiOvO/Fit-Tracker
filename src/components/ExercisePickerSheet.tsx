@@ -223,11 +223,11 @@ interface ExercisePickerSheetProps {
   /** 本次弹层会话累计添加数（App 维护，含新建动作路径） */
   sessionAdded: number;
   /**
-   * 点行＝加一张。altFrom＝点的是行下面的某种交替搭配。
+   * 点行＝加一张。altFrom：在行下面的交替组菜单里点的那一组；null＝菜单里的「只加这一个」；undefined＝没经过菜单（搭档按清单里最近的那一组带）。
    * warm：点的是「热身」栏里的行，加进这一场的热身区
    */
-  onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, warm: boolean) => void;
-  /** 每个动作交替做过的各种搭配（第 0 种＝点这一行带的，其余列在行下面）；只有训练页传 */
+  onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | null | undefined, warm: boolean) => void;
+  /** 每个动作所在的交替组（最近的在前）。只在一组里的点行直接连带；在几组里的点行先在行下面展开菜单选。只有训练页传 */
   altCombos?: Map<string, AltCombo[]>;
   /** 补加旧训练 / 补录：行上的「上次」只看这个时间之前的（同点行铺的底稿）；只有训练页传 */
   before?: string;
@@ -342,6 +342,13 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   const [editParts, setEditParts] = useState<string | null | undefined>(undefined);
   /** 动作面板（长按 / 整理态点行）：存 id，每次渲染从库里取最新的（改名、加星后立刻反映） */
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  /** 行下面展开着交替组菜单的那一行（renderRow 的行键）；同一时刻只开一行 */
+  const [comboFor, setComboFor] = useState<string | null>(null);
+  const comboMenuRef = useRef<HTMLDivElement>(null);
+  // 贴着列表底的行展开后菜单在屏外：卷到看得全
+  useEffect(() => {
+    if (comboFor) comboMenuRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [comboFor]);
   /** 动作面板里打开的练法（只管理，不切换） */
   const [variantFor, setVariantFor] = useState<string | null>(null);
   /** 器材筛选格展开 */
@@ -595,6 +602,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     } else {
       searchInputRef.current?.blur();
       setMenuFor(null);
+      setComboFor(null);
       setArranging(false);
       setEditParts(undefined);
       setEquipList(false);
@@ -784,11 +792,11 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   const selectedEquipNames = equipIds.filter(id => equips.has(id.toLowerCase())).map(getTagName).filter(Boolean);
 
   // ===== 添加 =====
-  const handlePick = (ex: ExerciseDefinition, variantId: string | undefined, altFrom: AltCombo | undefined, warm: boolean) => {
+  const handlePick = (ex: ExerciseDefinition, variantId: string | undefined, altFrom: AltCombo | null | undefined, warm: boolean) => {
     const now = Date.now();
     // '' ＝点的是默认做法那一行
     const pickKey = variantId === undefined ? ex.id : `${ex.id}::${variantId}`;
-    const tapKey = `${altFrom ? `${pickKey}|${altFrom.ex.id}` : pickKey}${warm ? '|warm' : ''}`;
+    const tapKey = `${altFrom ? `${pickKey}|${altFrom.ex.id}` : altFrom === null ? `${pickKey}|solo` : pickKey}${warm ? '|warm' : ''}`;
     if (lastPickRef.current.id === tapKey && now - lastPickRef.current.t < 450) return;
     lastPickRef.current = { id: tapKey, t: now };
     haptic(H.pick);
@@ -900,10 +908,18 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           g.key === 'warm'
           ? classLine(ex)
           : lastLine(ex, vid);
-    // 搭配按动作名记、不分做法：只挂在母行下，做法行不再各挂一份
-    const combos = !it.v && !it.std && !arranging && !g.deleted && g.key !== 'warm' && !targetLabel && appPrefs.inheritAltGroup ? altCombos?.get(baseName)?.slice(1, 4) : undefined;
+    // 这个动作在几个交替组里：点行不直接加，先在行下面展开菜单选带哪一组（或只加这一个）。清单按动作名记、不分做法，
+    // 做法行和母行开的是同一份菜单；热身栏的行不连带搭档，「连带交替搭档」关着时谁都不带，都没有菜单
+    const rowKey = `${g.key}:${pickKey}${also ? ':also' : ''}`;
+    const all = !arranging && !g.deleted && g.key !== 'warm' && !targetLabel && appPrefs.inheritAltGroup ? altCombos?.get(baseName) : undefined;
+    const combos = all && all.length > 1 ? all : undefined;
+    const pickFromMenu = (c: AltCombo | null) => {
+      if (swallowed()) return;
+      handlePick(ex, vid, c, false);
+      setComboFor(null);
+    };
     return (
-      <React.Fragment key={`${g.key}:${pickKey}${also ? ':also' : ''}`}>
+      <React.Fragment key={rowKey}>
         <PickerRow
           name={baseName}
           sub={it.std ? standardNameOf(baseName) : v?.name}
@@ -911,7 +927,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           isStarred={vid === undefined && !g.deleted && isStarredName(baseName)}
           also={also}
           equip={equipOf(ex, vid || undefined)}
-          meta={g.deleted ? (isCn ? '已删除' : 'Deleted') : meta}
+          meta={g.deleted ? (isCn ? '已删除' : 'Deleted') : combos ? <>{isCn ? `${combos.length} 个交替组` : `${combos.length} groups`} · {meta}</> : meta}
           right={g.deleted ? 'restore' : arranging ? 'more' : 'add'}
           added={vid ? addedCounts[`${key}::${vid}`] || 0 : hasKids ? addedCounts[key] || 0 : stdCount(ex, key)}
           isCn={isCn}
@@ -927,6 +943,11 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
               openActionPanel(ex.id);
               return;
             }
+            if (combos) {
+              haptic(H.tap);
+              setComboFor(k => (k === rowKey ? null : rowKey));
+              return;
+            }
             handlePick(ex, vid, undefined, g.key === 'warm');
           }}
           onLongPress={
@@ -938,22 +959,18 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                 }
           }
         />
-        {/* 按钮里不能套按钮，搭配排在行的下面 */}
-        {!!combos?.length && (
-          <div className="picker-combos">
+        {/* 按钮里不能套按钮，菜单排在行的下面 */}
+        {combos && comboFor === rowKey && (
+          <div ref={comboMenuRef} className="picker-combos" role="group" aria-label={isCn ? '带哪个交替组' : 'Which group'}>
             {combos.map(c => (
-              <button
-                key={c.ex.id}
-                type="button"
-                className="picker-combo"
-                onClick={() => {
-                  if (!swallowed()) handlePick(ex, vid, c, false);
-                }}
-                data-testid="picker-alt-combo"
-              >
-                + {c.ex.altName ? `${c.ex.altName} · ${isCn ? `${c.mates.length + 1} 个动作` : `${c.mates.length + 1} exercises`}` : c.mates.join(' · ')}
+              <button key={c.ex.id} type="button" className="picker-combo" onClick={() => pickFromMenu(c)} data-testid="picker-alt-combo">
+                <b>{c.ex.altName || (isCn ? `和 ${c.mates.join(' · ')}` : `With ${c.mates.join(' · ')}`)}</b>
+                {c.ex.altName && <span>{c.mates.join(' · ')}</span>}
               </button>
             ))}
+            <button type="button" className="picker-combo is-solo" onClick={() => pickFromMenu(null)} data-testid="picker-alt-solo">
+              <b>{isCn ? '只加这一个' : 'Just this one'}</b>
+            </button>
           </div>
         )}
       </React.Fragment>

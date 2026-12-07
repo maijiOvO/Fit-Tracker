@@ -169,6 +169,21 @@ export function altPartners(
 }
 
 /**
+ * 点母行（没指定做法）连带的是同名组（左 ⇄ 右）时新卡该用的做法：组里第一个同名成员的（'' ＝标准）。
+ * 不能照母行的惯例按上一次的做法：上一次练的是标准，标准不在组里，altPartners 让它占了「左」的位置，建出「标准 ⇄ 右」。
+ * 这个名字在组里不重复：undefined（不指定，照旧按上一次）。
+ */
+export function altSelfVariant(
+  altHit: LastHit,
+  name: string,
+  resolveName: (n: string) => string,
+  variantIdOf: (ex: Exercise) => string | undefined,
+): string | undefined {
+  const same = groupOf(altHit).filter(m => resolveName(m.name) === name);
+  return same.length > 1 ? (variantIdOf(same[0]) ?? '') : undefined;
+}
+
+/**
  * 从计划开练时每一行的做法和交替组（审查 gap-4#3）。旧客户端存的计划行不记做法（没有 variantId），做法从历史里推：
  *   - 交替：每行找这个动作最近一次交替做的那场（同选动作行的口径），计划里第 n 个同名行对旧组里第 n 张同名卡，行比卡多就落到最后一张；
  *     同一个旧组里对到的不同旧卡至少两张才成组，对到同一张旧卡的只有第一行进组（「卧推、深蹲、卧推」不会把两段卧推并进一组）。

@@ -39,7 +39,7 @@ await build({
     contents: [
       "export * from './src/utils/weightSummary.ts';",
       "export { stampsInUnit } from './src/utils/prDetect.ts';",
-      "export { findLastIn, findLastAltGroup, altCombosByName, altPartners, planRowPicks, vsLastSession, sourceCards, prefillSourceLookup, bestSetIn } from './src/utils/prefillSource.ts';",
+      "export { findLastIn, findLastAltGroup, altCombosByName, altPartners, altSelfVariant, planRowPicks, vsLastSession, sourceCards, prefillSourceLookup, bestSetIn } from './src/utils/prefillSource.ts';",
       "export { migrateCableTags } from './src/utils/cableTagMigration.ts';",
       "export { migrateWarmRegions } from './src/utils/warmRegionMigration.ts';",
       "export { partGroupOf, liftGroupOf, LIFT_GROUP_ORDER } from './src/utils/partGroup.ts';",
@@ -256,7 +256,11 @@ t('连带交替搭档：同名成员按做法占位，「左 ⇄ 右」不塌成
   assert.deepEqual(shape(L.altPartners(hit, Lf, id, lbl)), [['lr_l', true, true], ['lr_r', false, true]]);
   const M = { name: '哑铃弯举', variantId: 'M', variantName: '中' };
   assert.deepEqual(L.altPartners(hit, M, id, lbl).filter(p => p.self).map(p => p.member), [hit.ex], '做法不在组里：占 altHit.ex 的位置');
+  // 点母行（没指定做法）带同名组：新卡用组里第一个同名成员的做法。防的错：按上一次的做法建（上次练的是标准 / 中），
+  // 落进上面那条兜底，建出「中 ⇄ 右」，左没了，结束后清单还多收一条
+  assert.equal(L.altSelfVariant(hit, '哑铃弯举', id, vOf), 'L');
   const bh = L.findLastAltGroup(ws, id, lbl, '卧推');
+  assert.equal(L.altSelfVariant(bh, '卧推', id, vOf), undefined, '不同名组：不指定，照旧按上一次');
   assert.deepEqual(shape(L.altPartners(bh, { name: '卧推' }, id, lbl)), [['bf_b', true, false], ['bf_f', false, false]], '不同名组：标准卧推占宽握那张，飞鸟不按做法');
 });
 
@@ -4102,6 +4106,9 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
     const named = L.AC.collectAltCombos({}, [done('wn', '2026-11-02T10:00:00Z', [card('卧推', 'g', { altName: '推胸组' }), card('飞鸟', 'g', { altName: '推胸组' })])], id, vid);
     assert.equal(Object.values(named)[0].name, '推胸组');
     assert.deepEqual(L.AC.altCombosFromList(named, id, lbl, vid).get('卧推')[0].workout.exercises.map(e => e.altName), ['推胸组', '推胸组']);
+    // 防的错：之后照旧模板 / 复制旧训练练了一场（组上没名字），清单里起的名字被抹掉
+    const plain = L.AC.collectAltCombos(named, [done('wp', '2026-11-05T10:00:00Z', [card('飞鸟', 'g'), card('卧推', 'g')])], id, vid);
+    assert.deepEqual(Object.values(plain)[0], { members: [B, A], at: ms('2026-11-05T10:00:00Z'), name: '推胸组' }, '没带名字的训练：先后跟这一场，名字留着');
     assert.equal(L.AC.putAltCombo(named, Object.keys(named)[0], [B, A], 300, ' 新名字 ')[Object.keys(named)[0]].name, '新名字');
     assert.equal('name' in L.AC.putAltCombo(named, Object.keys(named)[0], [B, A], 300, '')[Object.keys(named)[0]], false);
     const changed = L.AC.putAltCombo(l0, sig, [A, C], 300);

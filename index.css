@@ -1368,27 +1368,39 @@ button {
   color: var(--text-on-accent);
   font: 700 var(--fs-body)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
 }
-/* 行下面的其他交替搭配：从名字那一列起，排不下换行 */
+/* 行下面展开的交替组菜单（动作在几个组里时点行展开）：从名字那一列起，一组一行；组名一行、成员一行，成员太多截断 */
 .picker-combos {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 6px;
-  padding: 0 8px 8px 36px;
+  padding: 0 8px 10px 36px;
 }
 .picker-combo {
-  max-width: 100%;
-  min-height: 36px;
-  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 12px;
   border-radius: var(--radius-control);
   background: var(--bg-btn);
   color: var(--accent-text);
-  font-size: var(--fs-label);
-  font-weight: 600;
+  font-size: var(--fs-small);
   line-height: 1.4;
   text-align: left;
   touch-action: pan-y;
   transition: background-color var(--dur-tap) var(--ease-paper);
 }
+.picker-combo > b { font-weight: 600; }
+.picker-combo > b,
+.picker-combo > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.picker-combo > span { font-size: var(--fs-label); color: var(--text-tertiary); }
+/* 「只加这一个」：不是一个组，退成描边 */
+.picker-combo.is-solo { background: none; box-shadow: inset 0 0 0 1px var(--divider); color: var(--text-secondary); }
 .picker-combo:active { background: var(--bg-card-hover); }
 /* 兼练：收在组尾一行，点开才铺 */
 .picker-also-tog {
@@ -1841,18 +1853,6 @@ button {
   color: var(--text-tertiary);
 }
 .reorder-strip li.is-moving .reorder-no { color: var(--accent-text); }
-/* 训练页的分区线：线上是热身区 */
-.reorder-strip li.is-divider {
-  font-size: var(--fs-label);
-  font-weight: 600;
-  color: var(--text-tertiary);
-}
-.reorder-strip li.is-divider::before,
-.reorder-strip li.is-divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--divider);
 /* 还在原位：虚线框＝松手什么都不变 */
 .reorder-strip li.is-moving.is-home { outline-style: dashed; }
 /* 原位线：缝上一道带晕的短杠（右端圆点），右缘一根虚线连到被拖的行（末端空心圆）。top / height 由 ReorderStrip 按行号给 */
@@ -1895,6 +1895,18 @@ button {
   box-sizing: border-box;
 }
 .reorder-strip li.is-trail.is-down::after { top: auto; bottom: -4px; }
+/* 训练页的分区线：线上是热身区 */
+.reorder-strip li.is-divider {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+.reorder-strip li.is-divider::before,
+.reorder-strip li.is-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--divider);
 }
 /* 按动作排的那条：交替组＝组头 + 缩进的组员 + 组尾，左边一道强调色把一个组括起来 */
 .reorder-strip li.is-head { color: var(--text-primary); font-weight: 600; }
