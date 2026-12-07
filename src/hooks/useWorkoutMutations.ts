@@ -745,7 +745,7 @@ export function useWorkoutMutations({
     [findLast, mergeAliasOf, resolveName, variantIdOf, variantsOf],
   );
 
-  /** 按一条历史铺一张新卡（底稿 §12.6）；没练过就是一行空的待做 */
+  /** 按一条历史铺一张新卡（底稿 §12.6）；这个动作哪种做法都没练过才是一行空的待做 */
   const buildExercise = useCallback(
     (
       name: string,
@@ -763,10 +763,12 @@ export function useWorkoutMutations({
       // 要一一对应的（计划开练）由调用方用 sourceCards 先挑好 exs 传进来
       const srcCards = last ? (last.exs ?? [last.ex]) : [];
       const srcSets = srcCards.flatMap(e => e.sets ?? []);
-      const vid = variant ? variant.id : last ? variantIdOf(last.ex) : undefined;
+      // 借来的底稿（last.borrowed）只抄数：没指定做法＝标准，不跟来源那条的做法走
+      const own = last && !last.borrowed ? last : null;
+      const vid = variant ? variant.id : own ? variantIdOf(own.ex) : undefined;
       const vname = variant
         ? variant.name || variantsOf(name).find(v => v.id === variant.id)?.name
-        : last?.ex.variantName || (vid ? variantsOf(name).find(v => v.id === vid)?.name : undefined);
+        : own?.ex.variantName || (vid ? variantsOf(name).find(v => v.id === vid)?.name : undefined);
       // 只抄号（旧记录上的递增递减配置不再往下带，见 types.Exercise.instanceConfig）
       const instanceConfig = last?.ex.instanceConfig
         ? { bodyweightMode: last.ex.instanceConfig.bodyweightMode }
@@ -779,7 +781,8 @@ export function useWorkoutMutations({
           };
       // 只抄开着的记录项：关掉的次数 / 重量不再藏在底稿里入册（上架审查 gap-2#2）；不带正负的卡不抄旧号
       const signed = usesSignedLoad({ instanceConfig } as Exercise, signedLoadOf({ name, variantId: vid }));
-      const rawGhosts = srcSets.length ? toGhostSets(srcSets, stamp, getActiveMetrics(name), signed) : null;
+      const ghosts = srcSets.length ? toGhostSets(srcSets, stamp, getActiveMetrics(name), signed) : null;
+      const rawGhosts = ghosts && last?.borrowed ? ghosts.map(st => ({ ...st, checkWeight: true })) : ghosts;
       // 「杠铃片」：底稿按今天的馆和单位就近取整，记下上一次的原值当参考（递减档一起）
       // 带上来源那场的馆：同馆同片的原样抄（useLoadRounder.keepOf）
       const draftEx = { id: '', name, category, sets: rawGhosts, instanceConfig, ...(vid ? { variantId: vid } : {}), ...(last?.workout.gym ? { prefillGym: last.workout.gym } : {}) } as Exercise;
@@ -1311,7 +1314,7 @@ export function useWorkoutMutations({
 
       /**
        * 底稿预填（§12.6）：上次的每一组以 ghost 行躺进来 —— 点组号照抄、改哪格记哪格，没描实的结束时整行丢弃。
-       * 指定了做法就找这个做法上次的那几组（重量不通用，不借别的做法的数）。
+       * 指定了做法就找这个做法上次的那几组；它还没练过就借这个动作最近一次的，标「确认一下重量」（cardSourceFor）。
        */
       // 跳过今天这一场自己：工作台上的这场也存在 workouts 里，不能把今天刚做的抄成今天的底稿
       // 同一个馆的上一次优先（器械的数各馆不通用）；本馆没练过才抄别的馆的，眉批写明在哪个馆
@@ -1452,7 +1455,7 @@ export function useWorkoutMutations({
   /**
    * 切换一张卡的做法（变体第一层）。variantId 为 undefined＝标准。
    * 这张卡还全是底稿（一组都没做完、也没改过）时，底稿换成这个做法上次的那几组；
-   * 这个做法从没练过 → 一行空的待做，不借别的做法的数（重量不通用）。
+   * 这个做法从没练过 → 借这个动作最近一次的那几组（不分做法），标「确认一下重量」。
    * 已经有做完 / 改过的组：只换标签，不动组。
    */
   const switchExerciseVariant = useCallback(
@@ -1475,7 +1478,8 @@ export function useWorkoutMutations({
           : undefined;
         /**
          * 2026-10-18（馆档案）：做完的、改过的组不动；没动过的底稿按新做法上一次的组重填（做法可能换了器材：
-         * 杠铃 → 哑铃，原来的数没法用）。新做法没练过：全是底稿 → 一行空的待做（不借别的做法的数，原规则）；
+         * 杠铃 → 哑铃，原来的数没法用）。新做法没练过：全是底稿 → 借这个动作最近一次的那几组、标「确认一下重量」
+         * （2026-12-07 用户定，一律借；哪种做法都没练过才是一行空的待做）；
          * 已经有做完 / 改过的 → 剩下的底稿留着，按新做法的器材取整。
          * 卡上有做完 / 改过的行时组数不变（上架审查 C43：原来把新做法上次多出来的组接在后面，结束时作为有数的底稿入册）。
          * 「改过」含速度 / 自定义项、点了力竭（setValues.setActedOn）。
@@ -1487,19 +1491,18 @@ export function useWorkoutMutations({
         let prefillFrom: string | undefined = ex.prefillFrom;
         let prefillGym: string | undefined = ex.prefillGym;
         let prefillIds: string[] | undefined = ex.prefillIds;
-        const hit = findLast(
-          ex.name,
-          variantId ?? '',
-          p.id,
-          preferGymFor(ex.name, variantId, p.gym),
-          pastOnly(p) ? p.date : undefined,
-        );
+        const lastOf = (vid: string | null) =>
+          findLast(ex.name, vid, p.id, preferGymFor(ex.name, variantId, p.gym), pastOnly(p) ? p.date : undefined);
+        const own = lastOf(variantId ?? '');
+        // 新做法没练过、卡上全是底稿：借这个动作最近一次的（不分做法），标「确认一下重量」
+        const lent = !own && !kept.length;
+        const hit = own ?? (lent ? lastOf(null) : null);
         const stamp = Date.now();
         if (hit) {
           // 做完 / 改过的组留在原来的位置（审查 A6：原来全挪到最前面），其余位置换成新做法上一次同位置的那组（refillDraft）
           // 新做法上一场这个项目的全部卡合起来（同 buildExercise）
           const fill = roundPrefill(toGhostSets(hit.exs.flatMap(e => e.sets ?? []), `${stamp}`, getActiveMetrics(ex.name), usesSignedLoad(nextEx, signedLoadOf(nextEx))), { ...nextEx, prefillGym: hit.workout.gym }, r, p.gym);
-          sets = refillDraft(ex.sets, fill);
+          sets = refillDraft(ex.sets, lent ? fill.map(st => ({ ...st, checkWeight: true })) : fill);
           if (!sets.length) sets = [{ id: `${stamp}`, weight: 0, reps: 0, ghost: true }];
           prefillFrom = hit.workout.date;
           prefillGym = hit.workout.gym;

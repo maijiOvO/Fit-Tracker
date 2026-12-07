@@ -14,15 +14,13 @@ import { keyedPatch } from '../../services/appPrefs';
 import type { Exercise, SetLog, SubSetLog } from '../../types';
 import { gymMachineKey, gymSwitchableKind, useLoadInfoOf } from './useLoadKind';
 import { oneSideKey, reRoundPending, snapUntouched, tareIn, useLoadRounder, withInc, withKind, withOneSide, withTare, type ExRounder } from './useLoadRounder';
-import { addonKey, defaultProfile, distinctRigs, dropTwins, gymSpecOf, newRigId, rigInUnit, rigKind, rigListKey, rigsOf, rigsPatch, sameSpec, type IncSpec, type Rig } from '../utils/loadable';
+import { ALT_RIG, DEF_RIG, addonKey, cablePickKey, defaultProfile, distinctRigs, dropTwins, gymSpecOf, newRigId, rigInUnit, rigKind, rigListKey, rigPickOf, rigsOf, rigsPatch, sameSpec, type IncSpec, type Rig } from '../utils/loadable';
 import type { PlateUnit } from '../utils/plates';
 import { haptic, H } from '../utils/haptics';
 import type { MachineCtl } from '../components/PlateGlyph';
 
 /** 以前按动作单独设的那份，在台子列表里占的位置（不是存下来的 id） */
 export const OWN_RIG = '~own';
-/** 还没存过台时那枚另一种单位的候选（点了才存，见 altSpec）；动作组合据此判「有没有存过台」 */
-const ALT_RIG = '~alt';
 
 /** 重新取整前后重量一样（reRoundPending 对没变的组也给新对象）：一样就不写，免得白推一次更新 */
 function sameLoads(a: SetLog[], b: SetLog[]): boolean {
@@ -54,7 +52,10 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
    * 带正负的辅助没有自己的单位，照旧按动作存 gymOverrides。
    */
   const rigKey = incKey ? rigListKey(gym, loadInfo) : null;
-  const rigs = rigKey && incKey ? rigsOf(appPrefs.gymRigs, gym, loadInfo, appPrefs.gymRigPick[incKey]) : [];
+  /** 龙门架：这个动作自己没选过台时跟这个馆上次选的那台（rigPickOf），选台时顺带记进这个键 */
+  const cableKey = incKey ? cablePickKey(gym, loadInfo) : null;
+  const pick = incKey ? rigPickOf(appPrefs.gymRigPick, incKey, cableKey, !!appPrefs.gymOverrides[incKey]) : { id: '', own: false };
+  const rigs = rigKey && incKey ? rigsOf(appPrefs.gymRigs, gym, loadInfo, pick.id) : [];
   /**
    * 馆档案里这类器材的一档（列表第一格「默认」）；没设过档案＝按顶栏显示单位的常见档位，和取整器同一个口径。
    * 不用 rounder.display：选了一台 lb 的之后那是这台的单位（cardUnitOf），默认那格会跟着变
@@ -62,22 +63,28 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
   const gymSpec = rigKey && rounder && rigKind(loadKind)
     ? gymSpecOf((gym && appPrefs.gyms[gym]) || defaultProfile(unit), loadKind, loadInfo.stack)
     : null;
-  const picked = incKey ? rigs.find(r => r.id === appPrefs.gymRigPick[incKey]) : undefined;
+  const picked = pick.id ? rigs.find(r => r.id === pick.id) : undefined;
   const legacy = rigKey && incKey && !picked ? appPrefs.gymOverrides[incKey] : undefined;
+  /** 这个动作选了哪一台的补丁：'' ＝馆默认，记成 DEF_RIG（算选过）；龙门架顺带记成这个馆上次选的（'' 照旧是墓碑，原来没有就不写） */
+  const pickPatch = (id: string) => {
+    const picks = { ...keyedPatch('gymRigPick', incKey!, id || DEF_RIG).gymRigPick };
+    if (cableKey && (id || cableKey in picks)) picks[cableKey] = id;
+    return { gymRigPick: picks };
+  };
   /** 存一次：列表、这个动作选的哪一台（'' ＝馆默认），旧的按动作设置一并删掉；组的重新取整交给下面的 effect */
-  const commitRigs = (list: Rig[], pick: string) => {
+  const commitRigs = (list: Rig[], id: string) => {
     if (!rigKey || !incKey) return;
     haptic(H.tap);
     const gymOverrides = { ...appPrefs.gymOverrides };
     delete gymOverrides[incKey];
-    changeAppPrefs({ gymRigs: rigsPatch(appPrefs.gymRigs, gym!, loadInfo, list), ...keyedPatch('gymRigPick', incKey, pick), ...(legacy ? { gymOverrides } : {}) });
+    changeAppPrefs({ gymRigs: rigsPatch(appPrefs.gymRigs, gym!, loadInfo, list), ...pickPatch(id), ...(legacy ? { gymOverrides } : {}) });
   };
   /**
    * 选中的这种形式别的动作也在用（2026-11-18 用户定：配重片形式全馆共用）：在它上面改刻度＝另存一种、只有这个动作换过去，
    * 别的动作的格子不跟着变（11-13 把固定器械拆成按动作存，防的就是「改一台带动别的器械」）。哑铃 / 壶铃 / 固定杠铃一个馆就那一架，照旧一起变。
    */
   const sharedPick = !!picked && loadKind === 'pin'
-    && Object.entries(appPrefs.gymRigPick).some(([k, v]) => v === picked.id && k !== incKey && k.startsWith(`${gym}|`));
+    && Object.entries(appPrefs.gymRigPick).some(([k, v]) => v === picked.id && k !== incKey && k !== cableKey && k.startsWith(`${gym}|`));
   /** 眼下的刻度（馆默认 / 旧的按动作设置）。配重片的最轻一格没设过时把显示的那格（＝一档）钉住，免得它跟着每格一起变（2026-10-21 修） */
   const curSpec = (r: ExRounder): IncSpec => ({
     v: r.ctx.inc,
@@ -96,9 +103,10 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
    * 这个动作用的那台换了（切台、改刻度、删掉），或者加片变了（挂几块、每块多重）：没做完、没改过的组吸到新刻度上。
    * 放在 effect 里而不是 commitRigs：同一场里别的卡选的是同一台、在那张卡上改的，这张卡也得跟着吸（审查 B8）。
    * 只认同一个馆、同一个动作下「选的哪台 / 那台的刻度」变了；换馆、换做法、切显示单位各有自己的重新取整，不在这里。
+   * 选的哪台按实际用的算（pick.id）：自己没选过的龙门架卡，别的卡给龙门架换了台也跟着吸；在馆默认上再点一次馆默认不算换。
    * 没选过台时不看馆默认刻度（legacy）：它只在保存馆档案时变，那条路由 switchGym 重新取整，这里再跑一遍会叠两次（60 kg 吸成 135 lb 而不是 130）。
    */
-  const rigSig = rigKey && incKey ? [rigKey, incKey, appPrefs.gymRigPick[incKey] ?? '', picked ? JSON.stringify(picked) : '', JSON.stringify(rounder?.ctx.addon ?? null)] : null;
+  const rigSig = rigKey && incKey ? [rigKey, incKey, pick.id, picked ? JSON.stringify(picked) : '', JSON.stringify(rounder?.ctx.addon ?? null)] : null;
   const rigSigKey = rigSig ? rigSig.join('\n') : null;
   const rigSigRef = useRef(rigSig);
   useEffect(() => {
@@ -144,10 +152,9 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
     if (!left || !freshRef.current.size || !rigKey || !incKey) return;
     const fresh = freshRef.current;
     freshRef.current = new Set();
-    const pick = appPrefs.gymRigPick[incKey] ?? '';
-    const next = dropTwins(rigs, fresh, gymSpec, pick, loadKind === 'pin');
+    const next = dropTwins(rigs, fresh, gymSpec, pick.id, loadKind === 'pin');
     if (next.list.length === rigs.length) return;
-    changeAppPrefs({ gymRigs: rigsPatch(appPrefs.gymRigs, gym!, loadInfo, next.list), ...(next.pick !== pick ? keyedPatch('gymRigPick', incKey, next.pick) : {}) });
+    changeAppPrefs({ gymRigs: rigsPatch(appPrefs.gymRigs, gym!, loadInfo, next.list), ...(next.pick !== pick.id ? pickPatch(next.pick) : {}) });
   });
   /**
    * 改选中这一台的刻度：在馆默认上改＝另存一台（馆默认留着随时切回去）。
@@ -294,6 +301,7 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
             ? {
                 list: [...(gymSpec ? [{ ...gymSpec, id: '' }] : []), ...distinctRigs(rigs, picked?.id ?? ''), ...(legacy ? [{ ...legacy, id: OWN_RIG }] : []), ...(altSpec ? [{ ...altSpec, id: ALT_RIG }] : [])],
                 sel: picked?.id ?? (legacy ? OWN_RIG : ''),
+                inherited: !pick.own,
                 shared: sharedPick,
                 onPick: pickRig,
                 onAdd: addRig,

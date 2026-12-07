@@ -23,7 +23,7 @@ import { Language } from '../../../types';
 import { translations } from '../../../translations';
 import { Modal } from '../Modal';
 import { gymNameIssue, normalizeGym } from '../../utils/gyms';
-import { ADDON_EACH_MAX, ADDON_MAX, addonKey, DEFAULT_FIXED_BAR_INC, DEFAULT_KETTLEBELL_INC, defaultProfile, distinctRigs, INC_CHOICES, RIG_STEPS, rigInUnit, rigsOf, rigsPatch, sameSpec, withPlateUnit, type GymProfile, type IncSpec, type Rig } from '../../utils/loadable';
+import { ADDON_EACH_MAX, ADDON_MAX, addonKey, cablePickKey, DEFAULT_FIXED_BAR_INC, DEFAULT_KETTLEBELL_INC, defaultProfile, distinctRigs, INC_CHOICES, RIG_STEPS, rigInUnit, rigsOf, rigsPatch, sameSpec, withPlateUnit, type GymProfile, type IncSpec, type Rig } from '../../utils/loadable';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { useUiOverlay } from '../../contexts/UiOverlayContext';
@@ -309,7 +309,8 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
     .map(([k, list]) => ({ key: k, eq: k.slice(pre.length), list: list.filter(r => !stackIds.has(r.id)) }))
     .filter(g => g.list.length);
   if (!stacks.length && !others.length) return null;
-  const usedBy = (id: string) => Object.entries(appPrefs.gymRigPick).filter(([k, v]) => v === id && k.startsWith(pre)).length;
+  // 「龙门架上次选的」那个键不是一个动作，不算进去
+  const usedBy = (id: string) => Object.entries(appPrefs.gymRigPick).filter(([k, v]) => v === id && k.startsWith(pre) && k !== cablePickKey(gym, { kind: 'pin', stack: 'cable' })).length;
   const ul = (u: PlateUnit) => (u === 'kg' ? 'kg' : 'lb');
   const presetFn = listStepFn(RIG_STEPS);
   const segBtn = (on: boolean) => `min-h-[34px] px-3 text-label font-semibold ${on ? 'seg-on' : 'text-secondary'}`;

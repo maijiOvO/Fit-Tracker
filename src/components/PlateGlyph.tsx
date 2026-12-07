@@ -27,7 +27,7 @@ import {
 } from '../utils/plates';
 import type { LoadKind } from '../hooks/useLoadKind';
 import type { ExRounder } from '../hooks/useLoadRounder';
-import { ADDON_EACH_MAX, ADDON_MAX, RIG_STEPS, baseOf, r2, sameUnitRigs, sidePlates, splitStack, type Rig } from '../utils/loadable';
+import { ADDON_EACH_MAX, ADDON_MAX, RIG_STEPS, baseOf, faceRigs, r2, sidePlates, splitStack, type Rig } from '../utils/loadable';
 import { TARE_MAX } from '../../services/appPrefs';
 import { ScrubNumber, listStepFn } from './ScrubNumber';
 import { STACK_PITCH } from '../utils/scrubFeel';
@@ -186,6 +186,8 @@ export interface MachineCtl {
   rigs?: {
     list: Rig[];
     sel: string;
+    /** 这个动作在这个馆自己还没选过台：卡上的药丸排不分单位都列（loadable.faceRigs） */
+    inherited: boolean;
     /** 选中的这种别的动作也在用（配重片形式）：改刻度会另存一种，删除只是这个动作不用了 */
     shared?: boolean;
     onPick: (id: string) => void;
@@ -998,7 +1000,7 @@ export function LoadHero({
             <RigChips
               kind={kind}
               isCn={isCn}
-              list={sameUnitRigs(machine.rigs.list, machine.rigs.sel)}
+              list={faceRigs(machine.rigs.list, machine.rigs.sel, machine.rigs.inherited)}
               sel={machine.rigs.sel}
               onPick={machine.rigs.onPick}
               onEdit={openFace}

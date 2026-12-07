@@ -5,7 +5,8 @@
  *   - 点一行＝这张卡换成这个做法（全是底稿时，底稿换成这个做法上次的那几组）
  *   - 做法可改名 / 删除（删除不确认，点错了用全局撤销；历史记录带着删时的名字，照样能显示；
  *     删的是并入生成的做法，先把并进来的旧动作拆回成独立动作；工作台上正用着它的卡当场回到标准）
- *   - 新做法：输入框 + 几个常用叫法的快捷 chip，建完直接选中
+ *   - 新做法：换一件器材 / 配件的，直接点器材库里的那件（做法不另起名字，名字跟器材走；库里没有就把打的名字建成器材）；
+ *     握法这类不是器材的，输入框打名字或点常用叫法的 chip。建完直接选中
  * 「默认」＝没选做法，旧记录都在这里。它也是一个做法：能起名（standardName），别的做法能并回它
  *   （改名那一行下面的「并入…」：那个做法的记录以后都算默认的，做法从表上消失；并入生成的做法要先拆回，不给这颗键）。
  *
@@ -69,6 +70,9 @@ export const VariantModal: React.FC<VariantModalProps> = ({
     standardNameOf,
     renameStandard,
     foldVariant,
+    equipmentIds,
+    addVariantByEquipment,
+    addVariantByNewEquipment,
   } = useExercisePrefs();
   const [draft, setDraft] = useState('');
   // id ''＝正在给默认做法改名
@@ -99,12 +103,23 @@ export const VariantModal: React.FC<VariantModalProps> = ({
     onSelect(id, name);
     onClose();
   };
-  const create = (name: string) => {
-    const id = addVariant(exerciseName, name);
+  const created = (id: string | null, name: string) => {
     if (!id) return; // 重名：已 toast，留着改
     setDraft('');
-    if (!manage) pick(id, name.trim());
+    if (!manage) pick(id, name);
   };
+  // 打的名字就是库里一件器材的名字：按那件器材建，不另生一个同名的手打做法
+  const gearNamed = (name: string) => equipmentIds.find(e => getTagName(e) === name);
+  const create = (name: string) => {
+    const n = name.trim();
+    const gear = gearNamed(n);
+    created(gear ? addVariantByEquipment(exerciseName, gear) : addVariant(exerciseName, n), n);
+  };
+  // 还能选的器材：动作自己的那件、已经有同名做法的不列
+  const gearChoices = equipmentIds.filter(e => {
+    const n = getTagName(e);
+    return n && e.toLowerCase() !== inherited.equipment.toLowerCase() && !variants.some(v => v.name === n);
+  });
   const suggestions = (isCn ? SUGGEST_CN : SUGGEST_EN).filter(n => !variants.some(v => v.name === n));
 
   const stdName = standardNameOf(exerciseName);
@@ -307,8 +322,33 @@ export const VariantModal: React.FC<VariantModalProps> = ({
             {isCn ? '添加' : 'Add'}
           </button>
         </div>
+        <div className="flex flex-wrap gap-2 mt-2.5" data-testid="variant-gear">
+          <span className="self-center text-xs text-tertiary">{isCn ? '换器材' : 'Gear'}</span>
+          {gearChoices.map(e => (
+            <button
+              key={e}
+              type="button"
+              onClick={() => created(addVariantByEquipment(exerciseName, e), getTagName(e))}
+              className="min-h-[36px] px-3 rounded-control text-xs font-bold text-primary border border-divider bg-card active:bg-card-hover"
+              data-testid="variant-gear-option"
+            >
+              {getTagName(e)}
+            </button>
+          ))}
+          {draft.trim() && !gearNamed(draft.trim()) && (
+            <button
+              type="button"
+              onClick={() => created(addVariantByNewEquipment(exerciseName, draft), draft.trim())}
+              className="min-h-[36px] px-3 rounded-control text-xs font-bold text-accent border border-dashed border-accent/40 active:bg-accent/10"
+              data-testid="variant-gear-new"
+            >
+              {isCn ? `把「${draft.trim()}」建成器材` : `Add "${draft.trim()}" as gear`}
+            </button>
+          )}
+        </div>
         {suggestions.length > 0 && (
           <div className="flex flex-wrap gap-2 mt-2.5">
+            <span className="self-center text-xs text-tertiary">{isCn ? '常用名' : 'Common'}</span>
             {suggestions.map(n => (
               <button
                 key={n}

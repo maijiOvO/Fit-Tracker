@@ -45,6 +45,7 @@ await build({
       "export { partGroupOf, liftGroupOf, LIFT_GROUP_ORDER } from './src/utils/partGroup.ts';",
       "export { makeRounder, ownUnitOf, cardUnitOf, roundPrefill, reRoundPending, snapUntouched } from './src/hooks/useLoadRounder.ts';",
       "export * as A from './src/utils/exerciseAttrs.ts';",
+      "export * as EQ from './src/utils/equipmentLib.ts';",
       "export { mergeOverride, mergedName } from './src/utils/exerciseOverride.ts';",
       "export { detectPRs } from './src/utils/prDetect.ts';",
       "export * as R from './src/utils/prRecords.ts';",
@@ -2261,12 +2262,37 @@ t('一级入口的药丸排只留和眼下这台同单位的：另一种单位�
   const kg = { id: 'b', v: 5, u: 'kg' };
   const alt = { id: '~alt', v: 5, u: 'kg' };
   // 在默认（lb）上：kg 的那台和 kg 候选都不出
-  assert.deepEqual(ids(L.LB.sameUnitRigs([def, lb, kg], '')), ['', 'a']);
-  assert.deepEqual(ids(L.LB.sameUnitRigs([def, alt], '')), ['']);
+  assert.deepEqual(ids(L.LB.faceRigs([def, lb, kg], '', false)), ['', 'a']);
+  assert.deepEqual(ids(L.LB.faceRigs([def, alt], '', false)), ['']);
   // 选着 kg 的那台：lb 的默认和 lb 的台不出，自己留着
-  assert.deepEqual(ids(L.LB.sameUnitRigs([def, lb, kg], 'b')), ['b']);
+  assert.deepEqual(ids(L.LB.faceRigs([def, lb, kg], 'b', false)), ['b']);
   // 选中的不在列表里（不该发生）：原样给，别把一排清空
-  assert.deepEqual(ids(L.LB.sameUnitRigs([def, kg], 'gone')), ['', 'b']);
+  assert.deepEqual(ids(L.LB.faceRigs([def, kg], 'gone', false)), ['', 'b']);
+  // 这个动作自己还没选过台：存过的台不分单位都出（lb 馆里的 kg 龙门架一点就定），没存的候选照旧不出
+  assert.deepEqual(ids(L.LB.faceRigs([def, lb, kg], '', true)), ['', 'a', 'b']);
+  assert.deepEqual(ids(L.LB.faceRigs([def, lb, kg], 'b', true)), ['', 'a', 'b']);
+  assert.deepEqual(ids(L.LB.faceRigs([def, alt], '', true)), ['']);
+});
+
+t('龙门架动作在这个馆没选过台：跟这个馆龙门架上次选的那台；自己选过的（含明确选馆默认）、旧的按动作设置、固定器械都不跟', () => {
+  const cable = { kind: 'pin', stack: 'cable' };
+  const ck = L.LB.cablePickKey('F', cable);
+  assert.equal(ck, 'F|~cable');
+  // 固定器械每台不一样、挂片 / 哑铃没有这回事、没标馆：都没有这个键
+  assert.equal(L.LB.cablePickKey('F', { kind: 'pin', stack: 'machine' }), null);
+  assert.equal(L.LB.cablePickKey('F', { kind: 'loaded', stack: 'cable' }), null);
+  assert.equal(L.LB.cablePickKey(undefined, cable), null);
+  const picks = { 'F|row|': 'kg1', 'F|fly|': L.LB.DEF_RIG, 'F|~cable': 'kg1', 'G|~cable': 'lb9' };
+  // 第一次在 F 练的龙门架动作、同一个动作的另一种做法：跟 kg 那台，算没选过
+  assert.deepEqual(L.LB.rigPickOf(picks, 'F|curl|', ck, false), { id: 'kg1', own: false });
+  assert.deepEqual(L.LB.rigPickOf(picks, 'F|row|v2', ck, false), { id: 'kg1', own: false });
+  // 自己选过的照自己的；明确选过馆默认的不被带走
+  assert.deepEqual(L.LB.rigPickOf({ ...picks, 'F|row|': 'lb2' }, 'F|row|', ck, false), { id: 'lb2', own: true });
+  assert.deepEqual(L.LB.rigPickOf(picks, 'F|fly|', ck, false), { id: '', own: true });
+  // 旧的按动作设置排在跟来的前面；固定器械（没有键）、这个馆龙门架没选过：馆默认
+  assert.deepEqual(L.LB.rigPickOf(picks, 'F|curl|', ck, true), { id: '', own: true });
+  assert.deepEqual(L.LB.rigPickOf(picks, 'F|press|', null, false), { id: '', own: false });
+  assert.deepEqual(L.LB.rigPickOf(picks, 'H|curl|', L.LB.cablePickKey('H', cable), false), { id: '', own: false });
 });
 
 t('固定器械上挂哑铃 / 壶铃的台存在「馆|tagMachine~画法」：不再被当成配重片旧键折进配重片、也不被存配重片清掉（上架审查 gap-3#2）', () => {
@@ -3697,6 +3723,83 @@ t('新卡的来源（cardSourceFor）：上次的做法已删 → 按标准、�
     variantIdOf: I.vid,
   });
   assert.deepEqual([b.name, b.variantId, b.last.ex.sets[0].weight], ['高位下拉', 'v_m', 45]);
+});
+
+// 防：合并器材后还有动作 / 做法 / 墓碑指着已经不存在的器材（显示成无器材、取整变不计重）；合并让一个动作下出现两个同名做法；
+// 没碰到的动作被换了引用（commitLib 靠引用判断，会把整库重写一遍）
+t('器材库 · 合并：动作、做法、墓碑都改指目标，tags 镜像跟着；同动作已有按目标建的做法时落下原名；没用到的条目保持原引用', () => {
+  const untouched = { id: 'c0', name: { cn: '深蹲', en: '' }, bodyPart: '', equipment: 'tagBarbell' };
+  const st = {
+    customs: [
+      untouched,
+      { id: 'c1', name: { cn: '推肩', en: '' }, bodyPart: '', equipment: 'ct_b', tags: ['ct_b'], resistance: 'plates' },
+      { id: 'c2', name: { cn: '卧推', en: '' }, bodyPart: '', equipment: 'tagBarbell', variants: [{ id: 'v1', name: '', equipment: 'ct_a' }, { id: 'v2', name: '', equipment: 'ct_b' }] },
+    ],
+    overrides: { sq: { variants: [{ id: 'v3', name: '', equipment: 'CT_B' }], deletedVariants: [{ id: 'v4', name: '旧', equipment: 'ct_b' }] } },
+  };
+  const out = L.EQ.planMergeEquipment(st, 'ct_b', 'ct_a', '史密斯机');
+  assert.equal(out.customs[0], untouched);
+  assert.deepEqual([out.customs[1].equipment, out.customs[1].tags, out.customs[1].resistance], ['ct_a', ['ct_a'], 'plates']);
+  assert.deepEqual(out.customs[2].variants.map(v => [v.id, v.name, v.equipment]), [['v1', '', 'ct_a'], ['v2', '史密斯机', 'ct_a']]);
+  assert.deepEqual([out.overrides.sq.variants[0].equipment, out.overrides.sq.variants[0].name, out.overrides.sq.deletedVariants[0].equipment], ['ct_a', '', 'ct_a']);
+  assert.ok(!JSON.stringify(out).toLowerCase().includes('ct_b'));
+});
+
+// 防：删掉器材后按它建的做法没了名字（读成 id）；别的器材的无名做法被误写名字
+t('器材库 · 删器材前落名：按它建的无名做法写上器材当时的名字，别的不动', () => {
+  const st = { customs: [{ id: 'c', name: { cn: 'x', en: '' }, bodyPart: '', variants: [{ id: 'a', name: '', equipment: 'ct_a' }, { id: 'b', name: '', equipment: 'tagDumbbell' }, { id: 'c', name: '窄握', equipment: 'ct_a' }] }], overrides: {} };
+  assert.deepEqual(L.EQ.planBakeEquipmentName(st, 'ct_a', '直杆').customs[0].variants.map(v => v.name), ['直杆', '', '窄握']);
+});
+
+// 防：合并器材后馆里按它存的那几台丢了（键还挂在旧器材上，读不到）；配重片全馆那一份、别的馆别的器材被动到
+t('器材库 · 合并时馆里的台跟着走：「馆|器材」「馆|器材~画法」并到目标的键下，同 id 不重复，别的键不动', () => {
+  const r = (id, v) => ({ id, v, u: 'kg' });
+  const out = L.EQ.mergeEquipmentRigs(
+    { 'A|ct_b': [r('1', 2), r('2', 4)], 'A|ct_a': [r('2', 4), r('3', 5)], 'A|ct_b~pair': [r('4', 1)], 'A|~stack': [r('5', 5)], 'B|tagDumbbell': [r('6', 2)] },
+    'ct_b', 'ct_a',
+  );
+  assert.deepEqual(Object.keys(out).sort(), ['A|ct_a', 'A|ct_a~pair', 'A|~stack', 'B|tagDumbbell']);
+  assert.deepEqual(out['A|ct_a'].map(x => x.id), ['2', '3', '1']);
+  assert.deepEqual(out['A|ct_a~pair'].map(x => x.id), ['4']);
+});
+
+// 防：做法名转器材后重量的取整 / 画法变了（阻力跟了新器材的默认）；没点到的同名以外的做法、墓碑被改；并入生成的做法（用户自己起的名）没列进候选
+t('器材库 · 做法名转器材：候选按名字归拢（并入生成的也算，无名的不算）；转完名字清空、器材指过去、阻力写成转之前生效的', () => {
+  const defs = [
+    { id: 'd1', name: { cn: '弯举', en: '' }, bodyPart: '', variants: [{ id: 'a', name: '直杆' }, { id: 'm', name: '直杆' }, { id: 'n', name: '', equipment: 'tagDumbbell' }], variantAliases: { 直杆弯举: 'm' } },
+    { id: 'd2', name: { cn: '下压', en: '' }, bodyPart: '', variants: [{ id: 'b', name: '直杆' }, { id: 'c', name: '单臂' }] },
+  ];
+  const uses = L.EQ.namedVariantUses(defs);
+  assert.deepEqual(uses.map(u => [u.name, u.uses.length]), [['直杆', 3], ['单臂', 1]]);
+  const tomb = [{ id: 'z', name: '直杆' }];
+  const st = { customs: [{ ...defs[1], deletedVariants: tomb }], overrides: { d1: { variants: defs[0].variants } } };
+  const out = L.EQ.planVariantsToEquipment(st, uses[0].uses, 'ct_bar', (d) => (d === 'd1' ? 'stack' : 'plates'));
+  assert.deepEqual(out.overrides.d1.variants[0], { id: 'a', name: '', equipment: 'ct_bar', resistance: 'stack', tags: ['ct_bar'] });
+  assert.deepEqual([out.customs[0].variants[0].resistance, out.customs[0].variants[1], out.customs[0].deletedVariants], ['plates', defs[1].variants[1], tomb]);
+  assert.deepEqual([out.overrides.d1.variants[1].equipment, out.overrides.d1.variants[2]], ['ct_bar', defs[0].variants[2]]);
+});
+
+// 防：没练过的新做法铺成空行（换做法要从头试重量）；借来的那条把自己的做法带到新卡上
+t('新卡的来源（cardSourceFor）：指定的做法没练过 → 借这个动作最近一次的并标 borrowed，做法不跟它走；练过就抄自己的', () => {
+  const ws = [
+    oneSet('n1', 1, { name: '高位下拉', variantId: 'wide', variantName: '宽握' }, 50),
+    oneSet('n2', 5, { name: '高位下拉' }, 60),
+  ];
+  const src = variantId => L.LI.cardSourceFor({
+    name: '高位下拉',
+    variantId,
+    aliasOf: () => undefined,
+    resolveName: n => n,
+    live: () => true,
+    findLast: v => L.findLastIn(ws, n => n, e => e.variantId, '高位下拉', v),
+    variantIdOf: e => e.variantId,
+  });
+  const fresh = src('v_new');
+  assert.deepEqual([fresh.variantId, fresh.last.borrowed, fresh.last.ex.sets[0].weight], ['v_new', true, 50]);
+  const own = src('');
+  assert.deepEqual([own.variantId, own.last.borrowed, own.last.ex.sets[0].weight], [undefined, undefined, 60]);
+  const never = L.LI.cardSourceFor({ name: '深蹲', variantId: 'x', aliasOf: () => undefined, resolveName: n => n, live: () => true, findLast: () => null, variantIdOf: e => e.variantId });
+  assert.equal(never.last, null, '哪种做法都没练过：没有底稿');
 });
 
 // 防 gap-2#1①③：卡名是并入别名时选「标准」被别名认回并入做法；改名改成并进自己的旧动作的名字，拆回后两个同名

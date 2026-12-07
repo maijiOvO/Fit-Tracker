@@ -168,14 +168,44 @@ export function distinctRigs(list: Rig[], sel: string): Rig[] {
   return out;
 }
 
+/** 还没存过台时那枚另一种单位的候选（useMachineSettings.altSpec）：点了才存 */
+export const ALT_RIG = '~alt';
+
 /**
  * 一级入口（卡片大图上方、动作组合成员面板）的药丸排只留和眼下这台同单位的（2026-12-03 用户定）：
  * 那一排点一下就切、没做完的组跟着重新取整，另一种单位的混在里面，误点一下整张卡就换了单位。
  * 换单位要进这台的设置（那里是全部）。选中的那枚找不到时原样返回。
+ * inherited：这个动作在这个馆自己还没选过台（眼下是馆默认，或龙门架跟来的那台，见 rigPickOf）——存过的台不分单位都列出来，
+ * 一点就定（2026-12-07 用户定：kg 的龙门架存在 lb 馆里，新动作的卡上原来看不到它，只能进设置重设）；没存的候选照旧不出。
  */
-export function sameUnitRigs<T extends { id: string; u: PlateUnit }>(list: T[], sel: string): T[] {
+export function faceRigs<T extends { id: string; u: PlateUnit }>(list: T[], sel: string, inherited: boolean): T[] {
+  if (inherited) return list.filter(r => r.id !== ALT_RIG);
   const u = list.find(r => r.id === sel)?.u;
   return u ? list.filter(r => r.u === u) : list;
+}
+
+/**
+ * 明确选了「馆默认」时 gymRigPick 里记的值：列表里没有这个 id，machineSpecOf 自然落到馆默认。
+ * 不能只写墓碑 ''：读回来和「没选过」分不清，龙门架会跟着馆里上次用的那台走。
+ */
+export const DEF_RIG = '~def';
+
+/** 龙门架在这个馆上次选的哪一台，存 gymRigPick 的这个键（'' ＝馆默认）。固定器械每台不一样，不记 */
+export function cablePickKey(gym: string | undefined, info: { kind: LoadKind; stack?: 'cable' | 'machine' }): string | null {
+  return gym && info.kind === 'pin' && info.stack === 'cable' ? `${gym}|~cable` : null;
+}
+
+/**
+ * 这个动作在这个馆用哪一台（id，'' ＝馆默认）；own＝自己选过（含明确选馆默认、旧的按动作设置）。
+ * 自己没选过的龙门架动作跟这个馆上次选的那台（2026-12-07 用户定）：原来只按「馆|动作|做法」记，
+ * 第一次在这个馆练的动作、换个做法都退回馆默认，存过的那台每次要重新设。
+ * legacy：这个动作有旧的按动作设置（gymOverrides），它排在跟来的那台前面。
+ */
+export function rigPickOf(picks: Record<string, string>, machineKey: string, cableKey: string | null, legacy: boolean): { id: string; own: boolean } {
+  const mine = picks[machineKey];
+  if (mine) return { id: mine === DEF_RIG ? '' : mine, own: true };
+  if (legacy) return { id: '', own: true };
+  return { id: (cableKey && picks[cableKey]) || '', own: false };
 }
 
 /** 这个动作在这个馆实际用的刻度：选中的台 → 以前按动作单独设的（gymOverrides）→ undefined（馆默认）。选的台删了＝没选 */

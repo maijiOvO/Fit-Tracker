@@ -110,7 +110,8 @@ export function canonicalLiftIdIn(
  * 新卡的名字、做法和底稿来源（审查 gap-2#1、gap-2#4）。加动作、计划开练、交替搭档、复制为今天同一个口径：
  *   - 名字是并入别名：卡名换成目标现名，做法显式写成别名推出的那个，底稿按这个做法找；
  *   - 上一条的做法已经不在做法表里（被删，或是命名空间 id）：按标准铺，底稿改抄标准的上一次。
- * 底稿仍按做法 id 找、不借别的做法的数（useWorkoutMutations 的既定规则）。
+ * 底稿先按做法 id 找；这个做法还没练过，就借这个动作最近一次的（不分做法），标 borrowed（2026-12-07 用户定：
+ * 换做法不用从头试重量）。借来的只当底稿的数：卡的做法不跟它走，组上标「确认一下重量」（useWorkoutMutations.buildExercise）。
  */
 export function cardSourceFor(o: {
   name: string;
@@ -126,12 +127,14 @@ export function cardSourceFor(o: {
 }): { name: string; variantId?: string; last: LastHit | null } {
   const alias = o.aliasOf(o.name);
   const name = alias ? o.resolveName(o.name) : o.name;
+  const any = () => o.findLast(null);
+  const of = (vid: string, latest = any()): LastHit | null => o.findLast(vid) ?? (latest && { ...latest, borrowed: true });
   // 指定的做法（'' = 标准）不查表：弹层里刚建的做法这一刻还没进状态
-  if (o.variantId !== undefined) return { name, ...(o.variantId ? { variantId: o.variantId } : {}), last: o.findLast(o.variantId) };
-  if (alias) return o.live(alias) ? { name, variantId: alias, last: o.findLast(alias) } : { name, last: o.findLast('') };
-  const last = o.findLast(null);
+  if (o.variantId !== undefined) return { name, ...(o.variantId ? { variantId: o.variantId } : {}), last: of(o.variantId) };
+  if (alias) return o.live(alias) ? { name, variantId: alias, last: of(alias) } : { name, last: of('') };
+  const last = any();
   const vid = last ? o.variantIdOf(last.ex) : undefined;
-  if (vid && !o.live(vid)) return { name, last: o.findLast('') };
+  if (vid && !o.live(vid)) return { name, last: of('', last) };
   return { name, ...(vid ? { variantId: vid } : {}), last };
 }
 

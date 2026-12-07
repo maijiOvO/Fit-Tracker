@@ -17,6 +17,8 @@ export interface LastHit {
   workout: WorkoutSession;
   /** findLastIn 收齐的这一场里同项目的全部卡（按卡序，ex 是第一张）；交替搭配（altCombosByName）没有 */
   exs?: Exercise[];
+  /** 这个做法自己没练过，借的是同一个动作别的做法最近一次的（liftIdentity.cardSourceFor、换做法）：只抄数，做法不跟它走 */
+  borrowed?: boolean;
 }
 
 export type PrefillHit = LastHit & { exs: Exercise[] };

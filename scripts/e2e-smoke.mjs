@@ -2524,7 +2524,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
     });
 
     // 同馆存几台（2026-11-10）：卡片大图上方「＋」加一台 → 设置里换单位、点预设 → 回卡片一点切回默认、再一点切回来；
-    // 列表存 gymRigs[馆|器材]、这个动作选的哪一台存 gymRigPick（'' ＝回到默认的墓碑）
+    // 列表存 gymRigs[馆|器材]、这个动作选的哪一台存 gymRigPick（明确选回默认记 '~def'；「馆|~cable」是龙门架上次选的，不是动作）
     await s('rig-switch', async () => {
       await toDashboard();
       await page.getByRole('button', { name: /开始训练|Start Workout/ }).click();
@@ -2572,7 +2572,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       if (rigs.length !== 1 || rigs[0][1].length !== 1) throw new Error(`gymRigs: ${JSON.stringify(rigs)}`);
       const rig = rigs[0][1][0];
       if (rig.v !== 2.5 || rig.s !== 5 || rig.u !== other) throw new Error(`stored machine: ${JSON.stringify(rig)}`);
-      const pick = async () => Object.entries((await prefs()).gymRigPick ?? {}).filter(([k]) => k.startsWith('E2E Gym|')).map(([, v]) => v).join(',');
+      const pick = async () => Object.entries((await prefs()).gymRigPick ?? {}).filter(([k]) => k.startsWith('E2E Gym|') && k !== 'E2E Gym|~cable').map(([, v]) => v).join(',');
       if ((await pick()) !== rig.id) throw new Error(`gymRigPick: ${await pick()}`);
       // 卡面只留和眼下这台同单位的：另一种单位的默认不在卡面上，进设置一点切回默认，再一点切回来
       const offUnit = () => hero.locator('[data-testid="rig-chip"]').count();
@@ -2580,7 +2580,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await chip.click();
       await face.locator('[data-testid="rig-chip"]').first().click();
       await page.waitForTimeout(150);
-      if ((await chip.innerText()).trim() !== t0 || (await pick()) !== '') throw new Error(`back to default: ${await chip.innerText()} / pick "${await pick()}"`);
+      if ((await chip.innerText()).trim() !== t0 || (await pick()) !== '~def') throw new Error(`back to default: ${await chip.innerText()} / pick "${await pick()}"`);
       if (await offUnit()) throw new Error('the card face should not offer the other-unit machine');
       await face.locator('[data-testid="rig-chip"]').first().click();
       await page.waitForTimeout(150);

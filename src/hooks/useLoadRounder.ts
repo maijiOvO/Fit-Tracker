@@ -19,6 +19,7 @@ import {
   bracket,
   addonIn,
   addonKey,
+  cablePickKey,
   endIn,
   gymSpecOf,
   incIn,
@@ -28,6 +29,7 @@ import {
   profileIn,
   r2,
   rigKind,
+  rigPickOf,
   rigsOf,
   startIn,
   snap,
@@ -99,8 +101,8 @@ export function useLoadRounder(): RounderFor {
       // 格子按这件器械的片子单位算（显示 lb 的 kg 馆，± / 取整照样落在这个馆挂得出的重量上，审查 A9）
       const profile = gym ? (gymsOverride ?? gyms)[gym] : undefined;
       const okey = gymMachineKey(gym, info);
-      // 这一台的刻度：选中的台（这件器材在这个馆存的几台之一）→ 以前按动作单独设的 → 馆默认
-      const pick = okey ? gymRigPick[okey] : undefined;
+      // 这一台的刻度：选中的台（这件器材在这个馆存的几台之一）→ 以前按动作单独设的 → 龙门架在这个馆上次选的 → 馆默认
+      const pick = okey ? rigPickOf(gymRigPick, okey, cablePickKey(gym, info), !!overrides[okey]).id : undefined;
       const ov = okey ? machineSpecOf(rigsOf(gymRigs, gym, info, pick), pick, overrides[okey]) : undefined;
       const u: PlateUnit = ownUnitOf(info, profile, ov) ?? profile?.plateUnit ?? du;
       const cardU = cardUnitOf(info, profile, ov, du);
