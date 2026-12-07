@@ -11,6 +11,7 @@ import type { Goal, GoalMetric, GoalType, Measurement, WeightEntry, WorkoutSessi
 import { KG_TO_LBS } from '../constants';
 import { dayOfWeekIndex } from './dateUtils';
 import { bestAsOf, chartMetricsFor, gymChoices, latestGymView, sessionMetric, type LiftSummary } from './liftHistory';
+import { stableIdIn } from './liftIdentity';
 import { hasWorkSets } from './workbench';
 
 const GOAL_TYPES: readonly GoalType[] = ['weight', 'strength', 'frequency', 'measure'];
@@ -66,8 +67,29 @@ export function goalMetricsFor(lift: LiftSummary, activeMetrics: string[]): Goal
   return chartMetricsFor(lift, activeMetrics).filter((m): m is GoalMetric => (GOAL_METRICS as readonly string[]).includes(m));
 }
 
+/**
+ * 还没练过的动作能设哪几种：没有成绩可看，只按记录项和带不带号定。带号的（自重类）先比次数，其余先比重量；
+ * 估算 1RM 要有成绩才估得出，不给。记的不是重量也不是次数（有氧、只计时）的返回空 —— 定不了力量目标。
+ */
+export function goalMetricsForUnlogged(activeMetrics: string[], signed: boolean): GoalMetric[] {
+  const list = (['weight', 'reps'] as const).filter(m => activeMetrics.includes(m));
+  return signed ? [...list].reverse() : list;
+}
+
+/**
+ * 选择器里点的那一行 → 目标绑的稳定键。做法行（'' ＝默认做法）绑那个做法；母行（undefined）和添加动作同义，
+ * 按上一次的做法：练过就是最近练的那个，没练过绑默认。
+ */
+export function liftKeyForPick(defId: string, variantId: string | undefined, lifts: Pick<LiftSummary, 'stableId' | 'lastTs'>[]): string {
+  if (variantId !== undefined) return stableIdIn(defId, variantId, '');
+  const mine = lifts.filter(l => l.stableId.startsWith(`${defId}|`));
+  return mine.length ? mine.reduce((a, b) => (b.lastTs > a.lastTs ? b : a)).stableId : stableIdIn(defId, '', '');
+}
+
 export interface GoalData {
   lifts: LiftSummary[];
+  /** 这个稳定键（已规范化）在动作库里：绑了它但还没练过，是「还没有记录」，不是「找不到了」 */
+  inLibrary: (key: string) => boolean;
   workouts: Pick<WorkoutSession, 'date' | 'exercises'>[];
   weightEntries: WeightEntry[];
   measurements: Measurement[];
@@ -84,15 +106,16 @@ export interface GoalView {
   achievedAt: number | null;
   /** 卡上标不标「已达成」：到过目标值，或频次目标本周够数 */
   done: boolean;
-  /** 要重设：力量目标没绑动作、绑的动作找不到了，或是没有入口的旧类型 */
+  /** 要重设：力量目标没绑动作、绑的动作记录里和动作库里都找不到，或是没有入口的旧类型 */
   missing?: true;
-  /** 力量：卡上的数来自这个视图（分馆的器械是最近那个馆的），显示单位、带号从它取 */
+  /** 力量：卡上的数来自这个视图（分馆的器械是最近那个馆的），显示单位、带号从它取；绑的动作还没练过就没有 */
   lift?: LiftSummary;
   /** 分馆的器械且练过不止一个馆：这些数是哪个馆的 */
   gym?: string;
 }
 
-const MISSING: GoalView = { current: null, start: null, achievedAt: null, done: false, missing: true };
+const NO_RECORD: GoalView = { current: null, start: null, achievedAt: null, done: false };
+const MISSING: GoalView = { ...NO_RECORD, missing: true };
 /** 比到没到目标值时让的一点：kg ↔ lb 来回换算的尾数 */
 const EPS = 1e-6;
 
@@ -106,7 +129,7 @@ interface Point {
  * 起点取建目标那一刻之前最近的一条，之前没记过取之后最早的一条；往哪边走由起点和目标值的大小定。
  */
 function seriesView(points: Point[], startTs: number, target: number): GoalView {
-  if (!points.length) return { current: null, start: null, achievedAt: null, done: false };
+  if (!points.length) return NO_RECORD;
   const sorted = [...points].sort((a, b) => a.ts - b.ts);
   const start = (sorted.filter(p => p.ts <= startTs).pop() ?? sorted[0]).v;
   const dir = Math.sign(target - start);
@@ -114,10 +137,11 @@ function seriesView(points: Point[], startTs: number, target: number): GoalView 
   return { current: sorted[sorted.length - 1].v, start, achievedAt: hit?.ts ?? null, done: !!hit };
 }
 
-function strengthView(g: Goal, { lifts, canonical }: GoalData): GoalView {
+function strengthView(g: Goal, { lifts, canonical, inLibrary }: GoalData): GoalView {
   const id = g.lift;
-  const whole = id ? lifts.find(l => l.ids.includes(canonical(id)) || l.ids.includes(id)) : undefined;
-  if (!whole) return MISSING;
+  if (!id) return MISSING;
+  const whole = lifts.find(l => l.ids.includes(canonical(id)) || l.ids.includes(id));
+  if (!whole) return inLibrary(canonical(id)) ? NO_RECORD : MISSING;
   const metric = g.metric ?? 'weight';
   const startTs = new Date(g.startDate).getTime();
   const view = latestGymView(whole);
@@ -153,6 +177,15 @@ export function goalView(g: Goal, data: GoalData): GoalView {
     return { current, start: 0, achievedAt: null, done: g.targetValue > 0 && current >= g.targetValue };
   }
   return MISSING;
+}
+
+/**
+ * 进度条从哪算起（2026-12-07 用户定）：力量从 0，条和卡上的「102 / 120」对得上；
+ * 带号的重量（数轴过 0，辅助 −30 → 自重 0）、体重、身体指标从起点 —— 往下走的目标从 0 算一建就满。
+ * signed＝这个动作带不带号。
+ */
+export function progressBase(g: Pick<Goal, 'type' | 'metric'>, start: number | null, signed: boolean): number | null {
+  return g.type === 'strength' && !(signed && g.metric === 'weight') ? 0 : start;
 }
 
 /** 从起点走到目标走了几成（0–1）。起点不明、或起点就是目标时返回 null（不画进度条） */
@@ -213,9 +246,29 @@ export interface GoalDraft {
   measure?: { name: string; unit: string };
 }
 
-export function draftOf(g: Goal | null): GoalDraft {
-  if (!g) return { type: 'weight', title: '', target: null };
+/** newTitle：新建时先带上的名字（默认类别的自动名） */
+export function draftOf(g: Goal | null, newTitle: string): GoalDraft {
+  if (!g) return { type: 'weight', title: newTitle, target: null };
   return { type: g.type, title: g.title, target: g.targetValue, lift: g.lift, metric: g.metric, measure: g.measure };
+}
+
+/**
+ * 自动带的名字：力量＝绑的动作，身体指标＝那一项，体重 / 每周场数＝各自的叫法（names）；还没绑上返回 ''。
+ * liftName 是绑的动作现在的名字（带做法）。
+ */
+export function autoGoalTitle(
+  d: Pick<GoalDraft, 'type' | 'measure'>,
+  liftName: string | undefined,
+  names: { weight: string; frequency: string },
+): string {
+  if (d.type === 'strength') return liftName ?? '';
+  if (d.type === 'measure') return d.measure?.name ?? '';
+  return d.type === 'weight' ? names.weight : d.type === 'frequency' ? names.frequency : '';
+}
+
+/** 换了类别 / 动作 / 哪一项之后的名字：还是空的、或还是上一个自动名（没自己改过）就跟着换，自己起的留着 */
+export function followTitle(title: string, prevAuto: string, nextAuto: string): string {
+  return !title.trim() || title === prevAuto ? nextAuto : title;
 }
 
 /**

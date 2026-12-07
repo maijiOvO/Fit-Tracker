@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { ChevronRight, Trash2 } from 'lucide-react';
 import { Goal, GoalMetric, GoalType, Language } from '../../../types';
 import { translations } from '../../../translations';
 import { FITLOG_SOLO_USER_ID } from '../../../services/fitlogSolo';
@@ -7,12 +7,22 @@ import { KG_TO_LBS } from '../../constants';
 import { useGoalsContext, useUserSettingsContext } from '../../contexts';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useLiftUnit } from '../../hooks/useLiftUnit';
-import { buildGoal, canSaveGoal, draftOf, goalMetricsFor, targetFromShown, type GoalDraft } from '../../utils/goalProgress';
+import { useLibraryLift } from '../../hooks/useLibraryLift';
+import {
+  autoGoalTitle,
+  buildGoal,
+  canSaveGoal,
+  draftOf,
+  followTitle,
+  goalMetricsFor,
+  goalMetricsForUnlogged,
+  targetFromShown,
+  type GoalDraft,
+} from '../../utils/goalProgress';
 import { H, haptic } from '../../utils/haptics';
 import { E1RM, latestGymView, type LiftSummary } from '../../utils/liftHistory';
 import { formatLoad, metricLabel, trimNum } from '../../utils/liftDisplay';
 import { latestByMetric } from '../../utils/measurementLog';
-import { LiftPicker } from '../LiftPicker';
 import { Modal, ModalFooter } from '../Modal';
 import { Seg } from '../prefsRows';
 import { ScrubNumber } from '../ScrubNumber';
@@ -39,6 +49,9 @@ const isLoad = (d: Pick<GoalDraft, 'type' | 'metric'>) => d.type === 'weight' ||
 /**
  * 新建和编辑目标的表单（goal 为 null ＝ 新建）。草稿在这里面；调用方每次打开换一个 key，所以打开就是干净的。
  * 当前值不用填：都从记录现算。几样要一起成立才存得下，所以是「填完点保存」，不是改一样存一样。
+ * 名字自动带（goalProgress.autoGoalTitle），没自己改过就跟着类别、动作、哪一项换。
+ * 力量绑哪个动作不在这里挑：点那一行，调用方打开「添加动作」那套选择器（onPickLift），选回来的是稳定键。
+ * 动作库里的都能绑，没练过的也行 —— 那时没有「现在」，可比的项、带不带号从动作定义取。
  * 删除在这里（浏览时卡上不放改东西的键），点了就删，删错了用顶栏的撤销。
  */
 export function GoalFormModal({
@@ -46,33 +59,42 @@ export function GoalFormModal({
   goal,
   lang,
   lifts,
+  onPickLift,
   onClose,
 }: {
   open: boolean;
   goal: Goal | null;
   lang: Language;
   lifts: LiftSummary[];
+  /** 打开选择器；current 是眼下绑着的稳定键，选好了回 onPicked */
+  onPickLift: (current: string | undefined, onPicked: (key: string) => void) => void;
   onClose: () => void;
 }) {
   const { saveGoal, deleteGoal } = useGoalsContext();
-  const { unit, measurements } = useUserSettingsContext();
+  const { unit, measurements, weightEntries } = useUserSettingsContext();
   const { canonicalLiftId, getActiveMetrics } = useExercisePrefs();
   const liftUnit = useLiftUnit();
-  const [draft, setDraft] = useState(() => draftOf(goal));
+  const libraryLiftOf = useLibraryLift();
+  const autoNames = { weight: String(translations.goalWeight[lang]), frequency: String(translations.goalAutoFrequency[lang]) };
+  const [draft, setDraft] = useState(() => draftOf(goal, autoNames.weight));
   const [assist, setAssist] = useState((goal?.targetValue ?? 0) < 0);
-  /** 上一次自动填进去的名字：名称还是它（没自己改过）时，换动作 / 换指标跟着换名 */
-  const autoTitle = useRef<string | null>(null);
   /** 连点保存、退场中再点：只存一次 */
   const state = useRef<'idle' | 'saving' | 'saved'>('idle');
   const isCn = lang === Language.CN;
 
-  const liftId = draft.type === 'strength' ? draft.lift : undefined;
-  const whole = liftId ? lifts.find(l => l.ids.includes(canonicalLiftId(liftId)) || l.ids.includes(liftId)) : undefined;
+  /** 绑的动作：练过的看记录（whole），没练过的看动作库；两头都没有＝还没绑上 */
+  const boundOf = (key: string | undefined) => {
+    const whole = key ? lifts.find(l => l.ids.includes(canonicalLiftId(key)) || l.ids.includes(key)) : undefined;
+    if (whole) return { whole, name: whole.key, signed: whole.signed, metrics: goalMetricsFor(whole, getActiveMetrics(whole.baseName)) };
+    const lib = key ? libraryLiftOf(key) : undefined;
+    return { whole, name: lib?.label, signed: !!lib?.signed, metrics: lib ? goalMetricsForUnlogged(lib.metrics, lib.signed) : [] };
+  };
+  const bound = boundOf(draft.type === 'strength' ? draft.lift : undefined);
+  const { whole, metrics } = bound;
   const view = whole && latestGymView(whole);
-  const metrics = whole ? goalMetricsFor(whole, getActiveMetrics(whole.baseName)) : [];
   const metric = draft.metric ?? 'weight';
   /** 带号的动作比重量：辅助是负的、0 是自重 */
-  const signedWeight = !!whole?.signed && draft.type === 'strength' && metric === 'weight';
+  const signedWeight = bound.signed && draft.type === 'strength' && metric === 'weight';
   const load = isLoad(draft);
   const shownUnit = view ? liftUnit(view) : unit;
   const f = load && shownUnit === 'lbs' ? KG_TO_LBS : 1;
@@ -85,17 +107,17 @@ export function GoalFormModal({
         : (draft.measure?.unit ?? '');
   const sign = signedWeight && assist ? -1 : 1;
 
-  const withTitle = (next: GoalDraft, name: string): GoalDraft => {
-    const keep = !!next.title.trim() && next.title !== autoTitle.current;
-    autoTitle.current = name;
-    return keep ? next : { ...next, title: name };
-  };
-  const pickLift = (l: LiftSummary) => {
-    const ms = goalMetricsFor(l, getActiveMetrics(l.baseName));
-    const m = ms.includes(metric) ? metric : ms[0];
-    // 重量和次数不是一种数：换过去目标值清掉
-    const target = isLoad({ type: 'strength', metric: m }) === load ? draft.target : null;
-    setDraft(withTitle({ ...draft, lift: l.stableId, metric: m, target }, l.key));
+  const autoOf = (d: GoalDraft) => autoGoalTitle(d, d.type === 'strength' ? boundOf(d.lift).name : undefined, autoNames);
+  /** 换了类别 / 动作 / 哪一项：名字没自己改过就跟着换 */
+  const rebind = (next: GoalDraft) => setDraft({ ...next, title: followTitle(draft.title, autoOf(draft), autoOf(next)) });
+  const pickLift = (key: string) => {
+    const b = boundOf(key);
+    // 还没选过比什么：用这个动作的默认（第一个），不是一律「最重一组」
+    const m = draft.metric && b.metrics.includes(draft.metric) ? draft.metric : b.metrics[0];
+    // 重量和次数不是一种数：换过去目标值清掉。带号的换成不带号的：辅助的负数不留
+    const kept = isLoad({ type: 'strength', metric: m }) === load ? draft.target : null;
+    const target = kept != null && !(b.signed && m === 'weight') ? Math.abs(kept) : kept;
+    rebind({ ...draft, lift: key, metric: m, target });
   };
   const commitTarget = (n: number | null) => {
     const prev = goal ? Math.abs(goal.targetValue) : undefined;
@@ -109,8 +131,16 @@ export function GoalFormModal({
     onClose();
   };
 
-  const best = view?.best[metric]?.value;
   const measures = latestByMetric(measurements);
+  /** 「现在」：力量是这个动作眼下的最好，体重和身体指标是最近记的那一条 */
+  const current =
+    draft.type === 'strength'
+      ? view?.best[metric]?.value
+      : draft.type === 'weight'
+        ? weightEntries.reduce<(typeof weightEntries)[number] | null>((a, e) => (!a || new Date(e.date).getTime() > new Date(a.date).getTime() ? e : a), null)?.weight
+        : draft.type === 'measure'
+          ? measures.find(m => m.name.toLowerCase() === draft.measure?.name.toLowerCase() && m.unit === draft.measure.unit)?.value
+          : undefined;
   return (
     <Modal
       isOpen={open}
@@ -134,10 +164,23 @@ export function GoalFormModal({
           opts={TYPES.map(v => ({ v, label: translations[TYPE_LABEL[v]][lang] }))}
           value={draft.type as keyof typeof TYPE_LABEL}
           // 各类的目标值不是一种数（kg、次、场）：换类别清掉
-          onPick={type => type !== draft.type && setDraft({ ...draft, type, target: null })}
+          onPick={type => type !== draft.type && rebind({ ...draft, type, target: null })}
           testId="goal-type"
         />
-        {draft.type === 'strength' && <LiftPicker lang={lang} lifts={lifts} picked={draft.lift} onPick={pickLift} />}
+        {draft.type === 'strength' && (
+          <div>
+            <div className="text-label text-tertiary mb-1.5">{translations.goalPickLift[lang]}</div>
+            <button
+              type="button"
+              onClick={() => onPickLift(draft.lift && canonicalLiftId(draft.lift), pickLift)}
+              className="ui-input w-full flex items-center gap-2 text-left"
+              data-testid="goal-lift"
+            >
+              <span className={`flex-1 min-w-0 truncate ${bound.name ? '' : 'text-tertiary'}`}>{bound.name ?? translations.goalPickLiftEmpty[lang]}</span>
+              <ChevronRight size={17} className="flex-shrink-0 text-tertiary" />
+            </button>
+          </div>
+        )}
         {draft.type === 'strength' && metrics.length > 1 && (
           <div>
             <div className="text-label text-tertiary mb-1.5">{translations.goalCompare[lang]}</div>
@@ -162,7 +205,7 @@ export function GoalFormModal({
                     <button
                       key={m.name}
                       type="button"
-                      onClick={() => setDraft(withTitle({ ...draft, measure: { name: m.name, unit: m.unit } }, m.name))}
+                      onClick={() => rebind({ ...draft, measure: { name: m.name, unit: m.unit } })}
                       aria-pressed={on}
                       className={`px-2.5 py-1 rounded-chip text-label font-medium ${on ? 'bg-accent-soft text-accent' : 'bg-inset text-secondary'}`}
                     >
@@ -175,15 +218,21 @@ export function GoalFormModal({
             )}
           </div>
         )}
-        <input
-          className="ui-input"
-          value={draft.title}
-          onChange={e => setDraft({ ...draft, title: e.target.value })}
-          placeholder={translations[PLACEHOLDER[draft.type as keyof typeof PLACEHOLDER] ?? 'goalLabelPlaceholderStrength'][lang]}
-          maxLength={40}
-          enterKeyHint="done"
-        />
-        <div className="flex items-stretch gap-2">
+        <div>
+          <div className="text-label text-tertiary mb-1.5">{translations.goalName[lang]}</div>
+          <input
+            className="ui-input"
+            value={draft.title}
+            onChange={e => setDraft({ ...draft, title: e.target.value })}
+            placeholder={translations[PLACEHOLDER[draft.type as keyof typeof PLACEHOLDER] ?? 'goalLabelPlaceholderStrength'][lang]}
+            aria-label={String(translations.goalName[lang])}
+            maxLength={40}
+            enterKeyHint="done"
+          />
+        </div>
+        <div>
+          <div className="text-label text-tertiary mb-1.5">{translations.target[lang]}</div>
+          <div className="flex items-stretch gap-2">
           {signedWeight && (
             <Seg
               inline
@@ -206,7 +255,8 @@ export function GoalFormModal({
               allowEmpty
               live
               min={0}
-              max={1e5}
+              // 每周场数：一周就七天
+              max={draft.type === 'frequency' ? 14 : 1e5}
               decimals={load ? 2 : draft.type === 'measure' ? 1 : 0}
               steps={load ? [1, 5, 10, 50] : [1, 2, 5, 10]}
               placeholder={String(translations.target[lang])}
@@ -217,11 +267,12 @@ export function GoalFormModal({
             />
             <span className="ledger-unit self-center">{unitLabel}</span>
           </label>
+          </div>
         </div>
-        {best != null && (
-          <p className="font-mono text-label text-tertiary tabular-nums">
+        {current != null && (
+          <p className="font-mono text-label text-tertiary tabular-nums" data-testid="goal-now">
             {/* 带号的动作 0 写成「自重」，后面不跟单位 */}
-            {translations.goalNow[lang]} {signedWeight ? formatLoad(best, shownUnit, true, isCn) : trimNum(best * f)} {signedWeight && best === 0 ? '' : unitLabel}
+            {translations.goalNow[lang]} {signedWeight ? formatLoad(current, shownUnit, true, isCn) : trimNum(current * f)} {signedWeight && current === 0 ? '' : unitLabel}
           </p>
         )}
         {goal && (

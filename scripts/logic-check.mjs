@@ -1395,6 +1395,15 @@ t('目标进度：体重 80 → 75 刚建是 0、到 77.5 是一半、过了封�
   assert.equal(L.G.goalProgress(80, null, 75), null);
   assert.equal(L.G.goalProgress(75, 75, 75), null);
 });
+// 防：力量目标的条和旁边的「102 / 120」对不上（从起点算刚建是空的）；往下走的、数轴过 0 的改成从 0 算后一建就满 / 除以 0
+t('进度条从哪算起：力量从 0，带号的重量、体重、身体指标从起点', () => {
+  assert.equal(L.G.progressBase({ type: 'strength', metric: 'weight' }, 102, false), 0);
+  assert.equal(L.G.progressBase({ type: 'strength', metric: 'reps' }, 8, true), 0);
+  assert.equal(L.G.progressBase({ type: 'strength', metric: 'weight' }, -30, true), -30);
+  assert.equal(L.G.progressBase({ type: 'weight' }, 85.7, false), 85.7);
+  assert.equal(L.G.progressBase({ type: 'measure' }, null, false), null);
+  assert.equal(L.G.goalProgress(102, L.G.progressBase({ type: 'strength', metric: 'weight' }, 102, false), 120), 0.85);
+});
 
 /** 手搭的按动作汇总：[几天前, kg, 次数, 馆] */
 const goalLift = (rows, over = {}) => {
@@ -1413,7 +1422,7 @@ const goalLift = (rows, over = {}) => {
   };
 };
 const goalOf = over => ({ id: 'g', userId: 'u', type: 'strength', title: 'x', targetValue: 100, unit: 'kg', startDate: ago(10), createdAt: ago(10), updatedAt: ago(10), lift: 'S|', metric: 'weight', ...over });
-const viewOf = (g, data = {}) => L.G.goalView(g, { lifts: [], workouts: [], weightEntries: [], measurements: [], canonical: k => k, now: new Date(NOW), ...data });
+const viewOf = (g, data = {}) => L.G.goalView(g, { lifts: [], workouts: [], weightEntries: [], measurements: [], canonical: k => k, inLibrary: () => false, now: new Date(NOW), ...data });
 
 t('力量目标：最重一组 / 估算 1RM / 最多次数各取各的；起点是建目标那一刻之前的最好', () => {
   const lifts = [goalLift([[20, 80, 5], [5, 90, 3], [2, 85, 8]])];
@@ -1540,6 +1549,40 @@ t('目标成形：单位标记跟类型走，无关的绑定清掉；换了绑�
   assert.equal(L.G.canSaveGoal(d({})), true);
   assert.equal(L.G.canSaveGoal(d({ target: 0 }), true), true, '带号的动作比重量：0 ＝ 自重，负数 ＝ 辅助');
   assert.equal(L.G.canSaveGoal(d({ type: 'weight', lift: undefined })), true);
+});
+// 防：给库里有、还没练过的动作定的目标被当成「绑的动作找不到了」；没成绩时可比的项和练过之后对不上
+t('没练过的动作也能定目标：库里有就不算 missing、当前值空着，练了第一场起点就是那一场；可比的项按记录项和带不带号定', () => {
+  const v = viewOf(goalOf({ lift: 'N|' }), { inLibrary: k => k === 'N|' });
+  assert.deepEqual([v.missing, v.current, v.start, v.done, v.achievedAt], [undefined, null, null, false, null]);
+  assert.equal(viewOf(goalOf({ lift: 'Q|' }), { inLibrary: k => k === 'N|' }).missing, true);
+  const after = viewOf(goalOf({}), { lifts: [goalLift([[3, 60, 5], [1, 70, 5]])], inLibrary: () => true });
+  assert.deepEqual([after.start, after.current], [60, 70]);
+  assert.deepEqual(L.G.goalMetricsForUnlogged(['weight', 'reps'], false), ['weight', 'reps']);
+  assert.deepEqual(L.G.goalMetricsForUnlogged(['weight', 'reps'], true), ['reps', 'weight']);
+  assert.deepEqual(L.G.goalMetricsForUnlogged(['reps', 'rpe'], false), ['reps']);
+  assert.deepEqual(L.G.goalMetricsForUnlogged(['duration', 'distance'], false), []);
+});
+// 防：点母行绑成了默认做法，而这个动作一直练的是别的做法 → 目标卡永远「还没有记录」
+t('选动作 → 稳定键：做法行绑那个做法；母行绑最近练的那个做法，没练过绑默认；别的动作的记录不串过来', () => {
+  const lifts = [{ stableId: 'S|a', lastTs: 5 }, { stableId: 'S|', lastTs: 3 }, { stableId: 'SX|b', lastTs: 99 }];
+  assert.equal(L.G.liftKeyForPick('S', undefined, lifts), 'S|a');
+  assert.equal(L.G.liftKeyForPick('S', '', lifts), 'S|');
+  assert.equal(L.G.liftKeyForPick('S', 'c', lifts), 'S|c');
+  assert.equal(L.G.liftKeyForPick('T', undefined, lifts), 'T|');
+});
+// 防：选了动作自动带出名字，再换类别 / 换动作名字还是旧的（体重目标叫「卧推」）；手动起的名字被自动名盖掉
+t('目标的自动名字：力量＝动作、身体指标＝那一项、体重和每周场数各有叫法；名字没动过才跟着换', () => {
+  const names = { weight: '体重', frequency: '每周训练' };
+  assert.equal(L.G.autoGoalTitle({ type: 'weight' }, undefined, names), '体重');
+  assert.equal(L.G.autoGoalTitle({ type: 'frequency' }, '卧推', names), '每周训练');
+  assert.equal(L.G.autoGoalTitle({ type: 'strength' }, '卧推', names), '卧推');
+  assert.equal(L.G.autoGoalTitle({ type: 'strength' }, undefined, names), '');
+  assert.equal(L.G.autoGoalTitle({ type: 'measure', measure: { name: '腰围', unit: 'cm' } }, undefined, names), '腰围');
+  assert.equal(L.G.autoGoalTitle({ type: 'measure' }, undefined, names), '');
+  assert.equal(L.G.followTitle('卧推', '卧推', '体重'), '体重');
+  assert.equal(L.G.followTitle('  ', '卧推', '体重'), '体重');
+  assert.equal(L.G.followTitle('冲 100', '卧推', '体重'), '冲 100');
+  assert.equal(L.G.draftOf(null, '体重').title, '体重');
 });
 
 // ── 体重变化那一行（审查 A22）──────────────────────────────────────
@@ -3527,7 +3570,7 @@ t('旧稳定键规范化：并入源「S|」「S|v_a」、连环并入、手填�
   // 目标进度：绑「S|」= 那一组（源的标准）的最好成绩；绑一个已经不存在的键 → missing，不是 0
   const lifts = summariesOf(I, benchWs);
   const goal = lift => ({ id: 'g', type: 'strength', unit: 'kg', startDate: ago(30), targetValue: 120, lift, metric: 'weight' });
-  const data = { lifts, workouts: [], weightEntries: [], measurements: [], canonical: I.canonical, now: new Date(NOW) };
+  const data = { lifts, workouts: [], weightEntries: [], measurements: [], canonical: I.canonical, inLibrary: () => false, now: new Date(NOW) };
   const hit = L.G.goalView(goal('S|'), data);
   assert.equal(hit.current, 100);
   assert.equal(hit.missing, undefined);

@@ -19,9 +19,11 @@
  *   - 搜索有字 / 软键盘弹起时部位标签临时收起（搜索不按部位锁），收键盘、清搜索后复原
  *   - 常驻挂载，open 切换显隐（筛选跨开合保留，每次打开只清搜索词）；软键盘弹起时压到键盘上沿；
  *     手指在弹层任何位置往下拉即可关闭（列表不在顶部时先让列表往回滚）
+ *   - 只选一个（pickOne，目标表单绑动作）：同一套搜索和分类，点行＝选它、由调用方关弹层。不加卡，
+ *     所以没有热身栏、组合菜单、×N、整理、新建、长按面板、底部「完成」；行尾是 ›，眼下绑着的那一行是 ✓
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Filter, Lock, Plus, Search, Star, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Filter, Lock, Plus, Search, Star, Trash2, X } from 'lucide-react';
 import { Exercise, ExerciseDefinition, ExerciseVariant, Language } from '../../types';
 import { BODY_PARTS } from '../constants/exercises';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
@@ -76,8 +78,8 @@ interface PickerRowProps {
   also?: boolean;
   equip?: EquipIcon;
   meta: React.ReactNode;
-  /** add＝＋ / ×N；more＝整理态的 ›；restore＝已删除的「恢复」 */
-  right: 'add' | 'more' | 'restore';
+  /** add＝＋ / ×N；more＝整理态、只选一个时的 ›；on＝只选一个时眼下选着的那行；restore＝已删除的「恢复」 */
+  right: 'add' | 'more' | 'on' | 'restore';
   added: number;
   isCn: boolean;
   bindRef?: (el: HTMLButtonElement | null) => void;
@@ -117,6 +119,8 @@ const PickerRow: React.FC<PickerRowProps> = ({ name, sub, child, isStarred, also
         <span className="picker-row-add">{added ? `×${added}` : <Plus size={18} strokeWidth={2} />}</span>
       ) : right === 'more' ? (
         <ChevronRight size={17} className="flex-shrink-0 text-tertiary" />
+      ) : right === 'on' ? (
+        <Check size={18} strokeWidth={2.4} className="flex-shrink-0 text-accent" data-testid="picker-row-on" />
       ) : (
         <span className="flex-shrink-0 px-1.5 text-xs font-bold text-accent">{isCn ? '恢复' : 'Restore'}</span>
       )}
@@ -247,6 +251,18 @@ interface ExercisePickerSheetProps {
    * 不加动作，onPickExercise 不会被调到。
    */
   libraryOnly?: boolean;
+  /**
+   * 只选一个（目标表单绑动作）：点行调 onPickExercise，调用方收到就关弹层。
+   * allow＝哪些动作能选；current＝眼下绑着的稳定键（「定义 id|做法 id」）；
+   * loose＝练过、但动作库里没有的名字（稳定键「name:…」），列在最后一组，点了回 onPickLoose
+   */
+  pickOne?: {
+    title: string;
+    current?: string;
+    allow: (ex: ExerciseDefinition) => boolean;
+    loose: { id: string; name: string; lastTs: number }[];
+    onPickLoose: (id: string) => void;
+  };
   // ===== 动作面板里打开的弹窗（复用 App 层同一批弹窗） =====
   onDeleteExercise: (id: string) => void;
   /** 删掉一个做法时：工作台上正用着它的卡当场回到标准（NewWorkoutTab 实现；计划编辑器里不传） */
@@ -292,6 +308,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   targetLabel = null,
   layer = 'sheet',
   libraryOnly = false,
+  pickOne,
   addedCounts,
   sessionAdded,
   onPickExercise,
@@ -376,8 +393,14 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
 
   // 整理：不按器材筛（整理态看不到器材格，筛着会让组缺一块，arrange-hidden-equip-filter）
   // equips＝还在器材格里的那几样（删掉的器材不再暗中筛人，C98）；blocked＝搜得到但被器材挡住的（C99）
-  const { searching, results, blocked, activeEquips: equips, equipCounts, axisAvailable, equipIds, customPartIds, merged, byId, deleted, noPart } =
+  const { searching, results: found, blocked: foundBlocked, activeEquips: equips, equipCounts, axisAvailable, equipIds, customPartIds, merged, byId, deleted, noPart } =
     useExercisePickerData({ query, axis, equips: arranging ? NO_EQUIPS : pickedEquips });
+  // 只选一个：选不了的（allow 说了算）和只用来热身的不列
+  const { results, blocked } = useMemo(() => {
+    if (!pickOne) return { results: found, blocked: foundBlocked };
+    const ok = (r: { ex: ExerciseDefinition }) => pickOne.allow(r.ex) && !isWarmOnly(r.ex);
+    return { results: found.filter(ok), blocked: foundBlocked.filter(ok) };
+  }, [found, foundBlocked, pickOne]);
 
   // 行的小灰字「上次 宽握 80 kg×5 · 3 天前」：点这一行铺的底稿是哪一场，就写哪一场（rowLastSession）
   const { workouts: doneWorkouts } = useDoneWorkouts();
@@ -755,7 +778,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     if (!regs.length) return [warm, { key: 'all', title: axisLabel(axis), items: rows(byRank(train)) }];
     const regIds = new Set(regs.map(r => r.id));
     // 兼练可以来自别的部位（硬拉＝下背主、兼腿后侧和臀）：从整个库里找，器材筛选照样算
-    const pool = merged.filter(ex => isStrength(ex) && !isWarmOnly(ex) && rowOk(ex));
+    const pool = merged.filter(ex => isStrength(ex) && !isWarmOnly(ex) && rowOk(ex) && (!pickOne || pickOne.allow(ex)));
     return [
       warm,
       ...regs.map(({ id }) => {
@@ -768,12 +791,18 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
       }),
       { key: 'un', title: isCn ? '未细分' : 'Unassigned', items: rows(byRank(train.filter(ex => !isStrength(ex) || !effectiveRegion(ex))), r => regIds.has(r)), todo: true },
     ];
-  }, [q, axis, arranging, results, flatGroup, starredGroup, recentGroup, merged, noPart, deleted, axisChips, equips, rank, variantHitOf, attrsOf, regionsOf, effectiveRegion, effectiveRegions, effectivePart, getTagName, isCn]);
+  }, [q, axis, arranging, results, flatGroup, starredGroup, recentGroup, merged, noPart, deleted, axisChips, equips, rank, variantHitOf, attrsOf, regionsOf, effectiveRegion, effectiveRegions, effectivePart, getTagName, isCn, pickOne]);
 
-  // 普通态只列有动作的组；整理态细分空着也列（看得到才知道往哪归）
-  const visible = groups.filter(g => g.items.length || (arranging && g.region));
+  // 普通态只列有动作的组；整理态细分空着也列（看得到才知道往哪归）。只选一个时没有热身栏（热身卡定不了目标）
+  const visible = groups.filter(g => (g.items.length || (arranging && g.region)) && !(pickOne && g.key === 'warm'));
+  /** 只选一个：不在动作库里的名字。不按部位、器材筛（它们没有这些），搜索按名字包含 */
+  const loose = useMemo(() => {
+    if (!pickOne || axis || equips.size) return [];
+    const nq = normalizeSearch(q);
+    return pickOne.loose.filter(l => !nq || normalizeSearch(l.name).includes(nq)).sort((a, b) => b.lastTs - a.lastTs);
+  }, [pickOne, axis, equips, q]);
   const showRail = !q && (arranging || visible.length > 1);
-  const totalCount = visible.reduce((n, g) => n + g.items.length, 0);
+  const totalCount = visible.reduce((n, g) => n + g.items.length, 0) + loose.length;
 
   /**
    * 「新建动作」按眼下停的那一栏预填：部位栏 → 这个部位，竖栏正停在某个细分组就带上那个细分；有氧 / 自由栏 → 那一类。
@@ -900,6 +929,8 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     const pickKey = vid === undefined ? ex.id : `${ex.id}::${vid}`;
     // 母行下面挂着做法行时，母行的 ×N 写全部做法加起来的
     const hasKids = !it.v && !it.std && !arranging && (ex.variants ?? []).length > 0;
+    // 只选一个：✓ 标在绑着的那个做法行上；母行只在没有做法行时才是它
+    const isCurrent = !!pickOne?.current && !hasKids && pickOne.current === `${ex.id}|${vid ?? ''}`;
     const meta = arranging || q
       ? classLine(ex)
       : g.warmAll
@@ -928,7 +959,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           also={also}
           equip={equipOf(ex, vid || undefined)}
           meta={g.deleted ? (isCn ? '已删除' : 'Deleted') : combos ? <>{isCn ? `${combos.length} 个组合` : `${combos.length} combos`} · {meta}</> : meta}
-          right={g.deleted ? 'restore' : arranging ? 'more' : 'add'}
+          right={g.deleted ? 'restore' : pickOne ? (isCurrent ? 'on' : 'more') : arranging ? 'more' : 'add'}
           added={vid ? addedCounts[`${key}::${vid}`] || 0 : hasKids ? addedCounts[key] || 0 : stdCount(ex, key)}
           isCn={isCn}
           bindRef={bindItemRef(pickKey)}
@@ -951,7 +982,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             handlePick(ex, vid, undefined, g.key === 'warm');
           }}
           onLongPress={
-            arranging || g.deleted
+            arranging || g.deleted || pickOne
               ? undefined
               : () => {
                   suppressClickRef.current = performance.now(); // 松手后的 click 不再当作「添加」
@@ -1086,6 +1117,8 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
       const on = axis !== null && axis.kind === chip.kind && axis.v === chip.v;
       const availKey = chip.kind === 'part' ? 'part:' + chip.v.toLowerCase() : 'cat:' + chip.v;
       if (!arranging && !on && !axisAvailable.has(availKey)) return null;
+      // 只选一个：有氧定不了力量目标，这一栏点进去是空的
+      if (pickOne && chip.kind === 'cat' && chip.v === 'CARDIO') return null;
       const label = axisLabel(chip);
       if (!label) return null;
       const n = !arranging && chip.kind === 'part' ? addedInPart(chip.v) : 0;
@@ -1226,7 +1259,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           open ? 'translate-y-0' : 'translate-y-[103%]'
         }`}
         style={{ transitionDuration: `${SLIDE_MS}ms`, bottom: inset, height: '90dvh', maxHeight: `max(300px, calc(100dvh - ${inset + 44}px))` }}
-        aria-label={isCn ? '添加动作' : 'Add exercise'}
+        aria-label={pickOne ? pickOne.title : isCn ? '添加动作' : 'Add exercise'}
         data-testid="picker-sheet"
       >
         <div
@@ -1254,7 +1287,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
         >
           {/* 375 宽下这一行挤满（标题 · 已加 · 连带组合 · 整理 · ×）。放不下时先压「连带组合」，再截标题，× 永远留在屏内（C100：英文、放大字号） */}
           <h2 className="min-w-0 truncate font-display text-lg font-semibold text-primary whitespace-nowrap">
-            {arranging ? (isCn ? '整理' : 'Arrange') : targetLabel ? `${isCn ? '加到' : 'Add to'} ${targetLabel}` : isCn ? '添加动作' : 'Add exercise'}
+            {pickOne ? pickOne.title : arranging ? (isCn ? '整理' : 'Arrange') : targetLabel ? `${isCn ? '加到' : 'Add to'} ${targetLabel}` : isCn ? '添加动作' : 'Add exercise'}
           </h2>
           {/* 只写「✓ N」：完整的「已加 N」在底部「完成」上 */}
           {sessionAdded > 0 && !arranging && (
@@ -1267,7 +1300,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             </span>
           )}
           {/* 首选项「连带组合」：动作上次在动作组合里练的，同组搭档一起建出来。往现成的组里加（targetLabel）时不相干，不显示 */}
-          {!arranging && !targetLabel && (
+          {!arranging && !targetLabel && !pickOne && (
             <button
               type="button"
               aria-pressed={appPrefs.inheritAltGroup}
@@ -1280,7 +1313,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
               {isCn ? '连带组合' : 'Bring combo'}
             </button>
           )}
-          <button
+          {!pickOne && <button
             type="button"
             onClick={toggleArranging}
             aria-pressed={arranging}
@@ -1291,13 +1324,13 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             data-testid="region-arrange"
           >
             {arranging ? (isCn ? '完成' : 'Done') : isCn ? '整理' : 'Arrange'}
-          </button>
+          </button>}
           {!arranging && (
             <button
               type="button"
               onClick={onClose}
-              className="w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-control text-secondary hover:bg-card-hover active:scale-press-sm transition-ui"
-              aria-label={isCn ? '完成' : 'Done'}
+              className={`${pickOne ? 'ml-auto ' : ''}w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-control text-secondary hover:bg-card-hover active:scale-press-sm transition-ui`}
+              aria-label={pickOne ? (isCn ? '关闭' : 'Close') : isCn ? '完成' : 'Done'}
               data-testid="picker-sheet-close"
             >
               <X size={21} />
@@ -1358,7 +1391,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
               )}
             </button>
           )}
-          <button
+          {!pickOne && <button
             type="button"
             onClick={() => onCreateCustomExercise(q || undefined, createPreset())}
             aria-label={isCn ? '新建动作' : 'New exercise'}
@@ -1366,7 +1399,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             className="flex-shrink-0 w-[46px] min-h-[46px] rounded-card bg-btn text-accent flex items-center justify-center active:bg-accent-soft transition-colors"
           >
             <Plus size={19} strokeWidth={2.2} />
-          </button>
+          </button>}
         </div>
         {/* 整理态：部位 / 器材的增改删入口常驻在搜索行下面。原来在竖栏最底下，部位多了要滚到底，搜索框有字时竖栏一藏就没了 */}
         {arranging && (
@@ -1449,6 +1482,31 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             className={`flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain ${showRail ? 'pl-3 pr-4' : 'px-4'} pb-6 custom-scrollbar`}
           >
             {visible.map((g, i) => renderGroup(g, i))}
+            {loose.length > 0 && (
+              <section className="picker-sec" data-testid="picker-loose">
+                <h3 className="picker-lbl">
+                  {isCn ? '不在动作库里' : 'Not in library'}
+                  <i>{loose.length}</i>
+                </h3>
+                <div className="picker-block">
+                  {loose.map(l => (
+                    <PickerRow
+                      key={l.id}
+                      name={l.name}
+                      isStarred={false}
+                      meta={`${isCn ? '上次' : 'Last'} ${agoLabel(l.lastTs, isCn)}`}
+                      right={pickOne?.current === l.id ? 'on' : 'more'}
+                      added={0}
+                      isCn={isCn}
+                      onPick={() => {
+                        haptic(H.pick);
+                        pickOne?.onPickLoose(l.id);
+                      }}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
             {arranging && !axis && !q && visible.length === 0 && (
               <div className="picker-none" data-testid="picker-arrange-clear">{isCn ? '没有待整理的动作' : 'Nothing to arrange'}</div>
             )}
@@ -1471,7 +1529,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
               </button>
             )}
 
-            {!arranging && q && !hasExactMatch && (
+            {!arranging && !pickOne && q && !hasExactMatch && (
               <button
                 type="button"
                 onClick={() => onCreateCustomExercise(q, createPreset())}
@@ -1485,8 +1543,8 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
         </div>
 
         {/* 底部「完成」（2026-10-11）：关闭原来只在最上面，而「添加动作」在最下面，每加一个动作都要换一次手位。
-            这一条固定在拇指区；下滑关闭照旧。整理态不出（头部「完成」就是退出整理）。 */}
-        {!arranging && (
+            这一条固定在拇指区；下滑关闭照旧。整理态不出（头部「完成」就是退出整理）；只选一个时点行就关，也不出。 */}
+        {!arranging && !pickOne && (
           <div className="flex-shrink-0 px-4 pt-2 border-t border-divider" style={{ paddingBottom: 'calc(10px + env(safe-area-inset-bottom, 0px))' }}>
             <button
               type="button"

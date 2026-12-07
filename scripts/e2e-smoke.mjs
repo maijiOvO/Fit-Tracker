@@ -1077,26 +1077,40 @@ const SEEDED = {
     const saved = await goalsInDb();
     if (saved.length !== 1) throw new Error(`double / exit-time taps should store one goal, got ${saved.length}`);
 
-    // 存完复位（取消保留草稿不在这里测）
+    // 存完复位（取消保留草稿不在这里测）：名字不是上一次存的（新建先带默认类别的自动名），目标值空着所以存不了
     await page.locator('[data-testid="goal-add"]').click();
     await dlg.waitFor({ state: 'visible' });
-    if ((await dlg.locator('input:not(.scrub-num input)').inputValue()) !== '') throw new Error('add-goal form kept the last saved name');
+    const nameInput = dlg.locator('input:not(.scrub-num input)');
+    if ((await nameInput.inputValue()) === 'E2E 目标') throw new Error('add-goal form kept the last saved name');
     if (!(await page.locator('[data-testid="goal-confirm"]').isDisabled())) throw new Error('empty add-goal form can be confirmed');
-    await dlg.getByRole('button', { name: '取消' }).click();
+
+    // 力量：动作从「添加动作」那套弹层里搜着选，点行就回表单、名字跟着带出来；存下的是稳定键
+    await dlg.getByRole('button', { name: '力量' }).click();
+    await page.locator('[data-testid="goal-lift"]').click();
+    const liftSheet = page.locator('[data-testid="picker-sheet"][aria-label="选动作"]');
+    await liftSheet.locator('input').fill('杠铃平板卧推');
+    await liftSheet.locator('[data-testid="picker-sheet-exercise"]', { hasText: '杠铃平板卧推' }).first().click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="picker-sheet"][aria-label="选动作"]')?.parentElement?.getAttribute('aria-hidden') === 'true');
+    await page.waitForFunction(() => document.querySelector('[role="dialog"] input:not(.scrub-num input)')?.value.includes('杠铃平板卧推'));
+    await dlg.getByLabel('目标值').fill('120');
+    await page.locator('[data-testid="goal-confirm"]').click();
     await dlg.waitFor({ state: 'detached', timeout: 3_000 });
+    const lifted = (await goalsInDb()).find(g => g.type === 'strength');
+    if (!lifted?.lift?.startsWith('bp_barbell|') || lifted.title !== '杠铃平板卧推') throw new Error(`strength goal is not bound to the picked lift: ${JSON.stringify(lifted)}`);
+    const firstEdit = page.locator('[data-testid="goal-card"]', { hasText: 'E2E 目标' }).locator('[data-testid="goal-edit"]');
 
     // 编辑切到每周场数（各类的目标值不是一种数，切过去要重填）：单位标记跟着类型走，旧形状的字段不再写
-    await page.locator('[data-testid="goal-edit"]').click();
+    await firstEdit.click();
     await dlg.waitFor({ state: 'visible' });
     await dlg.getByRole('button', { name: '每周场数' }).click();
     if (!(await page.locator('[data-testid="goal-confirm"]').isDisabled())) throw new Error('switching goal type kept the old target value');
     await dlg.getByLabel('目标值').fill('4');
     await page.locator('[data-testid="goal-confirm"]').click();
     await dlg.waitFor({ state: 'detached', timeout: 3_000 });
-    const [edited] = await goalsInDb();
+    const edited = (await goalsInDb()).find(g => g.title === 'E2E 目标');
     if (edited.type !== 'frequency' || edited.unit !== 'times/week' || edited.targetValue !== 4 || 'category' in edited) throw new Error(`edited goal is not a clean frequency goal: ${JSON.stringify(edited)}`);
     // 清空名字：存不进去
-    await page.locator('[data-testid="goal-edit"]').click();
+    await firstEdit.click();
     await dlg.waitFor({ state: 'visible' });
     await dlg.locator('input:not(.scrub-num input)').fill('');
     if (!(await page.locator('[data-testid="goal-confirm"]').isDisabled())) throw new Error('edit-goal can save an empty name');
