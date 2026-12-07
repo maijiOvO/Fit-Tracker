@@ -47,6 +47,10 @@ public class MainActivity extends BridgeActivity {
      * 不用 onResume，它可能在锁屏界面后面就被调到）；
      * 60 秒内只救一次 / 只重建一次，防「崩溃 → 重建」死循环。
      *
+     * 另一种：画面在、点不动（2026-11-30、12-07 17:58）。触摸进了网页（touchstart / touchend 照收），浏览器却不再出 click，
+     * 换页面也一样，清后台才好；12-07 那次的前一次进后台正是手掌压着左边缘锁的屏。
+     * 卡的是 WebView 把触摸认成手势的那一层，页面的代码管不到。对策见 DEAD_TAP_JS / unstick。
+     *
      * 取证：生命周期、看门狗结论、回前台 15 秒内每秒一次的页面探测（之后到 2 分钟内每次按下补探一次）、触摸 / 返回键、
      * 主线程卡住 / 整个进程被冻结（心跳线程）、窗口截图采样（画面是不是一片单色）、音量键标记、上一个进程的退出原因，
      * 全部写进本机诊断日志（DiagLog），事后在首选项里导出，用 scripts/diag-read.mjs 按「每次回前台」切段读。
@@ -104,13 +108,44 @@ public class MainActivity extends BridgeActivity {
         + "t:window.__fdT||null,lt:window.__fdLt?d(window.__fdLt):''})})()";
 
     /**
+     * 这一下短按浏览器该出 click 却没出，dd 加一；来一次 click 清零（在 TOUCH_COUNT_JS 里）。mt = 同时按着的手指数见过的最大值
+     *（单指点却是 2 = 上一次触摸没收尾、还挂在网页里）。
+     * 只数没有别的解释的：单指、300ms 内抬起、位移 6px 内（比浏览器约 8px 的触摸容差紧）、touchstart / touchend 都没被页面
+     * preventDefault（useTap 的控件自己判点击，本来就不出 click）、不在禁用控件上（禁用的按钮不发 click）、
+     * 按下前半秒到判定时页面都没滚（点一下停住惯性滚动不出 click）。
+     * 挂在冒泡阶段：页面的处理函数先跑完，defaultPrevented 才是最后的结果。抬手后等 500ms 看 click 来不来。
+     */
+    private static final String DEAD_TAP_JS = "var s=null,sc=0;"
+        + "window.addEventListener('scroll',function(){sc=Date.now()},{capture:true,passive:true});"
+        + "window.addEventListener('touchstart',function(e){var t=e.touches,T=window.__fdT;if(t.length>T.mt)T.mt=t.length;"
+        + "s=t.length===1?{x:t[0].clientX,y:t[0].clientY,at:Date.now(),pv:e.defaultPrevented,el:e.target}:null},{passive:true});"
+        + "window.addEventListener('touchend',function(e){var a=s,c=e.changedTouches[0],T=window.__fdT;s=null;"
+        + "if(!a||!c||e.touches.length||a.pv||e.defaultPrevented)return;"
+        + "if(Date.now()-a.at>300||Math.abs(c.clientX-a.x)>6||Math.abs(c.clientY-a.y)>6||a.at-sc<500)return;"
+        + "if(a.el&&a.el.closest&&a.el.closest(':disabled'))return;"
+        + "var k=T.ck;setTimeout(function(){if(window.__fdT===T&&T.ck===k&&sc<a.at)T.dd++},500)},{passive:true});";
+
+    /**
      * 回前台时装上（只装一次）并清零网页侧的触摸计数，探测把它带回来：原生记到的触摸网页收到了几次、变没变成 click。
      * 2026-11-30 那次「画面在、JS 回话、触摸全无反应」分不清触摸是没进网页，还是进了网页没起作用，补的就是这一刀。
      */
     private static final String TOUCH_COUNT_JS = "(function(){if(!window.__fdT){"
         + "['touchstart','touchend','touchcancel','click'].forEach(function(n,i){var k=['ts','te','tc','ck'][i];"
-        + "window.addEventListener(n,function(e){window.__fdT[k]++;if(i===0)window.__fdLt=e.target},{capture:true,passive:true})})}"
-        + "window.__fdT={ts:0,te:0,tc:0,ck:0};window.__fdLt=null})()";
+        + "window.addEventListener(n,function(e){window.__fdT[k]++;if(i===0)window.__fdLt=e.target;if(i===3)window.__fdT.dd=0},"
+        + "{capture:true,passive:true})});"
+        + DEAD_TAP_JS + "}"
+        + "window.__fdT={ts:0,te:0,tc:0,ck:0,mt:0,dd:0};window.__fdLt=null})()";
+
+    /**
+     * 点不动自救：页面数「连着几下短按没出 click」（dd，见 DEAD_TAP_JS），抬手后 DEAD_CHECK_MS 来读，到 DEAD_TAPS 下就按 unstick() 的三档试，
+     * 一档之后清零重数，两档之间至少隔 UNSTICK_GAP_MS。只在回前台后的观察窗口（EPISODE_MS）里管：两次都是一回来就点不动。
+     */
+    private static final int DEAD_TAPS = 2;
+    private static final long DEAD_CHECK_MS = 700;
+    private static final long UNSTICK_GAP_MS = 1500;
+    /** 回「dd,ck」：ck 用来看上一档之后 click 回来没有 */
+    private static final String DEAD_READ_JS = "(function(){var t=window.__fdT;return t?t.dd+','+t.ck:'0,0'})()";
+    private static final String DEAD_RESET_JS = "(function(){if(window.__fdT)window.__fdT.dd=0})()";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean wasPaused = false;
@@ -133,6 +168,10 @@ public class MainActivity extends BridgeActivity {
     /** 本次回前台已经自救了几次、上一次是什么时候 */
     private int healN = 0;
     private long lastHealAt = 0;
+    /** 本次回前台点不动已经救了几档、上一档是什么时候、那时网页的 click 计数（之后涨了 = 救回来了，档位归零） */
+    private int unstickN = 0;
+    private long lastUnstickAt = 0;
+    private int ckAtUnstick = 0;
     /** 手指按下了还没收到 UP / CANCEL：锁屏那一刻要是还开着，记一笔（怀疑没收尾的触摸把 WebView 的输入卡住） */
     private boolean touchOpen = false;
 
@@ -282,7 +321,10 @@ public class MainActivity extends BridgeActivity {
                 float dp = getResources().getDisplayMetrics().density;
                 DiagLog.log("touch " + at + " @" + Math.round(ev.getX() / dp) + "," + Math.round(ev.getY() / dp));
                 touchProbe();
-            } else if (a == MotionEvent.ACTION_UP) DiagLog.log("touch up " + at);
+            } else if (a == MotionEvent.ACTION_UP) {
+                DiagLog.log("touch up " + at);
+                deadCheck();
+            }
             else if (a == MotionEvent.ACTION_CANCEL) DiagLog.log("touch cancel " + at);
         }
         return super.dispatchTouchEvent(ev);
@@ -353,6 +395,9 @@ public class MainActivity extends BridgeActivity {
         probeN = 0;
         healN = 0;
         lastHealAt = 0;
+        // 焦点被抢走又回来不从头数：不然下拉一次通知栏就回到第一档。网页计数这时清零了，对照值跟着清
+        if (!refocus) unstickN = 0;
+        ckAtUnstick = 0;
         scheduleProbe(wv, probeSeq, 1);
         final int seq = probeSeq;
         for (long d : SNAP_EARLY_MS) {
@@ -478,6 +523,67 @@ public class MainActivity extends BridgeActivity {
         handler.postDelayed(() -> {
             if (seq == probeSeq && episodeAt != 0) snap();
         }, HEAL_CHECK_MS);
+    }
+
+    /** 抬手后读页面的 dd（连着几下短按没出 click），够数就救一档 */
+    private void deadCheck() {
+        if (bridge == null) return;
+        final WebView wv = bridge.getWebView();
+        if (wv == null) return;
+        final int seq = probeSeq;
+        handler.postDelayed(() -> {
+            if (seq != probeSeq || episodeAt == 0) return;
+            wv.evaluateJavascript(DEAD_READ_JS, r -> {
+                if (seq != probeSeq || episodeAt == 0) return;
+                int dd, ck;
+                try {
+                    String[] p = r.replace("\"", "").split(",");
+                    dd = Integer.parseInt(p[0]);
+                    ck = Integer.parseInt(p[1]);
+                } catch (RuntimeException e) {
+                    return;
+                }
+                if (unstickN > 0 && ck > ckAtUnstick) {
+                    DiagLog.log("unstick ok after " + unstickN);
+                    unstickN = 0;
+                }
+                if (dd >= DEAD_TAPS) unstick(wv, dd, ck);
+            });
+        }, DEAD_CHECK_MS);
+    }
+
+    /**
+     * 三档，一次比一次重，哪一档之后 dd 不再涨就是哪一档起的作用：
+     * 1 focus —— 让 WebView 以为窗口丢了一次焦点又拿回来（Chromium 丢焦点时会重置手势识别）。
+     * 2 wvresume —— WebView 走一遍 onPause / onResume。
+     * 3 recreate —— 重建 Activity，换一个新的 WebView：页面冷加载，进行中的训练从本机库接回。前两档没证实过，这一档一定管用。
+     * 手指正按着时不动：等这次抬手之后的那次检查再说。
+     */
+    private void unstick(WebView wv, int dd, int ck) {
+        long now = SystemClock.uptimeMillis();
+        if (touchOpen || now - lastUnstickAt < UNSTICK_GAP_MS) return;
+        lastUnstickAt = now;
+        ckAtUnstick = ck;
+        unstickN++;
+        wv.evaluateJavascript(DEAD_RESET_JS, null);
+        if (unstickN == 1) {
+            DiagLog.log("unstick 1 focus dd=" + dd);
+            wv.onWindowFocusChanged(false);
+            wv.onWindowFocusChanged(true);
+        } else if (unstickN == 2) {
+            DiagLog.log("unstick 2 wvresume dd=" + dd);
+            wv.onPause();
+            wv.onResume();
+        } else {
+            long real = SystemClock.elapsedRealtime();
+            if (real - lastRecreateAt < COOLDOWN_MS) {
+                DiagLog.log("unstick 3 skipped, recreated " + (real - lastRecreateAt) + "ms ago");
+                return;
+            }
+            lastRecreateAt = real;
+            DiagLog.log("unstick 3 recreate dd=" + dd);
+            recreate();
+        }
     }
 
     /** {单色占比%, 占比最多的桶（每通道高 4 位）, 中心点颜色}：每通道取高 4 位归桶，数最多的那个桶占多少 */

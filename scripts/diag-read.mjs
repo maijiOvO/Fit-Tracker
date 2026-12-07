@@ -6,7 +6,7 @@
  *
  * 默认只打印异常段和它前后各一段；--all 全打。判读表见 docs/manual-check.md「锁屏回来全灰时怎么取证」。
  * 「异常」= 出帧超过 1 秒或没出帧、探测没回话或往返超过 1 秒、页面说自己 hidden、rAF 不跑、
- * 戳了好几下页面一点没变、窗口截图几乎单色 / 截不到、按了音量键标记、截图单色后自动重画（看救没救回来）、触摸补探后没出帧、整个进程被冻结过、主线程卡住、渲染进程重建、回来后没下文就冷启动、上一个进程被系统结束。
+ * 戳了好几下页面一点没变、连着几下短按没出 click（点不动，看自救到第几档）、窗口截图几乎单色 / 截不到、按了音量键标记、截图单色后自动重画（看救没救回来）、触摸补探后没出帧、整个进程被冻结过、主线程卡住、渲染进程重建、回来后没下文就冷启动、上一个进程被系统结束。
  * 段有两种开头：back to front（从后台回来）、refocus（回来后焦点被系统浮层抢走又拿回来）。
  */
 import { readFileSync } from 'node:fs';
@@ -25,7 +25,7 @@ const lines = readFileSync(file, 'utf8').split(/\r?\n/).map(l => l.match(LINE)).
 const segs = [];
 let cur = null;
 const open = (at, kind) => {
-  cur = { at, kind, frame: null, noFrame: false, probes: [], sent: 0, touchSent: 0, touchFrames: [], snaps: [], heals: [], vols: 0, touches: 0, ups: 0, cancels: 0, backs: 0, events: [], firstTouch: null, openAtPause };
+  cur = { at, kind, frame: null, noFrame: false, probes: [], sent: 0, touchSent: 0, touchFrames: [], snaps: [], heals: [], unsticks: [], vols: 0, touches: 0, ups: 0, cancels: 0, backs: 0, events: [], firstTouch: null, openAtPause };
   openAtPause = false;
   cur.snaps.push(...preSnaps);
   paused = false;
@@ -73,6 +73,7 @@ for (const { at, msg } of lines) {
     if (cur.firstTouch === null) cur.firstTouch = +m[1];
   } else if (msg === 'key back') cur.backs++;
   else if (msg === 'key vol') cur.vols++;
+  else if ((m = msg.match(/^unstick (.*)$/))) cur.unsticks.push(m[1]);
   // 重画之后的下一张截图就是它的结果
   else if ((m = msg.match(/^heal (\d) (\w+)$/))) cur.heals.push({ how: m[2], next: cur.snaps.length });
   else if ((m = msg.match(/^snap (\S+) (.*)$/))) {
@@ -128,6 +129,13 @@ function judge(s, next) {
       const res = !after ? '之后没截到图' : after.err ? `之后截图失败 ${after.err}` : after.uni >= SNAP_UNI ? `之后还是单色 ${after.uni}%，没救回` : `之后恢复了（单色 ${after.uni}%）`;
       why.push(`自动重画（${h.how}）：${res}`);
     }
+    // 点不动（2026-12-07 起的包）：dd = 连着几下短按浏览器没出 click，到 2 下原生层就开始救（MainActivity.unstick）
+    const dead = Math.max(0, ...s.probes.map(p => p.t?.dd ?? 0));
+    if (dead >= 2 || s.unsticks.length) {
+      const ok = s.unsticks.some(u => u.startsWith('ok after'));
+      const steps = s.unsticks.filter(u => /^\d/.test(u)).map(u => u.replace(/ dd=\d+$/, ''));
+      why.push(`点不动：连着 ${dead} 下短按没出 click${steps.length ? `；自救 ${steps.join(' → ')}${ok ? '，之后 click 回来了' : /recreate$/.test(steps.at(-1)) ? '' : '，之后没见 click 回来'}` : '，没触发自救'}`);
+    }
     if (s.vols) why.push(`你按了 ${s.vols} 次音量键标记灰屏`);
     if (s.openAtPause) why.push(s.openAtPause === 'closed' ? '上次进后台时手指还按着，原生层当场补了取消' : '上次进后台时手指还按着、没收到抬起 / 取消');
     if (next?.kind === 'cold') why.push('这段之后没有正常进后台，下一条就是冷启动');
@@ -164,7 +172,7 @@ const fmt = s => {
     last ? `${last.v ?? '?'} 中心=${last.c ?? '?'}${last.fx ? ` fixed=${last.fx}` : ''}` : '',
     // 抬起 / 取消、网页计数是 2026-11-30 起的包才记的，旧日志不显示，免得「抬 0」被误读成没收尾
     s.touches || s.backs ? `触摸 ${s.touches}${s.ups + s.cancels || last?.t ? `（抬 ${s.ups} 消 ${s.cancels}）` : ''} 返回 ${s.backs}` : '',
-    last?.t ? `网页 ts${last.t.ts} te${last.t.te} tc${last.t.tc} click${last.t.ck}${last.lt ? ` 末次=${last.lt}` : ''}` : '',
+    last?.t ? `网页 ts${last.t.ts} te${last.t.te} tc${last.t.tc} click${last.t.ck}${last.t.mt > 1 ? ` 同时 ${last.t.mt} 指` : ''}${last.lt ? ` 末次=${last.lt}` : ''}` : '',
   ];
   return parts.filter(Boolean).join('  ');
 };
