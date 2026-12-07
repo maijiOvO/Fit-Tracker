@@ -401,8 +401,8 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartSchedule
                   <div className="flex items-center gap-3 shrink-0">
                     <button
                       onClick={() => onSaveAsTemplate(s)}
-                      aria-label={lang === Language.CN ? '存为模板' : 'Save as template'}
-                      title={lang === Language.CN ? '存为模板' : 'Save as template'}
+                      aria-label={lang === Language.CN ? '存为动作组合' : 'Save as combo'}
+                      title={lang === Language.CN ? '存为动作组合' : 'Save as combo'}
                       data-testid={`schedule-save-template-${s.id}`}
                       className="tap-44 p-2 text-tertiary hover:text-accent hover:bg-accent-soft rounded-chip transition-colors"
                     >

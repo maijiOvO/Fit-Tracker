@@ -477,7 +477,7 @@ const seedAlt = (id, days, names) => ({
 });
 const W_ALT_NEW = seedAlt('seed_alt_new', 8, ['悬垂举腿', '平板支撑']);
 const W_ALT_OLD = seedAlt('seed_alt_old', 9, ['悬垂举腿', '卷腹', '平板支撑']);
-// 左右分记（§12.10：同一动作的两个做法 + 交替组）：点母行连带进来的要是「左 ⇄ 右」，不是「左 ⇄ 左」（审查 C103）
+// 左右分记（§12.10：同一动作的两个做法 + 动作组合）：点母行连带进来的要是「左 ⇄ 右」，不是「左 ⇄ 左」（审查 C103）
 const W_ALT_LR = {
   ...seedWorkout('seed_alt_lr', torontoAt(torontoYmd(10), 10, 0), 'E2E 左右', '哑铃弯举', []),
   exercises: [['e2e_l', '左', 12.5, 10], ['e2e_r', '右', 15, 8]].map(([variantId, variantName, weight, reps], i) => ({
@@ -946,7 +946,7 @@ const SEEDED = {
 
   // 「我的」页的数据：
   //  avatar-bloats-storage：头像缩成小 JPEG、只存一份（current_user 不再带）；旧版存的原图启动时缩一次
-  //  lbs 下记一笔体重：按 kg 落库、推到远端（目标卡上 lbs 的换算在 logic-check 的 goalCardValues）
+  //  lbs 下记一笔体重：按 kg 落库、推到远端（目标值的 kg ↔ lbs 在 logic-check「目标值换算」）
   'seeded-profile-data': async ({ page, remote, relaunch, quiesce, remoteSnap }) => {
     const { default: sharp } = await import('sharp');
     const W = 900, Hh = 700;
@@ -1008,9 +1008,9 @@ const SEEDED = {
     return `avatar legacy ${bigDataUrl.length} → ${legacy.len}, upload → ${up.len}; weight logged ${logged[0].weight.toFixed(2)} kg`;
   },
 
-  // 目标的新建 / 编辑（审查 C72、C74、C75）：都是 App 层状态和弹窗命中，logic-check 摸不到
-  //  连点「确定」、退场中再点：库里只有一条（退场中那一下落不到面板上）
-  //  存完再点添加：表单复位；编辑切到「每周场数」：单位、类别跟着变；清空名字：保存键灰着
+  // 目标的新建 / 编辑（审查 C72、C74）：表单里的状态和弹窗命中，logic-check 摸不到
+  //  连点「保存」、退场中再点：库里只有一条（退场中那一下落不到面板上）
+  //  存完再点添加：表单是干净的；编辑切到「每周场数」填个数：存下的是新形状、单位标记跟着类型；清空名字：保存键灰着
   'seeded-goals': async ({ page, toDashboard }) => {
     const goalsInDb = async () =>
       page.evaluate(
@@ -1026,7 +1026,7 @@ const SEEDED = {
           }),
         await page.evaluate(() => window.__fitlog.env().db),
       );
-    // 先记一笔体重：有体重记录时体重目标的当前值是现算的，当前值格不该出现
+    // 先记一笔体重：体重目标的当前值从它现算
     await page.getByRole('button', { name: '记录体重', exact: true }).click();
     const wDlg = page.getByRole('dialog');
     await wDlg.locator('.scrub-num input').fill('176');
@@ -1038,13 +1038,17 @@ const SEEDED = {
     await page.locator('[data-testid="goal-add"]').click();
     const dlg = page.getByRole('dialog');
     await dlg.waitFor({ state: 'visible' });
-    if (await dlg.getByLabel('当前值').count()) throw new Error('weight goal shows a current-value field although a weight is logged');
     await dlg.locator('input:not(.scrub-num input)').fill('E2E 目标');
     await dlg.getByLabel('目标值').fill('170');
     await page.waitForFunction(() => !document.querySelector('[data-testid="goal-confirm"]')?.disabled);
+    // 表单是从底部滑上来的面板：等保存键滑进视口再量它的位置（滑到一半量到的点在屏幕外，手指也点不到）
+    await page.waitForFunction(() => {
+      const b = document.querySelector('[data-testid="goal-confirm"]').getBoundingClientRect();
+      return b.bottom <= innerHeight && document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('[data-testid="goal-confirm"]');
+    });
 
     // 页内点：elementFromPoint 取确定键中心的元素再 click，像真的手指；隔两帧（人连点的间隔，同一毫秒的两下 Date.now() 会撞 id、假绿）再点一下；
-    // 然后等面板进入退场（anim-panel-out），在同一点再点一下：命中的不该是面板里的东西
+    // 然后等面板进入退场（弹窗壳退场期带 pointer-events-none，居中和底部面板两种形态都是），在同一点再点一下：命中的不该是面板里的东西
     const hit = await page.evaluate(async () => {
       const frame = () => new Promise(r => requestAnimationFrame(() => r()));
       const panel = document.querySelector('[role="dialog"]');
@@ -1060,7 +1064,7 @@ const SEEDED = {
       await frame();
       tap();
       const t0 = performance.now();
-      while (!panel.classList.contains('anim-panel-out')) {
+      while (!panel.classList.contains('pointer-events-none')) {
         if (performance.now() - t0 > 3000) return { leaving: false };
         await frame();
       }
@@ -1081,14 +1085,16 @@ const SEEDED = {
     await dlg.getByRole('button', { name: '取消' }).click();
     await dlg.waitFor({ state: 'detached', timeout: 3_000 });
 
-    // 编辑切到每周场数：单位、类别跟着类型走
+    // 编辑切到每周场数（各类的目标值不是一种数，切过去要重填）：单位标记跟着类型走，旧形状的字段不再写
     await page.locator('[data-testid="goal-edit"]').click();
     await dlg.waitFor({ state: 'visible' });
     await dlg.getByRole('button', { name: '每周场数' }).click();
+    if (!(await page.locator('[data-testid="goal-confirm"]').isDisabled())) throw new Error('switching goal type kept the old target value');
+    await dlg.getByLabel('目标值').fill('4');
     await page.locator('[data-testid="goal-confirm"]').click();
     await dlg.waitFor({ state: 'detached', timeout: 3_000 });
     const [edited] = await goalsInDb();
-    if (edited.unit !== 'times/week' || edited.category !== 'frequency') throw new Error(`edited goal kept stale unit/category: ${edited.unit}/${edited.category}`);
+    if (edited.type !== 'frequency' || edited.unit !== 'times/week' || edited.targetValue !== 4 || 'category' in edited) throw new Error(`edited goal is not a clean frequency goal: ${JSON.stringify(edited)}`);
     // 清空名字：存不进去
     await page.locator('[data-testid="goal-edit"]').click();
     await dlg.waitFor({ state: 'visible' });
@@ -1101,7 +1107,7 @@ const SEEDED = {
     await schedTab.click();
     await page.waitForFunction(() => document.querySelector('[data-testid="plan-subview-schedule"]')?.getAttribute('aria-selected') === 'true');
     await toDashboard();
-    return `1 goal after double + exit taps; edited → ${edited.unit}/${edited.category}`;
+    return `1 goal after double + exit taps; edited → ${edited.type}/${edited.unit}`;
   },
 
   // 选动作 / 动作库：
@@ -1353,15 +1359,32 @@ const SEEDED = {
     await item.waitFor({ state: 'visible', timeout: 5_000 });
     const scheduleId = (await item.getAttribute('data-testid')).replace('schedule-item-', '');
     const saveTpl = page.locator(`[data-testid="schedule-save-template-${scheduleId}"]`);
-    await saveTpl.dblclick();
-    // 过一会儿再点一次（按钮点完原地不动）：已经有一份一样的，不再建
-    await page.locator('[data-testid="plan-subview-templates"]').click();
-    await page.locator('[data-testid="template-item"]', { hasText: 'E2E 计划多选' }).waitFor({ timeout: 3_000 });
-    await page.locator('[data-testid="plan-subview-schedule"]').click();
+    // 存为动作组合先过确认面板：默认全选，去掉一个再存，存下来的那一份里没有它；取消什么都不存。
+    // 面板和存库之间的接线在 App 层，下层测不到
+    const savePanel = page.locator('[data-testid="save-combo-panel"]');
+    const saveWithout = async name => {
+      await saveTpl.click();
+      const boxes = savePanel.locator('[data-testid="save-combo-row"]');
+      await boxes.first().waitFor({ timeout: 3_000 });
+      if (!(await boxes.evaluateAll(els => els.every(el => el.getAttribute('aria-checked') === 'true')))) throw new Error('every exercise should start checked');
+      await boxes.filter({ hasText: name }).click();
+      await savePanel.locator('[data-testid="save-combo-confirm"]').click();
+      await savePanel.waitFor({ state: 'detached', timeout: 3_000 });
+    };
     await saveTpl.click();
+    await savePanel.getByRole('button', { name: /^(取消|Cancel)$/ }).click();
+    await savePanel.waitFor({ state: 'detached', timeout: 3_000 });
+    await saveWithout(newName);
+    await page.locator('[data-testid="plan-subview-combos"]').click();
+    await page.locator('[data-testid="combo-item"]', { hasText: 'E2E 计划多选' }).waitFor({ timeout: 3_000 });
+    await page.locator('[data-testid="plan-subview-schedule"]').click();
+    // 同样的选择再存一次（入口按钮点完原地不动）：已经有一份一样的，不再建
+    await saveWithout(newName);
     const snap = await remoteSnap();
-    const twins = (snap?.scheduledWorkouts || []).filter(s => s.title === 'E2E 计划多选').map(s => s.status);
-    if (twins.sort().join() !== 'planned,template') throw new Error(`double taps should leave one plan and one template, got ${twins.join()}`);
+    const twins = (snap?.scheduledWorkouts || []).filter(s => s.title === 'E2E 计划多选');
+    if (twins.map(s => s.status).sort().join() !== 'planned,template') throw new Error(`cancel + two identical saves should leave one plan and one combo, got ${twins.map(s => s.status).join()}`);
+    const kept = twins.find(s => s.status === 'template').exercises.map(e => e.name);
+    if (kept.includes(newName) || !kept.includes(BENCH)) throw new Error(`the combo should hold the checked exercises only, got ${kept.join(' | ')}`);
     const saved = (snap?.scheduledWorkouts || []).find(s => s.id === scheduleId);
     const names = (saved?.exercises || []).map(e => e.name);
     for (const n of [BENCH, '哑铃平板卧推', newName]) if (!names.includes(n)) throw new Error(`plan should keep ${n}, got ${names.join(' | ')}`);
@@ -1382,8 +1405,8 @@ const SEEDED = {
     // 开练和结束的接线在 App 层（fromSchedule、结束后回写计划），下层测不到
     await page.locator('[data-testid="tab-plan"]').click();
     if (await page.locator(`[data-testid="schedule-item-${T_PULLED.id}"]`).count()) throw new Error('a template showed up on the schedule');
-    await page.locator('[data-testid="plan-subview-templates"]').click();
-    await page.locator('[data-testid="template-item"]', { hasText: T_PULLED.title }).locator('[data-testid="template-start"]').click();
+    await page.locator('[data-testid="plan-subview-combos"]').click();
+    await page.locator('[data-testid="combo-item"]', { hasText: T_PULLED.title }).locator('[data-testid="combo-start"]').click();
     await pickStartGym(page);
     await card(TPL_EX).locator('.ledger-row').first().locator('.set-num').click();
     await endWorkout(page);
@@ -1400,6 +1423,12 @@ const SEEDED = {
     await acceptAppConfirm(page);
     await doneCard.waitFor({ state: 'detached', timeout: 3_000 });
     await page.locator('[data-testid="tab-plan"]').click();
+    // 上面存下的那个组合也别留着：同片后面的用例加它里面的一个动作，会把其余的连带进来
+    await page.locator('[data-testid="plan-subview-combos"]').click();
+    const leftover = page.locator('[data-testid="combo-item"]', { hasText: 'E2E 计划多选' });
+    await leftover.locator('[data-testid="combo-edit"]').click();
+    await page.locator('[data-testid="combo-delete"]').click();
+    await leftover.waitFor({ state: 'detached', timeout: 3_000 });
     await page.locator('[data-testid="plan-subview-schedule"]').click();
     return `pick 2 / create 1 → plan · 137 lbs ↔ ${kg.toFixed(2)} kg · start 135 · template → workout, still a template`;
   },
@@ -1608,7 +1637,7 @@ const SEEDED = {
   },
 
   // 防三种下层测不到的错：菜单里选的那一组从列表到添加入口的四层传参断掉（断了带的是最近那组，两个成员）；
-  // 在几个组里的动作点行就直接加了（没经过菜单）；交替卡的面板改回就地渲染（落进 transform 包装层，被底栏压住）
+  // 在几个组里的动作点行就直接加了（没经过菜单）；底部面板改回就地渲染（落进 transform 包装层，被底栏压住）；组合里的卡不是普通动作卡（刊头拖不动、没有 ⋯ 菜单）
   'seeded-alt-combos': async ({ page, startWorkout, readLs }) => {
     await startWorkout();
     await page.locator('[data-testid="open-picker-sheet"]').click();
@@ -1616,22 +1645,21 @@ const SEEDED = {
     await sheet.locator('input[type="text"]').fill('悬垂举腿');
     const combo = sheet.locator('[data-testid="picker-alt-combo"]');
     const members = n =>
-      page.waitForFunction(k => document.querySelectorAll('[data-testid="alt-member"]').length === k, n, { timeout: 3_000 });
+      page.waitForFunction(([sel, k]) => document.querySelectorAll(sel).length === k, ['.combo-body > [data-card-key]', n], { timeout: 3_000 });
     await sheet.locator('[data-testid="picker-sheet-exercise"]', { hasText: '悬垂举腿' }).first().click();
     await combo.first().waitFor({ timeout: 3_000 });
     if ((await combo.count()) !== 2) throw new Error(`the row's menu should list both groups, got ${await combo.count()}`);
-    if (await page.locator('[data-testid="alt-member"]').count()) throw new Error('tapping a row that is in several groups added it before a group was chosen');
+    if (await page.locator('.combo-body > [data-card-key]').count()) throw new Error('tapping a row that is in several groups added it before a group was chosen');
     // 第 1 项＝较早的那一组（三个成员）；最近的那组只有两个
     await combo.nth(1).click();
     await members(3);
     await page.locator('[data-testid="picker-sheet-close"]').click();
-    // 交替卡的简称紧挨书签：书签的热区不能盖住它（审查 C42）。弹层关闭动画期间整页盖着一层挡点击的罩子，等它撤掉
+    // 弹层关闭动画期间整页盖着一层挡点击的罩子，等它撤掉
     await page.locator('[data-testid="picker-settle"]').waitFor({ state: 'detached', timeout: 3_000 });
-    await seamCover(page, '.set-badge');
-    // 成员面板挂在 body 下（审查 navigation-overlays#2）：落在训练页 anim-tab-enter 的 transform 包装层里时，fixed 按整页定位、
+    // 起名面板挂在 body 下（审查 navigation-overlays#2）：落在训练页 anim-tab-enter 的 transform 包装层里时，fixed 按整页定位、
     // 被 z-40 的底栏压住，点「取消」会点中底栏（§7.1 第二次被破，第一次是底栏本身）。命中测试只有真浏览器给得出来
-    await page.locator('[data-testid="alt-member"]').first().click();
-    const panel = page.locator('[data-testid="alt-member-panel"]');
+    await page.locator('[data-testid="combo-title"]').click();
+    const panel = page.locator('[data-testid="alt-name-panel"]');
     await panel.waitFor({ state: 'visible', timeout: 3_000 });
     const hit = await panel.evaluate(el => {
       const cancel = [...el.querySelectorAll('button')].at(-1);
@@ -1639,14 +1667,16 @@ const SEEDED = {
       const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return { parentIsBody: el.parentElement === document.body, hitsCancel: !!at && cancel.contains(at), at: at?.outerHTML.slice(0, 80) };
     });
-    if (!hit.parentIsBody) throw new Error('the alternating-card member panel is not portaled to <body>');
-    if (!hit.hitsCancel) throw new Error(`the member panel's cancel button is covered by: ${hit.at}`);
+    if (!hit.parentIsBody) throw new Error('the combo name panel is not portaled to <body>');
+    if (!hit.hitsCancel) throw new Error(`the name panel's cancel button is covered by: ${hit.at}`);
     await panel.locator('button').last().click();
     await panel.waitFor({ state: 'detached', timeout: 3_000 });
-    // 长按标题里的动作名拖的是这一个成员（按动作排的位置条），拖过组尾＝移出组。防的错：按下冒到刊头，起的是拖整张卡的那条
+    // 长按组合里一张卡的刊头拖的是这一个动作（按动作排的位置条），拖过组尾＝移出组合。防的错：按下冒到组合的刊头，起的是拖整个组合的那条
     //（成员数不变）；位置条的行号和 workbench.moveRow 对不上
-    const name = await page.locator('[data-testid="alt-member"]').first().boundingBox();
-    await page.mouse.move(name.x + name.width / 2, name.y + name.height / 2);
+    const first = page.locator('.combo-body > [data-card-key] .masthead-rule').first();
+    await first.hover({ position: { x: 40, y: 12 } });
+    const fb = await first.boundingBox();
+    const name = { x: fb.x, y: fb.y, width: 80, height: 24 };
     await page.mouse.down();
     const strip = page.locator('[data-testid="reorder-strip"]');
     await strip.waitFor({ timeout: 3_000 });
@@ -1655,8 +1685,8 @@ const SEEDED = {
     await page.mouse.move(name.x + name.width / 2, tail.y + tail.height + 30, { steps: 6 });
     await page.mouse.up();
     await members(2);
-    // 再从单卡刊头把它拖回组里
-    const solo = page.locator('[data-card-key]:not([data-card-key^="g:"]) .masthead-rule').first();
+    // 再从单卡刊头把它拖回组合里（移出来的卡排在组合下面，是最后一张）
+    const solo = page.locator('[data-card-key] .masthead-rule').last();
     // hover 等元素停稳：落定后会把挪过的卡平滑卷进视口
     await solo.hover({ position: { x: 40, y: 12 } });
     const sb = await solo.boundingBox();
@@ -1670,10 +1700,10 @@ const SEEDED = {
     // 屏幕压矮到菜单在卡头下面放不下
     const tall = page.viewportSize();
     await page.setViewportSize({ width: tall.width, height: 660 });
-    await page.locator('[data-alt-card] button[aria-haspopup="menu"]').click();
+    await page.locator('.combo-body > [data-card-key]:last-child button[aria-haspopup="menu"]').click();
     const covered = await page.waitForFunction(
       () => {
-        const items = [...document.querySelectorAll('[data-alt-card] [role="menuitem"]')];
+        const items = [...document.querySelectorAll('.combo-body > [data-card-key]:last-child [role="menuitem"]')];
         if (!items.length) return null;
         // 等展开动画（裁剪式，没露出来的部分点不到）走完、卷动停稳（连着两帧位置不变）
         if (items[0].parentElement.getAnimations().some(a => a.playState === 'running')) return null;
@@ -1704,31 +1734,48 @@ const SEEDED = {
       .first()
       .click();
     await members(2);
-    const lr = await page.locator('[data-testid="alt-member"]').allTextContents();
+    const lr = await page.locator('.combo-body > [data-card-key] .masthead-rule').allTextContents();
     if (!(lr.some(x => x.includes('左')) && lr.some(x => x.includes('右')))) throw new Error(`left/right pair should come in as 左 ⇄ 右, got ${JSON.stringify(lr)}`);
     await page.locator('[data-testid="picker-sheet-close"]').click();
     await page.locator('[data-testid="picker-settle"]').waitFor({ state: 'detached', timeout: 3_000 });
     await backAndDiscard(page);
 
-    // 交替组子页新建：选了两个动作、弹层还开着，App 被切到后台（之后可能被系统回收）—— 这次选的得已经在清单里，不能等关弹层才写
+    // 动作组合页（原来的模板页和组合页合成的）：收录的那一条浏览时没有改东西的控件；点「编辑」才存成计划表里的一份，
+    // 面板里长按拖成员先后、松手就存；删掉之后历史里照它练过的那场不把它带回来。接线在组件和两处存储之间，下层测不到
     await page.locator('[data-testid="tab-plan"]').click();
     await page.locator('[data-testid="plan-subview-combos"]').click();
-    await page.locator('[data-testid="alt-combo-add"]').click();
-    for (const name of ['杠铃平板卧推', '哑铃平板卧推']) {
-      await sheet.locator('input[type="text"]').fill(name);
-      await sheet.locator('[data-testid="picker-sheet-exercise"]', { hasText: name }).first().click();
-    }
-    const pair = sig => Object.keys(sig ?? {}).filter(k => k.includes('杠铃平板卧推') && k.includes('哑铃平板卧推'));
-    if (pair((await readLs('fitlog_app_prefs'))?.altCombos).length) throw new Error('picks should not be written before the sheet closes or the app hides');
-    await page.evaluate(() => {
-      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
-      document.dispatchEvent(new Event('visibilitychange'));
-      delete document.visibilityState;
+    const item = page.locator('[data-testid="combo-item"]', { hasText: '卷腹' });
+    await item.waitFor({ timeout: 3_000 });
+    const controls = await item.locator('button').evaluateAll(els => els.map(el => el.dataset.testid).sort().join());
+    if (controls !== 'combo-edit,combo-schedule,combo-start') throw new Error(`a combo card should only carry start / schedule / edit while browsing, got ${controls}`);
+    await item.locator('[data-testid="combo-edit"]').click();
+    const editor = page.locator('[data-testid="combo-editor"]');
+    const rows = editor.locator('[data-testid="combo-row"]');
+    await rows.first().waitFor({ timeout: 3_000 });
+    const names = () => rows.evaluateAll(els => els.map(el => el.textContent.replace(/^\d+/, '').trim()));
+    const before = await names();
+    const r0 = await rows.nth(0).boundingBox();
+    const r1 = await rows.nth(1).boundingBox();
+    await page.mouse.move(r0.x + 80, r0.y + r0.height / 2);
+    await page.mouse.down();
+    await page.locator('.reorder-strip').waitFor({ timeout: 3_000 });
+    await page.mouse.move(r0.x + 80, r1.y + r1.height / 2 + 6, { steps: 6 });
+    await page.mouse.up();
+    await page.locator('.reorder-strip').waitFor({ state: 'detached', timeout: 3_000 });
+    const want = [before[1], before[0], ...before.slice(2)].join();
+    await page.waitForFunction(
+      ([sel, w]) => [...document.querySelectorAll(sel)].map(el => el.textContent.replace(/^\d+/, '').trim()).join() === w,
+      ['[data-testid="combo-editor"] [data-testid="combo-row"]', want],
+      { timeout: 3_000 },
+    ).catch(async () => {
+      throw new Error(`dragging a member row should swap the first two, got ${JSON.stringify(await names())} from ${JSON.stringify(before)}`);
     });
-    const kept = (await readLs('fitlog_app_prefs'))?.altCombos;
-    if (pair(kept).length !== 1) throw new Error(`going to the background should save the picked pair, got ${JSON.stringify(Object.keys(kept ?? {}))}`);
-    await page.locator('[data-testid="alt-combo-item"]', { hasText: '杠铃平板卧推' }).locator('[data-testid="alt-combo-delete"]').click();
-    return 'row → group menu, nothing added · older group → all three · member panel portaled · 左 ⇄ 右 pair keeps both sides · picked pair saved on hide';
+    await editor.locator('[data-testid="combo-delete"]').click();
+    await editor.waitFor({ state: 'detached', timeout: 3_000 });
+    await item.waitFor({ state: 'detached', timeout: 3_000 });
+    const left = Object.entries((await readLs('fitlog_app_prefs'))?.altCombos ?? {}).filter(([k, e]) => k.includes('卷腹') && !e.gone);
+    if (left.length) throw new Error(`deleting a combo should leave no live list entry for it, got ${JSON.stringify(left.map(([k]) => k))}`);
+    return 'row → group menu, nothing added · older group → all three · name panel portaled · drag out / back in · 左 ⇄ 右 pair keeps both sides · combos page: read-only card → editor drag reorders → delete stays deleted';
   },
 
   // 窄屏顶栏（审查 C46 / i18n-settings#4）：训练页顶栏中间列被撤销列和结束键挤扁、编辑态折行后 ::before 热区盖住上一行、

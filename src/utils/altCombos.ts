@@ -1,10 +1,10 @@
 /**
- * 交替组清单（appPrefs.altCombos）：收录、列出、改、删。清单是「我有哪些交替组」的唯一出处 ——
- * 选动作时行下面的交替组菜单、点行连带的搭档都读它；训练记录只是收录的来源（collectAltCombos）。
+ * 动作组合清单（appPrefs.altCombos）：收录、列出、改、删。清单是「我有哪些动作组合」的唯一出处 ——
+ * 选动作时行下面的动作组合菜单、点行连带的搭档都读它；训练记录只是收录的来源（collectAltCombos）。
  * 条目怎么存、怎么跨设备合并见 services/appPrefs.ts。
  */
 import { isAltCombo, type AltComboEntry, type AltMember } from '../../services/appPrefs';
-import type { Exercise, WorkoutSession } from '../../types';
+import type { Exercise, ScheduledWorkout, WorkoutSession } from '../../types';
 import type { AltCombo } from './prefillSource';
 import { memberKeys } from './workbench';
 
@@ -15,7 +15,7 @@ type List = Record<string, AltComboEntry>;
 const keyOf = (m: AltMember) => (m.variantId === undefined ? m.name : `${m.name}\u0001${m.variantId}`);
 
 /** 成员签名（清单的键）：和先后无关，[A,B] 和 [B,A] 是同一种搭配 */
-const comboSig =(members: AltMember[]) => members.map(keyOf).sort().join('\n');
+const comboSig = (members: AltMember[]) => members.map(keyOf).sort().join('\n');
 
 /**
  * 几张卡写成清单成员：名字按现在的叫法；做法只在有同名成员时带（左右分记），其余的不带 ——
@@ -99,18 +99,69 @@ export function liveAltCombos(
 }
 
 /**
- * 清单里的搭配铺成选动作那边认的样子（键：动作名；每个名字下最近的在前；只有一种时点行连带的就是它，几种时选动作列表让用户在菜单里选）。
+ * 用户看到的「动作组合」的一条（2026-12-06 用户定：原来的训练模板和动作组合是同一种东西，合成一个列表）。
+ * 两个来源：计划表里存着的一份（tpl，原来的模板：能带逐组目标、做法、热身、备注）和清单里自动收录的（只有成员和先后）。
+ * 清单里的一条只要动过手（编辑、开练、排到某天）就存成计划表里的一份，清单那条标删除；之后清单只管「练过就收进来」。
+ * key：列表里认这一条用（存着的＝它的 id，收录的＝签名）；entry.members：不算热身的成员，按「同名才带做法」的口径。
+ */
+export interface ComboItem {
+  key: string;
+  entry: AltComboEntry;
+  tpl?: ScheduledWorkout;
+}
+
+/**
+ * 全部动作组合，最近的在前。清单里和存着的某一份成员一样、或者名字一样的不另列（那是照它练出来的：
+ * 整套做完签名一样，少做了一个签名不同但框的名字还是它），它的时刻算作那一份的「最近」。
+ */
+export function comboItems(
+  templates: ScheduledWorkout[],
+  list: List,
+  resolveName: (n: string) => string,
+  variantIdOf: (ex: Card) => string | undefined,
+): ComboItem[] {
+  const saved = templates.map(tpl => {
+    const members = comboMembers(tpl.exercises.filter(r => !r.warm), resolveName, variantIdOf);
+    const name = tpl.title?.trim();
+    return { tpl, members, sig: comboSig(members), name, at: Date.parse(tpl.updatedAt) || 0 };
+  });
+  const loose: ComboItem[] = [];
+  for (const { sig, entry } of liveAltCombos(list, resolveName, variantIdOf)) {
+    const owner = saved.find(s => s.sig === comboSig(entry.members)) ?? (entry.name ? saved.find(s => s.name === entry.name) : undefined);
+    if (owner) owner.at = Math.max(owner.at, entry.at);
+    else loose.push({ key: sig, entry });
+  }
+  return [
+    ...saved.map(({ tpl, members, name, at }): ComboItem => ({ key: tpl.id, tpl, entry: { members, at, ...(name ? { name } : {}) } })),
+    ...loose,
+  ].sort((a, b) => b.entry.at - a.entry.at);
+}
+
+/**
+ * 删掉存着的一份之后：清单里照它练出来的那些（成员一样的、名字一样的）一起标删除，成员一样的那条没有也补一条删除 ——
+ * 不然它一删，历史里照它练过的那几场马上又被收录进来。之后又这样练了一次才回来（同 dropAltCombo）。
+ */
+export function hideAltCombosOf(list: List, members: AltMember[], name: string | undefined, at: number): List {
+  let out = list;
+  const drop = (sig: string, e: AltComboEntry) => {
+    if (out === list) out = { ...list };
+    out[sig] = { ...e, at, gone: true };
+  };
+  for (const [sig, e] of Object.entries(list)) if (!e.gone && name && e.name === name) drop(sig, e);
+  if (members.length >= 2) drop(comboSig(members), { members, at });
+  return out;
+}
+
+/**
+ * 组合铺成选动作那边认的样子（键：动作名；每个名字下最近的在前；只有一种时点行连带的就是它，几种时选动作列表让用户在菜单里选）。
  * 成员是只有名字和做法的空卡（没有组、没有类型）：底稿和类型由调用方按它最近一次的记录、按动作库去取。
  * 同名组（左 ⇄ 右）在这个名字下只列一次，挂在排在前面的那个成员上。labelOf：调用方传 liftKey。
  */
-export function altCombosFromList(
-  list: List,
-  resolveName: (n: string) => string,
-  labelOf: (ex: Exercise) => string,
-  variantIdOf: (ex: Card) => string | undefined,
-): Map<string, AltCombo[]> {
+export function altCombosFromItems(items: ComboItem[], labelOf: (ex: Exercise) => string): Map<string, AltCombo[]> {
   const out = new Map<string, AltCombo[]>();
-  for (const { sig, entry } of liveAltCombos(list, resolveName, variantIdOf)) {
+  for (const { key: sig, entry } of items) {
+    // 只有一个动作的条目（存着的一份里只排了一个）没有可连带的
+    if (entry.members.length < 2) continue;
     const exercises = entry.members.map(
       (m, i): Exercise => ({
         id: `${sig}#${i}`,

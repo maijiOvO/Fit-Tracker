@@ -501,7 +501,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
             onClick={() => runMenuAction(onTemplate)}
           >
             <BookmarkPlus size={16} strokeWidth={1.75} className="text-tertiary" />
-            {isCN ? '存为模板' : 'Save as template'}
+            {isCN ? '存为动作组合' : 'Save as combo'}
           </button>
           {/* 误结束拆场的事后补救：把这场并回紧邻的前一场。点了就并，手滑了用顶栏的全局撤销。 */}
           {canMerge && (

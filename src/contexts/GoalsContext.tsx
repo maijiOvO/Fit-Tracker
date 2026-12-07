@@ -1,24 +1,26 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Goal } from '../../types';
 import { db } from '../../services/db';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
 import { recordTombstone } from '../../services/fitlogTombstones';
+import { migrateGoal } from '../utils/goalProgress';
 
 interface GoalsContextType {
   goals: Goal[];
-  addGoal: (goal: Goal) => Promise<void>;
-  updateGoal: (goal: Goal) => Promise<void>;
+  /** 新建和改都走这里：按 id 有就换、没有就加 */
+  saveGoal: (goal: Goal) => Promise<void>;
   deleteGoal: (id: string) => Promise<void>;
   refreshFromDb: () => Promise<void>;
 }
 
 const GoalsContext = createContext<GoalsContextType | undefined>(undefined);
 
-export const GoalsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+export function GoalsProvider({ children }: { children: ReactNode }) {
   const [goals, setGoals] = useState<Goal[]>([]);
 
   const refreshFromDb = useCallback(async () => {
-    setGoals(await db.getAll<Goal>('goals'));
+    // 库里可能还是旧形状（撤销、回滚写回来的也是）：读出来先换
+    setGoals((await db.getAll<Goal>('goals')).map(migrateGoal));
   }, []);
 
   useEffect(() => {
@@ -26,39 +28,22 @@ export const GoalsProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     refreshFromDb().catch(err => console.error('[GoalsContext] 读目标失败:', err));
   }, [refreshFromDb]);
 
-  const addGoal = async (goal: Goal) => {
+  const saveGoal = useCallback(async (goal: Goal) => {
     await db.save('goals', goal);
-    setGoals((prev) => [...prev, goal]);
+    setGoals(prev => (prev.some(g => g.id === goal.id) ? prev.map(g => (g.id === goal.id ? goal : g)) : [...prev, goal]));
     scheduleDebouncedFitlogPush();
-  };
+  }, []);
 
-  const updateGoal = async (goal: Goal) => {
-    await db.save('goals', goal);
-    setGoals((prev) => prev.map((g) => (g.id === goal.id ? goal : g)));
-    scheduleDebouncedFitlogPush();
-  };
-
-  const deleteGoal = async (id: string) => {
+  const deleteGoal = useCallback(async (id: string) => {
     await db.delete('goals', id);
     recordTombstone('goals', id);
-    setGoals((prev) => prev.filter((g) => g.id !== id));
+    setGoals(prev => prev.filter(g => g.id !== id));
     scheduleDebouncedFitlogPush();
-  };
+  }, []);
 
-  return (
-    <GoalsContext.Provider
-      value={{
-        goals,
-        addGoal,
-        updateGoal,
-        deleteGoal,
-        refreshFromDb,
-      }}
-    >
-      {children}
-    </GoalsContext.Provider>
-  );
-};
+  const value = useMemo(() => ({ goals, saveGoal, deleteGoal, refreshFromDb }), [goals, saveGoal, deleteGoal, refreshFromDb]);
+  return <GoalsContext.Provider value={value}>{children}</GoalsContext.Provider>;
+}
 
 export const useGoalsContext = (): GoalsContextType => {
   const context = useContext(GoalsContext);

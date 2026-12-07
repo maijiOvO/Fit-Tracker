@@ -389,7 +389,7 @@ async function runProbes(M) {
   await record('LD.format', () => METRICS.flatMap(m => UNITS.flatMap(u => NUMS.slice(0, 12).map(v => [M.LD.formatMetric(m, v, u), M.LD.toDisplay(m, v, u), M.LD.metricUnit(m, u), M.LD.formatShown(m, v)]))));
   await record('D.week', () => { const outs = []; for (const ws of ['mon', 'sun']) { mem.set('dev:fitlog_app_prefs', JSON.stringify({ appPrefs: { ...APP_PREFS, weekStart: ws }, appPrefsUpdatedMs: 1 })); M.AP.invalidateAppPrefsCache?.(); outs.push({ ws, idx: [0, 1, 2, 3, 4, 5, 6].map(i => M.D.dayOfWeekIndex(new RealDate(2026, 9, 19 + i))), rot: M.D.rotateWeekdays(['日', '一', '二', '三', '四', '五', '六']), first: M.D.getFirstDayOfMonth(9, 2026) }); } return outs; });
   await record('WS.weight', () => { const entries = [40, 30, 10, 3, 0].map((d, i) => ({ id: `e${i}`, date: iso(d), weight: 70 + i })); return { base: M.WS.weightBaseline(entries), delta: M.WS.weightDelta(entries) }; });
-  // 交替组行序：lastDone 落在不同成员上，待做行的轮换起点必须跟着变
+  // 动作组合行序：lastDone 落在不同成员上，待做行的轮换起点必须跟着变
   const altCases = [
     [[{ seq: 1 }, { ghost: true }], [{ seq: 2 }, { ghost: true }]],
     [[{ seq: 5 }, { ghost: true }, { ghost: true }], [{ seq: 2 }, { seq: 3 }, { ghost: true }], [{ seq: 4 }, { ghost: true }]],

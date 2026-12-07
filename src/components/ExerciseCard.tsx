@@ -8,7 +8,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MoreHorizontal, StickyNote, Settings as SettingsIcon, Trash2, Plus, Shuffle, Repeat, History, RotateCcw } from 'lucide-react';
+import { MoreHorizontal, StickyNote, Settings as SettingsIcon, Trash2, Plus, Shuffle, Repeat, History, RotateCcw, LogOut } from 'lucide-react';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { VariantModal } from './modals/VariantModal';
 import { Exercise, Language, SetLog } from '../../types';
@@ -50,7 +50,7 @@ export interface PRPool {
 /**
  * 训练中实时判「这一组破了纪录」（「杠铃片」§1 镁粉）。和结束训练的 PB 牌、历史纪录点同一份口径（utils/prRecords）：
  * 最大重量 / 估算 1RM / 次数纪录 / 单组容量，挑最硬的那一种；历史为空不算；器械只比同一个馆。
- * 一个项目至多标一行：破了那项纪录的那一组（同项目的几张卡合起来判，见 prRecords.recordAtAmong）。交替卡每个成员也按它判。
+ * 一个项目至多标一行：破了那项纪录的那一组（同项目的几张卡合起来判，见 prRecords.recordAtAmong）。动作组合每个成员也按它判。
  */
 export function prSetIndex(exercise: Exercise, pool: PRPool | null | undefined): number {
   if (!pool) return -1;
@@ -114,14 +114,16 @@ interface ExerciseCardProps {
   plan?: boolean;
   /** 带正负的负荷（变体第二层）：这张卡按「辅助负、自重 0、负重正」记 */
   signed?: boolean;
-  /** 刊头「第 N 个」：按卡算（交替组算一张） */
+  /** 刊头「第 N 个」：按卡算（动作组合算一张） */
   cardNo?: number;
   /** 训练中标 PB（编辑旧训练不传） */
   prPool?: PRPool | null;
-  /** ⋯ 菜单：和…交替做（场上两张时直接和下一张；更多时由调用方弹选卡面板）。不传则没有这一项 */
+  /** ⋯ 菜单：和…组合（同区只有一张别的卡时直接和它；更多时由调用方弹选卡面板）。不传则没有这一项 */
   onAlternateWithNext?: () => void;
-  /** ⋯ 菜单：加入上面的交替组（上一张不是交替组时不传） */
+  /** ⋯ 菜单：加入上面的组合（上一张不是动作组合时不传） */
   onJoinGroupAbove?: () => void;
+  /** ⋯ 菜单：移出组合（这张卡在动作组合里才传）：带着自己的组变回单独一张卡，排在组合下面 */
+  onLeaveGroup?: () => void;
   /** 这一场训练记的馆（WorkoutSession.gym）：± / 拖动 / 取整按这个馆的档案走 */
   gym?: string;
   /** §12.7 长按刊头拖动排序：由 NewWorkoutTab 的 useCardReorder 下发，摊到刊头行上 */
@@ -186,6 +188,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   prPool,
   onAlternateWithNext,
   onJoinGroupAbove,
+  onLeaveGroup,
   gym,
   dragHandle,
 }: ExerciseCardProps) {
@@ -438,7 +441,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
                     data-testid="alternate-with-next"
                   >
                     <Repeat size={16} strokeWidth={1.75} className="text-tertiary" />
-                    {isCn ? '和…交替做' : 'Alternate with…'}
+                    {isCn ? '和…组合' : 'Combine with…'}
                   </button>
                 )}
                 {onJoinGroupAbove && (
@@ -452,7 +455,22 @@ export const ExerciseCard = React.memo(function ExerciseCard({
                     }}
                   >
                     <Repeat size={16} strokeWidth={1.75} className="text-tertiary" />
-                    {isCn ? '加入上面的交替组' : 'Join the group above'}
+                    {isCn ? '加入上面的组合' : 'Join the combo above'}
+                  </button>
+                )}
+                {onLeaveGroup && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={menuItem}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onLeaveGroup();
+                    }}
+                    data-testid="leave-combo"
+                  >
+                    <LogOut size={16} strokeWidth={1.75} className="text-tertiary" />
+                    {isCn ? '移出组合' : 'Leave combo'}
                   </button>
                 )}
                 {hasHistory && (

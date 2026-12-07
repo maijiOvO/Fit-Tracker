@@ -1,125 +1,204 @@
 /**
- * 计划页「交替组」子页：交替组清单（appPrefs.altCombos）的管理 —— 新建、起名、加成员、调轮换的先后、移出成员、删除。
- * 训练里交替做过的会自动出现在这里（hooks/useAltComboCollector）；这里的每一条就是选动作时行下面列的搭配、点行连带的搭档。
- * 删除不问：全局撤销兜底（design-ink-and-paper §12.5）。
+ * 计划页「动作组合」子页：常放在一起练的一套动作（2026-12-06 用户定：原来的「模板」和「动作组合」是同一种东西，合成这一页）。
+ * 列表见 utils/altCombos.comboItems —— 存在计划表里的一份（status 'template'，能带逐组目标、做法、热身、备注），
+ * 加上训练里组合着练过、自动收录进清单的（appPrefs.altCombos）。每一条都能开练、排到某天、添加动作时整个带进训练。
+ * 收录的那些一动手（开练 / 排到某天 / 编辑）就存成计划表里的一份（saved），之后的事都落在那一份上。
+ *
+ * 浏览时卡片上没有改东西的控件（用户定：没有修改意图时不能误触）：改名、调先后（长按拖）、移出、删除在「编辑」面板里，
+ * 每一步立即保存；加动作、排逐组目标进训练页的计划模式。删除不问：全局撤销兜底（design-ink-and-paper §12.5）。
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { ExerciseDefinition, Language } from '../../types';
-import { appPrefsNow, type AltMember } from '../../services/appPrefs';
-import { useExercisePrefs, useUiOverlay, useUserSettingsContext } from '../contexts';
-import { comboMembers, dropAltCombo, liveAltCombos, putAltCombo } from '../utils/altCombos';
+import { CalendarPlus, ListPlus, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
+import { Language, ScheduledExercise, ScheduledWorkout } from '../../types';
+import { translations } from '../../translations';
+import { appPrefsNow } from '../../services/appPrefs';
+import { useExercisePrefs, useScheduleContext, useUserSettingsContext } from '../contexts';
+import { useCardReorder } from '../hooks/useCardReorder';
+import { useToday } from '../hooks/useToday';
+import { comboItems, dropAltCombo, hideAltCombosOf, type ComboItem } from '../utils/altCombos';
 import { monthDay } from '../utils/dateUtils';
 import { haptic, H } from '../utils/haptics';
-import { GroupNamePanel, Panel, panelBtn } from './AlternatingCard';
-import { ExercisePickerSheet, type NewExercisePreset } from './ExercisePickerSheet';
-
-/** 选动作弹层里要开的 App 层弹窗（新建动作只进动作库，建完在弹层里点它） */
-export interface AltPickerHost {
-  onCreateCustomExercise: (prefilledName?: string, preset?: NewExercisePreset) => void;
-  onDeleteExercise: (id: string) => void;
-  onOpenNote: (name: string) => void;
-  onOpenMetrics: (name: string) => void;
-}
+import { cleanPlanExercise, linkPlanRow } from '../utils/load';
+import { looseRows, newPlanId, newTemplate, planBodyParts, type PlanEntry } from '../utils/planBench';
+import { Panel, panelBtn } from './ComboFrame';
+import { LongPressAffordance } from './LongPressAffordance';
+import { NameEdit } from './NameEdit';
+import PlanRowList from './PlanRowList';
+import { ReorderStrip } from './ReorderStrip';
 
 interface Props {
   lang: Language;
-  pickerHost: AltPickerHost;
+  unit: 'kg' | 'lbs';
+  onStart: (comboId: string) => void;
+  onEditPlan: (schedule: ScheduledWorkout | null, date: string, entry?: PlanEntry) => void;
 }
 
-const same = (a: AltMember, b: AltMember) => a.name === b.name && (a.variantId ?? '') === (b.variantId ?? '');
+const action =
+  'min-h-[44px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-btn text-primary border border-divider text-small font-medium active:scale-press-sm transition [&>svg]:text-accent';
 
-const AltCombosView: React.FC<Props> = ({ lang, pickerHost }) => {
+/** 一个组合的编辑面板：名字、成员（长按一行抬起后上下拖＝调先后，同编辑部位的列表）、移出、删除；加动作和逐组目标进计划模式 */
+const ComboEditor: React.FC<{
+  isCn: boolean;
+  combo: ScheduledWorkout;
+  label: (row: ScheduledExercise) => string;
+  onRename: (name: string) => void;
+  /** 不算热身的成员改成这样（热身的行原样留在前面） */
+  onMembers: (rows: ScheduledExercise[]) => void;
+  onOpenBench: () => void;
+  onDelete: () => void;
+  onClose: () => void;
+}> = ({ isCn, combo, label, onRename, onMembers, onOpenBench, onDelete, onClose }) => {
+  const members = combo.exercises.filter(r => !r.warm);
+  const warm = combo.exercises.length - members.length;
+  const [draft, setDraft] = useState(combo.title ?? '');
+  const reorder = useCardReorder({
+    count: members.length,
+    onReorder: (from, to) => {
+      const next = members.filter((_, i) => i !== from);
+      next.splice(to, 0, members[from]);
+      onMembers(next);
+    },
+  });
+  return (
+    <Panel
+      title={isCn ? '编辑组合' : 'Edit combo'}
+      subtitle={isCn ? '长按一行拖动调先后，改了就存' : 'Hold a row to reorder. Changes save as you go.'}
+      onClose={onClose}
+      cancel={isCn ? '完成' : 'Done'}
+      testId="combo-editor"
+    >
+      <NameEdit isCn={isCn}>
+        <input
+          className="ui-input flex-1 min-w-0 font-semibold"
+          value={draft}
+          onChange={e => setDraft(e.target.value)}
+          onBlur={() => draft.trim() !== (combo.title ?? '') && onRename(draft.trim())}
+          placeholder={isCn ? '给这个组合起个名字（可不填）' : 'Name this combo (optional)'}
+          maxLength={30}
+          enterKeyHint="done"
+          data-testid="combo-name-input"
+        />
+      </NameEdit>
+      <div className="rounded-card border border-divider bg-card divide-y divide-divider overflow-hidden">
+        <ReorderStrip strip={reorder.strip} rows={members.map(m => ({ kind: 'item' as const, label: label(m) }))} />
+        {members.map((m, i) => (
+          <div
+            key={m.id}
+            ref={reorder.itemRef(i)}
+            className={`relative min-h-[50px] pl-3.5 pr-1.5 flex items-center gap-2 touch-pan-y select-none${reorder.draggingIdx === i ? ' reorder-lifted' : ''}`}
+            {...reorder.handleProps(i)}
+            data-testid="combo-row"
+          >
+            <LongPressAffordance
+              active={reorder.pressingIdx === i}
+              hint={reorder.hintingIdx === i}
+              label={isCn ? '拖动排序' : 'Drag to reorder'}
+              hintLabel={isCn ? '按住拖动排序' : 'Hold to reorder'}
+              drawMs={reorder.drawMs}
+              placement="down"
+            />
+            <span className="w-5 flex-shrink-0 font-mono text-label text-tertiary tabular-nums">{i + 1}</span>
+            <span className="flex-1 min-w-0 truncate py-3 text-small font-semibold text-primary">{label(m)}</span>
+            {/* 最后一个不给移出：要去掉就删整个组合 */}
+            <button
+              type="button"
+              disabled={members.length <= 1}
+              onClick={() => onMembers(members.filter((_, j) => j !== i))}
+              aria-label={isCn ? '移出这个组合' : 'Remove from combo'}
+              className="w-9 h-9 flex-shrink-0 flex items-center justify-center rounded-control text-secondary disabled:text-tertiary disabled:opacity-40 active:bg-card-hover"
+              data-testid="combo-remove-member"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={onOpenBench}
+          className="w-full min-h-[48px] px-3.5 flex items-center gap-1.5 text-small font-bold text-accent active:bg-card-hover"
+          data-testid="combo-open-bench"
+        >
+          <ListPlus size={15} strokeWidth={2.25} />
+          {isCn ? '添加动作、排每组的目标' : 'Add exercises, set targets'}
+        </button>
+      </div>
+      {warm > 0 && (
+        <p className="px-2 text-xs text-tertiary">
+          {isCn ? `另有 ${warm} 个热身动作，在「添加动作、排每组的目标」里改` : `Plus ${warm} warm-up exercise(s); edit them under "Add exercises, set targets"`}
+        </p>
+      )}
+      <button type="button" className={panelBtn} onClick={onDelete} data-testid="combo-delete">
+        <Trash2 size={16} className="text-tertiary" />
+        {isCn ? '删除这个组合' : 'Delete this combo'}
+      </button>
+    </Panel>
+  );
+};
+
+const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => {
   const isCn = lang === Language.CN;
   const { appPrefs, changeAppPrefs } = useUserSettingsContext();
-  const { resolveName, variantIdOf, variantsOf, liftKey } = useExercisePrefs();
-  const { toast } = useUiOverlay();
-  const combos = useMemo(() => liveAltCombos(appPrefs.altCombos, resolveName, variantIdOf), [appPrefs.altCombos, resolveName, variantIdOf]);
+  const { templates, addSchedule, updateSchedule, deleteSchedule } = useScheduleContext();
+  const { resolveName, variantIdOf, variantTag, findExerciseDef } = useExercisePrefs();
+  const todayKey = useToday();
+  const items = useMemo(() => comboItems(templates, appPrefs.altCombos, resolveName, variantIdOf), [templates, appPrefs.altCombos, resolveName, variantIdOf]);
 
-  /** 弹层开着时正在凑的成员：sig＝往哪一条里加（null＝新建），kept＝打开时已有的那几个（弹层里点不掉） */
-  const [picking, setPicking] = useState<{ sig: string | null; kept: number; cards: AltMember[] } | null>(null);
-  const [memberFor, setMemberFor] = useState<{ sig: string; i: number } | null>(null);
+  const label = (row: ScheduledExercise) => `${variantTag(row) ? `${variantTag(row)} ` : ''}${resolveName(row.name)}`;
+  /** 收录的那一条在卡上列出来的行（只有名字和做法） */
+  const memberRows = (item: ComboItem): ScheduledExercise[] =>
+    item.entry.members.map((m, i) => ({
+      id: `${item.key}#${i}`,
+      name: m.name,
+      category: 'STRENGTH',
+      ...(m.variantId === undefined ? {} : { variantId: m.variantId }),
+      ...(m.variantName ? { variantName: m.variantName } : {}),
+    }));
 
-  const label = (m: AltMember) => (m.variantId === undefined ? m.name : liftKey(m));
   /**
-   * 写进清单：成员按现在的叫法和「同名才带做法」的口径重整一遍；重整后不够两个就不写。
-   * 在存储里的现表上改（同 keyedPatch）：拉取、自动收录刚写进存储而这一页还没重读时，不拿旧的 state 把它们盖掉
+   * 这一条在计划表里的那一份；收录的还没有就现存一份（时刻照清单里的，列表里不挪位置），清单那条标删除。
+   * 写失败 db.ts 已经提示过，返回 null。连点两下只存一份：第二下拿到的是第一下正在存的那一份。
    */
-  const save = (sig: string | null, cards: AltMember[], rename?: { name: string }) => {
-    const members = comboMembers(cards, resolveName, variantIdOf);
-    const list = appPrefsNow().altCombos;
-    // 改成员、调先后不动名字：把这一条原来的名字传回去
-    const name = rename ? rename.name : sig !== null ? list[sig]?.name : undefined;
-    if (members.length >= 2) changeAppPrefs({ altCombos: putAltCombo(list, sig, members, Date.now(), name) });
+  const saving = useRef(new Map<string, Promise<ScheduledWorkout | null>>());
+  const saved = (item: ComboItem): Promise<ScheduledWorkout | null> => {
+    if (item.tpl) return Promise.resolve(item.tpl);
+    const going = saving.current.get(item.key);
+    if (going) return going;
+    const p = store(item);
+    saving.current.set(item.key, p);
+    return p;
   };
-  const [namingSig, setNamingSig] = useState<string | null>(null);
-  const naming = namingSig !== null ? combos.find(c => c.sig === namingSig) : undefined;
-
-  const pick = (ex: ExerciseDefinition, variantId: string | undefined) => {
-    if (!picking) return;
-    const name = resolveName(ex.name[lang]);
-    const card: AltMember = variantId ? { name, variantId, variantName: variantsOf(name).find(v => v.id === variantId)?.name } : { name };
-    const at = picking.cards.findIndex(c => same(c, card));
-    if (at >= 0 && at < picking.kept) {
-      toast(isCn ? `「${label(card)}」已经在这个交替组里了` : `"${label(card)}" is already in the group`, 'info');
-      return;
+  const store = async (item: ComboItem): Promise<ScheduledWorkout | null> => {
+    const rows = memberRows(item).map((row, i) => cleanPlanExercise(linkPlanRow({ ...row, id: `r${i}` }, findExerciseDef(row.name))));
+    const tpl = newTemplate({ title: item.entry.name }, rows, newPlanId(), new Date(item.entry.at).toISOString());
+    try {
+      await addSchedule(tpl);
+    } catch (err) {
+      console.error('[AltCombosView] 存动作组合失败:', err);
+      saving.current.delete(item.key);
+      return null;
     }
-    // 这次加的再点一下＝取消（同训练页的弹层）
-    setPicking({ ...picking, cards: at >= 0 ? picking.cards.filter((_, i) => i !== at) : [...picking.cards, card] });
+    changeAppPrefs({ altCombos: dropAltCombo(appPrefsNow().altCombos, item.key, Date.now()) });
+    return tpl;
   };
 
-  const closePicker = () => {
-    const p = picking;
-    setPicking(null);
-    if (!p || p.cards.length === p.kept) return;
-    if (p.cards.length < 2) {
-      toast(isCn ? '交替组至少要两个动作，这次没有保存' : 'A group needs at least two exercises; nothing was saved', 'info');
-      return;
-    }
-    save(p.sig, p.cards);
-  };
-
-  // 弹层开着时 App 被切到后台（之后可能被系统回收）：这次选的够成组就先落下来，和关弹层同一条路；
-  // 还不够两个的留在弹层里，回来接着选
-  const closeRef = useRef(closePicker);
-  closeRef.current = closePicker;
-  const committable = !!picking && picking.cards.length >= 2 && picking.cards.length !== picking.kept;
+  // 开练按 id 找存着的那一份（App 那边读的是计划表的 state）：刚存下的要等它进了列表再开
+  const [starting, setStarting] = useState<string | null>(null);
   useEffect(() => {
-    if (!committable) return;
-    const onHide = () => {
-      if (document.visibilityState === 'hidden') closeRef.current();
-    };
-    document.addEventListener('visibilitychange', onHide);
-    window.addEventListener('pagehide', onHide);
-    return () => {
-      document.removeEventListener('visibilitychange', onHide);
-      window.removeEventListener('pagehide', onHide);
-    };
-  }, [committable]);
+    if (starting === null || !templates.some(t => t.id === starting)) return;
+    setStarting(null);
+    onStart(starting);
+  }, [onStart, starting, templates]);
 
-  const addedCounts = useMemo(() => {
-    const out: Record<string, number> = {};
-    for (const c of picking?.cards ?? []) {
-      const key = c.name.toLowerCase();
-      out[key] = (out[key] || 0) + 1;
-      if (c.variantId) out[`${key}::${c.variantId}`] = (out[`${key}::${c.variantId}`] || 0) + 1;
-    }
-    return out;
-  }, [picking]);
-
-  const open = memberFor && combos.find(c => c.sig === memberFor.sig);
-  const members = open ? open.entry.members : [];
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = editingId !== null ? templates.find(t => t.id === editingId) : undefined;
+  const write = (t: ScheduledWorkout, patch: Partial<ScheduledWorkout>) => void updateSchedule({ ...t, ...patch, updatedAt: new Date().toISOString() });
 
   return (
-    <div className="space-y-3" data-testid="alt-combos-view">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-small text-secondary">
-          {isCn ? '交替着做的几个动作。选动作时可以整组带进训练或计划。' : 'Exercises you alternate. Pick one and the group can come along.'}
-        </p>
+    <div className="space-y-3" data-testid="combos-view">
+      <div className="flex justify-end">
         <button
-          onClick={() => setPicking({ sig: null, kept: 0, cards: [] })}
-          data-testid="alt-combo-add"
+          onClick={() => onEditPlan(null, todayKey, { template: true })}
+          data-testid="combo-add"
           className="tap-44 flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-btn text-primary border border-divider text-small font-medium active:scale-press-sm transition [&>svg]:text-accent"
         >
           <Plus size={16} strokeWidth={2} />
@@ -127,136 +206,88 @@ const AltCombosView: React.FC<Props> = ({ lang, pickerHost }) => {
         </button>
       </div>
 
-      {combos.length === 0 ? (
+      {items.length === 0 ? (
         <div className="ui-card p-6 text-center text-tertiary text-small">
-          {isCn ? '还没有交替组。训练里把两个动作交替着做，结束后会自动出现在这里。' : 'No groups yet. Alternate two exercises in a workout and the group shows up here.'}
+          {isCn
+            ? '还没有动作组合。可以在这里新建，把日程里的计划、时间线上练过的一场存成组合；训练里组合着练过的也会自动出现在这里。'
+            : 'No combos yet. Create one here, save a plan or a past workout as a combo, or combine exercises in a workout.'}
         </div>
       ) : (
-        combos.map(({ sig, entry }) => (
-          <div key={sig} className="ui-card p-4 space-y-3" data-testid="alt-combo-item">
-            {entry.name && <h3 className="title-face text-lg text-primary leading-tight break-words" data-testid="alt-combo-name">{entry.name}</h3>}
-            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2">
-              {entry.members.map((m, i) => (
-                <React.Fragment key={`${m.name}|${m.variantId ?? ''}`}>
-                  {i > 0 && <span className="text-tertiary">⇄</span>}
-                  <button
-                    type="button"
-                    onClick={() => setMemberFor({ sig, i })}
-                    className="min-h-[36px] px-2.5 rounded-chip bg-inset border border-divider text-small font-semibold text-primary active:bg-card-hover transition-colors"
-                    data-testid="alt-combo-member"
-                  >
-                    {label(m)}
-                  </button>
-                </React.Fragment>
-              ))}
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-label text-tertiary tabular-nums">
-                {isCn ? '最近' : 'Last'} {monthDay(new Date(entry.at), isCn)}
-              </span>
-              <div className="flex items-center gap-1">
+        items.map(item => {
+          const rows = item.tpl ? looseRows(item.tpl.exercises) : memberRows(item);
+          return (
+            <div key={item.key} className="ui-card p-4 space-y-3" data-testid="combo-item">
+              {item.entry.name && (
+                <h3 className="title-face text-lg text-primary leading-tight break-words" data-testid="combo-name">
+                  {item.entry.name}
+                </h3>
+              )}
+              {rows.length === 0 ? (
+                <div className="text-xs text-tertiary">{translations.scheduleNoExercises[lang]}</div>
+              ) : (
+                <PlanRowList rows={rows} lang={lang} unit={unit} />
+              )}
+              {item.tpl?.notes && <p className="text-xs text-secondary whitespace-pre-line">{item.tpl.notes}</p>}
+              <div className="font-mono text-label text-tertiary tabular-nums">
+                {isCn ? `${rows.length} 个动作 · 最近 ` : `${rows.length} exercises · last `}
+                {monthDay(new Date(item.entry.at), isCn)}
+              </div>
+              {/* 次要样式：这一页每张卡都有这几颗，实心强调色留给右下角「开练」（一屏一个主操作） */}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => void saved(item).then(t => t && setStarting(t.id))}
+                  className={action}
+                  data-testid="combo-start"
+                >
+                  <Play size={14} strokeWidth={2} />
+                  {translations.scheduleStartSession[lang]}
+                </button>
+                <button
+                  onClick={() => void saved(item).then(t => t && onEditPlan(null, todayKey, { from: t }))}
+                  className={action}
+                  data-testid="combo-schedule"
+                >
+                  <CalendarPlus size={14} strokeWidth={1.75} />
+                  {isCn ? '排到某天' : 'Schedule'}
+                </button>
                 <button
                   type="button"
-                  onClick={() => setNamingSig(sig)}
-                  className="tap-44 inline-flex items-center gap-1 px-2 text-small font-medium text-secondary active:opacity-60"
-                  data-testid="alt-combo-rename"
+                  onClick={() => void saved(item).then(t => t && setEditingId(t.id))}
+                  className="tap-44 ml-auto inline-flex items-center gap-1 px-2 text-small font-medium text-secondary active:opacity-60"
+                  data-testid="combo-edit"
                 >
                   <Pencil size={14} strokeWidth={2} />
-                  {entry.name ? (isCn ? '改名' : 'Rename') : isCn ? '起名' : 'Name'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPicking({ sig, kept: entry.members.length, cards: entry.members })}
-                  className="tap-44 inline-flex items-center gap-1 px-2 text-small font-medium text-secondary active:opacity-60"
-                  data-testid="alt-combo-add-member"
-                >
-                  <Plus size={15} strokeWidth={2} />
-                  {isCn ? '加动作' : 'Add'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptic(H.tap);
-                    changeAppPrefs({ altCombos: dropAltCombo(appPrefsNow().altCombos, sig, Date.now()) });
-                  }}
-                  className="tap-44 inline-flex items-center justify-center px-2 text-tertiary active:opacity-60"
-                  aria-label={isCn ? '删除这个交替组' : 'Delete this group'}
-                  data-testid="alt-combo-delete"
-                >
-                  <Trash2 size={16} strokeWidth={1.75} />
+                  {isCn ? '编辑' : 'Edit'}
                 </button>
               </div>
             </div>
-          </div>
-        ))
+          );
+        })
       )}
 
-      {open && memberFor && members[memberFor.i] && (
-        <Panel
-          title={label(members[memberFor.i])}
-          subtitle={isCn ? `第 ${memberFor.i + 1} 个 · 共 ${members.length} 个` : `${memberFor.i + 1} of ${members.length}`}
-          onClose={() => setMemberFor(null)}
-          cancel={isCn ? '取消' : 'Cancel'}
-          testId="alt-combo-member-panel"
-        >
-          <div className="flex gap-2">
-            {([-1, 1] as const).map(d => {
-              const to = memberFor.i + d;
-              return (
-                <button
-                  key={d}
-                  type="button"
-                  className={`${panelBtn} justify-center`}
-                  disabled={to < 0 || to >= members.length}
-                  onClick={() => {
-                    const next = [...members];
-                    [next[memberFor.i], next[to]] = [next[to], next[memberFor.i]];
-                    // 只换先后：签名不变，面板跟着这个成员走
-                    save(memberFor.sig, next);
-                    setMemberFor({ sig: memberFor.sig, i: to });
-                  }}
-                >
-                  {d < 0 ? <><ChevronLeft size={16} /> {isCn ? '左移' : 'Left'}</> : <>{isCn ? '右移' : 'Right'} <ChevronRight size={16} /></>}
-                </button>
-              );
-            })}
-          </div>
-          {/* 剩两个时不给移出：一个动作不成组，要去掉就删整条 */}
-          <button
-            type="button"
-            className={panelBtn}
-            disabled={members.length <= 2}
-            onClick={() => {
-              save(memberFor.sig, members.filter((_, i) => i !== memberFor.i));
-              setMemberFor(null);
-            }}
-            data-testid="alt-combo-remove-member"
-          >
-            <X size={16} className="text-tertiary" />
-            {isCn ? '移出这个交替组' : 'Remove from group'}
-          </button>
-        </Panel>
-      )}
-
-      {naming && (
-        <GroupNamePanel isCn={isCn} name={naming.entry.name ?? ''} onSave={name => save(naming.sig, naming.entry.members, { name })} onClose={() => setNamingSig(null)} />
-      )}
-
-      {/* 自己 portal 到 body：计划页外面包着 anim-tab-enter 的 transform，就地渲染 fixed 会按这一页定位 */}
-      {createPortal(
-        <ExercisePickerSheet
-          open={!!picking}
-          targetLabel={picking ? picking.cards.slice(0, picking.kept).map(label).join(' ⇄ ') || (isCn ? '新的交替组' : 'a new group') : null}
-          onClose={closePicker}
-          addedCounts={addedCounts}
-          sessionAdded={picking ? picking.cards.length - picking.kept : 0}
-          onPickExercise={pick}
-          onCreateCustomExercise={pickerHost.onCreateCustomExercise}
-          onDeleteExercise={pickerHost.onDeleteExercise}
-          onOpenNote={pickerHost.onOpenNote}
-          onOpenMetrics={pickerHost.onOpenMetrics}
-        />,
-        document.body,
+      {editing && (
+        <ComboEditor
+          isCn={isCn}
+          combo={editing}
+          label={label}
+          onRename={name => write(editing, { title: name || undefined })}
+          onMembers={members => {
+            const exercises = [...editing.exercises.filter(r => r.warm), ...members];
+            write(editing, { exercises, bodyParts: planBodyParts(exercises) });
+          }}
+          onOpenBench={() => {
+            setEditingId(null);
+            onEditPlan(editing, todayKey);
+          }}
+          onDelete={() => {
+            haptic(H.tap);
+            setEditingId(null);
+            void deleteSchedule(editing.id);
+            const members = comboItems([editing], {}, resolveName, variantIdOf)[0].entry.members;
+            changeAppPrefs({ altCombos: hideAltCombosOf(appPrefsNow().altCombos, members, editing.title?.trim(), Date.now()) });
+          }}
+          onClose={() => setEditingId(null)}
+        />
       )}
     </div>
   );

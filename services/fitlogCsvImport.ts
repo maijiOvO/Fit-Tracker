@@ -13,7 +13,7 @@
  * Hevy：逗号分隔、带引号。
  *   title, start_time, end_time, description, exercise_title, superset_id, exercise_notes,
  *   set_index, set_type, weight_kg | weight_lbs, reps, distance_km | distance_miles, duration_seconds, rpe
- *   单位看表头，整份文件一个单位。start_time 形如「18 Oct 2025, 08:47」。superset_id 相同的动作记成交替组。
+ *   单位看表头，整份文件一个单位。start_time 形如「18 Oct 2025, 08:47」。superset_id 相同的动作记成动作组合。
  *
  * 解析从严（审查 csv#6 / csv#7 / csv#8）：日期只认白名单格式、数字只认纯数字和千分位，读不懂的行和数不兜底成别的值，
  * 计数进 ImportPlan.skipped 给确认页报账。
@@ -1064,14 +1064,14 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
         exerciseTime: w.start.toISOString(),
       };
       // 热身卡的 id 多一个 _w：和正式卡不撞，勾不勾热身正式卡的 id 都不变。
-      // 热身卡不带交替组：交替组整组跟第一个成员进一个区（normalizeGroups），带上就把正式卡也拖进热身区
+      // 热身卡不带动作组合：动作组合整组跟第一个成员进一个区（normalizeGroups），带上就把正式卡也拖进热身区
       if (warmSets.length) exercises.push({ ...card, id: `${wid}_${ei}_w`, sets: warmSets, warm: true });
       if (sets.length)
         exercises.push({
           ...card,
           id: `${wid}_${ei}`,
           sets,
-          // Hevy 的超级组 → 交替组；组 id 带上训练 id，各场的 superset_id 0 不会串成一组（审查 gap-4#6）
+          // Hevy 的超级组 → 动作组合；组 id 带上训练 id，各场的 superset_id 0 不会串成一组（审查 gap-4#6）
           ...(ss ? { altGroup: `${wid}_ss${ss}` } : {}),
         });
       // fitlog 没有 RPE 和单组备注字段：原文并进这一场的备注，不丢
@@ -1085,7 +1085,7 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
       userId: o.userId,
       date: startIso,
       title: w.title || (o.isCn ? '导入的训练' : 'Imported workout'),
-      // 交替组成员挪到相邻；只剩一个成员的组（另一个的组全被跳过）拆掉；热身卡排到最前
+      // 动作组合成员挪到相邻；只剩一个成员的组（另一个的组全被跳过）拆掉；热身卡排到最前
       exercises: normalizeGroups(exercises),
       ...(notes ? { notes } : {}),
       startTime: startIso,

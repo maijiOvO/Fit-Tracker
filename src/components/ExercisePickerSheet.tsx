@@ -223,11 +223,11 @@ interface ExercisePickerSheetProps {
   /** 本次弹层会话累计添加数（App 维护，含新建动作路径） */
   sessionAdded: number;
   /**
-   * 点行＝加一张。altFrom：在行下面的交替组菜单里点的那一组；null＝菜单里的「只加这一个」；undefined＝没经过菜单（搭档按清单里最近的那一组带）。
+   * 点行＝加一张。altFrom：在行下面的动作组合菜单里点的那一组；null＝菜单里的「只加这一个」；undefined＝没经过菜单（搭档按清单里最近的那一组带）。
    * warm：点的是「热身」栏里的行，加进这一场的热身区
    */
   onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | null | undefined, warm: boolean) => void;
-  /** 每个动作所在的交替组（最近的在前）。只在一组里的点行直接连带；在几组里的点行先在行下面展开菜单选。只有训练页传 */
+  /** 每个动作所在的动作组合（最近的在前）。只在一组里的点行直接连带；在几组里的点行先在行下面展开菜单选。只有训练页传 */
   altCombos?: Map<string, AltCombo[]>;
   /** 补加旧训练 / 补录：行上的「上次」只看这个时间之前的（同点行铺的底稿）；只有训练页传 */
   before?: string;
@@ -235,7 +235,7 @@ interface ExercisePickerSheetProps {
   onPartChange?: (bodyPart: string) => void;
   /** preset：弹层眼下停的部位 / 细分 / 有氧栏、只筛了一样的器材（「新建动作」照它预填，审查 A16 / C5） */
   onCreateCustomExercise: (prefilledName?: string, preset?: NewExercisePreset) => void;
-  /** 从交替组「添加动作」打开：头部写「加到 X ⇄ Y」，选的动作加进那个组 */
+  /** 从动作组合「添加动作」打开：头部写「加到 X ⇄ Y」，选的动作加进那个组 */
   targetLabel?: string | null;
   /**
    * 层级：训练页是页面上的弹层（sheet）；计划编辑器是弹窗（z-modal），从它里面打开要压过它（modal-2）。
@@ -342,7 +342,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   const [editParts, setEditParts] = useState<string | null | undefined>(undefined);
   /** 动作面板（长按 / 整理态点行）：存 id，每次渲染从库里取最新的（改名、加星后立刻反映） */
   const [menuFor, setMenuFor] = useState<string | null>(null);
-  /** 行下面展开着交替组菜单的那一行（renderRow 的行键）；同一时刻只开一行 */
+  /** 行下面展开着动作组合菜单的那一行（renderRow 的行键）；同一时刻只开一行 */
   const [comboFor, setComboFor] = useState<string | null>(null);
   const comboMenuRef = useRef<HTMLDivElement>(null);
   // 贴着列表底的行展开后菜单在屏外：卷到看得全
@@ -908,8 +908,8 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           g.key === 'warm'
           ? classLine(ex)
           : lastLine(ex, vid);
-    // 这个动作在几个交替组里：点行不直接加，先在行下面展开菜单选带哪一组（或只加这一个）。清单按动作名记、不分做法，
-    // 做法行和母行开的是同一份菜单；热身栏的行不连带搭档，「连带交替搭档」关着时谁都不带，都没有菜单
+    // 这个动作在几个动作组合里：点行不直接加，先在行下面展开菜单选带哪一组（或只加这一个）。清单按动作名记、不分做法，
+    // 做法行和母行开的是同一份菜单；热身栏的行不连带搭档，「连带组合」关着时谁都不带，都没有菜单
     const rowKey = `${g.key}:${pickKey}${also ? ':also' : ''}`;
     const all = !arranging && !g.deleted && g.key !== 'warm' && !targetLabel && appPrefs.inheritAltGroup ? altCombos?.get(baseName) : undefined;
     const combos = all && all.length > 1 ? all : undefined;
@@ -927,7 +927,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           isStarred={vid === undefined && !g.deleted && isStarredName(baseName)}
           also={also}
           equip={equipOf(ex, vid || undefined)}
-          meta={g.deleted ? (isCn ? '已删除' : 'Deleted') : combos ? <>{isCn ? `${combos.length} 个交替组` : `${combos.length} groups`} · {meta}</> : meta}
+          meta={g.deleted ? (isCn ? '已删除' : 'Deleted') : combos ? <>{isCn ? `${combos.length} 个组合` : `${combos.length} combos`} · {meta}</> : meta}
           right={g.deleted ? 'restore' : arranging ? 'more' : 'add'}
           added={vid ? addedCounts[`${key}::${vid}`] || 0 : hasKids ? addedCounts[key] || 0 : stdCount(ex, key)}
           isCn={isCn}
@@ -961,7 +961,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
         />
         {/* 按钮里不能套按钮，菜单排在行的下面 */}
         {combos && comboFor === rowKey && (
-          <div ref={comboMenuRef} className="picker-combos" role="group" aria-label={isCn ? '带哪个交替组' : 'Which group'}>
+          <div ref={comboMenuRef} className="picker-combos" role="group" aria-label={isCn ? '带哪个组合' : 'Which combo'}>
             {combos.map(c => (
               <button key={c.ex.id} type="button" className="picker-combo" onClick={() => pickFromMenu(c)} data-testid="picker-alt-combo">
                 <b>{c.ex.altName || (isCn ? `和 ${c.mates.join(' · ')}` : `With ${c.mates.join(' · ')}`)}</b>
@@ -1240,7 +1240,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           <div className="w-12 h-1.5 rounded-full bg-divider mx-auto" />
         </div>
 
-        {/* 头部：普通态「添加动作 [✓ N] [连带交替搭档] … [整理] [×]」；整理态「整理 [完成]」。整行（按钮除外）也是拖拽关闭的热区 */}
+        {/* 头部：普通态「添加动作 [✓ N] [连带组合] … [整理] [×]」；整理态「整理 [完成]」。整行（按钮除外）也是拖拽关闭的热区 */}
         <div
           className="flex items-center gap-2.5 px-4 pt-1.5 pb-0.5 flex-shrink-0 select-none cursor-grab active:cursor-grabbing min-h-[52px]"
           style={{ touchAction: 'none' }}
@@ -1252,7 +1252,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
         >
-          {/* 375 宽下这一行挤满（标题 · 已加 · 连带交替搭档 · 整理 · ×）。放不下时先压「连带交替搭档」，再截标题，× 永远留在屏内（C100：英文、放大字号） */}
+          {/* 375 宽下这一行挤满（标题 · 已加 · 连带组合 · 整理 · ×）。放不下时先压「连带组合」，再截标题，× 永远留在屏内（C100：英文、放大字号） */}
           <h2 className="min-w-0 truncate font-display text-lg font-semibold text-primary whitespace-nowrap">
             {arranging ? (isCn ? '整理' : 'Arrange') : targetLabel ? `${isCn ? '加到' : 'Add to'} ${targetLabel}` : isCn ? '添加动作' : 'Add exercise'}
           </h2>
@@ -1266,7 +1266,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
               ✓ {sessionAdded}
             </span>
           )}
-          {/* 首选项「连带交替搭档」：动作上次在交替组里练的，同组搭档一起建出来。往现成的组里加（targetLabel）时不相干，不显示 */}
+          {/* 首选项「连带组合」：动作上次在动作组合里练的，同组搭档一起建出来。往现成的组里加（targetLabel）时不相干，不显示 */}
           {!arranging && !targetLabel && (
             <button
               type="button"
@@ -1277,7 +1277,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
               }`}
               data-testid="picker-inherit-alt"
             >
-              {isCn ? '连带交替搭档' : 'Bring partners'}
+              {isCn ? '连带组合' : 'Bring combo'}
             </button>
           )}
           <button

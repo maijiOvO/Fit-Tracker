@@ -44,6 +44,7 @@ import { storage } from './appStorage';
 import { clearLocalLoss, recordLocalWorkouts } from './localCensus';
 import { markLocalAuthoritative, pushFitlogRemoteSnapshot } from './fitlogRemoteSync';
 import { localYmd } from '../src/utils/dateUtils';
+import { migrateGoal } from '../src/utils/goalProgress';
 
 /** 备份文件的格式版本。与 snapshot.schemaVersion 是两件事，别混。 */
 const BACKUP_FORMAT_VERSION = 2;
@@ -377,7 +378,7 @@ function normalizeSnapshot(s: Obj): { snapshot: FitlogRemoteSnapshot; skipped: n
   const snapshot: Obj = {
     ...s,
     workouts,
-    goals: rows(s.goals),
+    goals: rows(s.goals).map(g => migrateGoal(g as unknown as Goal)),
     weightLogs,
     customMetrics,
     prs: rows(s.prs),
@@ -605,11 +606,7 @@ export function dedupeSameNameCustoms(merged: FitlogRemoteSnapshot, localIds: Se
   return {
     ...merged,
     customExerciseDefsFromDb: merged.customExerciseDefsFromDb.map(absorb),
-    goals: merged.goals.map(g =>
-      g.autoUpdateRule?.exerciseName && liftKey(g.autoUpdateRule.exerciseName) !== g.autoUpdateRule.exerciseName
-        ? { ...g, autoUpdateRule: { ...g.autoUpdateRule, exerciseName: liftKey(g.autoUpdateRule.exerciseName) } }
-        : g,
-    ),
+    goals: merged.goals.map(g => (g.lift && liftKey(g.lift) !== g.lift ? { ...g, lift: liftKey(g.lift) } : g)),
     prefs: { ...merged.prefs, customExercises: merged.prefs.customExercises.map(absorb), exerciseOverrides: overrides, appPrefs },
   };
 }

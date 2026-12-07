@@ -40,7 +40,7 @@ interface MetricSettingsModalProps {
   onClose: () => void;
   /** 在这里改了名：外面把打开的名字换成新名（标题、按名字取的记录项跟着对上） */
   onRenamed: (name: string) => void;
-  /** 训练里从卡片打开（单卡或交替组成员）：卡片上正用的做法、这场的馆。不传＝从动作库等处打开，没有「这一台」。 */
+  /** 训练里从卡片打开（单卡或动作组合成员）：卡片上正用的做法、这场的馆。不传＝从动作库等处打开，没有「这一台」。 */
   card?: { variantId?: string; gym?: string };
   /** 「这一台」的挂载点：卡片把这台器械的设置行 portal 进来 */
   gymSlotRef?: (el: HTMLElement | null) => void;

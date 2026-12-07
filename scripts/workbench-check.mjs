@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * 工作台「做到哪了」与交替组的逻辑自检（src/utils/workbench.ts、src/utils/load.ts）。
+ * 工作台「做到哪了」与动作组合的逻辑自检（src/utils/workbench.ts、src/utils/load.ts）。
  *
- * e2e 只走原有的点组号 / ±5 路径，换卡、往回点、交替组、编辑旧训练、带正负的负荷它都没测到（假的成功信号：全绿 ≠ 测到了）。
+ * e2e 只走原有的点组号 / ±5 路径，换卡、往回点、动作组合、编辑旧训练、带正负的负荷它都没测到（假的成功信号：全绿 ≠ 测到了）。
  * 这里不起浏览器，用 esbuild 把两个纯函数模块打成临时 ESM 直接跑断言，几百毫秒。
  *
  * 用法：node scripts/workbench-check.mjs
@@ -104,30 +104,51 @@ t('往回点：指针落回那一组正下方，它后面的全部退到指针�
   assert.equal(W.doneCount(r.exs), 2);
 });
 
-t('交替组：成员左右移只重排待做，做完的不动；改记到另一个动作', () => {
-  let exs = W.groupExercises([ex('A', [[1, 1], [1, 1]]), ex('B', [[2, 2], [2, 2]])], ['A', 'B']);
-  assert.equal(read(exs), '| A1[p] B1[p] A2[p] B2[p]');
-  exs = tap(exs, 'A1').exs;
-  exs = W.moveGroupMember(exs, 'B', 0); // 轮换顺序 B, A
-  assert.equal(read(exs), 'A1[D] | B1[p] A2[p] B2[p]');
-  const r = W.flatRows(exs).find(x => x.setId === 'A2');
-  exs = W.moveSetToExercise(exs, r, 'B');
-  assert.equal(exs.find(e => e.id === 'B').sets.length, 3);
+t('动作组合：做完的按实际先后、待做的一个动作接一个动作；点一组只扫它自己那张卡，来回点书签跟着最后做完的那组', () => {
+  // 防的错：点 A2 把别的成员的组也记成练过（旧的按轮换混排扫过去）；来回点之后书签不在最后做完的那一组下面；组合里的卡被挪动
+  let exs = W.groupExercises([ex('A', [[1, 1], [1, 1], [1, 1]]), ex('B', [[2, 2], [2, 2]])], ['A', 'B']);
+  assert.equal(read(exs), '| A1[p] A2[p] A3[p] B1[p] B2[p]');
+  exs = tap(exs, 'A2').exs;
+  assert.equal(read(exs), 'A1[D] A2[D] | A3[p] B1[p] B2[p]');
+  exs = tap(exs, 'B1').exs; // 去做 B：A3 还是待做
+  assert.equal(read(exs), 'A1[D] A2[D] B1[D] | A3[p] B2[p]');
+  assert.deepEqual(W.pointerSeam(exs), { exId: 'B', gap: 1 });
+  exs = tap(exs, 'A3').exs;
+  assert.equal(read(exs), 'A1[D] A2[D] B1[D] A3[D] | B2[p]');
+  assert.deepEqual(W.pointerSeam(exs), { exId: 'A', gap: 3 });
+  // 往回点 B1：在它之后做的（A3）退回，之前的不动
+  exs = tap(exs, 'B1').exs;
+  assert.equal(read(exs), 'A1[D] A2[D] B1[D] | A3[p] B2[p]');
+  assert.deepEqual(exs.map(e => e.id), ['A', 'B'], '组合里的卡不挪');
 });
 
-t('交替组：成员挪到组内第几个（长按拖动），组外的卡不动；挪不动的原样返回', () => {
-  // 防的错：按整场的下标挪（组前面有别的卡时挪出组）；拖到原位 / 越界也重写一遍
-  const base = W.groupExercises([ex('X', [[9, 9]]), ex('A', [[1, 1]]), ex('B', [[2, 2]]), ex('C', [[3, 3]]), ex('D', [[4, 4]])], ['A', 'B', 'C', 'D']);
-  const order = l => l.map(e => e.id).join('');
-  assert.equal(order(W.moveGroupMember(base, 'D', 0)), 'XDABC');
-  assert.equal(order(W.moveGroupMember(base, 'A', 2)), 'XBCAD');
-  assert.equal(read(W.moveGroupMember(base, 'C', 0)), '| X1[p] C1[p] A1[p] B1[p] D1[p]');
-  assert.equal(W.moveGroupMember(base, 'B', 1), base, '原位');
-  assert.equal(W.moveGroupMember(base, 'B', 4), base, '越界');
-  assert.equal(W.moveGroupMember(base, 'X', 0), base, '不在组里');
+t('动作组合和外面的卡：从外面点进组合只扫被点的那张成员卡；点组合后面的卡，整个组合落在指针上面', () => {
+  // 防的错：点进组合时按数组顺序把前面成员的组全记成练过；组合被拆散着挪到指针下面
+  let exs = [ex('X', [[9, 9]]), ...W.groupExercises([ex('A', [[1, 1], [1, 1]]), ex('B', [[2, 2]])], ['A', 'B']), ex('Y', [[8, 8]])];
+  exs = tap(exs, 'X1').exs;
+  exs = tap(exs, 'B1').exs;
+  assert.equal(read(exs), 'X1[D] B1[D] | A1[p] A2[p] Y1[p]');
+  exs = tap(exs, 'Y1').exs;
+  assert.equal(read(exs), 'X1[D] B1[D] A1[D] A2[D] Y1[D] |');
+  assert.deepEqual(exs.map(e => e.id), ['X', 'A', 'B', 'Y']);
+  // 还没开始就点后面组合里的组：整个组合挪到最前面
+  const later = tap([ex('X', [[9, 9]]), ...W.groupExercises([ex('A', [[1, 1]]), ex('B', [[2, 2]])], ['A', 'B'])], 'B1').exs;
+  assert.deepEqual(later.map(e => e.id), ['A', 'B', 'X']);
+  assert.equal(read(later), 'B1[D] | A1[p] X1[p]');
 });
 
-t('拖一个动作：拖进交替组、组内换位、拖出组、跨组、跨热身线；组头组尾拖不动', () => {
+t('拖书签进动作组合：落在成员卡的哪条缝就到那一组下面；拖到成员卡最上面＝从它第一组起、之后做的都退回', () => {
+  // 防的错：缝按组合整体的行号算（现在一张成员卡一摞缝），落到别的成员头上
+  const fresh = [ex('X', [[9, 9]]), ...W.groupExercises([ex('A', [[1, 1], [1, 1]]), ex('B', [[2, 2], [2, 2]])], ['A', 'B'])];
+  assert.equal(read(W.movePointerTo(fresh, 'B', 1)), 'X1[D] B1[D] | A1[p] A2[p] B2[p]');
+  let exs = tap(tap(tap(tap(fresh, 'X1').exs, 'A1').exs, 'B1').exs, 'A2').exs;
+  assert.equal(read(exs), 'X1[D] A1[D] B1[D] A2[D] | B2[p]');
+  assert.equal(read(W.movePointerTo(exs, 'B', 0)), 'X1[D] A1[D] | A2[p] B1[p] B2[p]');
+  assert.equal(read(W.movePointerTo(exs, 'A', 1)), 'X1[D] A1[D] | A2[p] B1[p] B2[p]');
+  assert.equal(read(W.movePointerTo(exs, 'X', 0)), '| X1[p] A1[p] A2[p] B1[p] B2[p]');
+});
+
+t('拖一个动作：拖进动作组合、组内换位、拖出组、跨组、跨热身线；组头组尾拖不动', () => {
   // 防的错：组尾和「紧跟在组后」算成同一个落点；拖出后剩一个的组没拆；换组把旧组名带进新组；组里的成员区不一致
   const ids = exs => W.buildCards(exs).map(c => (c.group ? `(${c.exIds.join('')})` : c.exIds[0]) + (exs.find(e => e.id === c.exIds[0]).warm ? '*' : '')).join(' ');
   const one = id => ex(id, [[1, 1]]);
@@ -172,7 +193,7 @@ t('拖一个动作：拖进交替组、组内换位、拖出组、跨组、跨�
   for (const [f, t2] of [[2, 0], [6, 0], [0, 3], [3, 3], [3, 99]]) assert.equal(W.moveRow(exs, f, t2), exs);
 });
 
-t('交替组的名字：全组一个，新加进来的成员补上，移出 / 拆开 / 只剩一个的不带', () => {
+t('动作组合的名字：全组一个，新加进来的成员补上，移出 / 拆开 / 只剩一个的不带', () => {
   // 防的错：往起了名的组里加动作后名字只在一部分成员上（换了先后名字就没了）；移出去的单卡还带着组名
   const nameOf = l => l.map(e => `${e.id}:${e.altName ?? '-'}`).join(' ');
   let exs = W.groupExercises([ex('A', [[1, 1]]), ex('B', [[2, 2]]), ex('C', [[3, 3]])], ['A', 'B']);
@@ -267,16 +288,15 @@ t('用户流程：点 1、点 2，回头点 1 改数 → 指针回到 1–2，�
 
 t('指针的位置：没点过在第一组上方；点哪组就在哪组正下方（往回点、全零的组、另一张卡都一样）', () => {
   let exs = [ex('A', [[20, 10], [20, 10], [20, 10]]), ex('B', [[0, 0], [30, 8]])];
-  const [ka, kb] = W.buildCards(exs).map(c => c.key);
-  assert.deepEqual(W.pointerSeam(exs), { cardKey: ka, gap: 0 });
+  assert.deepEqual(W.pointerSeam(exs), { exId: 'A', gap: 0 });
   assert.equal(W.doneCount(exs), 0);
   exs = tap(exs, 'A2').exs;
-  assert.deepEqual(W.pointerSeam(exs), { cardKey: ka, gap: 2 });
+  assert.deepEqual(W.pointerSeam(exs), { exId: 'A', gap: 2 });
   exs = tap(exs, 'A1').exs;
-  assert.deepEqual(W.pointerSeam(exs), { cardKey: ka, gap: 1 });
+  assert.deepEqual(W.pointerSeam(exs), { exId: 'A', gap: 1 });
   // 另一张卡上没填数的组：指针一样到它下面，读数跟着指针
   exs = tap(exs, 'B1').exs;
-  assert.deepEqual(W.pointerSeam(exs), { cardKey: kb, gap: 1 });
+  assert.deepEqual(W.pointerSeam(exs), { exId: 'B', gap: 1 });
   assert.equal(read(exs), 'A1[D] A2[D] A3[D] B1[D] | B2[p]');
   assert.equal(W.doneCount(exs), 4);
 });
@@ -425,7 +445,7 @@ t('点组号：改过数的组做完再退回，仍认得改过（不再被前�
   exs = fill(exs, 'A1', { weight: 55, touched: { weight: true }, subSets: [{ weight: 40, reps: 8, touched: { reps: true } }] });
   exs = tap(exs, 'A2').exs;
   assert.equal(read(exs), 'A1[D] A2[D] |');
-  exs = W.movePointerTo(exs, W.buildCards(exs)[0].key, 0); // 书签拖回最上面：A1、A2 退回
+  exs = W.movePointerTo(exs, 'A', 0); // 书签拖回最上面：A1、A2 退回
   assert.equal(read(exs), '| A1[p] A2[p]');
   assert.deepEqual(exs[0].sets[0].touched, { weight: true }, 'touched survives done → revert');
   assert.deepEqual(exs[0].sets[0].subSets[0].touched, { reps: true }, 'drop-set touched survives done → revert');
@@ -453,22 +473,6 @@ t('点组号：点别的卡 → 那张卡挪到当前卡下面、指针到被点
   let fresh = [ex('A', [[50, 10], [50, 10]]), ex('B', [[20, 12], [20, 12]])];
   fresh = tap(fresh, 'B2').exs;
   assert.equal(read(fresh), 'B1[D] B2[D] | A1[p] A2[p]');
-});
-
-t('点组号：交替组里按轮换扫过去', () => {
-  let exs = W.groupExercises([ex('A', [[1, 1], [1, 1]]), ex('B', [[2, 2], [2, 2]])], ['A', 'B']);
-  exs = tap(exs, 'A2').exs;
-  assert.equal(read(exs), 'A1[D] B1[D] A2[D] | B2[p]');
-});
-
-t('交替组行序：待做的从「最后一条做完（seq 最大）的成员」的下一位开始轮换', () => {
-  // B1 最后做完（seq 2）→ 轮到 A：A2 在 B2 前面
-  let exs = W.groupExercises([ex('A', [[1, 1], [1, 1]]), ex('B', [[2, 2], [2, 2]])], ['A', 'B']);
-  exs = fill(fill(exs, 'A1', { ghost: false, seq: 1 }), 'B1', { ghost: false, seq: 2 });
-  assert.equal(read(exs), 'A1[D] B1[D] | A2[p] B2[p]');
-  // 反过来 A1 最后做完 → 轮到 B：B2 在 A2 前面（做完的按 seq 排，B1 先）
-  exs = fill(fill(exs, 'A1', { seq: 2 }), 'B1', { seq: 1 });
-  assert.equal(read(exs), 'B1[D] A1[D] | B2[p] A2[p]');
 });
 
 t('递减档：改某一档的次数、重量，别的组的同一档都不变', () => {
@@ -721,7 +725,7 @@ t('存的几台：选中的台 → 以前按动作单独设的 → 馆默认；�
   assert.deepEqual(L.bracket('pin', 40, { unit: 'kg', plates: [], bar: 0, inc: 15, start: 5 }), { lo: 35, hi: 50 });
 });
 
-t('退回只给刚做完的那组', () => {
+t('刚做完的那组＝指针正上方那一组（选中只认它）', () => {
   let exs = [ex('A', [[50, 10], [50, 10]])];
   exs = tap(exs, 'A1').exs;
   exs = tap(exs, 'A2').exs;
@@ -729,7 +733,6 @@ t('退回只给刚做完的那组', () => {
   const r2 = W.flatRows(exs)[1];
   assert.equal(W.isJustDone(exs, r1), false);
   assert.equal(W.isJustDone(exs, r2), true);
-  assert.equal(read(W.revertSet(exs, r2)), 'A1[D] | A2[p]');
 });
 
 t('编辑旧训练点组号：只动被点的这一组，不挪卡、不扫别的组', () => {
@@ -788,49 +791,7 @@ t('重量是 0 的组没有号：打正数沿用前面最近一组有重量的�
   assert.equal(W.carrySign(old, old.sets[1]), 1);
 });
 
-t('交替组成员简称：从后往前找别人没有的词，中文 ≤2 字、英文 ≤5 字母', () => {
-  assert.deepEqual(W.memberAbbrs(['哑铃卧推', '哑铃飞鸟']), ['卧推', '飞鸟']);
-  assert.deepEqual(W.memberAbbrs(['上斜哑铃卧推', '平板哑铃卧推']), ['上斜', '平板']);
-  assert.deepEqual(W.memberAbbrs(['内收', '髋外展']), ['内收', '外展']);
-  assert.deepEqual(W.memberAbbrs(['引体向上', '双杠臂屈伸']), ['引体', '臂屈']);
-  assert.deepEqual(W.memberAbbrs(['杠铃弯举', '绳索下压', '哑铃侧平举']), ['弯举', '下压', '侧平']);
-  assert.deepEqual(W.memberAbbrs(['器械推胸', '器械推胸']), ['A', 'B']);
-  assert.deepEqual(W.memberAbbrs(['甲乙丙', '甲乙丁']), ['乙丙', '乙丁']); // 词表外的长段：前两个字撞了取末两个字
-  assert.deepEqual(W.memberAbbrs(['Dumbbell Bench Press', 'Dumbbell Fly']), ['Press', 'Fly']);
-  assert.deepEqual(W.memberAbbrs(['Lat Pulldown', 'Seated Cable Row']), ['Pull.', 'Row']);
-  assert.deepEqual(W.memberAbbrs(['Leg Extension', 'Leg Extensions']), ['A', 'B']); // 截短后撞了
-});
-
-t('交替组成员按什么认：同名的（左右分记）带做法起简称，不同名的照旧只按名字（审查 gap-4#2）', () => {
-  // 防的错：调用处又只传名字，左右退回 A / B；或者一律传带做法的名字，「哑铃卧推（宽握）⇄哑铃飞鸟」的简称从「卧推」变「宽握」
-  const lbl = (cn = true) => m => (m.variantName ? (cn ? `${m.name}（${m.variantName}）` : `${m.name} (${m.variantName})`) : m.name);
-  const keys = (ms, cn) => W.memberKeys(ms, m => m.name, lbl(cn));
-  const lr = [{ name: '哑铃弯举', variantName: '左' }, { name: '哑铃弯举', variantName: '右' }];
-  assert.deepEqual(W.memberAbbrs(keys(lr)), ['左', '右']);
-  const en = [{ name: 'Dumbbell Curl', variantName: 'Left' }, { name: 'Dumbbell Curl', variantName: 'Right' }];
-  assert.deepEqual(W.memberAbbrs(keys(en, false)), ['Left', 'Right']);
-  const bf = [{ name: '哑铃卧推', variantName: '宽握' }, { name: '哑铃飞鸟' }];
-  assert.deepEqual(keys(bf), ['哑铃卧推', '哑铃飞鸟']);
-  assert.deepEqual(W.memberAbbrs(keys(bf)), ['卧推', '飞鸟']);
-});
-
-t('改记：做完的组按先后插回轮换里的位置，入册和拆开后顺序同卡上；改回来回原位；待做的接在末尾（审查 gap-4#4）', () => {
-  // 防的错：改记的组一律接在目标末尾，卡上是 a1 b1 a2，入册剥掉 seq 后变成 a1 a2 a3 b1
-  const S = (id, seq) => ({ id, weight: 10, reps: 10, ...(seq ? { ghost: false, seq } : { ghost: true }) });
-  let exs = [
-    { id: 'A', name: 'A', category: 'STRENGTH', altGroup: 'g', sets: [S('a1', 1), S('a2', 3), S('a3')] },
-    { id: 'B', name: 'B', category: 'STRENGTH', altGroup: 'g', sets: [S('b1', 2), S('b2', 4), S('b3')] },
-  ];
-  const ids = (list, id) => list.find(e => e.id === id).sets.map(s => s.id);
-  const moved = W.moveSetToExercise(exs, { exId: 'B', setId: 'b1' }, 'A');
-  assert.deepEqual(ids(moved, 'A'), ['a1', 'b1', 'a2', 'a3']);
-  assert.deepEqual(ids(W.recordedExercises(moved), 'A'), ['a1', 'b1', 'a2', 'a3'], '入册顺序同卡上（a3 有数，照样入册）');
-  assert.deepEqual(ids(W.splitGroup(moved, 'g'), 'A'), ['a1', 'b1', 'a2', 'a3']);
-  assert.deepEqual(ids(W.moveSetToExercise(moved, { exId: 'A', setId: 'b1' }, 'B'), 'B'), ['b1', 'b2', 'b3'], '改回来回到原位');
-  assert.deepEqual(ids(W.moveSetToExercise(exs, { exId: 'B', setId: 'b3' }, 'A'), 'A'), ['a1', 'a2', 'a3', 'b3'], '待做的接在末尾');
-});
-
-t('交替组 id：同一毫秒里连着建几千个也不撞（审查 gap-4#5）', () => {
+t('动作组合 id：同一毫秒里连着建几千个也不撞（审查 gap-4#5）', () => {
   // 防的错：复制为今天 / 从计划开练在同一个同步循环里建几个组，只靠 3 位随机区分，撞了两组被并成一组
   const ids = Array.from({ length: 3000 }, () => W.newGroupId());
   assert.equal(new Set(ids).size, 3000);
@@ -1039,7 +1000,7 @@ t('insertDoneCards：并进工作台的做过的卡插在第一张有待做行�
   assert.deepEqual(W.insertDoneCards(full, Z).map(e => e.id), ['A', 'Z']);
 });
 
-t('热身区：拖过分区线换区，热身卡始终排最前，交替组整组一个区', () => {
+t('热身区：拖过分区线换区，热身卡始终排最前，动作组合整组一个区', () => {
   const ids = exs => exs.map(e => `${e.id}${e.warm ? '*' : ''}`).join(' ');
   const A = ex('A', [[40, 10]]);
   const B = ex('B', [[60, 8]]);
@@ -1062,7 +1023,7 @@ t('热身区：拖过分区线换区，热身卡始终排最前，交替组整�
   assert.equal(W.moveCard(exs, 2, 0), exs);
   // 正式区里排序和以前一样
   assert.equal(ids(W.moveCard([A, B, C], 1, 3)), 'B C A');
-  // 交替组整组进热身区
+  // 动作组合整组进热身区
   const g = [A, { ...B, altGroup: 'g' }, { ...C, altGroup: 'g' }];
   assert.equal(ids(W.moveCard(g, 2, 0)), 'B* C* A');
   // normalizeGroups：新加的热身卡（追加在末尾）排到热身区末尾；组跟第一个成员的区

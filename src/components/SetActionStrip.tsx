@@ -22,7 +22,7 @@ import { carrySign } from '../utils/workbench';
 interface Props {
   exercise: Exercise;
   set: SetLog;
-  /** 行上显示的组号（交替组里按动作各数各的，口径同组行） */
+  /** 行上显示的组号（动作组合里按动作各数各的，口径同组行） */
   setNo: number;
   /** 当前语言的动作名 */
   name: string;

@@ -85,8 +85,8 @@ export interface SetLog {
   /** 已停写（旧版的「跳过」）。只为旧数据留着：读的时候一律当指针下面，挪指针 / 结束训练时剥掉。 */
   skipped?: boolean;
   /**
-   * 指针越过这一组的先后（工作台专用，结束训练时剥掉）。交替组里指针上面的组按它排 ——
-   * 实际先做哪组、后做哪组；没有它（旧数据、接回来的训练）按轮换排。
+   * 指针越过这一组的先后（工作台专用，结束训练时剥掉）。动作组合里可以来回做，指针算先后按它 ——
+   * 实际先做哪组、后做哪组（workbench.cardRows）；没有它（旧数据、接回来的训练）按一轮一轮的位次。
    */
   seq?: number;
   /**
@@ -146,12 +146,12 @@ export interface Exercise {
   variantId?: string;
   variantName?: string;
   /**
-   * 交替组（2026-10）：同一场里几个动作交替着做（内收 ⇄ 外展）。同一个值＝同一组，成员在 exercises 里挨着放，
-   * 先后就是轮换顺序。进历史：下次加其中一个动作，底稿把同组的一起带进来、按轮换排。
-   * 不影响纪录 / 统计：每个动作还是各算各的。
+   * 动作组合：同一场里框在一起的几个动作（常一起练的、交替着做的）。同一个值＝同一个组合，成员在 exercises 里挨着放。
+   * 只是组织方式：每个成员还是一张完整的动作卡，纪录 / 统计各算各的（规则见 utils/workbench 文件头）。
+   * 进历史：结束后收进组合清单，下次加其中一个动作可以把整个组合带进来。字段名沿用早先的「交替组」。
    */
   altGroup?: string;
-  /** 这个交替组的名字（「腹肌撕裂者」）：组里每个成员都带同一个（workbench.normalizeGroups 保持一致），没起名就没有 */
+  /** 这个动作组合的名字（「腹肌撕裂者」）：组里每个成员都带同一个（workbench.normalizeGroups 保持一致），没起名就没有 */
   altName?: string;
   /**
    * 热身区的卡（2026-11-29 用户定）：这一场里这张卡是热身，不是正式组。热身卡排在这一场的最前面（workbench.normalizeGroups），
@@ -333,8 +333,7 @@ export interface WorkoutSession {
    * mergeFitlogPrefs 四处枚举，漏一处每次同步都会静默吞掉它。候选列表改成
    * 从历史 workouts 现算（src/utils/gyms.ts），零同步面。
    *
-   * 只做标注，不参与任何计算：PR / bestLifts / e1RM 一律不按场地分组 ——
-   * 杠铃跨馆一致，会变的是龙门架/绳索的配重刻度，而那些动作本来就不看纪录。
+   * 纪录按它分馆：配重片 / 挂片器械、带号动作的辅助段只和同一个馆比，杠铃、哑铃、自重跨馆比（prRecords 头注释）。
    *
    * 可选字段：新增前的历史记录没有它，合并时天然兼容，不做回填。
    */
@@ -376,40 +375,40 @@ export interface WeightEntry {
   updatedAt?: string;
 }
 
-/** 旧数据里可能还有别的类型（'bodyMetrics' / 'custom'，没有入口了）：界面按没有类别的目标显示（goalCardValues 的兜底、GoalsTab 的 TYPE_LABEL）。 */
-export type GoalType = 'weight' | 'strength' | 'frequency';
+/**
+ * 旧数据里可能还有 'bodyMetrics' / 'custom'（没有入口了）：猜不出该绑什么，目标卡按「要重设」显示，编辑里选个类型保存就好。
+ */
+export type GoalType = 'weight' | 'strength' | 'frequency' | 'measure';
 
+/** 力量目标比哪一项 */
+export type GoalMetric = 'weight' | 'e1rm' | 'reps';
+
+/**
+ * 当前值、起点、达成都从记录现算，不落库（goalProgress.goalView）。
+ * 库里、远端、备份里的旧形状（title/label 双写、autoUpdateRule、按 lbs 存的目标值）进门时过 goalProgress.migrateGoal。
+ */
 export interface Goal {
   id: string;
   userId: string;
   type: GoalType;
-  category: string; // 'weightLoss', 'benchPress', 'weeklyWorkouts', etc.
-  
-  // 基本信息
   title: string;
-  
-  // 目标设置
+  /** 体重、力量比重量 / 估算 1RM：kg（带号的动作可以是 0 或负数）；比次数：次；频次：场；身体指标：按 measure.unit */
   targetValue: number;
-  currentValue: number;
+  /**
+   * targetValue 的存储单位：'kg' | 'reps' | 'times/week' | measure.unit，不会是 'lbs'。
+   * 留着这个字段是给旧版看的：它遇到没有 unit 的目标会补上自己的显示单位、数却不换，回到新版就分不清换没换过。
+   */
   unit: string;
-  
-  // 时间设置
+  /** 起点从哪一刻算；换了绑定（类型、动作、指标）会重设 */
   startDate: string;
-  
-  // 数据源配置
-  dataSource: 'auto' | 'manual';
-  autoUpdateRule?: {
-    sourceType: 'workouts' | 'weightLogs' | 'measurements';
-    calculation: 'max' | 'latest' | 'average' | 'count';
-    exerciseName?: string; // 用于力量目标
-  };
-  
-  // 元数据
   createdAt: string;
   updatedAt: string;
-  
-  // 兼容旧版本
-  label?: string; // 兼容旧版本
+  /** 力量：动作的稳定键（LiftSummary.stableId） */
+  lift?: string;
+  /** 力量：比什么 */
+  metric?: GoalMetric;
+  /** 身体指标：哪一项、按哪个单位（只和同单位的记录比） */
+  measure?: { name: string; unit: string };
 }
 
 // 工作集合的训练「来源」：来自训练计划时记录是否照计划完成
@@ -435,13 +434,13 @@ export interface ScheduledExercise {
   targetWeight?: number;
   /**
    * 计划编辑页（训练页的计划模式）存的行才有，旧客户端存的行没有：
-   * 做法（'' ＝标准）。没有这个字段的行，做法和交替组开练时从历史里推（prefillSource.planRowPicks）。
+   * 做法（'' ＝标准）。没有这个字段的行，做法和动作组合开练时从历史里推（prefillSource.planRowPicks）。
    */
   variantId?: string;
   variantName?: string;
-  /** 交替组：同一份计划里值相同的行是一组，开练时换成新的组 id */
+  /** 动作组合：同一份计划里值相同的行是一组，开练时换成新的组 id */
   altGroup?: string;
-  /** 交替组的名字（同 Exercise.altName） */
+  /** 动作组合的名字（同 Exercise.altName） */
   altName?: string;
   /** 热身卡 */
   warm?: boolean;

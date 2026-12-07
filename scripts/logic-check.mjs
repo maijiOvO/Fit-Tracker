@@ -2,7 +2,7 @@
 /**
  * 散在各处的纯逻辑自检：体重 30 天基线 / 变化、PR 判定（刊末页 / 训练中 / 历史同一份口径）与印章换单位、
  * 底稿抄哪一场、龙门架标签迁移、递减档取整保持方向、按馆的片子单位取整、单边挂片、动作属性的器材 ⇄ 阻力联动、
- * 覆盖层合并、交替组改记到别的动作、搜索归一化、热力图按本地日期归日、撞名动作的解析、配重片拖动的下限、文案表的英文不缺不漏。
+ * 覆盖层合并、动作组合改记到别的动作、搜索归一化、热力图按本地日期归日、撞名动作的解析、配重片拖动的下限、文案表的英文不缺不漏。
  *
  * 这些规则原先只有 e2e 里一个数据点在守（一条用例造一次夹具、看一个数），边界情况（都在 30 天内、
  * 本馆没练过、带器材标签的 tagGym、有氧……）一条都没测。这里照 workbench-check / prefs-check 的写法：
@@ -52,7 +52,7 @@ await build({
       "export { buildLiftSummaries, trendPoints, prSessionIds, gymChoices, inGym, latestGymView, chartMetricsFor, featuredStats, hasBest, sessionMetric, metricBest } from './src/utils/liftHistory.ts';",
       "export { doneWorkoutsOf, liftSummariesFor } from './src/hooks/useLiftSummaries.ts';",
       "export * as G from './src/utils/goalProgress.ts';",
-      "export { moveSetToExercise, stripWorkbenchSet, toRecorded, hasUserInput, editKey } from './src/utils/workbench.ts';",
+      "export { stripWorkbenchSet, toRecorded, hasUserInput, editKey } from './src/utils/workbench.ts';",
       "export * as S from './src/utils/exerciseSearch.ts';",
       "export { trackScrub, scrubGate, ENGAGE_PX } from './src/utils/scrubFeel.ts';",
       "export { buildHeatmapDays, heatmapCells } from './src/utils/heatmapDays.ts';",
@@ -226,7 +226,7 @@ t('底稿来源：本馆优先，本馆没练过退回最近一次；没标馆�
   assert.equal(L.findLastIn([W('r', 'A', [ex('旧名', [done(10)])])], n => (n === '旧名' ? '新名' : n), vOf, '新名').workout.id, 'r');
 });
 
-// ── 左右分记（§12.10：同一动作的两个做法 + 交替组）：成员按「名字（做法）」认（审查 C103 / gap-4#2 / gap-4#3）──────────
+// ── 左右分记（§12.10：同一动作的两个做法 + 动作组合）：成员按「名字（做法）」认（审查 C103 / gap-4#2 / gap-4#3）──────────
 const lrFixture = () => {
   const id = s => s;
   const vOf = e => e.variantId;
@@ -275,7 +275,7 @@ t('交替搭配列表：同名组只出一种、mates 带做法；[左,右] 和 
 });
 
 t('计划开练：同名两行对上次的左 / 右；「卧推、深蹲、卧推」不把两段卧推并成一组；单行和不同名组同现状（审查 gap-4#3）', () => {
-  // 防的错：每行都取上一场第一张同名卡、同名的几行拿到同一个组键 —— 情形 A 开出来是「左 ⇄ 左」，情形 B 两段卧推被并成交替组、计划顺序丢了
+  // 防的错：每行都取上一场第一张同名卡、同名的几行拿到同一个组键 —— 情形 A 开出来是「左 ⇄ 左」，情形 B 两段卧推被并成动作组合、计划顺序丢了
   const { id, vOf, lbl, S, W, curl, w_lr, w_bf, w_bench } = lrFixture();
   const picks = (names, ws, inherit = true) => L.planRowPicks(names, ws, id, lbl, vOf, n => L.findLastIn(ws, id, vOf, n, null), inherit);
   const groupsOf = ps => ps.map(p => (p.group ? 'G' : '-')).join('');
@@ -1342,72 +1342,204 @@ t('选动作弹层的「上次」：挑法、写法同刊末页 —— 平板写
   assert.equal(line([ex([{ weight: 30, duration: 60 }, { weight: 20, duration: 90 }])], false, ['weight', 'duration']), '30 1:00');
 });
 
-// ── 目标进度（审查 D7）：按起点算，减重也成立；力量 / 频率从训练记录现算 ─────────
-t('目标进度：体重 80 → 75 刚建是 0、到 77.5 是一半、过了封顶；增重同理；起点不明不画', () => {
+// ── 目标：迁移、现算、达成、排序（2026-12-07 改造）──────────────────────────
+// 防：旧形状的目标读进来算错单位；旧版设备把新形状的行写回来之后再换算一次，目标值静默变小
+t('目标迁移：lbs 的目标值换成 kg 并改标记，再迁一次不动；旧字段剥掉、绑定搬到 lift；已是新形状的原样返回同一个对象', () => {
+  const old = {
+    id: 'g', userId: 'u', type: 'strength', category: 'strength', title: '', label: ' 卧推 225 ', targetValue: 225, currentValue: 0, unit: 'lbs',
+    startDate: ago(30), dataSource: 'auto', autoUpdateRule: { sourceType: 'workouts', calculation: 'max', exerciseName: 'S|' }, createdAt: ago(30), updatedAt: ago(3),
+  };
+  const a = L.G.migrateGoal(old);
+  assert.equal(a.unit, 'kg');
+  assert.ok(Math.abs(a.targetValue * 2.20462 - 225) < 1e-9);
+  assert.equal(a.title, '卧推 225');
+  assert.equal(a.lift, 'S|');
+  assert.equal(a.metric, 'weight');
+  assert.equal(a.updatedAt, ago(3), '迁移不抬 updatedAt：否则会盖掉另一台的编辑');
+  for (const k of ['label', 'category', 'dataSource', 'currentValue', 'autoUpdateRule']) assert.ok(!(k in a), k);
+  assert.equal(L.G.migrateGoal(a), a, '幂等，且返回同一个对象（同步的「没变」快路径靠它）');
+  // 旧版设备编辑后回写：新字段都在，又带回了旧字段；unit 仍是 kg → 不再换算
+  const back = L.G.migrateGoal({ ...a, category: 'strength', dataSource: 'auto', label: a.title, currentValue: 0 });
+  assert.equal(back.targetValue, a.targetValue);
+  assert.ok(!('category' in back));
+});
+t('目标迁移：体重目标留下的 times/week 落成 kg；频次写 times/week；比次数的力量目标不换算；残留旧类型不动类型；坏的目标值置 0；没有 startDate 取 createdAt', () => {
+  const base = { id: 'g', userId: 'u', title: 'x', targetValue: 75, createdAt: ago(9), updatedAt: ago(2) };
+  assert.equal(L.G.migrateGoal({ ...base, type: 'weight', unit: 'times/week', startDate: ago(9) }).unit, 'kg');
+  assert.equal(L.G.migrateGoal({ ...base, type: 'frequency', unit: 'kg', startDate: ago(9) }).unit, 'times/week');
+  const reps = L.G.migrateGoal({ ...base, type: 'strength', lift: 'P|', metric: 'reps', unit: 'lbs', targetValue: 15, startDate: ago(9) });
+  assert.equal(reps.targetValue, 15);
+  assert.equal(reps.unit, 'reps');
+  const m = L.G.migrateGoal({ ...base, type: 'measure', measure: { name: '腰围', unit: 'cm' }, unit: 'kg', startDate: ago(9) });
+  assert.equal(m.unit, 'cm');
+  assert.equal(L.G.migrateGoal({ ...base, type: 'custom', unit: 'km', startDate: ago(9) }).type, 'custom');
+  assert.equal(L.G.migrateGoal({ ...base, type: 'weight', unit: 'kg', targetValue: NaN, startDate: ago(9) }).targetValue, 0);
+  assert.equal(L.G.migrateGoal({ ...base, type: 'weight', unit: 'kg' }).startDate, ago(9));
+});
+// 防：编辑一个没动过的目标，按显示单位取整后的数存回去，目标值一点点漂
+t('目标值换算：100 lb 存成 kg 再显示回来还是 100；没改过的显示值存回原来的 kg', () => {
+  const kg = L.G.targetFromShown(100, 'lbs');
+  assert.equal(L.LDS.trimNum(kg * 2.20462, 2), '100');
+  assert.equal(L.G.targetFromShown(135.03, 'lbs', 61.25), 61.25, '61.25 kg 在 lb 下显示 135.03，原样保存不漂');
+  assert.ok(Math.abs(L.G.targetFromShown(140, 'lbs', 61.25) * 2.20462 - 140) < 1e-9);
+  assert.equal(L.G.targetFromShown(45.36, 'kg', kg), kg);
+  assert.equal(L.G.targetFromShown(50, 'kg', kg), 50);
+});
+t('目标进度：体重 80 → 75 刚建是 0、到 77.5 是一半、过了封顶；增重同理；起点不明、起点就是目标不画', () => {
   assert.equal(L.G.goalProgress(80, 80, 75), 0);
   assert.equal(L.G.goalProgress(77.5, 80, 75), 0.5);
   assert.equal(L.G.goalProgress(74, 80, 75), 1);
   assert.equal(L.G.goalProgress(82, 80, 75), 0, '反方向不出负数');
   assert.equal(L.G.goalProgress(110, 100, 120), 0.5);
+  assert.equal(L.G.goalProgress(-15, -30, 0), 0.5, '辅助 −30 → 自重');
   assert.equal(L.G.goalProgress(80, null, 75), null);
+  assert.equal(L.G.goalProgress(75, 75, 75), null);
 });
-t('目标起点：体重取建目标那一刻之前最近的一次（换成目标单位），之前没有就取之后最早的一次', () => {
-  const e = (d, kg) => ({ id: String(d), userId: 'u', date: ago(d), weight: kg, unit: 'kg' });
-  const entries = [e(1, 78), e(20, 80), e(40, 85)];
-  assert.equal(L.G.weightAtStart(entries, ago(10), 'kg'), 80);
-  assert.equal(Math.round(L.G.weightAtStart(entries, ago(10), 'lbs') * 10) / 10, 176.4);
-  assert.equal(L.G.weightAtStart(entries, ago(60), 'kg'), 85);
-  assert.equal(L.G.weightAtStart([], ago(10), 'kg'), null);
+
+/** 手搭的按动作汇总：[几天前, kg, 次数, 馆] */
+const goalLift = (rows, over = {}) => {
+  const sessions = rows
+    .map(([d, kg, reps, gym]) => ({
+      ts: new Date(ago(d)).getTime(), date: ago(d), gym, sets: [],
+      top: { kg, reps }, mostReps: { kg, reps }, e1rm: over.signed ? null : { kg, reps, value: kg * (1 + reps / 30) },
+    }))
+    .sort((a, b) => a.ts - b.ts);
+  const best = pick => sessions.reduce((b, s) => (pick(s) != null && (!b || pick(s) > b.value) ? { value: pick(s), ts: s.ts } : b), null);
+  return {
+    key: '动作', stableId: 'S|', ids: ['S|'], baseName: '动作', signed: false, machine: false, loaded: true, rule: { tracksWeight: true, cardio: [] },
+    sessions, lastTs: sessions[sessions.length - 1].ts,
+    best: { weight: best(s => s.top.kg), e1rm: over.signed ? null : best(s => s.e1rm.value), reps: best(s => s.mostReps.reps) },
+    ...over,
+  };
+};
+const goalOf = over => ({ id: 'g', userId: 'u', type: 'strength', title: 'x', targetValue: 100, unit: 'kg', startDate: ago(10), createdAt: ago(10), updatedAt: ago(10), lift: 'S|', metric: 'weight', ...over });
+const viewOf = (g, data = {}) => L.G.goalView(g, { lifts: [], workouts: [], weightEntries: [], measurements: [], canonical: k => k, now: new Date(NOW), ...data });
+
+t('力量目标：最重一组 / 估算 1RM / 最多次数各取各的；起点是建目标那一刻之前的最好', () => {
+  const lifts = [goalLift([[20, 80, 5], [5, 90, 3], [2, 85, 8]])];
+  const w = viewOf(goalOf({}), { lifts });
+  assert.equal(w.current, 90);
+  assert.equal(w.start, 80);
+  assert.equal(w.gym, undefined, '跨馆比的动作不写馆名');
+  const e = viewOf(goalOf({ metric: 'e1rm' }), { lifts });
+  assert.equal(e.current, 85 * (1 + 8 / 30));
+  assert.equal(e.start, 80 * (1 + 5 / 30));
+  const r = viewOf(goalOf({ metric: 'reps', targetValue: 10, unit: 'reps' }), { lifts });
+  assert.equal(r.current, 8);
+  assert.equal(r.start, 5);
 });
-// 防 C71：体重目标的当前值原来是建目标 / 记最新体重时写回的副本，留空就是 0 / 75 满格、删了体重还停在旧值
-t('目标卡：体重目标的当前值从体重记录现算（最新日期那条、换成目标单位）；没记录才用手填的，手填 0 ＝ 不知道', () => {
-  const e = (d, kg) => ({ id: String(d), userId: 'u', date: ago(d), weight: kg, unit: 'kg' });
-  const goal = over => ({ id: 'g', type: 'weight', unit: 'kg', currentValue: 0, targetValue: 75, startDate: ago(10), ...over });
-  const card = (g, entries) => L.G.goalCardValues(g, [], [], entries, k => k);
-  const a = card(goal({}), [e(20, 80), e(1, 78)]);
+// 防：建目标后换了馆，新馆在建目标之前没练过 → 起点成 0，进度条一下跳到大半
+t('力量目标：分馆的器械看最近那个馆并报馆名；新馆在建目标前没练过，起点取这个馆之后最早的一场', () => {
+  const lifts = [goalLift([[30, 60, 8, 'A'], [20, 70, 8, 'A'], [6, 40, 8, 'B'], [1, 45, 8, 'B']], { machine: true })];
+  const v = viewOf(goalOf({ targetValue: 50 }), { lifts });
+  assert.equal(v.gym, 'B');
+  assert.equal(v.current, 45);
+  assert.equal(v.start, 40);
+  assert.equal(L.G.goalProgress(v.current, v.start, 50), 0.5);
+});
+t('力量目标：带号的动作按带号的数轴（辅助 −30 → −15）；找不到动作 / 没绑动作 / 残留旧类型报 missing', () => {
+  const lifts = [goalLift([[20, -30, 8], [3, -15, 8]], { signed: true })];
+  const v = viewOf(goalOf({ targetValue: 0 }), { lifts });
+  assert.equal(v.current, -15);
+  assert.equal(v.start, -30);
+  assert.equal(viewOf(goalOf({ lift: 'Q|' }), { lifts }).missing, true);
+  assert.equal(viewOf(goalOf({ lift: undefined }), { lifts }).missing, true);
+  assert.equal(viewOf(goalOf({ type: 'custom' }), { lifts }).missing, true);
+});
+t('可选的力量指标：负重动作 重量 + 估算 1RM + 次数；从没加过负重的自重动作次数排第一；带号的不给估算 1RM', () => {
+  assert.deepEqual(L.G.goalMetricsFor(goalLift([[2, 80, 5]]), ['weight', 'reps']), ['weight', 'e1rm', 'reps']);
+  assert.equal(L.G.goalMetricsFor(goalLift([[2, 0, 12]], { signed: true, loaded: false }), ['weight', 'reps'])[0], 'reps');
+  assert.deepEqual(L.G.goalMetricsFor(goalLift([[2, -20, 8]], { signed: true }), ['weight', 'reps']), ['weight', 'reps']);
+  assert.deepEqual(L.G.goalMetricsFor(goalLift([[2, 80, 5]], { rule: { tracksWeight: false, cardio: [] } }), ['duration', 'distance']), []);
+});
+// 防：达成算在最近那个馆上 → 换个馆练一次，已达成的目标又回到进行中
+t('达成：建目标之后第一次到目标值的那场；之后掉下来仍算；换了馆也不取消；建目标之前就到过的不算', () => {
+  const day = d => new Date(ago(d)).getTime();
+  const a = viewOf(goalOf({ targetValue: 90 }), { lifts: [goalLift([[20, 80, 5], [6, 90, 3], [2, 85, 8]])] });
+  assert.equal(a.achievedAt, day(6));
+  assert.equal(a.done, true);
+  const b = viewOf(goalOf({ targetValue: 70 }), { lifts: [goalLift([[8, 70, 8, 'A'], [1, 40, 8, 'B']], { machine: true })] });
+  assert.equal(b.achievedAt, day(8));
+  assert.equal(b.current, 40, '卡上的数仍是最近那个馆的');
+  const c = viewOf(goalOf({ targetValue: 80 }), { lifts: [goalLift([[20, 80, 5], [2, 75, 5]])] });
+  assert.equal(c.achievedAt, null);
+  assert.equal(c.done, false);
+});
+t('体重目标：当前值是日期最新的一次（kg）；起点取建目标之前最近的一次，之前没有取之后最早的；减重越过目标那条记达成，反弹仍算', () => {
+  const e = (d, kg) => ({ id: String(d), userId: 'u', date: ago(d), weight: kg });
+  const g = goalOf({ type: 'weight', targetValue: 75, lift: undefined, metric: undefined });
+  const a = viewOf(g, { weightEntries: [e(1, 78), e(20, 80), e(40, 85)] });
   assert.equal(a.current, 78);
-  assert.equal(L.G.goalProgress(a.current, a.start, 75), 0.4);
-  assert.equal(card(goal({ currentValue: 300 }), [e(20, 80), e(1, 78.5)]).current, 78.5, '删掉的那条留下的副本不算');
-  assert.equal(card(goal({ unit: 'lbs' }), [e(1, 80)]).current, 176.4);
-  assert.equal(card(goal({}), [e(1, 78), e(30, 90), e(5, 79)]).current, 78, '乱序也取日期最新的');
-  assert.equal(card(goal({ currentValue: 80 }), []).current, 80);
-  assert.equal(card(goal({}), []).current, null);
+  assert.equal(a.start, 80);
+  assert.equal(a.achievedAt, null);
+  assert.equal(viewOf({ ...g, startDate: ago(60) }, { weightEntries: [e(1, 78), e(40, 85)] }).start, 85);
+  const b = viewOf(g, { weightEntries: [e(20, 80), e(6, 74.8), e(1, 76)] });
+  assert.equal(b.achievedAt, new Date(ago(6)).getTime());
+  assert.equal(b.current, 76);
+  const none = viewOf(g, {});
+  assert.equal(none.current, null);
+  assert.equal(none.missing, undefined, '没记过体重不是「要重设」');
 });
-// 防 C72 / C75：编辑切类型不跟着改单位、类别、绑定；藏起来的当前值照样入库；空标题、0 目标存得进去
-t('目标规整：单位 / 类别跟类型走，绑定只留给力量，藏起来的当前值存 0，标题去空白；存得下的条件', () => {
-  const rule = { sourceType: 'workouts', calculation: 'max', exerciseName: 'S|' };
-  const norm = (g, unit = 'kg', hasWeightLog = false) => L.G.normalizeGoal(g, { unit, hasWeightLog });
-  const a = norm({ type: 'weight', category: 'frequency', unit: 'times/week', label: 'x' }, 'lbs');
-  assert.equal(a.unit, 'lbs');
-  assert.equal(a.category, 'weight');
-  const b = norm({ type: 'frequency', unit: 'kg', currentValue: 80, label: 'x' });
-  assert.equal(b.unit, 'times/week');
-  assert.equal(b.currentValue, 0);
-  const c = norm({ type: 'weight', unit: 'kg', autoUpdateRule: rule, dataSource: 'auto', label: 'x' }, 'lbs');
-  assert.equal(c.unit, 'kg', '目标跟建立时的单位');
-  assert.equal(c.autoUpdateRule, undefined);
-  assert.equal(c.dataSource, 'manual');
-  assert.equal(norm({ type: 'strength', unit: 'kg', autoUpdateRule: rule, currentValue: 80, label: 'x' }).currentValue, 0);
-  assert.equal(norm({ type: 'strength', unit: 'kg', autoUpdateRule: rule, label: 'x' }).dataSource, 'auto');
-  assert.equal(norm({ type: 'weight', unit: 'kg', currentValue: 80, label: 'x' }, 'kg', true).currentValue, 0);
-  assert.equal(norm({ type: 'weight', unit: 'kg', currentValue: 80, label: 'x' }).currentValue, 80);
-  const d = norm({ type: 'strength', unit: 'kg', title: '  卧推 100 ', label: '  卧推 100 ' });
-  assert.equal(d.title, '卧推 100');
-  assert.equal(d.label, '卧推 100');
-  for (const bad of [{ label: '  ', targetValue: 3 }, { label: 'a', targetValue: 0 }, { label: 'a', targetValue: NaN }, { label: 'a', targetValue: -5 }]) {
+// 防：cm 和 in 的记录混在一起比；只差大小写的同一项认不出来
+t('身体指标目标：只和同名（不分大小写）同单位的记录比', () => {
+  const m = (d, name, value, unit) => ({ id: name + d, userId: 'u', name, value, unit, date: ago(d) });
+  const g = goalOf({ type: 'measure', targetValue: 80, unit: 'cm', lift: undefined, metric: undefined, measure: { name: '腰围', unit: 'cm' } });
+  const rows = [m(20, '腰围', 86, 'cm'), m(4, '腰围', 82, 'cm'), m(1, '腰围', 32, 'in'), m(2, '臂围', 36, 'cm')];
+  const v = viewOf(g, { measurements: rows });
+  assert.equal(v.current, 82);
+  assert.equal(v.start, 86);
+  assert.equal(viewOf({ ...g, measure: { name: 'Waist', unit: 'cm' } }, { measurements: [m(3, 'waist', 84, 'cm')] }).current, 84);
+  assert.equal(viewOf(g, { measurements: [m(20, '腰围', 86, 'cm'), m(3, '腰围', 79.5, 'cm')] }).achievedAt, new Date(ago(3)).getTime());
+});
+// 防：只做了热身卡的那场也算一次训练
+t('频次目标：本周（周一起）练了几场，上周日那场不算；只有热身卡、只有底稿的那场不算；够数是本周达成，不记达成日期', () => {
+  // NOW 是 2026-10-21（周三）
+  const work = { id: 'e', name: 'x', sets: [{ id: 's', weight: 60, reps: 5 }] };
+  const w = (d, exercises = [work]) => ({ id: d, date: d, exercises });
+  const ws = [
+    w('2026-10-18T10:00:00'),
+    w('2026-10-19T08:00:00'),
+    w('2026-10-20T08:00:00', [{ ...work, warm: true }]),
+    w('2026-10-20T19:00:00', [{ ...work, sets: [{ id: 's', ghost: true }] }]),
+    w('2026-10-21T08:00:00'),
+    w('2026-10-21T18:00:00'),
+  ];
+  const now = new Date('2026-10-21T20:00:00');
+  assert.equal(L.G.workoutsThisWeek(ws, now), 3);
+  const v = viewOf(goalOf({ type: 'frequency', targetValue: 3, unit: 'times/week', lift: undefined, metric: undefined }), { workouts: ws, now });
+  assert.equal(v.current, 3);
+  assert.equal(v.done, true);
+  assert.equal(v.achievedAt, null);
+});
+t('目标排序：进行中的按手动顺序，不在顺序表里的按创建先后排在后面；达成过的沉到后面、新达成的在前；频次够数不沉', () => {
+  const g = (id, d) => ({ id, createdAt: ago(d) });
+  const at = { c: 5, d: 9 };
+  const r = L.G.orderGoals([g('a', 9), g('b', 8), g('c', 7), g('d', 6), g('e', 5), g('f', 4)], ['e', 'gone', 'a'], x => at[x.id] ?? null);
+  assert.deepEqual(r.active.map(x => x.id), ['e', 'a', 'b', 'f']);
+  assert.deepEqual(r.achieved.map(x => x.id), ['d', 'c']);
+});
+// 防：编辑里换了绑的动作 / 指标 / 类型，起点还按旧日期去算新动作的成绩；没绑动作、空名字、0 目标存得进去
+t('目标成形：单位标记跟类型走，无关的绑定清掉；换了绑定重设起点，只改名字和目标值不动；存得下的条件', () => {
+  const fresh = { id: 'n', userId: 'u', now: ago(0) };
+  const d = over => ({ type: 'strength', title: ' 卧推 ', target: 100, lift: 'S|', metric: 'weight', ...over });
+  const a = L.G.buildGoal(d({}), null, fresh);
+  assert.deepEqual([a.id, a.title, a.unit, a.startDate, a.lift, a.metric], ['n', '卧推', 'kg', ago(0), 'S|', 'weight']);
+  const prev = { ...a, id: 'p', startDate: ago(30), createdAt: ago(30) };
+  const b = L.G.buildGoal(d({ target: 110, title: '卧推 110' }), prev, fresh);
+  assert.deepEqual([b.id, b.startDate, b.createdAt, b.updatedAt, b.targetValue], ['p', ago(30), ago(30), ago(0), 110]);
+  assert.equal(L.G.buildGoal(d({ metric: 'reps', target: 12 }), prev, fresh).startDate, ago(0));
+  assert.equal(L.G.buildGoal(d({ metric: 'reps', target: 12 }), prev, fresh).unit, 'reps');
+  assert.equal(L.G.buildGoal(d({ lift: 'T|' }), prev, fresh).startDate, ago(0));
+  const f = L.G.buildGoal(d({ type: 'frequency', target: 4 }), prev, fresh);
+  assert.deepEqual([f.unit, f.lift, f.metric, f.startDate], ['times/week', undefined, undefined, ago(0)]);
+  const m = L.G.buildGoal(d({ type: 'measure', target: 80, measure: { name: '腰围', unit: 'cm' } }), null, fresh);
+  assert.deepEqual([m.unit, m.measure.name, m.lift], ['cm', '腰围', undefined]);
+  for (const bad of [d({ title: '  ' }), d({ target: 0 }), d({ target: null }), d({ target: -5 }), d({ lift: undefined }), d({ type: 'measure' }), d({ type: 'custom' })]) {
     assert.equal(L.G.canSaveGoal(bad), false, JSON.stringify(bad));
   }
-  assert.equal(L.G.canSaveGoal({ label: 'a', targetValue: 3 }), true);
-  assert.equal(L.G.canSaveGoal({ title: 'a', label: '', targetValue: 3 }), true, '编辑弹窗只写 title 也算');
-});
-t('频率目标：本周（周一起）练了几场，上周日那场不算', () => {
-  // NOW 是 2026-10-21（周三）
-  const w = d => ({ id: d, date: d, exercises: [] });
-  const n = L.G.workoutsThisWeek(
-    [w('2026-10-18T10:00:00'), w('2026-10-19T08:00:00'), w('2026-10-21T08:00:00'), w('2026-10-21T18:00:00')],
-    new Date('2026-10-21T20:00:00'),
-  );
-  assert.equal(n, 3);
+  assert.equal(L.G.canSaveGoal(d({})), true);
+  assert.equal(L.G.canSaveGoal(d({ target: 0 }), true), true, '带号的动作比重量：0 ＝ 自重，负数 ＝ 辅助');
+  assert.equal(L.G.canSaveGoal(d({ type: 'weight', lift: undefined })), true);
 });
 
 // ── 体重变化那一行（审查 A22）──────────────────────────────────────
@@ -1572,42 +1704,7 @@ t('填 / 改 / 清空自重：没做完、没改过的组挂的片不变、数�
   assert.equal(L.snapUntouched(out, ex, bare, -15)[4].subSets[0].weight, 30);
 });
 
-// ── 交替组改记到别的动作：剥掉原动作的「上次」参考、号按目标动作重写（审查 A7）──────────
-t('改记到别的动作：prefillRef / draftAuto 剥掉；目标不带正负时辅助的组变成 0', () => {
-  const exs = [
-    { id: 'A', name: '辅助引体', sets: [{ id: 's1', weight: 30, reps: 8, bodyweightMode: 'assisted', prefillRef: { kg: -30, unit: 'kg' }, draftAuto: true }] },
-    { id: 'B', name: '高位下拉', sets: [] },
-  ];
-  const out = L.moveSetToExercise(exs, { exId: 'A', setId: 's1' }, 'B', ex => ex.id === 'A');
-  const moved = out[1].sets[0];
-  assert.equal(out[0].sets.length, 0);
-  assert.equal(moved.prefillRef, undefined);
-  assert.equal(moved.draftAuto, undefined);
-  assert.equal(moved.weight, 0);
-  assert.equal(moved.bodyweightMode, undefined);
-});
-
-t('改记往返：辅助 20 改到不带正负的动作写 0，改回来还是辅助 20；那边改过数就不还原；入册剥掉暂存的号（审查 gap-4#4）', () => {
-  // 防的错：记错边改过去再改回来，辅助 20 变成 0（普通），号丢了
-  const signed = ex => ex.id === 'A';
-  const exs = [
-    { id: 'A', name: '辅助引体', sets: [{ id: 's1', weight: 20, reps: 8, bodyweightMode: 'assisted', subSets: [{ id: 'd1', weight: 30, reps: 5, bodyweightMode: 'assisted' }] }] },
-    { id: 'B', name: '高位下拉', sets: [] },
-  ];
-  const there = L.moveSetToExercise(exs, { exId: 'A', setId: 's1' }, 'B', signed);
-  const m = there[1].sets[0];
-  assert.deepEqual([m.weight, m.bodyweightMode, m.subSets[0].weight], [0, undefined, 0], 'A7 原规则不动');
-  const back = L.moveSetToExercise(there, { exId: 'B', setId: 's1' }, 'A', signed)[0].sets[0];
-  assert.deepEqual([back.weight, back.bodyweightMode, back.movedKg], [20, 'assisted', undefined]);
-  assert.deepEqual([back.subSets[0].weight, back.subSets[0].bodyweightMode, back.subSets[0].movedKg], [30, 'assisted', undefined], '递减档同样还原');
-  const edited = there.map(e => (e.id === 'B' ? { ...e, sets: [{ ...m, weight: 5 }] } : e));
-  const back5 = L.moveSetToExercise(edited, { exId: 'B', setId: 's1' }, 'A', signed)[0].sets[0];
-  assert.deepEqual([back5.weight, back5.bodyweightMode, back5.movedKg], [5, 'weighted', undefined], '在那边改成 5 就按 5（负重），不还原');
-  const rec = L.stripWorkbenchSet(m);
-  assert.equal(rec.movedKg, undefined);
-  assert.equal(rec.subSets[0].movedKg, undefined);
-});
-
+// ── 动作组合改记到别的动作：剥掉原动作的「上次」参考、号按目标动作重写（审查 A7）──────────
 // ── 搜索归一化（审查 C）───────────────────────────────────────────
 t('搜索：pushup / pull up / dips / rdl / ohp / bss 都找得到；中文照旧', () => {
   const e = (cn, en) => L.S.buildSearchEntry(cn, en, []);
@@ -2622,7 +2719,7 @@ t('备份解析：合法的完整快照原样通过（展开后只覆盖个别�
     }],
   };
   const snap = {
-    schemaVersion: 2, clientExportedAt: 'x', topUnknown: { a: 1 }, workouts: [w], goals: [{ id: 'g1', title: 'x' }],
+    schemaVersion: 2, clientExportedAt: 'x', topUnknown: { a: 1 }, workouts: [w], goals: [{ id: 'g1', type: 'weight', title: 'x', targetValue: 75, unit: 'kg', startDate: '2026-11-01T00:00:00.000Z', extra: 1 }],
     weightLogs: [{ id: 'b', weight: 70, date: '2026-11-01T00:00:00.000Z', unit: 'kg' }],
     customMetrics: [{ id: 'm', name: '腰围', value: 80, unit: 'cm', date: '2026-11-01T00:00:00.000Z' }],
     prs: [{ id: 'pr' }], scheduledWorkouts: [{ id: 'sc', exercises: [], bodyParts: [] }], customExerciseDefsFromDb: [],
@@ -3429,11 +3526,12 @@ t('旧稳定键规范化：并入源「S|」「S|v_a」、连环并入、手填�
   assert.equal(identity({ customs: [idDef('X', '哑铃耸肩')], overrides: {} }).canonical('name:哑铃耸肩'), 'X|');
   // 目标进度：绑「S|」= 那一组（源的标准）的最好成绩；绑一个已经不存在的键 → missing，不是 0
   const lifts = summariesOf(I, benchWs);
-  const goal = exerciseName => ({ id: 'g', type: 'strength', unit: 'kg', startDate: ago(30), currentValue: 0, targetValue: 120, autoUpdateRule: { exerciseName } });
-  const hit = L.G.goalCardValues(goal('S|'), lifts, [], [], I.canonical);
+  const goal = lift => ({ id: 'g', type: 'strength', unit: 'kg', startDate: ago(30), targetValue: 120, lift, metric: 'weight' });
+  const data = { lifts, workouts: [], weightEntries: [], measurements: [], canonical: I.canonical, now: new Date(NOW) };
+  const hit = L.G.goalView(goal('S|'), data);
   assert.equal(hit.current, 100);
   assert.equal(hit.missing, undefined);
-  const gone = L.G.goalCardValues(goal('Q|'), lifts, [], [], I.canonical);
+  const gone = L.G.goalView(goal('Q|'), data);
   assert.equal(gone.missing, true);
 });
 
@@ -3909,7 +4007,7 @@ const benchCard = (id, name, sets, extra = {}) => ({ id, name, category: 'STRENG
 const benchSet = (id, weight, reps, extra = {}) => ({ id, weight, reps, ghost: true, ...extra });
 
 // 防：底稿标记（ghost / prefillRef / draftAuto / touched / seq …）跟着计划进库、同步到别的设备，开练时被当成「已经取整过 / 已经动过」
-t('工作台 → 计划行：组上只留值，工作台标记一个不带（递减档一样）；做法没写记成标准，交替组 / 热身跟着卡走', () => {
+t('工作台 → 计划行：组上只留值，工作台标记一个不带（递减档一样）；做法没写记成标准，动作组合 / 热身跟着卡走', () => {
   const marks = { prefillRef: { kg: 60, unit: 'kg' }, draftAuto: true, touched: { weight: true }, seq: 3, added: true, want: 61, checkWeight: true, movedKg: 2 };
   const [row, warm] = L.PB.benchToPlan(
     [
@@ -3986,7 +4084,7 @@ t('有逐组目标的行开练：组数就是计划的、全是待做、id 不�
 });
 
 // 防：计划编辑沿用编辑旧训练的比较键（只看会入册的组）—— 刚加的没练过的动作只有一行空组，被当成没改，保存键灰着存不了
-t('计划改没改：加一张只有空组的卡、改标题 / 日期 / 备注、拆交替组、挪进热身都算改；底稿标记和 id 变了不算', () => {
+t('计划改没改：加一张只有空组的卡、改标题 / 日期 / 备注、拆动作组合、挪进热身都算改；底稿标记和 id 变了不算', () => {
   const w = (over = {}) => ({ id: 'plan:new', title: '', date: L.PB.planDateIso('2026-12-05'), notes: '', exercises: [], ...over });
   const k = L.PB.planBenchKey;
   const empty = benchCard('a', '新动作', [benchSet('s0', 0, 0)]);
@@ -3996,7 +4094,7 @@ t('计划改没改：加一张只有空组的卡、改标题 / 日期 / 备注�
   assert.equal(k(w({ exercises: two.map((e, i) => ({ ...e, id: `z${i}`, sets: e.sets.map(s => ({ ...s, id: 'q', prefillRef: { kg: 40, unit: 'kg' }, draftAuto: true })) })) })), base);
   for (const over of [{ title: 'x' }, { notes: 'x' }, { date: L.PB.planDateIso('2026-12-06') }]) assert.notEqual(k(w({ exercises: two, ...over })), base, JSON.stringify(over));
   assert.notEqual(k(w({ exercises: two.map(({ altGroup: _g, ...e }) => e) })), base, '拆开');
-  // 交替组只比谁和谁一组：组 id 每次铺卡都换，接回的草稿带着旧 id，不能因此一直算改过
+  // 动作组合只比谁和谁一组：组 id 每次铺卡都换，接回的草稿带着旧 id，不能因此一直算改过
   assert.equal(k(w({ exercises: two.map(e => ({ ...e, altGroup: 'other' })) })), base, '组 id 换了、分组没变');
   const four = [...two, ...two.map(e => ({ ...e, id: e.id + '2', altGroup: 'h' }))];
   assert.notEqual(k(w({ exercises: four.map(e => ({ ...e, altGroup: 'g' })) })), k(w({ exercises: four })), '两组并成一组');
@@ -4037,7 +4135,7 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
   assert.deepEqual([tpl.status, tpl.date, tpl.title, tpl.notes, tpl.linkedWorkoutId], ['template', '', '腿日', undefined, undefined]);
 });
 
-// ── 交替组清单（utils/altCombos，2026-12-05）─────────
+// ── 动作组合清单（utils/altCombos，2026-12-05）─────────
 {
   const id = n => n;
   const vid = e => e.variantId;
@@ -4047,7 +4145,7 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
   const done = (wid, at, exercises) => ({ id: wid, date: at, finishedAt: at, status: 'completed', exercises });
   const ms = s => Date.parse(s);
 
-  t('交替组清单 · 收录：已结束的训练里做完的交替组进清单，跑两遍第二遍没变化；删过的不被更早的训练带回，之后又这样练了一次才回来', () => {
+  t('动作组合清单 · 收录：已结束的训练里做完的动作组合进清单，跑两遍第二遍没变化；删过的不被更早的训练带回，之后又这样练了一次才回来', () => {
     // 防的错：每次列表变化都重写清单（和自己的写入打转）；清单里删掉的下次启动又从历史里冒出来
     const w1 = done('w1', '2026-11-01T10:00:00Z', [
       card('卧推', 'g'), card('飞鸟', 'g'), card('深蹲', 'solo'),
@@ -4066,7 +4164,7 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
     assert.deepEqual(back[sig], { members: [{ name: '飞鸟' }, { name: '卧推' }], at: ms('2026-11-03T10:00:00Z') }, '之后又这样练了一次：回来，先后按这一次');
   });
 
-  t('交替组清单 · 成员：同名的带做法（左右分记），不同名的不带；铺给选动作的样子接得上点行连带搭档', () => {
+  t('动作组合清单 · 成员：同名的带做法（左右分记），不同名的不带；铺给选动作的样子接得上点行连带搭档', () => {
     // 防的错：「宽握卧推 ⇄ 飞鸟」和「卧推 ⇄ 飞鸟」存成两条；「左 ⇄ 右」存下来塌成一个成员、连带进来变成「左 ⇄ 左」
     const lr = done('lr', '2026-11-01T10:00:00Z', [
       card('哑铃弯举', 'g', { id: 'L', variantId: 'vl', variantName: '左' }),
@@ -4081,7 +4179,7 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
         [{ name: '哑铃弯举', variantId: 'vl', variantName: '左' }, { name: '哑铃弯举', variantId: 'vr', variantName: '右' }],
       ],
     );
-    const by = L.AC.altCombosFromList(list, id, lbl, vid);
+    const by = L.AC.altCombosFromItems(L.AC.comboItems([], list, id, vid), lbl);
     assert.deepEqual(by.get('卧推').map(c => c.mates), [['飞鸟']]);
     assert.deepEqual(by.get('飞鸟').map(c => c.mates), [['卧推']]);
     assert.deepEqual(by.get('哑铃弯举').map(c => c.mates), [['哑铃弯举（右）']], '同名组在这个名字下只列一次');
@@ -4090,11 +4188,11 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
     assert.deepEqual(slots.map(s => [s.member.variantId, s.self, s.byVariant]), [['vl', false, true], ['vr', true, true]], '点「右」占右的位置，搭档是「左」');
     // 最近的在前：第 0 种是点行连带的那一种
     const older = done('old', '2026-10-01T10:00:00Z', [card('卧推', 'g'), card('划船', 'g')]);
-    const two = L.AC.altCombosFromList(L.AC.collectAltCombos(list, [older], id, vid), id, lbl, vid);
+    const two = L.AC.altCombosFromItems(L.AC.comboItems([], L.AC.collectAltCombos(list, [older], id, vid), id, vid), lbl);
     assert.deepEqual(two.get('卧推').map(c => c.mates), [['飞鸟'], ['划船']]);
   });
 
-  t('交替组清单 · 手改和撤销：改成员＝旧签名留成删除、新签名写进去，只调先后原地换；撤销写回旧样子后变了的条目时刻改成现在、被写没的补一条删除', () => {
+  t('动作组合清单 · 手改和撤销：改成员＝旧签名留成删除、新签名写进去，只调先后原地换；撤销写回旧样子后变了的条目时刻改成现在、被写没的补一条删除', () => {
     // 防的错：改了成员旧的那条还在（下次从历史又收一遍变成两条）；撤销之后服务器上较新的条目在下次拉取把撤销盖回去
     const A = { name: '卧推' }, B = { name: '飞鸟' }, C = { name: '划船' };
     const l0 = L.AC.putAltCombo({}, null, [A, B], 100);
@@ -4105,7 +4203,7 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
     // 防的错：起了名的组结束后清单里没名字，下次整组带进来又是没名字的十几个动作
     const named = L.AC.collectAltCombos({}, [done('wn', '2026-11-02T10:00:00Z', [card('卧推', 'g', { altName: '推胸组' }), card('飞鸟', 'g', { altName: '推胸组' })])], id, vid);
     assert.equal(Object.values(named)[0].name, '推胸组');
-    assert.deepEqual(L.AC.altCombosFromList(named, id, lbl, vid).get('卧推')[0].workout.exercises.map(e => e.altName), ['推胸组', '推胸组']);
+    assert.deepEqual(L.AC.altCombosFromItems(L.AC.comboItems([], named, id, vid), lbl).get('卧推')[0].workout.exercises.map(e => e.altName), ['推胸组', '推胸组']);
     // 防的错：之后照旧模板 / 复制旧训练练了一场（组上没名字），清单里起的名字被抹掉
     const plain = L.AC.collectAltCombos(named, [done('wp', '2026-11-05T10:00:00Z', [card('飞鸟', 'g'), card('卧推', 'g')])], id, vid);
     assert.deepEqual(Object.values(plain)[0], { members: [B, A], at: ms('2026-11-05T10:00:00Z'), name: '推胸组' }, '没带名字的训练：先后跟这一场，名字留着');
@@ -4125,7 +4223,7 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
     assert.equal(L.AC.restampAltCombos(had, L.AC.collectAltCombos({}, [w], id, vid), 999), null);
   });
 
-  t('交替组清单 · 动作改了名：旧条目和新收录的落到同一个搭配上，只列较新的那条；较新的是删除就不列', () => {
+  t('动作组合清单 · 动作改了名：旧条目和新收录的落到同一个搭配上，只列较新的那条；较新的是删除就不列', () => {
     // 防的错：改名后同一个搭配在管理页和选动作弹层里各出现两次
     const renamed = n => (n === '平板卧推' ? '卧推' : n);
     const oldE = L.AC.putAltCombo({}, null, [{ name: '平板卧推' }, { name: '飞鸟' }], 100);
@@ -4135,7 +4233,7 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
     assert.deepEqual(L.AC.liveAltCombos(L.AC.dropAltCombo(both, newSig, 300), renamed, vid), []);
   });
 
-  t('交替组清单 · 改过名的组调先后：还在，先后换了；撤销再重做也还在', () => {
+  t('动作组合清单 · 改过名的组调先后：还在，先后换了；撤销再重做也还在', () => {
     // 防的错：清单的键是存下时的名字，改名后调先后＝旧键写成删除、新键写进去，两条同一个时刻，按现名重认时删除那条赢，整组消失
     //（没练过的手建组从历史里收不回来）。撤销 / 重做重打时刻也是两条同一刻
     const renamed = n => (n === '卧推' ? '平板卧推' : n);
@@ -4149,7 +4247,7 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
     assert.deepEqual(live(L.AC.restampAltCombos(undone, moved, 400)), [['飞鸟', '平板卧推']], '重做');
   });
 
-  t('交替组清单 · 成员并进了另一个成员当做法：旧条目按「同名带做法」重认，和重新收录的是同一条；并入前删掉的不复活', () => {
+  t('动作组合清单 · 成员并进了另一个成员当做法：旧条目按「同名带做法」重认，和重新收录的是同一条；并入前删掉的不复活', () => {
     // 防的错：旧条目只换名字，变成「A ⇄ A」的幽灵条（点它连带出两张标准做法的 A），和重新收录的「A ⇄ A（B）」并排；
     // 删除留在旧签名上，压不住重新收录的那条
     const merged = n => (n === '窄握卧推' ? '卧推' : n);
@@ -4166,7 +4264,36 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
     assert.equal(L.AC.putAltCombo(hand, Object.keys(hand)[0], [{ name: '卧推' }], 999), hand, '不够两个成员不写');
   });
 
-  t('交替组清单 · 收录出来的条目读首选项那一层都认：脏的训练行（名字是空白、做法 id 不是字符串）不收', () => {
+  t('动作组合 · 存着的一份和清单合成一个列表：照它练出来的不另列，时刻算它的最近；删掉它，照它练过的不再冒出来', () => {
+    // 防的错：从一个组合开练、少做了一个动作，列表里多出一条同名的；删掉组合后历史里那几场马上又被收录回来
+    const row = (name, extra = {}) => ({ id: name, name, category: 'STRENGTH', variantId: '', ...extra });
+    const tpl = { id: 't1', title: '练腿日', status: 'template', date: '', exercises: [row('慢跑', { warm: true }), row('深蹲'), row('腿举'), row('腿弯举')], updatedAt: '2026-11-01T00:00:00Z' };
+    const A = { name: '深蹲' }, B = { name: '腿举' }, C = { name: '腿弯举' }, D = { name: '卧推' }, E = { name: '飞鸟' };
+    let list = L.AC.putAltCombo({}, null, [A, B, C], ms('2026-11-05T00:00:00Z'), '练腿日');
+    list = L.AC.putAltCombo(list, null, [A, B], ms('2026-11-08T00:00:00Z'), '练腿日');
+    list = L.AC.putAltCombo(list, null, [D, E], ms('2026-11-03T00:00:00Z'));
+    const items = L.AC.comboItems([tpl], list, id, vid);
+    assert.deepEqual(items.map(x => [x.tpl?.id ?? 'loose', x.entry.members.map(m => m.name).join('+')]), [['t1', '深蹲+腿举+腿弯举'], ['loose', '卧推+飞鸟']], '热身不算成员；同签名、同名的清单条目不另列');
+    assert.equal(items[0].entry.at, ms('2026-11-08T00:00:00Z'), '最近＝照它练的最后一次');
+    assert.deepEqual([...L.AC.altCombosFromItems(items, lbl).keys()].sort(), ['卧推', '深蹲', '腿举', '腿弯举', '飞鸟'].sort(), '选动作时两种来源都能连带');
+    const hidden = L.AC.hideAltCombosOf(list, items[0].entry.members, '练腿日', ms('2026-11-09T00:00:00Z'));
+    assert.deepEqual(L.AC.comboItems([], hidden, id, vid).map(x => x.entry.members.map(m => m.name).join('+')), ['卧推+飞鸟'], '删掉之后同签名、同名的都不列');
+    const old = done('w', '2026-11-06T10:00:00Z', [card('深蹲', 'g'), card('腿举', 'g'), card('腿弯举', 'g')]);
+    assert.equal(L.AC.collectAltCombos(hidden, [old], id, vid), null, '更早照它练的那场带不回来');
+    assert.equal(L.AC.comboItems([], L.AC.hideAltCombosOf({}, [A, B, C], undefined, 5), id, vid).length, 0, '清单里本来没有这条也压得住');
+    assert.equal(L.AC.altCombosFromItems(L.AC.comboItems([{ ...tpl, exercises: [row('深蹲')] }], {}, id, vid), lbl).size, 0, '只有一个动作的没有可连带的');
+  });
+
+  t('动作组合 · 带进训练时不算热身的成员框成一个组、组名是它的名字；存的那一份里不分组', () => {
+    // 防的错：从组合开练出来是一张张散卡（或者把热身也框进去）；旧模板里嵌着的小组各自成框
+    const rows = [{ id: 'a', name: '慢跑', warm: true }, { id: 'b', name: '深蹲', altGroup: 'old', altName: '旧' }, { id: 'c', name: '腿举', altGroup: 'old', altName: '旧' }, { id: 'd', name: '腿弯举' }];
+    const framed = L.PB.comboRows({ id: 't1', title: ' 练腿日 ', exercises: rows });
+    assert.deepEqual(framed.map(r => [r.name, r.altGroup ?? '', r.altName ?? '']), [['慢跑', '', ''], ['深蹲', 't1', '练腿日'], ['腿举', 't1', '练腿日'], ['腿弯举', 't1', '练腿日']]);
+    assert.deepEqual(L.PB.comboRows({ id: 't2', exercises: rows.slice(0, 2) }).map(r => r.altGroup ?? ''), ['', ''], '只有一个成员不成框');
+    assert.deepEqual(L.PB.looseRows(rows).map(r => 'altGroup' in r || 'altName' in r), [false, false, false, false]);
+  });
+
+  t('动作组合清单 · 收录出来的条目读首选项那一层都认：脏的训练行（名字是空白、做法 id 不是字符串）不收', () => {
     // 防的错：写进去的条目读的时候被丢掉，收录每次都当它是新的 —— 写、重读、再写，一直转，推送也一直被往后推
     const dirty = done('d', '2026-11-01T10:00:00Z', [
       card('  ', 'g'), card('飞鸟', 'g'),

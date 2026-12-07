@@ -674,37 +674,6 @@
 .ledger-row:has(.ref-tag) { padding-top: 4px; padding-bottom: 12px; }
 /* 子行同理：44 → 48，多出的 4px 全在下面 */
 .ledger-subrow:has(.ref-tag) { min-height: 48px; padding-bottom: 4px; }
-/* 交替组的动作简称：叠在组号上方一行小字（两个字 / 五个字母，memberAbbrs 保证不更长）。点它开这个动作的面板，长按拖这个动作 */
-.set-badge {
-  display: block;
-  margin-bottom: 2px;
-  font: 600 var(--fs-micro)/1.3 'Noto Sans SC', system-ui, sans-serif;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-/* 交替组的组号只有 30px：点的范围往左右、往下补到约 44×37（审查 F9），样子不变。
-   不往上扩 —— 正上方 2px 就是简称按钮（点它开动作面板），盖住它就点不到了 */
-/* 写动作全名的排法（交替卡 long）：不限在首列宽里，往右伸到格子上方；压在格子上面那一条归它，点得到 */
-.set-badge.is-full {
-  align-self: flex-start;
-  position: relative;
-  z-index: 1;
-  max-width: calc(100vw - 64px);
-  /* 名字会伸到重量数字的正上方：多让 12px（行高 +12），和大号数字的字顶不贴着 */
-  margin-bottom: 14px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: var(--fs-label);
-  color: var(--text-primary);
-}
-.set-badge + .set-num::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: -7px;
-  left: -7px;
-  right: -7px;
-}
 .pb-tag {
   position: absolute;
   top: 3px;

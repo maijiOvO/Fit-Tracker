@@ -35,8 +35,8 @@ const PlanRowList: React.FC<Props> = ({ rows, lang, unit }) => {
           <li key={ex.id} className="border border-divider rounded-chip px-3 py-2">
             <div className="flex items-center justify-between gap-2 text-small">
               <span className="text-primary truncate">
-                {/* 交替组的成员前面带 ⇄；做法标签在名字左边 */}
-                {ex.altGroup && <span className="text-tertiary">⇄ </span>}
+                {/* 动作组合的成员前面带 ⇄；做法标签在名字左边 */}
+                {ex.altGroup && <span className="text-tertiary">+ </span>}
                 {variantTag(ex) && <span className="variant-tag">{variantTag(ex)}</span>}
                 {resolveName(ex.name)}
               </span>

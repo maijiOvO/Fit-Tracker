@@ -4,8 +4,8 @@
  * 改完把没做完、没改过的组吸到新刻度上：口径同换馆（reRoundPending，gym 传 null），没动过的底稿从上一次的原值重算，来回切不漂；
  * 同馆同片原样抄来的底稿也吸过去，之后不再回原数（prefillRef.keep 记成 false）；
  * 只有平移器械自重从当前值走（snapUntouched）。
- * 2026-11-02 从 ExerciseCard 抽出来：交替组卡没有重量大图，以前只能先拆开再设（动作设置改版时记下的复议条件）。
- * 单卡传大图的 slot / onOpen 拼成 MachineCtl 给 LoadHero；交替卡只把 MachineFace portal 进动作设置弹窗。
+ * 2026-11-02 从 ExerciseCard 抽出来：动作组合卡没有重量大图，以前只能先拆开再设（动作设置改版时记下的复议条件）。
+ * 单卡传大图的 slot / onOpen 拼成 MachineCtl 给 LoadHero；动作组合只把 MachineFace portal 进动作设置弹窗。
  */
 import { useEffect, useRef } from 'react';
 import { KG_TO_LBS } from '../constants';
@@ -21,8 +21,8 @@ import type { MachineCtl } from '../components/PlateGlyph';
 
 /** 以前按动作单独设的那份，在台子列表里占的位置（不是存下来的 id） */
 export const OWN_RIG = '~own';
-/** 还没存过台时那枚另一种单位的候选（点了才存，见 altSpec）；交替卡据此判「有没有存过台」 */
-export const ALT_RIG = '~alt';
+/** 还没存过台时那枚另一种单位的候选（点了才存，见 altSpec）；动作组合据此判「有没有存过台」 */
+const ALT_RIG = '~alt';
 
 /** 重新取整前后重量一样（reRoundPending 对没变的组也给新对象）：一样就不写，免得白推一次更新 */
 function sameLoads(a: SetLog[], b: SetLog[]): boolean {

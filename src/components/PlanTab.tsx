@@ -1,18 +1,17 @@
 /**
- * 训练计划 Tab —— 顶部标签在「日程」「模板」「交替组」「目标」之间切换
+ * 训练计划 Tab —— 顶部标签在「日程」「动作组合」「目标」之间切换
  */
 import React, { useEffect, useState } from 'react';
-import { ArrowLeftRight, Calendar, ClipboardList, Target, type LucideIcon } from 'lucide-react';
-import { Goal, Language, ScheduledWorkout } from '../../types';
+import { Calendar, ClipboardList, Target, type LucideIcon } from 'lucide-react';
+import { Language, ScheduledWorkout } from '../../types';
 import { translations } from '../../translations';
-import GoalsTab from './GoalsTab';
+import { GoalsTab } from './GoalsTab';
 import ScheduleView from './ScheduleView';
-import TemplatesView from './TemplatesView';
-import AltCombosView, { type AltPickerHost } from './AltCombosView';
+import AltCombosView from './AltCombosView';
 import { storage } from '../../services/appStorage';
 import type { PlanEntry } from '../utils/planBench';
 
-const SUB_VIEWS = ['schedule', 'templates', 'combos', 'goals'] as const;
+const SUB_VIEWS = ['schedule', 'combos', 'goals'] as const;
 type PlanSubView = (typeof SUB_VIEWS)[number];
 
 const STORAGE_KEY = 'fitlog_plan_subview';
@@ -20,32 +19,26 @@ const STORAGE_KEY = 'fitlog_plan_subview';
 interface PlanTabProps {
   lang: Language;
   unit: 'kg' | 'lbs';
-  onAddGoal: () => void;
-  onEditGoal: (goal: Goal) => void;
-  /** 从计划或模板开练 */
+  /** 从计划或动作组合开练 */
   onStartScheduledSession: (scheduleId: string) => void;
-  /** 排计划 / 模板：打开训练页的计划模式（新建传 null 和选中的那天；entry 见 utils/planBench.PlanEntry） */
+  /** 排计划 / 动作组合：打开训练页的计划模式（新建传 null 和选中的那天；entry 见 utils/planBench.PlanEntry） */
   onEditPlan: (schedule: ScheduledWorkout | null, date: string, entry?: PlanEntry) => void;
-  /** 把一份计划存为模板 */
+  /** 把一份计划存为动作组合 */
   onSavePlanAsTemplate: (plan: ScheduledWorkout) => void;
-  /** 交替组子页的选动作弹层要开的 App 层弹窗 */
-  altPickerHost: AltPickerHost;
 }
 
 const PlanTab: React.FC<PlanTabProps> = ({
   lang,
   unit,
-  onAddGoal,
-  onEditGoal,
   onStartScheduledSession,
   onEditPlan,
   onSavePlanAsTemplate,
-  altPickerHost,
 }) => {
   const isCn = lang === Language.CN;
   const [subView, setSubView] = useState<PlanSubView>(() => {
     const v = storage.getItem(STORAGE_KEY);
-    return SUB_VIEWS.find(s => s === v) ?? 'schedule';
+    // 'templates'：原来的「模板」子页，并进了动作组合
+    return v === 'templates' ? 'combos' : (SUB_VIEWS.find(s => s === v) ?? 'schedule');
   });
 
   useEffect(() => {
@@ -54,8 +47,7 @@ const PlanTab: React.FC<PlanTabProps> = ({
 
   const tabs: { id: PlanSubView; icon: LucideIcon; label: string }[] = [
     { id: 'schedule', icon: Calendar, label: translations.schedule[lang] },
-    { id: 'templates', icon: ClipboardList, label: isCn ? '模板' : 'Templates' },
-    { id: 'combos', icon: ArrowLeftRight, label: isCn ? '交替组' : 'Alt groups' },
+    { id: 'combos', icon: ClipboardList, label: isCn ? '动作组合' : 'Combos' },
     { id: 'goals', icon: Target, label: translations.goals[lang] },
   ];
 
@@ -96,12 +88,10 @@ const PlanTab: React.FC<PlanTabProps> = ({
           onEditPlan={onEditPlan}
           onSaveAsTemplate={onSavePlanAsTemplate}
         />
-      ) : subView === 'templates' ? (
-        <TemplatesView lang={lang} unit={unit} onStart={onStartScheduledSession} onEditPlan={onEditPlan} />
       ) : subView === 'combos' ? (
-        <AltCombosView lang={lang} pickerHost={altPickerHost} />
+        <AltCombosView lang={lang} unit={unit} onStart={onStartScheduledSession} onEditPlan={onEditPlan} />
       ) : (
-        <GoalsTab lang={lang} onAddGoal={onAddGoal} onEditGoal={onEditGoal} />
+        <GoalsTab lang={lang} />
       )}
     </div>
   );

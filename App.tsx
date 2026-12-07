@@ -29,7 +29,7 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 
-import { Exercise, ExerciseDefinition, Goal, Language, type WorkoutSession } from './types';
+import { Exercise, ExerciseDefinition, Language, type WorkoutSession } from './types';
 import { defaultProfile, type GymProfile } from './src/utils/loadable';
 import { prefillSourceLookup, type LastHit } from './src/utils/prefillSource';
 import { translations } from './translations';
@@ -38,7 +38,6 @@ import { isRemoteConfigured, readPrefsFromLocalStorage } from './services/fitlog
 import { switchDataEnv } from './services/fitlogRemoteSync';
 import { scheduleDebouncedFitlogPush } from './services/fitlogSyncScheduler';
 import { recordTombstone } from './services/fitlogTombstones';
-import { FITLOG_SOLO_USER_ID } from './services/fitlogSolo';
 
 import {
   BODY_PARTS,
@@ -59,7 +58,8 @@ import { bodyPartTagFor } from './src/components/BodyPartPicker';
 import { NewWorkoutTab } from './src/components/NewWorkoutTab';
 import { DateTimePicker } from './src/components/DateTimePicker';
 import type { NewExercisePreset } from './src/components/ExercisePickerSheet';
-import type { AltPickerHost } from './src/components/AltCombosView';
+import { SaveComboPanel } from './src/components/SaveComboPanel';
+import type { ComboDraft } from './src/utils/planBench';
 import { AppHeader } from './src/components/AppHeader';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { undoLabelOf, useUndoGestures } from './src/hooks/useUndoGestures';
@@ -69,9 +69,7 @@ import { useGlobalUndoHost } from './src/hooks/useGlobalUndo';
 import { undoJournal } from './services/undoJournal';
 import {
   AddCustomExerciseModal,
-  AddGoalModal,
   DurationPickerModal,
-  EditGoalModal,
   GymPickerModal,
   MeasurementModal,
   MetricSettingsModal,
@@ -95,7 +93,6 @@ import {
   WorkoutProvider,
   useAvatar,
   useExercisePrefs,
-  useGoalsContext,
   useScheduleContext,
   useUiOverlay,
   useUserSettingsContext,
@@ -103,7 +100,6 @@ import {
 } from './src/contexts';
 import { WORKOUTS_SETTLED_EVENT, type SettledLink } from './src/contexts/WorkoutContext';
 import { pruneDraftToMetrics } from './src/utils/setValues';
-import { canSaveGoal, normalizeGoal } from './src/utils/goalProgress';
 
 import { useKeyboardScroll } from './src/hooks/useKeyboardScroll';
 import { useTheme } from './src/hooks/useTheme';
@@ -130,8 +126,6 @@ import { handleHardwareBack } from './src/hooks/useBackClose';
 import { plural } from './src/utils/format';
 
 const NO_ADDED_COUNTS: Record<string, number> = Object.create(null);
-/** 新建目标表单的初值：保存成功后复位到这里（取消保留草稿） */
-const GOAL_DRAFT_INIT: Partial<Goal> = { type: 'weight', targetValue: 0, currentValue: 0, label: '' };
 const LibrarySheet = lazy(() =>
   import('./src/components/ExercisePickerSheet').then(m => ({ default: m.ExercisePickerSheet })),
 );
@@ -169,7 +163,6 @@ const AppWithAuthShell: React.FC = () => {
   const workoutCtx = useWorkoutContext();
   const scheduleCtx = useScheduleContext();
   const settingsCtx = useUserSettingsContext();
-  const goalsCtx = useGoalsContext();
   const prefs = useExercisePrefs();
 
   const lang = settingsCtx.lang;
@@ -234,7 +227,7 @@ const AppWithAuthShell: React.FC = () => {
   const [pickerSheetOpen, setPickerSheetOpen] = useState(false);
   /** 这次打开弹层要停在的部位栏（选了部位印才有；其余入口一律 null = 沿用筛选记忆） */
   const [pickerFocusPart, setPickerFocusPart] = useState<string | null>(null);
-  /** 这次弹层是从交替组「添加动作」打开的：选的动作加进这个组 */
+  /** 这次弹层是从动作组合「添加动作」打开的：选的动作加进这个组 */
   const [pickerTargetGroup, setPickerTargetGroup] = useState<string | null>(null);
   /** FAB 印谱开练时先存在这里，等进页后 pendingScrollToPicker 那一拍打开弹层时再交出去 */
   const pendingFocusPartRef = useRef<string | null>(null);
@@ -277,6 +270,8 @@ const AppWithAuthShell: React.FC = () => {
   /** 动作设置弹窗里「在 X 的这一台」的挂载点（卡片把这台器械的设置 portal 进去） */
   const [metricGymSlot, setMetricGymSlot] = useState<HTMLElement | null>(null);
   const [noteModalData, setNoteModalData] = useState<NoteModalData | null>(null);
+  /** 「存为动作组合」的确认面板开着：要存的那一份的底（挑哪些动作、叫什么在面板里定） */
+  const [comboDraft, setComboDraft] = useState<ComboDraft | null>(null);
 
   // ============== 单组时长 / 单条动作时间 弹窗 ==============
   const [showTimePicker, setShowTimePicker] = useState<{
@@ -310,14 +305,6 @@ const AppWithAuthShell: React.FC = () => {
     );
   const gymOptions = useMemo(() => listGyms(workouts), [workouts]);
 
-  // ============== 目标弹窗 ==============
-  const [showGoalModal, setShowGoalModal] = useState(false);
-  const [newGoal, setNewGoal] = useState<Partial<Goal>>(GOAL_DRAFT_INIT);
-  /** 目标正在存：连点 / 退场中再点「确定」不再多存一条（审查 C74）。只在 finally 里放开 */
-  const goalSavingRef = useRef(false);
-  const [showEditGoalModal, setShowEditGoalModal] = useState(false);
-  const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
-
   // ============== 业务 hooks ==============
   const { syncStatus, setSyncStatus, lastSyncedAt, pushState, performFullSync, loadLocalData, whenBooted } =
     useFitlogSync();
@@ -344,6 +331,7 @@ const AppWithAuthShell: React.FC = () => {
     handleStartScheduledSession: prepareScheduledSession,
     enterPlanEditing,
     discardPlanEditing,
+    comboDraftOf,
     saveAsTemplate,
     planMode,
     templateMode,
@@ -568,7 +556,7 @@ const AppWithAuthShell: React.FC = () => {
   useEffect(() => {
     if (activeTab === 'new' && pendingScrollToPicker) {
       const timer = setTimeout(() => {
-        // 打开就要复位交替组目标和这次的添加数，同 handlePickerSheetOpenChange
+        // 打开就要复位动作组合目标和这次的添加数，同 handlePickerSheetOpenChange
         setPickerTargetGroup(null);
         setSheetSessionAdded(0);
         lastAddedExerciseIdRef.current = null;
@@ -720,7 +708,7 @@ const AppWithAuthShell: React.FC = () => {
       onDeleteWorkout: handleDeleteWorkout,
       onMergeIntoPrevious: handleMergeIntoPrevious,
       onCopyWorkoutToToday: handleCopyWorkoutToToday,
-      onSaveWorkoutAsTemplate: (workoutId: string) => saveAsTemplate({ workoutId }),
+      onSaveWorkoutAsTemplate: (workoutId: string) => setComboDraft(comboDraftOf({ workoutId })),
       onDeleteExerciseRecord: handleDeleteExerciseRecord,
       onDeleteWeightEntry: handleDeleteWeightEntry,
       onLogWeight: () => {
@@ -736,7 +724,7 @@ const AppWithAuthShell: React.FC = () => {
       handleDeleteWorkout,
       handleMergeIntoPrevious,
       handleCopyWorkoutToToday,
-      saveAsTemplate,
+      comboDraftOf,
       handleStartScheduledSession,
       handleDeleteExerciseRecord,
       handleDeleteWeightEntry,
@@ -785,61 +773,6 @@ const AppWithAuthShell: React.FC = () => {
   const handleUnitToggle = useCallback(() => {
     switchUnit(unit === 'kg' ? 'lbs' : 'kg');
   }, [switchUnit, unit]);
-
-  // ============== 目标的增 / 改 ==============
-  const hasWeightLog = settingsCtx.weightEntries.length > 0;
-  const handleAddGoal = useCallback(async () => {
-    if (!canSaveGoal(newGoal) || goalSavingRef.current) return;
-    goalSavingRef.current = true;
-    try {
-      const now = new Date().toISOString();
-      const goal = normalizeGoal<Goal>(
-        {
-          id: Date.now().toString(),
-          userId: FITLOG_SOLO_USER_ID,
-          type: newGoal.type!,
-          category: newGoal.type as string,
-          title: newGoal.label!,
-          targetValue: newGoal.targetValue!,
-          currentValue: newGoal.currentValue || 0,
-          unit,
-          startDate: now,
-          // 单位、类别、dataSource、藏起来的当前值都交给 normalizeGoal 按类型定（和编辑共用一份规则）
-          dataSource: 'manual',
-          autoUpdateRule: newGoal.autoUpdateRule,
-          createdAt: now,
-          updatedAt: now,
-          label: newGoal.label!,
-        },
-        { unit, hasWeightLog },
-      );
-      // 只写这一行（原来存完整表重读、连训练也重读一遍，进行中的窗口拉得很长）
-      await goalsCtx.addGoal(goal);
-      setNewGoal(GOAL_DRAFT_INIT);
-      setShowGoalModal(false);
-    } finally {
-      goalSavingRef.current = false;
-    }
-  }, [goalsCtx, hasWeightLog, newGoal, unit]);
-
-  const handleSaveEditedGoal = useCallback(async () => {
-    if (!editingGoal || !canSaveGoal(editingGoal) || goalSavingRef.current) return;
-    goalSavingRef.current = true;
-    try {
-      await goalsCtx.updateGoal({
-        ...normalizeGoal(editingGoal, { unit, hasWeightLog }),
-        updatedAt: new Date().toISOString(),
-      });
-      setShowEditGoalModal(false);
-    } finally {
-      goalSavingRef.current = false;
-    }
-  }, [editingGoal, goalsCtx, hasWeightLog, unit]);
-
-  const handleCancelEditGoal = () => {
-    setEditingGoal(null);
-    setShowEditGoalModal(false);
-  };
 
   // ============== 动作设置：记录项恢复默认 ==============
   const handleResetMetricsToDefault = useCallback(async () => {
@@ -999,7 +932,7 @@ const AppWithAuthShell: React.FC = () => {
       const newId = addExerciseToWorkout(ex, {
         altGroup: pickerTargetGroup,
         variantId,
-        // 往交替组里加的跟着那个组所在的区
+        // 往动作组合里加的跟着那个组所在的区
         warm: warm && !pickerTargetGroup,
         altFrom,
         onCreated: (ids, partners) => {
@@ -1010,7 +943,7 @@ const AppWithAuthShell: React.FC = () => {
       lastAddedExerciseIdRef.current = newId;
       if (partnerNames.length && !altFrom) {
         // 上次是交替做的：搭档连带进来了，说一声（不要的在卡上删）；在菜单里自己点的组不用说
-        toast(isCn ? `已连带加入 ${partnerNames.join('、')}（上次交替做的）` : `Also added ${partnerNames.join(', ')} (alternated last time)`, 'info');
+        toast(isCn ? `已连带加入 ${partnerNames.join('、')}（同一个组合里的）` : `Also added ${partnerNames.join(', ')} (same combo)`, 'info');
       }
       if (created) setSheetSessionAdded(n => n + 1);
     },
@@ -1054,7 +987,7 @@ const AppWithAuthShell: React.FC = () => {
     const names = (currentWorkout.exercises ?? [])
       .filter(e => e.altGroup === pickerTargetGroup)
       .map(e => prefs.resolveName(e.name));
-    return names.length ? names.join(' ⇄ ') : null;
+    return names.length ? names.join(' + ') : null;
   }, [currentWorkout.exercises, pickerTargetGroup, prefs.resolveName]);
 
   /** 新建 / 恢复出来的动作：从动作库（整理态）建的只进库，否则加进工作台上这一场（排计划时就是进计划） */
@@ -1062,7 +995,7 @@ const AppWithAuthShell: React.FC = () => {
     const target = createdExerciseTargetRef.current;
     createdExerciseTargetRef.current = null;
     if (target === 'library') return;
-    // 从交替组「添加动作」弹层里新建 / 按名恢复的，照样进这个组（上架审查 C101）；弹层关着时 pickerTargetGroup 可能是上一次的残留
+    // 从动作组合「添加动作」弹层里新建 / 按名恢复的，照样进这个组（上架审查 C101）；弹层关着时 pickerTargetGroup 可能是上一次的残留
     const altGroup = pickerSheetOpen ? pickerTargetGroup : null;
     // 热身栏里新建的直接进热身区（同从热身栏点现成的动作）
     const newId = addExerciseToWorkout(ex, { altGroup, warm: newExerciseWarm && !altGroup });
@@ -1105,13 +1038,13 @@ const AppWithAuthShell: React.FC = () => {
     [],
   );
 
-  /** 不加进训练的选动作弹层（动作库、计划页的交替组）共用的弹窗接线：新建的动作只进动作库 */
-  const altPickerHost = useMemo<AltPickerHost>(
+  /** 动作库的选动作弹层（不加进训练）要开的弹窗：新建的动作只进动作库 */
+  const libraryPickerHost = useMemo(
     () => ({
-      onCreateCustomExercise: (name, preset) => openCreateCustomExerciseModal(name, 'library', preset),
-      onDeleteExercise: id => prefs.deleteLibraryExercise(id),
-      onOpenNote: name => setNoteModalData({ name, note: prefs.exerciseNotes[name] || '' }),
-      onOpenMetrics: name => setShowMetricModal({ name }),
+      onCreateCustomExercise: (name?: string, preset?: NewExercisePreset) => openCreateCustomExerciseModal(name, 'library', preset),
+      onDeleteExercise: (id: string) => prefs.deleteLibraryExercise(id),
+      onOpenNote: (name: string) => setNoteModalData({ name, note: prefs.exerciseNotes[name] || '' }),
+      onOpenMetrics: (name: string) => setShowMetricModal({ name }),
     }),
     [openCreateCustomExerciseModal, prefs],
   );
@@ -1292,24 +1225,6 @@ const AppWithAuthShell: React.FC = () => {
         }}
       />
 
-      <AddGoalModal
-        open={showGoalModal}
-        lang={lang}
-        newGoal={newGoal}
-        setNewGoal={setNewGoal}
-        onClose={() => setShowGoalModal(false)}
-        onConfirm={handleAddGoal}
-      />
-
-      <EditGoalModal
-        open={showEditGoalModal}
-        lang={lang}
-        editingGoal={editingGoal}
-        setEditingGoal={setEditingGoal}
-        onCancel={handleCancelEditGoal}
-        onSave={handleSaveEditedGoal}
-      />
-
       {activeTab !== 'new' && (
         <AppHeader
           lang={lang}
@@ -1416,7 +1331,7 @@ const AppWithAuthShell: React.FC = () => {
                 !editingWorkoutId &&
                 !!workoutId &&
                 !resumedWorkoutIdsRef.current.has(workoutId);
-              // 删的是交替组成员：组里只剩一个就拆掉（normalize）。
+              // 删的是动作组合成员：组里只剩一个就拆掉（normalize）。
               // 删光且整场删掉了：工作台换一个新 id —— 旧 id 已写墓碑，「删了加回来」接着练的话，
               // 同一个 id 会在下次同步时被墓碑连库带云一起抹掉（撤销条去掉后这是正常路径，2026-10-18 审查）
               setCurrentWorkout({
@@ -1442,19 +1357,9 @@ const AppWithAuthShell: React.FC = () => {
             <PlanTab
               lang={lang}
               unit={unit}
-              onAddGoal={() => {
-                // 上次填了一半取消的不带出来
-                setNewGoal(GOAL_DRAFT_INIT);
-                setShowGoalModal(true);
-              }}
-              onEditGoal={goal => {
-                setEditingGoal(goal);
-                setShowEditGoalModal(true);
-              }}
               onStartScheduledSession={handleStartScheduledSession}
               onEditPlan={enterPlanEditing}
-              onSavePlanAsTemplate={plan => void saveAsTemplate({ plan })}
-              altPickerHost={altPickerHost}
+              onSavePlanAsTemplate={plan => setComboDraft(comboDraftOf({ plan }))}
             />
           </Suspense>
         )}
@@ -1495,6 +1400,19 @@ const AppWithAuthShell: React.FC = () => {
         </ErrorBoundary>
       </main>
 
+      {comboDraft && (
+        <SaveComboPanel
+          isCn={isCn}
+          title={comboDraft.title}
+          rows={comboDraft.rows}
+          onSave={(title, rows) => {
+            setComboDraft(null);
+            void saveAsTemplate({ title, notes: comboDraft.notes }, rows);
+          }}
+          onClose={() => setComboDraft(null)}
+        />
+      )}
+
       {libraryMounted && createPortal(
         <Suspense fallback={null}>
           <LibrarySheet
@@ -1504,7 +1422,7 @@ const AppWithAuthShell: React.FC = () => {
             addedCounts={NO_ADDED_COUNTS}
             sessionAdded={0}
             onPickExercise={() => {}}
-            {...altPickerHost}
+            {...libraryPickerHost}
           />
         </Suspense>,
         document.body,

@@ -24,6 +24,7 @@ import { defaultProfile } from '../src/utils/loadable';
 import { getDataEnv, isOffline, statePath } from './appEnv';
 import { migrateCableTags } from '../src/utils/cableTagMigration';
 import { migrateWarmRegions } from '../src/utils/warmRegionMigration';
+import { migrateGoal } from '../src/utils/goalProgress';
 import { GYM_RENAME_ROW_ID } from './gymRename';
 
 /**
@@ -579,7 +580,7 @@ export function writePrefsToLocalStorage(raw: FitlogSyncedPrefs): void {
 }
 
 /**
- * 启动时的一次性补字段：训练补 exerciseTime（没有 instanceConfig 的读时按标准算，见 exerciseConfig.getLoadMode），目标补新版必需字段。
+ * 启动时的一次性补字段：训练补 exerciseTime（没有 instanceConfig 的读时按标准算，见 exerciseConfig.getLoadMode），目标换成现在的形状（goalProgress.migrateGoal）。
  * 逐行做，坏行（exercises 不是数组、日期解析不了）原样跳过：原来一行抛错整段中止，
  * 而它跟三处刷新挂在一起，之后撤销 / 重做、改目标都不刷新界面（上架审查 gap-r3-2#2）。
  * 返回写过库没有：单机版启动只在写过时才重读（各 Provider 挂载时已经读过一遍，审查 scale-perf#1）。
@@ -599,22 +600,11 @@ export async function migrateLocalData(): Promise<boolean> {
     wrote = true;
   }
 
-  for (const goal of allG) {
-    if (goal.userId !== userId) continue;
-    if (goal.title && goal.startDate && goal.dataSource) continue;
-    const anyG = goal as Goal & { label?: string };
-    const now = new Date().toISOString();
-    await db.save('goals', {
-      ...goal,
-      title: goal.title || anyG.label || 'Untitled Goal',
-      startDate: goal.startDate || goal.createdAt || now,
-      dataSource: goal.dataSource || 'manual',
-      autoUpdateRule: goal.autoUpdateRule,
-      createdAt: goal.createdAt || now,
-      updatedAt: goal.updatedAt || now,
-      category: goal.category || goal.type,
-      label: anyG.label || goal.title,
-    } as Goal);
+  // 目标：读的时候已经过 migrateGoal（GoalsContext），这里把库里的行也换掉，往后的快照、备份都是新形状。
+  // 不是用户动作：不进撤销日志，也不抬 updatedAt（和远端平手时取本机，不会来回覆盖）
+  const movedGoals = allG.map(migrateGoal).filter((g, i) => g !== allG[i]);
+  if (movedGoals.length) {
+    await undoJournal.withoutJournal(() => db.saveMany('goals', movedGoals));
     wrote = true;
   }
   return wrote;
@@ -693,7 +683,8 @@ export function mergeLocalWithRemote(
       entityUpdatedMs,
       tombstoneIdSet(tombstones, 'workouts'),
     ),
-    goals: mergeEntityList(local.goals, remote.goals, goalUpdatedMs, tombstoneIdSet(tombstones, 'goals')),
+    // 远端、备份里可能还是旧形状（旧版设备写的）：进门先换
+    goals: mergeEntityList(local.goals.map(migrateGoal), remote.goals.map(migrateGoal), goalUpdatedMs, tombstoneIdSet(tombstones, 'goals')),
     weightLogs: mergeEntityList(
       local.weightLogs,
       remote.weightLogs,

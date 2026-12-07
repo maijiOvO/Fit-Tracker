@@ -1131,10 +1131,11 @@ await t('单机：导入写下的记录项种子记成自动的，之后合并�
 await t('合并时两边各一条同名自建动作：归成 id 较老的那条，做法、本馆设置、特别关注跟过去，不建同名做法；本机原有的重名不碰（C34）', async () => {
   const NAME = '测试臀桥';
   const v1 = { id: 'v1', name: '窄距' };
-  const goal = { id: 'g1', type: 'strength', title: '臀桥', startDate: iso(9), currentValue: 0, targetValue: 100, unit: 'kg', autoUpdateRule: { sourceType: 'workouts', calculation: 'max', exerciseName: '1000|v1' } };
+  // 备份里的目标是旧形状（旧版导出的）：进门换成新形状，按 lbs 存的目标值换成 kg；绑着被并掉那条的键跟到留下的那条
+  const oldGoal = (id, exerciseName) => ({ id, type: 'strength', title: '臀桥', label: '臀桥', category: 'strength', dataSource: 'auto', startDate: iso(9), currentValue: 0, targetValue: 220.462, unit: 'lbs', autoUpdateRule: { sourceType: 'workouts', calculation: 'max', exerciseName } });
   const file = JSON.stringify({
     app: 'Fit Tracker', formatVersion: 2, exportedAt: iso(3),
-    snapshot: { ...snapP(PREFS(100, { customExercises: [{ ...def('1000', NAME), variants: [v1] }], appPrefs: { gymKinds: { '铁馆|1000|v1': 'pin' }, featuredLifts: ['1000|v1'] } })), goals: [goal] },
+    snapshot: { ...snapP(PREFS(100, { customExercises: [{ ...def('1000', NAME), variants: [v1] }], appPrefs: { gymKinds: { '铁馆|1000|v1': 'pin' }, featuredLifts: ['1000|v1'] } })), goals: [oldGoal('g1', '1000|v1'), oldGoal('g2', '2000|')] },
   });
   S.writePrefsToLocalStorage(PREFS(200, { customExercises: [def('2000', NAME)], appPrefs: { gymNotes: { '铁馆|2000|': '本机备注' }, featuredLifts: ['2000|'] } }));
   await S.mergeBackup(S.parseBackupFile(file));
@@ -1146,7 +1147,12 @@ await t('合并时两边各一条同名自建动作：归成 id 较老的那条�
   assert.deepEqual(p.appPrefs.gymNotes, { '铁馆|1000|': '本机备注' });
   // 特别关注整块取较新的一边（本机），里面指向本机那条的键换到留下的那条
   assert.deepEqual(p.appPrefs.featuredLifts, ['1000|']);
-  assert.equal((await S.db.getAll('goals'))[0].autoUpdateRule.exerciseName, '1000|v1');
+  const goals = Object.fromEntries((await S.db.getAll('goals')).map(g => [g.id, g]));
+  assert.equal(goals.g1.lift, '1000|v1');
+  assert.equal(goals.g2.lift, '1000|');
+  assert.equal(goals.g1.unit, 'kg');
+  assert.ok(Math.abs(goals.g1.targetValue - 100) < 1e-9);
+  for (const k of ['autoUpdateRule', 'label', 'category', 'dataSource', 'currentValue']) assert.ok(!(k in goals.g1), k);
 
   mem.clear();
   S.db.__reset();
@@ -1817,7 +1823,7 @@ await t('CSV 导入热身：勾选后热身组落在热身卡上、排在这一�
     assert.deepEqual(shape(off), ['深蹲:100', '杠铃平板卧推:80/85'], src);
     assert.deepEqual(off.map(e => e.id), exs.filter(e => !e.warm).map(e => e.id), src);
   }
-  // 超级组里一个成员带热身组：热身卡不进交替组（不然整组跟着第一个成员进热身区），正式卡照旧成组
+  // 超级组里一个成员带热身组：热身卡不进动作组合（不然整组跟着第一个成员进热身区），正式卡照旧成组
   const ss = mat(
     D.parseImportCsv(
       hevyRows([hrow('A', S1, 'Bench Press (Barbell)', 0, 'warmup', 40, 10), hrow('A', S1, 'Bench Press (Barbell)', 0, 'normal', 80, 5), hrow('A', S1, 'Incline Bench Press (Dumbbell)', 0, 'normal', 20, 10)]),
@@ -1851,7 +1857,7 @@ await t('CSV 导入距离：表头 (meters) / (miles) 按单位换算，认不�
 });
 
 // 防 gap-4#6：Hevy 的 superset_id 不读，超级组导进来拆成单个动作；各场的 superset_id 0 串成同一组
-await t('CSV 导入超级组：Hevy 同一 superset_id 的动作成交替组、挨着放，组 id 每场不同；只剩一个成员的、同名一块组一块单做的不成组', () => {
+await t('CSV 导入超级组：Hevy 同一 superset_id 的动作成动作组合、挨着放，组 id 每场不同；只剩一个成员的、同名一块组一块单做的不成组', () => {
   const S1 = '18 Oct 2025, 08:47';
   const S2 = '20 Oct 2025, 08:47';
   const plan = D.parseImportCsv(

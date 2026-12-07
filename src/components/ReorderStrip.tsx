@@ -6,7 +6,7 @@
  * 行的种类（kind）：
  *  - item：一张卡或一个动作；
  *  - line：训练页的分区线（上面是热身区），不编号，线上线下各从 1 数，和卡头的号对得上；
- *  - head / tail：交替组的组头、组尾（按动作排的那条才有）。两者之间的 item 是组员：缩进、组内另数，
+ *  - head / tail：动作组合的组头、组尾（按动作排的那条才有）。两者之间的 item 是组员：缩进、组内另数，
  *    被拖的那行挪进去就跟着缩进——松手前看得出是进了组还是排在组外。
  *
  * 原位线（2026-12-06）：被拖的行离开原位后，原来那条缝上亮一道短杠，右缘一根虚线连到被拖的行——
@@ -29,7 +29,7 @@ export function ReorderStrip({ strip, rows }: { strip: ReorderStripState | null;
   const order = Array.from({ length: n }, (_, i) => i).filter(i => i !== from);
   order.splice(to, 0, from);
   const trail = originTrail(from, to);
-  // 原位在不在交替组里：数到 from 为止最后一个组头 / 组尾是哪种
+  // 原位在不在动作组合里：数到 from 为止最后一个组头 / 组尾是哪种
   const fromInGroup = rows.slice(0, from).reduce((g, r) => (r.kind === 'head' ? true : r.kind === 'tail' ? false : g), false);
   let no = 0;
   let inGroup = false;

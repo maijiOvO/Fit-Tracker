@@ -3,7 +3,7 @@
  *
  * 计划行存两种（types.ScheduledExercise）：
  *   - 排计划时改过的卡：存逐组目标（sets），开练照它铺；
- *   - 没改的卡：只存「排了这个动作」（名字、做法、交替组、热身），开练按当时最近一次的记录铺 ——
+ *   - 没改的卡：只存「排了这个动作」（名字、做法、动作组合、热身），开练按当时最近一次的记录铺 ——
  *     周日排好、周三又练了一次，周五开练拿到的是周三的数。
  * 「改没改」不靠标记：保存时把同一份计划按「都没写目标」重铺一遍（fresh），卡上的值和重铺出来的一样就是没改。
  * 这样草稿、撤销、换做法重铺都不用各自维护一个「动过」的位；隔了几天再打开的草稿，历史已经变了，卡上的旧数自然算成改过的。
@@ -80,6 +80,27 @@ export const planBodyParts = (rows: ScheduledExercise[]): string[] => [...new Se
 /** 计划行去掉逐组目标，只剩「排了这个动作」：开练时按当时最近一次的记录铺 */
 export const barePlanRow = ({ sets: _s, targetSets: _n, targetReps: _r, targetWeight: _w, instanceConfig: _c, ...row }: ScheduledExercise): ScheduledExercise => row;
 
+/** 动作组合存的那一份里的行：不分组、不带组名（整份就是一个组合） */
+export const looseRows = (rows: ScheduledExercise[]): ScheduledExercise[] => rows.map(({ altGroup: _g, altName: _n, ...row }) => row);
+
+/**
+ * 动作组合带进训练 / 排到某天时的行（2026-12-06 用户定：一个组合＝一个框）：不算热身的成员框成一组，组名是这份的名字；
+ * 只有一个成员不成框。热身的行照旧进热身区。
+ */
+export function comboRows(t: Pick<ScheduledWorkout, 'id' | 'title' | 'exercises'>): ScheduledExercise[] {
+  const rows = looseRows(t.exercises ?? []);
+  if (rows.filter(r => !r.warm).length < 2) return rows;
+  const name = t.title?.trim();
+  return rows.map(r => (r.warm ? r : { ...r, altGroup: t.id, ...(name ? { altName: name } : {}) }));
+}
+
+/** 存为动作组合之前给人确认的那一份：名字、备注（只有计划带）、能存的行 */
+export interface ComboDraft {
+  title: string;
+  notes?: string;
+  rows: ScheduledExercise[];
+}
+
 /** 一份新模板：名字和备注照来源（一份计划或一场训练），行由调用方给 */
 export function newTemplate(src: { title?: string; notes?: string }, rows: ScheduledExercise[], id: string, now: string): ScheduledWorkout {
   return {
@@ -107,7 +128,7 @@ export const planDateIso = (ymd: string): string => {
  * 刚加的没练过的动作（一行空组）也得算改过，不然保存键一直灰着。
  */
 export const planBenchKey = (w: WorkoutSession): string => {
-  // 交替组只比「谁和谁一组」：组 id 每次铺卡都是新的，接回的草稿带着旧 id，照 id 比的话改回原样也一直算改过
+  // 动作组合只比「谁和谁一组」：组 id 每次铺卡都是新的，接回的草稿带着旧 id，照 id 比的话改回原样也一直算改过
   const groups = new Map<string, number>();
   const groupNo = (g?: string) => (g ? (groups.get(g) ?? groups.set(g, groups.size + 1).get(g)!) : 0);
   return JSON.stringify([w.title ?? '', w.date, w.notes ?? '', (w.exercises ?? []).map(ex => [ex.name, ex.variantId ?? '', groupNo(ex.altGroup), ex.altName ?? '', !!ex.warm, cardKey(ex)])]);

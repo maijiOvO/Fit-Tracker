@@ -64,11 +64,16 @@ export interface AppPrefs {
    * 没设过（undefined）＝自动取三大项；设成空数组＝用户清空了。存 id 不存名字：改名、切语言都不失效。
    */
   featuredLifts?: string[];
+  /**
+   * 训练目标的手动顺序（2026-12-07）：目标 id，按显示顺序。只管没达成过的那一段；不在表里的按创建先后跟在后面，
+   * 已经删掉的 id 留在里面也无妨（读时对不上就跳过）。存这里不存进每条目标：拖一次要抬好几行的 updatedAt，会盖掉另一台对同一条的编辑。
+   */
+  goalOrder?: string[];
   /** 特别关注按什么算：做过的最重一组，还是估算 1RM（看自己的极限大概在哪） */
   featuredMode?: 'weight' | 'e1rm';
   /**
-   * 添加动作时连带上次的交替搭档（2026-11-02）：动作上次是在交替组里练的，就把同组的其他动作一起建出来、
-   * 从计划开练也照上次排成交替组。不写＝开。关掉只影响这两条路，「再练一次」整场复制照原样。
+   * 添加动作时连带上次的交替搭档（2026-11-02）：动作上次是在动作组合里练的，就把同组的其他动作一起建出来、
+   * 从计划开练也照上次排成动作组合。不写＝开。关掉只影响这两条路，「再练一次」整场复制照原样。
    */
   inheritAltGroup?: boolean;
   /**
@@ -82,7 +87,7 @@ export interface AppPrefs {
    */
   followMetrics?: string[];
   /**
-   * 交替组清单（2026-12-05）：键是成员签名（utils/altCombos.comboSig），计划页「交替组」子页管理，选动作时的搭配读它。
+   * 动作组合清单（2026-12-05）：键是成员签名（utils/altCombos.comboSig），计划页「动作组合」子页管理，选动作时的搭配读它。
    * 训练里这样练过的自动收进来（collectAltCombos）；删掉的留着 gone 的条目，压住更早的历史，之后又这样练了一次才回来。
    * 按条目的 at 合并（mergeAppPrefs），不跟容器时间戳走：自动收录不是用户改首选项，不能借它赢下整块。
    */
@@ -141,6 +146,7 @@ const APP_PREF_DEFAULTS = {
   inheritAltGroup: true,
   metricDefs: {},
   altCombos: {},
+  goalOrder: [],
 } as const satisfies Omit<Required<AppPrefs>, 'unit' | 'lang' | 'featuredLifts'>;
 
 export type ResolvedAppPrefs = {
@@ -165,6 +171,7 @@ export type ResolvedAppPrefs = {
   /** null＝没设过，用默认（三大项） */
   featuredLifts: string[] | null;
   featuredMode: 'weight' | 'e1rm';
+  goalOrder: string[];
   inheritAltGroup: boolean;
   metricDefs: Record<string, MetricDef>;
   /** 删掉的（gone）还在里面：收录要靠它压住旧历史，列出来给人看的走 utils/altCombos.liveAltCombos */
@@ -313,6 +320,7 @@ export function resolveAppPrefs(raw: AppPrefs | undefined): ResolvedAppPrefs {
       ? p.featuredLifts.filter((k): k is string => typeof k === 'string').slice(0, MAX_FEATURED)
       : null,
     featuredMode: p?.featuredMode === 'e1rm' ? 'e1rm' : 'weight',
+    goalOrder: Array.isArray(p?.goalOrder) ? p.goalOrder.filter(isText) : [],
     inheritAltGroup: p?.inheritAltGroup !== false,
     metricDefs: cleanKeyed(p?.metricDefs, isMetricDef),
     altCombos: cleanKeyed(p?.altCombos, isAltCombo),
@@ -523,7 +531,7 @@ export function recordAppPrefs(patch: AppPrefs): void {
 }
 
 /**
- * 系统改交替组清单（自动收录、撤销后重打时刻）：只换这一张表，容器时间戳不动。
+ * 系统改动作组合清单（自动收录、撤销后重打时刻）：只换这一张表，容器时间戳不动。
  * 用户在计划页手改走 changeAppPrefs。两条路写进去的条目都自带 at，合并只看它。
  */
 export function writeAltCombos(altCombos: Record<string, AltComboEntry>): void {
@@ -562,7 +570,7 @@ export function mergeAppPrefs(
     const newer = remoteWins ? remote?.[f] : local?.[f];
     (appPrefs as Record<string, unknown>)[f] = { ...(older ?? {}), ...(newer ?? {}) };
   }
-  // 交替组清单按条目的 at 取新的（删除也是一条带 at 的条目），跟哪边的容器新无关：
+  // 动作组合清单按条目的 at 取新的（删除也是一条带 at 的条目），跟哪边的容器新无关：
   // 另一台设备只是切了下单位，不能用它那张旧清单把这边刚删的带回来，也不能把这边刚收录的盖掉
   // 两边先各自洗一遍（同读首选项那一层）：脏条目不参加比较 —— 某键是 null 一比就抛、之后每次拉取都失败；
   // 缺成员的条目时刻再大也不能压掉另一边好的那条

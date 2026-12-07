@@ -59,7 +59,7 @@ const sortedGoals = (data.goals || []).sort(
 );
 console.log(`\n🎯 目标 (${sortedGoals.length} 条):`);
 for (const g of sortedGoals) {
-  console.log(`  ${g.title} | ${g.currentValue}/${g.targetValue} ${g.unit}`);
+  console.log(`  ${g.title} | ${g.type} | ${g.targetValue} ${g.unit}`);
 }
 
 console.log('\n========== 总结 ==========');

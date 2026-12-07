@@ -1368,7 +1368,7 @@ button {
   color: var(--text-on-accent);
   font: 700 var(--fs-body)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
 }
-/* 行下面展开的交替组菜单（动作在几个组里时点行展开）：从名字那一列起，一组一行；组名一行、成员一行，成员太多截断 */
+/* 行下面展开的动作组合菜单（动作在几个组里时点行展开）：从名字那一列起，一组一行；组名一行、成员一行，成员太多截断 */
 .picker-combos {
   display: flex;
   flex-direction: column;
@@ -1908,7 +1908,7 @@ button {
   height: 1px;
   background: var(--divider);
 }
-/* 按动作排的那条：交替组＝组头 + 缩进的组员 + 组尾，左边一道强调色把一个组括起来 */
+/* 按动作排的那条：动作组合＝组头 + 缩进的组员 + 组尾，左边一道强调色把一个组括起来 */
 .reorder-strip li.is-head { color: var(--text-primary); font-weight: 600; }
 .reorder-strip li.is-member,
 .reorder-strip li.is-tail {
@@ -1947,3 +1947,31 @@ button {
 .scrub-num.is-scrubbing input { border-bottom-style: solid; color: var(--accent-text); }
 .scrub-num.is-disabled { cursor: default; }
 .scrub-num.is-disabled input { border-bottom-color: transparent; }
+
+/* 动作组合的框（ComboFrame）：左边一条竖线从刊头贯到最后一张卡，说明这几张卡是一起的；框里的卡还是原样的动作卡，只是挨得比框外近 */
+.combo-frame {
+  position: relative;
+  padding-left: 10px;
+}
+.combo-frame::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.55;
+}
+.combo-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 10px 4px;
+}
+.combo-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

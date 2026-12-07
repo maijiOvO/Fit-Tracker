@@ -91,7 +91,7 @@ export interface AltCombo extends LastHit {
   mates: string[];
 }
 
-/** 那一场里和 hit.ex 同一个交替组的全部成员，按卡序 */
+/** 那一场里和 hit.ex 同一个动作组合的全部成员，按卡序 */
 const groupOf = (hit: LastHit) => hit.workout.exercises.filter(e => e.altGroup === hit.ex.altGroup);
 
 /**
@@ -99,7 +99,7 @@ const groupOf = (hit: LastHit) => hit.workout.exercises.filter(e => e.altGroup =
  * 只算同组还有别的成员、且这个动作有做完的组的。不分馆；成员按 workbench.memberKeys 认 —— 不同名的搭档关系跟馆和做法无关，
  * 同名的（§12.10 左右分记）带做法：[左,右] 和 [左,中] 是两种搭配，mates 写「哑铃弯举（右）」（审查 gap-4#2）。
  * labelOf：调用方传 liftKey。
- * 选动作列表和连带搭档读的是交替组清单（utils/altCombos）；这里只剩旧计划行推交替组在用（findLastAltGroup → planRowPicks）。
+ * 选动作列表和连带搭档读的是动作组合清单（utils/altCombos）；这里只剩旧计划行推动作组合在用（findLastAltGroup → planRowPicks）。
  */
 export function altCombosByName(
   workouts: WorkoutSession[],
@@ -134,8 +134,8 @@ export function altCombosByName(
 }
 
 /**
- * 这个动作最近一次**交替着做**的那场，给「连带交替搭档」用。
- * 只看上一次不够：上一次单练了、再想按交替组练时，开关开着也带不进搭档（2026-11-02 用户指出）。
+ * 这个动作最近一次**交替着做**的那场，给「连带组合」用。
+ * 只看上一次不够：上一次单练了、再想按动作组合练时，开关开着也带不进搭档（2026-11-02 用户指出）。
  */
 export function findLastAltGroup(
   workouts: WorkoutSession[],
@@ -149,7 +149,7 @@ export function findLastAltGroup(
 }
 
 /**
- * 连带交替搭档：旧组的每个成员按那场的顺序，self＝新加的这张卡占的位置（旧组里和 picked 同一成员的那张；
+ * 连带组合：旧组的每个成员按那场的顺序，self＝新加的这张卡占的位置（旧组里和 picked 同一成员的那张；
  * picked 的做法不在组里就占 altHit.ex 的位置）。byVariant＝这个成员的名字在组里重复（左右分记），
  * 搭档的「本场已有」、底稿和做法都要按做法认，否则「左 ⇄ 右」连带进来塌成「左 ⇄ 左」（审查 C103）。
  */
@@ -184,7 +184,7 @@ export function altSelfVariant(
 }
 
 /**
- * 从计划开练时每一行的做法和交替组（审查 gap-4#3）。旧客户端存的计划行不记做法（没有 variantId），做法从历史里推：
+ * 从计划开练时每一行的做法和动作组合（审查 gap-4#3）。旧客户端存的计划行不记做法（没有 variantId），做法从历史里推：
  *   - 交替：每行找这个动作最近一次交替做的那场（同选动作行的口径），计划里第 n 个同名行对旧组里第 n 张同名卡，行比卡多就落到最后一张；
  *     同一个旧组里对到的不同旧卡至少两张才成组，对到同一张旧卡的只有第一行进组（「卧推、深蹲、卧推」不会把两段卧推并进一组）。
  *   - 做法：成组且旧组里这个名字重名（左右分记）就跟对到的旧卡；否则计划里这个名字有几行时第 n 行对上一场第 n 张同名卡；

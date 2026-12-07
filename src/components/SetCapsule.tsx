@@ -121,13 +121,6 @@ interface SetCapsuleProps {
    * 长按组号仍是加一档递减，这里只收「点」。
    */
   onNumTap?: () => void;
-  /** 显示的组号（交替组里按动作各数各的）；不传＝setIdx + 1 */
-  displayNo?: number;
-  /** 交替组：组号前的动作简称，点它＝改记到组里另一个动作名下 */
-  /** drag：有它＝写动作全名的排法（交替卡 long），标签不限在首列宽里，长按它拖动调组内先后（useCardReorder 的热区） */
-  badge?: { label: string; onClick: () => void; title: string; drag: React.DOMAttributes<HTMLElement>; full: boolean };
-  /** 首列宽（交替组放宽到能放下简称） */
-  firstCol?: number;
   /**
    * 带正负的负荷（变体第二层）：重量格按「辅助为负、自重 0、负重为正」记，±5 / 横拖可以跨过 0；
    * 单位前的 + / − 可点，换号。sign 给出组上没写号时的号（旧数据；重量是 0 的组沿用上一组，见 workbench.carrySign）。
@@ -188,9 +181,6 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   onDurationClick,
   selected = false,
   onNumTap,
-  displayNo,
-  badge,
-  firstCol = 36,
   signed,
   onRemoveSub,
   isPR = false,
@@ -207,7 +197,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   const mode: LoadMode = loadMode ?? 'none';
   // 自带一份列宽：ExerciseCard 会在卡片上设同样的值（表头要用），
   // 但只读历史视图没有那个父级，行必须自己兜住。
-  const colStyle = { ['--cols' as string]: ledgerCols(activeMetrics.length, firstCol) };
+  const colStyle = { ['--cols' as string]: ledgerCols(activeMetrics.length) };
   // PB 小标挂在重量格；有氧 / 计时动作没有重量格，挂第一格
   const prMetric = activeMetrics.includes('weight') ? 'weight' : activeMetrics[0];
   const pbTag = (m: string) =>
@@ -395,7 +385,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
     return () => window.clearTimeout(t);
   }, [set.ghost, readOnly]);
 
-  const no = displayNo ?? setIdx + 1;
+  const no = setIdx + 1;
 
   /**
    * 「上次 x」：底稿是从上一次抄来再按今天的馆 / 单位取整的 —— 上一次挂的片子单位不同、或取整改了数，
@@ -439,33 +429,15 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
         style={colStyle}
         data-set-idx={setIdx}
         data-set-id={set.id}
-        // 休息书签的说明按组号写：交替组里是「卧推 2」这种（组行显示的那个号，不是第几行）
-        data-set-no={no}
-        data-set-badge={badge?.label ?? ''}
         onAnimationEnd={e => {
           if (e.animationName === 'row-in') setEntering(false);
         }}
       >
         {/* 组号：36×36 胶囊。点 = 选中，指针移到它下面；
-            长按 = 加一档递减。点击由 useTap 自己判，热区比看到的框各边大一圈（.set-num::before）。
-            交替组在组号上方叠一行动作简称（「卧推」「飞鸟」，2026-10-21 起一个词；原来一个字、放在组号左边） */}
-        <span className={badge ? 'flex flex-col items-center min-w-0' : 'flex items-center gap-1 min-w-0'}>
-          {badge && (
-            <button
-              type="button"
-              onClick={badge.onClick}
-              title={badge.title}
-              aria-label={badge.title}
-              className={`set-badge marginalia touch-pan-y select-none${badge.full ? ' is-full' : ''}`}
-              data-testid="set-badge"
-              data-reorder-ok
-              {...badge.drag}
-            >
-              {badge.label}
-            </button>
-          )}
+            长按 = 加一档递减。点击由 useTap 自己判，热区比看到的框各边大一圈（.set-num::before）。 */}
+        <span className="flex items-center gap-1 min-w-0">
           <span
-            className={`set-num relative ${badge ? 'w-[30px] h-[30px]' : readOnly ? 'w-6 h-6' : 'w-9 h-9'} flex-none flex items-center justify-center select-none font-mono font-semibold text-label text-accent tabular-nums touch-pan-y`}
+            className={`set-num relative ${readOnly ? 'w-6 h-6' : 'w-9 h-9'} flex-none flex items-center justify-center select-none font-mono font-semibold text-label text-accent tabular-nums touch-pan-y`}
             role={readOnly ? undefined : 'button'}
             aria-pressed={readOnly ? undefined : selected}
             aria-label={

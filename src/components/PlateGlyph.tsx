@@ -203,7 +203,7 @@ export interface MachineCtl {
   libKind?: 'pin' | 'loaded';
   /**
    * 2026-10-22 合并入口：这几行设置渲染进「动作设置」弹窗里「在 X」那一段（React portal），
-   * 小药丸打开那个弹窗（onOpen）。交替组卡没有大图，自己把 MachineFace portal 进 slot。
+   * 小药丸打开那个弹窗（onOpen）。动作组合卡没有大图，自己把 MachineFace portal 进 slot。
    */
   slot?: HTMLElement | null;
   onOpen?: () => void;
@@ -527,7 +527,7 @@ export const RigName: React.FC<{ name: string; isCn: boolean; onName: (n: string
 
 /**
  * 「这台器械」的设置行：用哪一台 + 名字 + 删掉这一台 / 加重方式 / 这台的片子 / 最轻一格 · 每格 + 预设 / 单边 / 器械自重 / 每档。
- * 单卡的大图、交替组卡（没有大图，只有这几行）都把它渲染进「动作设置」弹窗（slot），共用一份。
+ * 单卡的大图、动作组合卡（没有大图，只有这几行）都把它渲染进「动作设置」弹窗（slot），共用一份。
  * 状态都在 machine（useMachineSettings）里，这里只画。
  */
 export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: LoadKind; unit: PlateUnit; isCn: boolean; rounder: ExRounder; machine: MachineCtl }) {
@@ -1146,7 +1146,7 @@ export function LoadHero({
   );
 }
 
-/** 「动作设置」开着、这张卡又给不出这台器械的设置：在「这一台」那段写明缺什么（2026-10-23，原来整段消失、找不到入口）。单卡、交替组成员共用 */
+/** 「动作设置」开着、这张卡又给不出这台器械的设置：在「这一台」那段写明缺什么（2026-10-23，原来整段消失、找不到入口）。单卡、动作组合成员共用 */
 export function MachineMissingNote({ isCn, hasWeight, gym, hasSet, loadKind }: { isCn: boolean; hasWeight: boolean; gym?: string; hasSet: boolean; loadKind: LoadKind }) {
   return (
     <p className="metric-note" data-testid="gym-missing">
