@@ -20,7 +20,7 @@ const out = join(dir, 'wb.mjs');
 await build({
   stdin: {
     contents:
-      "export * from './src/utils/workbench.ts'; export * from './src/utils/load.ts'; export * as L from './src/utils/loadable.ts'; export * as S from './src/utils/scrubFeel.ts'; export * as A from './src/utils/exerciseAttrs.ts'; export * as X from './src/constants/exercises.ts'; export * as SW from './src/utils/setWrite.ts'; export * as V from './src/utils/setValues.ts'; export * as P from './src/utils/plates.ts';",
+      "export * from './src/utils/workbench.ts'; export * from './src/utils/load.ts'; export * as L from './src/utils/loadable.ts'; export * as S from './src/utils/scrubFeel.ts'; export * as A from './src/utils/exerciseAttrs.ts'; export * as X from './src/constants/exercises.ts'; export * as SW from './src/utils/setWrite.ts'; export * as V from './src/utils/setValues.ts'; export * as P from './src/utils/plates.ts'; export * as RT from './src/utils/reorderTrail.ts';",
     resolveDir: ROOT,
     loader: 'ts',
   },
@@ -1107,3 +1107,25 @@ t('带动后面的组（首选项按记录项打开）：重量保持差值、�
 });
 
 console.log(`== ${n} passed ==`);
+t('位置条的原位线：缝在原来上下家之间，另一头在被拖行的中心', () => {
+  // 5 行 0…4，拖第 2 行。落定后的顺序里原来的上家是第 1 行、下家是第 3 行
+  const shown = (from, to) => {
+    const o = [0, 1, 2, 3, 4].filter(i => i !== from);
+    o.splice(to, 0, from);
+    return o;
+  };
+  for (const [from, to] of [[2, 4], [2, 3], [2, 0], [2, 1], [4, 0], [0, 4], [4, 3], [0, 1]]) {
+    const { seam, end } = W.RT.originTrail(from, to);
+    const o = shown(from, to);
+    // 缝的上一行是原来的上家、下一行是原来的下家（被拖的行自己夹在中间时跳过它）
+    const above = o.slice(0, seam).filter(i => i !== from).at(-1);
+    const below = o.slice(seam).filter(i => i !== from)[0];
+    assert.equal(above, from > 0 ? from - 1 : undefined, `${from}→${to} 缝上面`);
+    assert.equal(below, from < 4 ? from + 1 : undefined, `${from}→${to} 缝下面`);
+    // 被拖的行不夹在缝和上下家之间：缝紧贴着上下家
+    assert.ok(o[seam - 1] !== from && o[seam] !== from, `${from}→${to} 缝不贴着被拖的行`);
+    assert.equal(end, to + 0.5);
+  }
+  assert.equal(W.RT.originTrail(2, 2), null, '回到原位不画');
+});
+

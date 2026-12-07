@@ -177,7 +177,8 @@ export function useCardReorder({ count, onReorder }: Options): Result {
     if (to === d.to) return;
     d.to = to;
     setStrip({ from: d.from, to, top: d.top, n: d.n, pitch: d.pitch });
-    haptic(H.tap); // 每换一格一记「点击感」
+    // 每换一格一记「点击感」；回到原位用抬起那一下的震感＝又回到刚抬起的样子
+    haptic(to === d.from ? H.longpress : H.tap);
   }, []);
 
   const settle = useCallback(() => {

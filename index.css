@@ -1820,7 +1820,8 @@ button {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 12px;
+  /* 右边多留的 16px 是原位线的走道，动作名在它之前截断 */
+  padding: 0 28px 0 12px;
   border-radius: var(--radius-control);
   font-size: var(--fs-small);
   color: var(--text-secondary);
@@ -1852,6 +1853,48 @@ button {
   flex: 1;
   height: 1px;
   background: var(--divider);
+/* 还在原位：虚线框＝松手什么都不变 */
+.reorder-strip li.is-moving.is-home { outline-style: dashed; }
+/* 原位线：缝上一道带晕的短杠（右端圆点），右缘一根虚线连到被拖的行（末端空心圆）。top / height 由 ReorderStrip 按行号给 */
+.reorder-strip li.is-origin,
+.reorder-strip li.is-trail {
+  position: absolute;
+  padding: 0;
+  border-radius: 1px;
+}
+.reorder-strip li.is-origin {
+  left: 8px;
+  right: 16px;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.reorder-strip li.is-origin.is-in-group { left: 34px; }
+.reorder-strip li.is-origin::after,
+.reorder-strip li.is-trail::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.reorder-strip li.is-origin::after { top: -3px; }
+.reorder-strip li.is-trail {
+  right: 15px;
+  width: 2px;
+  background: repeating-linear-gradient(to bottom, var(--accent) 0 4px, transparent 4px 8px);
+}
+.reorder-strip li.is-trail::after {
+  right: -3px;
+  top: -4px;
+  background: var(--bg-card);
+  border: 2px solid var(--accent);
+  box-sizing: border-box;
+}
+.reorder-strip li.is-trail.is-down::after { top: auto; bottom: -4px; }
 }
 /* 按动作排的那条：交替组＝组头 + 缩进的组员 + 组尾，左边一道强调色把一个组括起来 */
 .reorder-strip li.is-head { color: var(--text-primary); font-weight: 600; }
