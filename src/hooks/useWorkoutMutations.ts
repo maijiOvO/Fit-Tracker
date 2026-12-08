@@ -4,7 +4,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Exercise, Language, ScheduledExercise, ScheduledWorkout, SetLog, WorkoutSession } from '../../types';
-import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planCardSets, planDateIso, planDraftKeyOf, planIsTemplate, planRev, planScheduleIdOf, type PlanEntry } from '../utils/planBench';
+import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planCardSets, planDateIso, planDraftKeyOf, planIsTemplate, planRev, planScheduleIdOf, type PlanEntry, planSlot, planVariantOf } from '../utils/planBench';
 import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
 import { altCombosFromItems, comboItems, unsavedCombos } from '../utils/altCombos';
 import { dateFormat, localYmd } from '../utils/dateUtils';
@@ -1000,8 +1000,9 @@ export function useWorkoutMutations({
         const pe = plan[i];
         // 没写做法的行（旧客户端存的、清单里收录的成员）做法照历史推；行上带着组的照行上的组
         const group = pe.altGroup ? `plan|${pe.altGroup}` : undefined;
-        const pick = pe.variantId !== undefined ? { variantId: pe.variantId, group } : group ? { ...p, group } : p;
-        return pick.variantId && !variantsOf(pe.name).some(v => v.id === pick.variantId) ? { ...pick, variantId: undefined } : pick;
+        const live = (vid: string) => variantsOf(pe.name).some(v => v.id === vid);
+        const pick = pe.variantId !== undefined ? { variantId: planVariantOf(pe, variantIdOf, live), group } : group ? { ...p, group } : p;
+        return pick.variantId && !live(pick.variantId) ? { ...pick, variantId: undefined } : pick;
       });
       const built = plan.map((pe, i) => {
         const raw = findExerciseDef(pe.name);
@@ -1021,8 +1022,8 @@ export function useWorkoutMutations({
         }
         // 计划里同一项目（名字 + 做法）排了几行：第 k 行抄上一场第 k 张同项目卡（sourceCards）；只有一行就抄那场合起来的全部组。
         // 不对应的话，没写组数的两行会各铺出全部组
-        const same = plan.filter((x, j) => resolveName(x.name) === resolveName(pe.name) && picks[j].variantId === pick.variantId);
-        const last = src.last ? { ...src.last, exs: sourceCards(src.last, same.indexOf(pe), same.length) } : null;
+        const slot = planSlot(plan, i, resolveName, (_, j) => picks[j].variantId);
+        const last = src.last ? { ...src.last, exs: sourceCards(src.last, slot.index, slot.count) } : null;
         // 和上面 seed 的是同一份：没练过的按第一次的默认（seed 写进状态要等下一次渲染）；配置过的 initial 是 null，按配置
         const metrics = initial ?? getActiveMetrics(pe.name);
         const ex = buildExercise(src.name, category, last, now, def?.exerciseConfig, variant, g, gyms);

@@ -170,6 +170,28 @@ export function benchToPlan(cards: Exercise[], fresh: Exercise[] | null): Schedu
   });
 }
 
+/** 计划行存着的做法现在指哪个：'' ＝标准，undefined＝不指定（按上一次） */
+export function planVariantOf(
+  row: { name: string; variantId?: string },
+  _variantIdOf: (ex: { name: string; variantId?: string }) => string | undefined,
+  live: (vid: string) => boolean,
+): string | undefined {
+  return row.variantId && !live(row.variantId) ? undefined : row.variantId;
+}
+
+/** 同一项目（名字 + 做法）在这些行里排了几张、这是第几张 */
+export function planSlot<T extends { name: string; warm?: boolean }>(
+  rows: T[],
+  i: number,
+  resolveName: (name: string) => string,
+  variantAt: (row: T, j: number) => string | undefined,
+): { index: number; count: number } {
+  const name = resolveName(rows[i].name);
+  const vid = variantAt(rows[i], i);
+  const same = rows.map((_, j) => j).filter(j => resolveName(rows[j].name) === name && variantAt(rows[j], j) === vid);
+  return { index: same.indexOf(i), count: same.length };
+}
+
 /**
  * 计划行的逐组目标 → 卡上的组：一律待做（点组号才算做完），组数就是计划的，不叠历史底稿。
  * r：今天这个馆的取整（开练）——就近取整、记成计划来的参考（眉批「计划 x」，切单位从计划的数重算）；
