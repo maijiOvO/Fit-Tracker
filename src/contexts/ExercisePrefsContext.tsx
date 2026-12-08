@@ -49,6 +49,8 @@ import {
   planAddVariant,
   planMerge,
   planFoldVariant,
+  planFoldVariantInto,
+  planRenameVariantsNamed,
   writeDef,
   planRemoveVariant,
   planUnmerge,
@@ -61,7 +63,7 @@ import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler'
 import type { FitlogSyncedPrefs } from '../../services/fitlogSnapshotTypes';
 import { useUiOverlay } from './UiOverlayContext';
 import { useUserSettingsContext } from './UserSettingsContext';
-import { mergeEquipmentRigs, namedVariantUses, planBakeEquipmentName, planMergeEquipment, planVariantsToEquipment, type NamedVariantUse } from '../utils/equipmentLib';
+import { mergeEquipmentRigs, namedVariantUses, planBakeEquipmentName, planEquipmentToAttachment, planMergeEquipment, planVariantsToAttachment, type NamedVariantUse } from '../utils/equipmentLib';
 import { storage } from '../../services/appStorage';
 import { appPrefsNow, copyMachineKeysIn, readAppPrefs } from '../../services/appPrefs';
 
@@ -72,7 +74,7 @@ export interface CustomTag {
    * 'regionLayout'：某个部位的细分布局（列的顺序 + 删掉的系统细分），每个部位至多一条，
    * id 固定为 `regionLayout:<部位>`。放进 customTags 是为了不新增 prefs key（四处枚举）。
    */
-  category: 'bodyPart' | 'equipment' | 'region' | 'regionLayout';
+  category: 'bodyPart' | 'equipment' | 'attachment' | 'region' | 'regionLayout';
   parentCategory?: string;
   /** category='region' / 'regionLayout' 时：挂在哪个部位下（如 'subChest'） */
   parentPart?: string;
@@ -94,6 +96,8 @@ export interface ExerciseAttrs {
   /** '' = 无器材（含引用的自建器材已被删） */
   equipment: string;
   resistance: Resistance;
+  /** 配件：'' = 不用（含引用的配件已被删）。只说明挂的是什么，取整 / 选台不看它；attrsOf 总是给 */
+  attachment?: string;
 }
 
 interface ExercisePrefsContextValue {
@@ -152,6 +156,10 @@ interface ExercisePrefsContextValue {
   setVariantAttrs: (exerciseName: string, id: string, equipment: string, resistance?: Resistance) => void;
   /** 全部器材 id：内置在前、自建在后 */
   equipmentIds: string[];
+  /** 全部配件 id（都是自建的） */
+  attachmentIds: string[];
+  /** 改动作（variantId 不给）或某个做法的配件：做法上 undefined＝跟动作走、''＝不用；动作上 '' / undefined＝不用 */
+  setAttachment: (exerciseName: string, variantId: string | undefined, attachment: string | undefined) => void;
   /**
    * 动作（已合并覆盖层）或它某个做法此刻生效的器材与阻力：做法写了器材用做法的；
    * 引用的自建器材已被删 → 无器材；阻力按器材锁定 / 默认补齐。
@@ -221,7 +229,7 @@ interface ExercisePrefsContextValue {
   /** 返回 false = 没改成（同类标签重名：部位之间、器材之间、同一部位的细分之间，已 toast） */
   renameTag: (id: string, newName: string) => boolean;
   /** 新建自建部位 / 器材，返回新 id；同类重名返回 null（已 toast）。部位带所属内置部位，器材带默认阻力 */
-  addTag: (category: 'bodyPart' | 'equipment', name: string, extra?: { broadPart?: string; resistance?: Resistance }) => string | null;
+  addTag: (category: 'bodyPart' | 'equipment' | 'attachment', name: string, extra?: { broadPart?: string; resistance?: Resistance }) => string | null;
   /** 改自建部位归哪个内置部位 */
   setPartGroup: (id: string, broadPart: string) => void;
   /** 改自建器材的默认阻力 */
@@ -247,16 +255,23 @@ interface ExercisePrefsContextValue {
   addVariantByEquipment: (exerciseName: string, equipment: string) => string | null;
   /** 器材库里还没有这件：先建器材（默认阻力＝动作现在的），再按它建做法 */
   addVariantByNewEquipment: (exerciseName: string, name: string) => string | null;
-  /** 器材 from（自建）并入 to：用它的动作、做法、馆里按它存的那几台都改指 to，from 从器材库消失 */
+  /** 按配件建做法（不起名字，名字跟配件走；器材跟动作走）。库里没有叫这个名字的配件就先建 */
+  addVariantByAttachment: (exerciseName: string, name: string) => string | null;
+  /** 器材 / 配件 from（自建）并入同类的 to：用它的动作、做法（器材还有馆里按它存的那几台）都改指 to，from 从库里消失 */
   mergeEquipment: (from: string, to: string) => void;
   /** 库里用户起了名字的做法，按名字归拢（器材库「做法名转成器材」的候选） */
   namedVariants: NamedVariantUse[];
-  /** 把叫这个名字的做法都转成按器材建的：同名器材已有就指过去，没有就新建 */
-  variantNameToEquipment: (name: string) => void;
+  /** 把叫这个名字的做法都转成按配件建的：同名配件已有就指过去，没有就新建；器材不动 */
+  variantNameToAttachment: (name: string) => void;
+  /** 自建器材 id 转成配件，用它的动作 / 做法的器材改成 host（它其实挂在哪件器材上），馆里按它存的台并到 host */
+  equipmentToAttachment: (id: string, host: string) => void;
+  /** 叫 from 的做法都改叫 to；哪个动作里已经有叫 to 的就在那个动作里合成一个（utils/exerciseMerge.planRenameVariantsNamed） */
+  renameVariantName: (from: string, to: string) => boolean;
   renameVariant: (exerciseName: string, id: string, name: string) => boolean;
   removeVariant: (exerciseName: string, id: string) => void;
   renameStandard: (exerciseName: string, name: string) => boolean;
-  foldVariant: (exerciseName: string, id: string) => void;
+  /** 做法并回默认（into 不给）或并进另一个做法 into */
+  foldVariant: (exerciseName: string, id: string, into?: string) => void;
   /** 编辑部位里拖细分换位置：把 from 位挪到 to 位（regionsOf 的下标） */
   reorderRegions: (part: string, from: number, to: number) => void;
   /** 部位按用户排的顺序（编辑部位里拖过才有；没排到的按传进来的顺序接在后面） */
@@ -452,7 +467,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 
   const withVariantNames = useCallback(
     (list: ExerciseVariant[] | undefined): ExerciseVariant[] =>
-      (list ?? []).map(v => (v.name ? v : { ...v, name: getTagName(v.equipment ?? '') || v.id })),
+      (list ?? []).map(v => (v.name ? v : { ...v, name: getTagName(v.attachment || v.equipment || '') || v.id })),
     [getTagName],
   );
 
@@ -502,7 +517,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     (ex: { name: string; variantId?: string }) => {
       const def = findExerciseDef(ex.name);
       if (!def) return ex.variantId || undefined;
-      return variantIdIn(ex, variantAliasesOf(def), [...rawVariantsOf(ex.name), ...deletedVariantsOf(def)], mergeOverride(def, exerciseOverrides[def.id]).foldedVariants);
+      const m = mergeOverride(def, exerciseOverrides[def.id]);
+      return variantIdIn(ex, variantAliasesOf(def), [...rawVariantsOf(ex.name), ...deletedVariantsOf(def)], { folded: m.foldedVariants, redirects: m.variantRedirects });
     },
     [deletedVariantsOf, exerciseOverrides, findExerciseDef, rawVariantsOf, variantAliasesOf],
   );
@@ -570,7 +586,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         isAlias: isMergeAlias,
         foldedOf: id => {
           const d = [...DEFAULT_EXERCISES, ...customExercises].find(x => x.id === id);
-          return d && mergeOverride(d, exerciseOverrides[id]).foldedVariants;
+          const m = d && mergeOverride(d, exerciseOverrides[id]);
+          return m && { folded: m.foldedVariants, redirects: m.variantRedirects };
         },
       }),
     [customExercises, exerciseOverrides, findExerciseDef, isMergeAlias, stableIdOf],
@@ -595,6 +612,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     [customTags],
   );
 
+  const attachmentIds = useMemo(() => customTags.filter(t => t.category === 'attachment').map(t => t.id), [customTags]);
+
   const attrsOf = useCallback(
     (ex: ExerciseDefinition, variantId?: string): ExerciseAttrs => {
       // 命名空间 id 按并入做法取；被删的做法按墓碑里删时的器材（utils/liftIdentity）
@@ -607,9 +626,12 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         equipment = '';
         resistance = undefined;
       }
-      return { equipment, resistance: effectiveResistance(equipment, resistance, customTags) };
+      // 配件：做法写了（含 '' 不用）以做法为准，没写跟动作走；引用的配件已被删 → 不用
+      const att = (v && v.attachment !== undefined ? v.attachment : ex.attachment) || '';
+      const attachment = att && attachmentIds.includes(att) ? att : '';
+      return { equipment, resistance: effectiveResistance(equipment, resistance, customTags), attachment };
     },
-    [customTags, equipmentIds, withVariantNames],
+    [attachmentIds, customTags, equipmentIds, withVariantNames],
   );
 
   // 按显示名查：原先直接拿传进来的名字查原键，中文下设的「跑步机 = 距离/时长/速度」
@@ -880,19 +902,19 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 
   /** 同一类标签的全部 id（部位 / 器材：系统 + 自建），查重用 */
   const idsOfKind = useCallback(
-    (kind: 'bodyPart' | 'equipment') => [
-      ...(kind === 'bodyPart' ? BODY_PARTS : BUILTIN_EQUIPMENT),
+    (kind: 'bodyPart' | 'equipment' | 'attachment') => [
+      ...(kind === 'bodyPart' ? BODY_PARTS : kind === 'equipment' ? BUILTIN_EQUIPMENT : []),
       ...customTags.filter(t => t.category === kind).map(t => t.id),
     ],
     [customTags],
   );
   const kindOfTag = useCallback(
-    (id: string): 'bodyPart' | 'equipment' | null => {
+    (id: string): 'bodyPart' | 'equipment' | 'attachment' | null => {
       const lower = id.toLowerCase();
       if (BODY_PARTS.some(p => p.toLowerCase() === lower)) return 'bodyPart';
       if (BUILTIN_EQUIPMENT.some(p => p.toLowerCase() === lower)) return 'equipment';
       const ct = customTags.find(t => t.id.toLowerCase() === lower);
-      return ct && (ct.category === 'bodyPart' || ct.category === 'equipment') ? ct.category : null;
+      return ct && (ct.category === 'bodyPart' || ct.category === 'equipment' || ct.category === 'attachment') ? ct.category : null;
     },
     [customTags],
   );
@@ -940,7 +962,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   );
 
   const addTag = useCallback(
-    (category: 'bodyPart' | 'equipment', name: string, extra?: { broadPart?: string; resistance?: Resistance }): string | null => {
+    (category: 'bodyPart' | 'equipment' | 'attachment', name: string, extra?: { broadPart?: string; resistance?: Resistance }): string | null => {
       const n = name.trim();
       if (!n) return null;
       if (idsOfKind(category).some(t => getTagName(t) === n)) {
@@ -1300,10 +1322,10 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
           ? live.filter(d => d.region === id).length
           : tag.category === 'bodyPart'
             ? live.filter(d => (d.bodyPart || '').toLowerCase() === id.toLowerCase()).length
-            : live.filter(d => (d.equipment || '').toLowerCase() === id.toLowerCase()).length;
+            : live.filter(d => ((tag.category === 'attachment' ? d.attachment : d.equipment) || '').toLowerCase() === id.toLowerCase()).length;
       const name = getTagName(id);
-      // 按这件器材建的做法（无名）先把名字落下来，不然删完就没名字了
-      if (tag.category === 'equipment') commitLib(planBakeEquipmentName(libState, id, name));
+      // 按这件器材 / 配件建的做法（无名）先把名字落下来，不然删完就没名字了
+      if (tag.category === 'equipment' || tag.category === 'attachment') commitLib(planBakeEquipmentName(libState, id, name, tag.category));
 
       dropTag(id);
 
@@ -1317,9 +1339,13 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
             ? cn
               ? `已删除部位「${name}」${affected ? `，${affected} 个动作回到未分部位` : ''}`
               : `Part "${name}" deleted${affected ? ` — ${affected} now without a part` : ''}`
-            : cn
-              ? `已删除器材「${name}」${affected ? `，${affected} 个动作改为无器材` : ''}`
-              : `Gear "${name}" deleted${affected ? ` — ${affected} now without gear` : ''}`;
+            : tag.category === 'attachment'
+              ? cn
+                ? `已删除配件「${name}」${affected ? `，${affected} 个动作改为不用配件` : ''}`
+                : `Attachment "${name}" deleted${affected ? ` — ${affected} now without it` : ''}`
+              : cn
+                ? `已删除器材「${name}」${affected ? `，${affected} 个动作改为无器材` : ''}`
+                : `Gear "${name}" deleted${affected ? ` — ${affected} now without gear` : ''}`;
       // 有几个动作跟着变了在当前页面看不全：说一声（点错了用顶栏的全局撤销，2026-10-25 拆掉撤销条）
       toast(msg, 'info');
     },
@@ -1346,19 +1372,24 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     [deletedVariantsOf, exerciseOverrides, findExerciseDef, lang, toast, variantClash, rawVariantsOf, withVariantNames, writeVariants],
   );
 
-  /** 写一条按器材建的做法（无名，名字跟器材走）；name 只用来查重 */
+  /** 写一条按器材（或配件，attachment 给了）建的做法（无名，名字跟它走）；name 只用来查重 */
   const putGearVariant = useCallback(
-    (exerciseName: string, equipment: string, name: string, resistance: Resistance | undefined): string | null => {
+    (exerciseName: string, equipment: string, name: string, resistance: Resistance | undefined, attachment?: string): string | null => {
       const def = findExerciseDef(exerciseName);
       if (!def || !name) return null;
       if (variantClash(exerciseName, name)) {
         toast(lang === Language.CN ? `已经有「${name}」这个做法了` : `"${name}" already exists`, 'error');
         return null;
       }
-      const same = (v: ExerciseVariant) => !v.name && (v.equipment ?? '').toLowerCase() === equipment.toLowerCase();
-      // 按同一件器材建过又删了：接回旧 id（同 addVariant 接墓碑，底稿 / 馆设置 / 稳定键都接回旧记录）
+      const same = attachment
+        ? (v: ExerciseVariant) => !v.name && v.attachment === attachment
+        : (v: ExerciseVariant) => !v.name && (v.equipment ?? '').toLowerCase() === equipment.toLowerCase();
+      // 按同一件器材 / 配件建过又删了：接回旧 id（同 addVariant 接墓碑，底稿 / 馆设置 / 稳定键都接回旧记录）
       const back = deletedVariantsOf(def).filter(same).pop();
-      const v: ExerciseVariant = back ?? { id: `v_${Date.now()}`, name: '', ...attrsPatch(equipment, resistance) };
+      const fresh: ExerciseVariant = attachment
+        ? { id: `v_${Date.now()}`, name: '', attachment }
+        : { id: `v_${Date.now()}`, name: '', ...attrsPatch(equipment, resistance) };
+      const v = back ?? fresh;
       writeVariants(exerciseName, [...rawVariantsOf(exerciseName), v]);
       return v.id;
     },
@@ -1392,12 +1423,28 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     [addTag, ownResistance, putGearVariant, variantClash],
   );
 
+  const addVariantByAttachment = useCallback(
+    (exerciseName: string, name: string): string | null => {
+      const n = name.trim();
+      // 先查做法重名：不然配件建出来了、做法没建成
+      if (!n || variantClash(exerciseName, n)) return putGearVariant(exerciseName, '', n, undefined);
+      const id = attachmentIds.find(a => getTagName(a) === n) ?? addTag('attachment', n);
+      return id && putGearVariant(exerciseName, '', n, undefined, id);
+    },
+    [addTag, attachmentIds, getTagName, putGearVariant, variantClash],
+  );
+
   const mergeEquipment = useCallback(
     (from: string, to: string) => {
-      if (!customTags.some(t => t.category === 'equipment' && t.id === from) || from.toLowerCase() === to.toLowerCase()) return;
+      const kind = customTags.find(t => t.id === from)?.category;
+      if ((kind !== 'equipment' && kind !== 'attachment') || from.toLowerCase() === to.toLowerCase()) return;
       const [fromName, toName] = [getTagName(from), getTagName(to)];
-      commitLib(planMergeEquipment(libState, from, to, fromName));
-      changeAppPrefs({ gymRigs: mergeEquipmentRigs(appPrefsNow().gymRigs, from, to) });
+      const { state, moves } = planMergeEquipment(libState, from, to, fromName, kind);
+      commitLib(state);
+      const machine = copyMachineKeysIn(readAppPrefs().appPrefs, moves);
+      // 馆里按器材存的台跟着并过去；配件不影响重量，没有台
+      if (kind === 'equipment') changeAppPrefs({ ...machine, gymRigs: mergeEquipmentRigs(appPrefsNow().gymRigs, from, to) });
+      else if (Object.keys(machine).length) changeAppPrefs(machine);
       dropTag(from);
       toast(lang === Language.CN ? `「${fromName}」已并入「${toName}」` : `"${fromName}" merged into "${toName}"`, 'info');
     },
@@ -1413,24 +1460,64 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   );
   const namedVariants = useMemo(() => namedVariantUses(liveDefs), [liveDefs]);
 
-  const variantNameToEquipment = useCallback(
+  const variantNameToAttachment = useCallback(
     (name: string) => {
       const uses = namedVariants.find(n => n.name === name)?.uses;
       if (!uses?.length) return;
-      const resistanceOf = (defId: string, variantId: string) => attrsOf(liveDefs.find(d => d.id === defId)!, variantId).resistance;
-      // 新建的器材默认阻力取这些做法里最常见的那个
-      const count = new Map<Resistance, number>();
-      for (const u of uses) count.set(resistanceOf(u.defId, u.variantId), (count.get(resistanceOf(u.defId, u.variantId)) ?? 0) + 1);
-      const common = [...count].sort((a, b) => b[1] - a[1])[0][0];
-      const id = equipmentIds.find(e => getTagName(e) === name) ?? addTag('equipment', name, { resistance: common });
+      const id = attachmentIds.find(a => getTagName(a) === name) ?? addTag('attachment', name);
       if (!id) return;
-      commitLib(planVariantsToEquipment(libState, uses, id, resistanceOf));
+      commitLib(planVariantsToAttachment(libState, uses, id));
       toast(
-        lang === Language.CN ? `「${name}」已转成器材，${uses.length} 个做法改用它` : `"${name}" is now gear, used by ${uses.length} variant(s)`,
+        lang === Language.CN ? `「${name}」已转成配件，${uses.length} 个做法改用它` : `"${name}" is now an attachment, used by ${uses.length} variant(s)`,
         'info',
       );
     },
-    [addTag, attrsOf, commitLib, equipmentIds, getTagName, lang, libState, liveDefs, namedVariants, toast],
+    [addTag, attachmentIds, commitLib, getTagName, lang, libState, namedVariants, toast],
+  );
+
+  const equipmentToAttachment = useCallback(
+    (id: string, host: string) => {
+      if (!customTags.some(t => t.category === 'equipment' && t.id === id) || id.toLowerCase() === host.toLowerCase()) return;
+      const all = [...DEFAULT_EXERCISES, ...customExercises];
+      const exerciseEquip = (defId: string) => {
+        const d = all.find(x => x.id === defId);
+        return d ? mergeOverride(d, exerciseOverrides[defId]).equipment ?? '' : '';
+      };
+      commitLib(planEquipmentToAttachment(libState, id, host, exerciseEquip));
+      changeAppPrefs({ gymRigs: mergeEquipmentRigs(appPrefsNow().gymRigs, id, host) });
+      setCustomTags(prev => {
+        const next = prev.map(t => (t.id === id ? (({ resistance: _r, ...rest }) => ({ ...rest, category: 'attachment' as const }))(t) : t));
+        writeJSON(LS_KEYS.customTags, next);
+        return next;
+      });
+      markPrefsUpdated();
+      scheduleDebouncedFitlogPush();
+      toast(
+        lang === Language.CN ? `「${getTagName(id)}」已转成挂在「${getTagName(host)}」上的配件` : `"${getTagName(id)}" is now an attachment on "${getTagName(host)}"`,
+        'info',
+      );
+    },
+    [changeAppPrefs, commitLib, customExercises, customTags, exerciseOverrides, getTagName, lang, libState, toast],
+  );
+
+  const renameVariantName = useCallback(
+    (from: string, to: string): boolean => {
+      const n = to.trim();
+      const uses = namedVariants.find(x => x.name === from)?.uses;
+      if (!n || !uses?.length) return false;
+      if (n === from) return true;
+      const r = planRenameVariantsNamed(DEFAULT_EXERCISES, libState, uses, n, withVariantNames);
+      commitLib(r.state);
+      const machine = copyMachineKeysIn(readAppPrefs().appPrefs, r.moves);
+      if (Object.keys(machine).length) changeAppPrefs(machine);
+      const cn = lang === Language.CN;
+      const msg = cn
+        ? `「${from}」已改成「${n}」${r.merged ? `，${r.merged} 个动作里和原有的「${n}」合成一个` : ''}${r.skipped.length ? `；${r.skipped.length} 个动作两边都是并入来的，没动` : ''}`
+        : `"${from}" renamed to "${n}"${r.merged ? `; merged in ${r.merged} exercise(s)` : ''}${r.skipped.length ? `; ${r.skipped.length} skipped` : ''}`;
+      toast(msg, 'info');
+      return true;
+    },
+    [changeAppPrefs, commitLib, lang, libState, namedVariants, toast, withVariantNames],
   );
 
   const renameVariant = useCallback(
@@ -1489,16 +1576,24 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     [commitLib, findExerciseDef, lang, libState, toast, variantsOf],
   );
 
-  /** 做法并回默认（utils/exerciseMerge.planFoldVariant）：它的记录以后按默认做法认；点错了用顶栏的全局撤销 */
+  /**
+   * 做法并回默认（into 不给，utils/exerciseMerge.planFoldVariant）或并进同一个动作的另一个做法（planFoldVariantInto）：
+   * 它的记录以后按并进去的那个认；馆里按它存的设置复制过去（目标已有的不覆盖）。点错了用顶栏的全局撤销。
+   */
   const foldVariant = useCallback(
-    (exerciseName: string, id: string) => {
+    (exerciseName: string, id: string, into?: string) => {
       const def = findExerciseDef(exerciseName);
       const v = variantsOf(exerciseName).find(x => x.id === id);
       if (!def || !v) return;
-      const next = planFoldVariant(DEFAULT_EXERCISES, libState, def.id, id, v.name);
-      if (next) commitLib(next);
+      const next = into
+        ? planFoldVariantInto(DEFAULT_EXERCISES, libState, def.id, id, into)
+        : planFoldVariant(DEFAULT_EXERCISES, libState, def.id, id, v.name);
+      if (!next) return;
+      commitLib(next);
+      const machine = copyMachineKeysIn(readAppPrefs().appPrefs, [[`|${def.id}|${id}`, `|${def.id}|${into ?? ''}`]]);
+      if (Object.keys(machine).length) changeAppPrefs(machine);
     },
-    [commitLib, findExerciseDef, libState, variantsOf],
+    [changeAppPrefs, commitLib, findExerciseDef, libState, variantsOf],
   );
 
   const updateVariant = useCallback(
@@ -1516,6 +1611,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
           if (!next.tags?.length) delete next.tags;
           if (next.resistance === undefined) delete next.resistance;
           if (!next.equipment) delete next.equipment;
+          if (next.attachment === undefined) delete next.attachment;
           return next;
         }),
       );
@@ -1529,6 +1625,16 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       updateVariant(exerciseName, id, { ...attrsPatch(equipment, resistance), ...(equipment ? {} : { equipment: undefined }) });
     },
     [updateVariant],
+  );
+
+  const setAttachment = useCallback(
+    (exerciseName: string, variantId: string | undefined, attachment: string | undefined) => {
+      const def = findExerciseDef(exerciseName);
+      if (!def) return;
+      if (variantId) updateVariant(exerciseName, variantId, { attachment });
+      else commitLib(writeDef(libState, def.id, { attachment: attachment || undefined }));
+    },
+    [commitLib, findExerciseDef, libState, updateVariant],
   );
 
   /** 写动作定义上的一个字段：自建动作写定义本身、内置动作写覆盖层 */
@@ -1792,7 +1898,12 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       addVariantByNewEquipment,
       mergeEquipment,
       namedVariants,
-      variantNameToEquipment,
+      variantNameToAttachment,
+      equipmentToAttachment,
+      addVariantByAttachment,
+      attachmentIds,
+      setAttachment,
+      renameVariantName,
       renameVariant,
       removeVariant,
       renameStandard,
@@ -1866,7 +1977,12 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       addVariantByNewEquipment,
       mergeEquipment,
       namedVariants,
-      variantNameToEquipment,
+      variantNameToAttachment,
+      equipmentToAttachment,
+      addVariantByAttachment,
+      attachmentIds,
+      setAttachment,
+      renameVariantName,
       renameVariant,
       removeVariant,
       renameStandard,

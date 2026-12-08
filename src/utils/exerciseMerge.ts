@@ -174,6 +174,83 @@ export function planFoldVariant(
 }
 
 /**
+ * 做法并进同一个动作的另一个做法（同一根杆子起了两个名字，2026-12-08）：from 从表上拿掉、不进墓碑，
+ * redirects[from] = into，之后带 from 的记录按 into 认（liftIdentity.foldedIdIn），历史记录不改写。
+ * 早先并进 from 的也改指 into（读时本来会沿链走，写平免得链越拉越长）。into 的名字、细分、器材不动。
+ * 两个是同一个、或有一个不在表上 → null。并入生成的 from 不走这里（同 planFoldVariant，调用方先拦）。
+ */
+export function planFoldVariantInto(
+  builtins: ExerciseDefinition[],
+  st: LibState,
+  targetId: string,
+  fromId: string,
+  intoId: string,
+): LibState | null {
+  const t = mergedDef(builtins, st, targetId);
+  const list = t?.variants ?? [];
+  if (!t || fromId === intoId || !list.some(v => v.id === fromId) || !list.some(v => v.id === intoId)) return null;
+  const out = withVariantsIn(builtins, st, targetId, list.filter(v => v.id !== fromId));
+  const tomb = (mergedDef(builtins, out, targetId)!.deletedVariants ?? []).filter(v => v.id !== fromId);
+  const flat = Object.fromEntries(Object.entries(t.variantRedirects ?? {}).map(([k, v]) => [k, v === fromId ? intoId : v]));
+  return writeDef(out, targetId, { deletedVariants: tomb, variantRedirects: { ...flat, [fromId]: intoId } });
+}
+
+/**
+ * 跨动作按做法名改名（器材库「做法名」，2026-12-08）：uses 里的做法都改叫 to。
+ * 某个动作里已经有叫 to 的做法 → 在这个动作里两个合成一个（planFoldVariantInto），不留两个同名的；
+ * 默认做法就叫 to → 并回默认。被并的是并入生成的（旧记录靠别名认、还要能拆回）就反过来：把另一个并进它、它改名。
+ * 两个都是并入生成的：这个动作跳过，记进 skipped。
+ * named：补好名字的做法表（内置做法、按器材 / 配件建的做法，名字是读时补的）。
+ * moves：要把馆设置复制过去的键段（同 planMerge），调用方交给 copyMachineKeysIn。
+ */
+export function planRenameVariantsNamed(
+  builtins: ExerciseDefinition[],
+  st: LibState,
+  uses: { defId: string; variantId: string }[],
+  to: string,
+  named: (list: ExerciseVariant[] | undefined) => ExerciseVariant[],
+): { state: LibState; moves: [string, string][]; merged: number; skipped: string[] } {
+  let cur = st;
+  const moves: [string, string][] = [];
+  let merged = 0;
+  const skipped: string[] = [];
+  const rename = (defId: string, vid: string) => {
+    const t = mergedDef(builtins, cur, defId)!;
+    cur = withVariantsIn(builtins, cur, defId, (t.variants ?? []).map(v => (v.id === vid ? { ...v, name: to } : v)));
+  };
+  for (const { defId, variantId } of uses) {
+    const t = mergedDef(builtins, cur, defId);
+    if (!t || !(t.variants ?? []).some(v => v.id === variantId)) continue;
+    const hit = named(t.variants).find(v => v.id !== variantId && v.name === to);
+    const isMergeMade = (vid: string) => mergedSourcesIn(builtins, cur, defId, vid).length > 0;
+    if (!hit && t.standardName !== to) {
+      rename(defId, variantId);
+      continue;
+    }
+    if (!hit) {
+      if (isMergeMade(variantId)) {
+        skipped.push(defId);
+        continue;
+      }
+      cur = planFoldVariant(builtins, cur, defId, variantId, to) ?? cur;
+      moves.push([`|${defId}|${variantId}`, `|${defId}|`]);
+    } else if (!isMergeMade(variantId)) {
+      cur = planFoldVariantInto(builtins, cur, defId, variantId, hit.id) ?? cur;
+      moves.push([`|${defId}|${variantId}`, `|${defId}|${hit.id}`]);
+    } else if (!isMergeMade(hit.id)) {
+      cur = planFoldVariantInto(builtins, cur, defId, hit.id, variantId) ?? cur;
+      rename(defId, variantId);
+      moves.push([`|${defId}|${hit.id}`, `|${defId}|${variantId}`]);
+    } else {
+      skipped.push(defId);
+      continue;
+    }
+    merged++;
+  }
+  return { state: cur, moves, merged, skipped };
+}
+
+/**
  * 并入（2.5 整理用）：source 变成 target 的一个做法（带着 source 的细分和器材），source 从动作库消失。
  * 做法名：source 的名字去掉 target 的名字（「窄距高位下拉」并进「高位下拉」→「窄距」），去完是空的就用全名；
  * 跟 target 现有的做法重名就直接认那个做法，墓碑里有同名的就接回它。

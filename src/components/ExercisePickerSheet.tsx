@@ -34,7 +34,7 @@ import { normalizeSearch } from '../utils/exerciseSearch';
 import { useExercisePickerData, PickerAxis, matchAxis, equipmentsOf, rowLastSession, browseRank } from '../hooks/useExercisePickerData';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { useGymScopedPR } from '../hooks/useLoadKind';
-import { EQ_BARBELL, RESISTANCES, RESISTANCE_NAMES, defaultResistance, resistanceSelectable, type Resistance } from '../utils/exerciseAttrs';
+import { EQ_BARBELL, RESISTANCES, RESISTANCE_NAMES, defaultResistance, resistanceSelectable, variantAttrs, type Resistance } from '../utils/exerciseAttrs';
 import { agoLabel, bestSetText, formatSet } from '../utils/liftDisplay';
 import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useLongPress } from '../hooks/useLongPress';
@@ -159,7 +159,7 @@ const NamePanel: React.FC<NamePanelProps> = ({ testId, title, subtitle, initial,
   return (
     <div className="absolute inset-0 z-20 bg-scrim flex items-end sm:items-center justify-center anim-fade" onClick={onClose} data-testid={testId}>
       <div
-        className="bg-inset border-t sm:border border-divider w-full sm:max-w-sm rounded-t-sheet sm:rounded-card p-4 space-y-2 shadow-overlay"
+        className="bg-inset border-t sm:border border-divider w-full sm:max-w-sm max-h-[88%] overflow-y-auto rounded-t-sheet sm:rounded-card p-4 space-y-2 shadow-overlay"
         style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
         onClick={e => e.stopPropagation()}
       >
@@ -338,7 +338,10 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     deleteTag,
     mergeEquipment,
     namedVariants,
-    variantNameToEquipment,
+    variantNameToAttachment,
+    renameVariantName,
+    attachmentIds,
+    equipmentToAttachment,
     restoreLibraryExercise,
     attrsOf,
     variantIdOf,
@@ -353,10 +356,12 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
 
   /** 「整理」：动作库的编辑态。点行＝动作面板 */
   const [arranging, setArranging] = useState(false);
-  /** 器材表 / 器材面板：{ id }＝改名 / 删除；{ id: '' }＝新建 */
+  /** 器材表 / 器材面板：{ id }＝改名 / 删除；{ id: '' }＝新建；kind 'attachment'＝配件面板 */
   const [equipList, setEquipList] = useState(false);
-  // merging：器材面板里点了「并入另一个器材」，面板换成挑目标的列表
-  const [equipMenu, setEquipMenu] = useState<{ id: string; merging?: boolean } | null>(null);
+  // merging：面板里点了「并入另一个…」；hosting：器材面板里点了「转成配件」，换成挑它挂在哪件器材上
+  const [equipMenu, setEquipMenu] = useState<{ id: string; kind?: 'attachment'; merging?: boolean; hosting?: boolean } | null>(null);
+  /** 做法名面板：点了「做法名」里的哪一个 */
+  const [nameMenu, setNameMenu] = useState<string | null>(null);
   const [namesOpen, setNamesOpen] = useState(false);
   /** 新建器材时先选的默认阻力（建好才落盘） */
   const [newEquipRes, setNewEquipRes] = useState<Resistance>('none');
@@ -1177,12 +1182,64 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   /**
    * 器材表（整理态搜索行下面的「编辑器材」）：一行一件：名字 · 阻力 · 用到它的动作数。
    * 内置器材的阻力锁定（行内带锁）；点任一行打开器材面板（改名 / 自建的改阻力、并入另一件、删除），末行新建。
-   * 表下面「做法名转成器材」：各个动作下手打的同一个做法名（直杆、史密斯）点一下收成一件器材，那些做法改成按它建的。
+   * 下面一节「配件」：龙门架上挂的绳、直杆这类，动作 / 做法上可选；不影响重量。
+   * 再下面「做法名」：各个动作下手打的做法名。点一个改名（改成已有的名字就在各个动作里合成一个），或转成配件。
    */
   /**
    * 自建器材还没设过阻力（阻力功能之前建的老器材）：用它的动作按「不计重」算、只显示裸数，
    * 列表和面板里标黄「未设阻力」，别显示成像是选过的「不计重」
    */
+  /**
+   * 用到某件器材 / 配件 / 某个做法名的是哪些动作（2026-12-08 用户要的：只有个数，看不出是哪些）：
+   * 一行一个「动作 · 做法」，动作本身用到的不带做法。点一行关掉器材表、打开那个动作的动作面板，找出来就能就地改。
+   */
+  const usedBy = (hit: (ex: ExerciseDefinition, v?: ExerciseVariant) => boolean) =>
+    merged.flatMap(ex => [...(hit(ex) ? [{ ex, v: undefined as ExerciseVariant | undefined }] : []), ...(ex.variants ?? []).filter(v => hit(ex, v)).map(v => ({ ex, v }))]);
+  const usedByGear = (id: string, field: 'equipment' | 'attachment') => {
+    const lower = id.toLowerCase();
+    return usedBy((ex, v) =>
+      field === 'attachment'
+        ? (v ? v.attachment : ex.attachment) === id
+        : ((v ? variantAttrs(v)?.equipment : ex.equipment) ?? '').toLowerCase() === lower,
+    );
+  };
+  const renderUsedBy = (rows: { ex: ExerciseDefinition; v?: ExerciseVariant }[]) => (
+    <div className="pt-1 space-y-1.5" data-testid="used-by">
+      <p className="px-2 text-label text-secondary">
+        {/* 数的是动作（同一个动作两个做法都在用算一个），和列表行上的「n 个动作」对得上 */}
+        {isCn ? `在用的动作 · ${new Set(rows.map(r => r.ex.id)).size}` : `Used by · ${new Set(rows.map(r => r.ex.id)).size}`}
+      </p>
+      {rows.length ? (
+        <div className="rounded-card border border-divider bg-card divide-y divide-divider overflow-hidden">
+          {rows.map(({ ex, v }) => (
+            <button
+              key={`${ex.id}|${v?.id ?? ''}`}
+              type="button"
+              onClick={() => {
+                setEquipMenu(null);
+                setNameMenu(null);
+                setEquipList(false);
+                setMenuFor(ex.id);
+              }}
+              className="w-full min-h-[44px] px-3.5 flex items-center gap-2 text-left active:bg-card-hover"
+              data-testid="used-by-row"
+            >
+              <span className="min-w-0 truncate text-small font-semibold text-primary">{resolveName(ex.name[lang])}</span>
+              {v && (
+                <span className="min-w-0 truncate text-xs text-secondary">
+                  · {v.name || getTagName(v.attachment || v.equipment || '')}
+                </span>
+              )}
+              <ChevronRight size={15} className="ml-auto flex-shrink-0 text-tertiary" />
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="px-2 text-xs text-tertiary">{isCn ? '还没有动作在用' : 'Not used yet'}</p>
+      )}
+    </div>
+  );
+
   const resUnset = (id: string) =>
     /^ct_/i.test(id) && !customTags.find(t => t.category === 'equipment' && t.id.toLowerCase() === id.toLowerCase())?.resistance;
   const renderEquipList = () => (
@@ -1235,6 +1292,40 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             {isCn ? '新建器材' : 'New gear'}
           </button>
         </div>
+        <p className="px-1 pt-2 pb-1 text-small font-semibold text-primary">
+          {isCn ? '配件' : 'Attachments'}
+          <span className="block text-xs font-medium text-tertiary">
+            {isCn ? '挂在器材上的绳、直杆、曲杆这类。动作和做法上可以不选，不影响重量。' : 'Ropes, bars and handles. Optional; they never change the load.'}
+          </span>
+        </p>
+        <div className="rounded-card border border-divider bg-card divide-y divide-divider overflow-hidden" data-testid="attachment-list">
+          {attachmentIds.map(id => {
+            const label = getTagName(id);
+            if (!label) return null;
+            const n = merged.filter(ex => ex.attachment === id || (ex.variants ?? []).some(v => v.attachment === id)).length;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setEquipMenu({ id, kind: 'attachment' })}
+                className="w-full min-h-[44px] px-3.5 flex items-center gap-3 text-left active:bg-card-hover"
+                data-testid="attachment-row"
+              >
+                <span className="flex-1 min-w-0 truncate text-small font-semibold text-primary">{label}</span>
+                <span className="flex-shrink-0 text-xs tabular-nums text-tertiary">{n ? (isCn ? `${n} 个动作` : `${n} ex.`) : '—'}</span>
+                <ChevronRight size={15} className="flex-shrink-0 text-tertiary" />
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setEquipMenu({ id: '', kind: 'attachment' })}
+            className="w-full min-h-[44px] px-3.5 flex items-center gap-2 text-small font-bold text-accent active:bg-card-hover"
+          >
+            <Plus size={14} strokeWidth={2.5} />
+            {isCn ? '新建配件' : 'New attachment'}
+          </button>
+        </div>
         {namedVariants.length > 0 && (
           <div className="rounded-card border border-divider bg-card divide-y divide-divider overflow-hidden" data-testid="equip-from-names">
             <button
@@ -1243,21 +1334,21 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
               aria-expanded={namesOpen}
               className="w-full min-h-[44px] px-3.5 flex items-center gap-2 text-left text-small font-semibold text-secondary active:bg-card-hover"
             >
-              <span className="flex-1">{isCn ? '做法名转成器材' : 'Turn variant names into gear'}</span>
+              <span className="flex-1">{isCn ? '做法名' : 'Variant names'}</span>
               <ChevronDown size={15} className={`text-tertiary ${namesOpen ? 'rotate-180' : ''}`} />
             </button>
             {namesOpen && (
               <>
                 <p className="px-3.5 py-2 text-xs text-tertiary">
                   {isCn
-                    ? '点一个名字：它成为一件器材，叫这个名字的做法都改用它，重量的算法不变。握法这类不是器材的不用转。'
-                    : 'Tap a name to make it gear; variants with that name will use it. Loads stay as they are.'}
+                    ? '各个动作里起的做法名。点一个可以改名：改成已有的名字，两个就合成一个，记录跟着过去。杆子、把手这类可以转成配件。'
+                    : 'Names you gave variants. Rename one; renaming to an existing name merges them. Bars and handles can become attachments.'}
                 </p>
                 {namedVariants.map(nv => (
                   <button
                     key={nv.name}
                     type="button"
-                    onClick={() => variantNameToEquipment(nv.name)}
+                    onClick={() => setNameMenu(nv.name)}
                     className="w-full min-h-[44px] px-3.5 flex items-center gap-3 text-left active:bg-card-hover"
                     data-testid="equip-from-name"
                   >
@@ -1265,7 +1356,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                     <span className="flex-shrink-0 text-xs tabular-nums text-tertiary">
                       {isCn ? `${nv.uses.length} 个做法` : `${nv.uses.length} variant(s)`}
                     </span>
-                    <Plus size={14} className="flex-shrink-0 text-accent" />
+                    <ChevronRight size={15} className="flex-shrink-0 text-tertiary" />
                   </button>
                 ))}
               </>
@@ -1611,7 +1702,113 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
       {equipList && renderEquipList()}
 
       {/* 器材面板：改名 / 删除自建；新建 */}
-      {equipMenu && (() => {
+      {/* 配件面板：改名 / 并入另一个配件 / 删除；新建 */}
+      {equipMenu?.kind === 'attachment' && (() => {
+        const id = equipMenu.id;
+        const close = () => setEquipMenu(null);
+        return (
+          <NamePanel
+            key={id || 'new-att'}
+            testId="attachment-menu"
+            title={id ? getTagName(id) : isCn ? '新建配件' : 'New attachment'}
+            subtitle={isCn ? '配件' : 'Attachment'}
+            initial={id ? getTagName(id) : ''}
+            placeholder={isCn ? '配件名称' : 'Attachment name'}
+            isCn={isCn}
+            onCommit={name => (id ? renameTag(id, name) : !!addTag('attachment', name))}
+            onClose={close}
+          >
+            {id && !equipMenu.merging && attachmentIds.length > 1 && (
+              <button type="button" onClick={() => setEquipMenu({ ...equipMenu, merging: true })} className={removeBtn} data-testid="attachment-merge">
+                <Merge size={16} className="text-tertiary" />
+                {isCn ? '并入另一个配件' : 'Merge into another'}
+              </button>
+            )}
+            {id && equipMenu.merging && (
+              <div className="space-y-1.5" data-testid="attachment-merge-targets">
+                <p className="px-1 text-xs text-secondary">
+                  {isCn ? `用「${getTagName(id)}」的动作和做法都改用：` : `Everything using "${getTagName(id)}" will use:`}
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {attachmentIds
+                    .filter(a => a !== id && getTagName(a))
+                    .map(a => (
+                      <button
+                        key={a}
+                        type="button"
+                        onClick={() => {
+                          close();
+                          mergeEquipment(id, a);
+                        }}
+                        className="min-h-[40px] px-2 rounded-control text-xs font-bold bg-card text-primary border border-divider active:bg-card-hover truncate"
+                      >
+                        {getTagName(a)}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            )}
+            {id && (
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  void deleteTag(id);
+                }}
+                className={removeBtn}
+              >
+                <Trash2 size={16} className="text-tertiary" />
+                {isCn ? '删除配件' : 'Delete attachment'}
+              </button>
+            )}
+            {id && !equipMenu.merging && renderUsedBy(usedByGear(id, 'attachment'))}
+          </NamePanel>
+        );
+      })()}
+
+      {/* 做法名面板：改名（改成已有的名字＝在各个动作里合成一个）/ 转成配件 */}
+      {nameMenu && (
+        <NamePanel
+          key={nameMenu}
+          testId="variant-name-menu"
+          title={nameMenu}
+          subtitle={
+            isCn
+              ? `做法名 · ${namedVariants.find(n => n.name === nameMenu)?.uses.length ?? 0} 个动作在用`
+              : `Variant name · used by ${namedVariants.find(n => n.name === nameMenu)?.uses.length ?? 0}`
+          }
+          initial={nameMenu}
+          placeholder={isCn ? '做法名' : 'Variant name'}
+          isCn={isCn}
+          onCommit={name => renameVariantName(nameMenu, name)}
+          onClose={() => setNameMenu(null)}
+        >
+          <p className="px-2 text-xs text-tertiary">
+            {isCn ? '改成已有的做法名，两个就合成一个。' : 'Renaming to an existing name merges the two.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              variantNameToAttachment(nameMenu);
+              setNameMenu(null);
+            }}
+            className={removeBtn}
+            data-testid="variant-name-to-attachment"
+          >
+            <Plus size={16} className="text-tertiary" />
+            {isCn ? '转成配件（杆子、把手这类）' : 'Make it an attachment'}
+          </button>
+          {renderUsedBy(
+            (namedVariants.find(n => n.name === nameMenu)?.uses ?? []).flatMap(u => {
+              const ex = merged.find(d => d.id === u.defId);
+              const v = ex?.variants?.find(x => x.id === u.variantId);
+              return ex && v ? [{ ex, v }] : [];
+            }),
+          )}
+        </NamePanel>
+      )}
+
+      {equipMenu && equipMenu.kind !== 'attachment' && (() => {
         const id = equipMenu.id;
         const custom = !!id && /^ct_/i.test(id);
         const close = () => setEquipMenu(null);
@@ -1667,7 +1864,39 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                 </div>
               );
             })()}
-            {custom && !equipMenu.merging && (
+            {custom && !equipMenu.merging && !equipMenu.hosting && (
+              <button type="button" onClick={() => setEquipMenu({ id, hosting: true })} className={removeBtn} data-testid="equip-to-attachment">
+                <Merge size={16} className="text-tertiary" />
+                {isCn ? '其实是配件（挂在别的器材上）' : 'It is an attachment'}
+              </button>
+            )}
+            {custom && equipMenu.hosting && (
+              <div className="space-y-1.5" data-testid="equip-host-targets">
+                <p className="px-1 text-xs text-secondary">
+                  {isCn
+                    ? `「${getTagName(id)}」挂在哪件器材上？用它的动作和做法改成用那件器材、配件写「${getTagName(id)}」，重量按那件器材算。`
+                    : `Which gear does "${getTagName(id)}" go on? Exercises using it switch to that gear with this as the attachment.`}
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {equipIds
+                    .filter(e => e.toLowerCase() !== id.toLowerCase() && getTagName(e))
+                    .map(e => (
+                      <button
+                        key={e}
+                        type="button"
+                        onClick={() => {
+                          close();
+                          equipmentToAttachment(id, e);
+                        }}
+                        className="min-h-[40px] px-2 rounded-control text-xs font-bold bg-card text-primary border border-divider active:bg-card-hover truncate"
+                      >
+                        {getTagName(e)}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            )}
+            {custom && !equipMenu.merging && !equipMenu.hosting && (
               <button type="button" onClick={() => setEquipMenu({ id, merging: true })} className={removeBtn} data-testid="equip-merge">
                 <Merge size={16} className="text-tertiary" />
                 {isCn ? '并入另一个器材' : 'Merge into other gear'}
@@ -1710,6 +1939,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                 {isCn ? '删除器材' : 'Delete gear'}
               </button>
             )}
+            {id && !equipMenu.merging && !equipMenu.hosting && renderUsedBy(usedByGear(id, 'equipment'))}
           </NamePanel>
         );
       })()}

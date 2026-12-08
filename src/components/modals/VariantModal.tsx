@@ -5,10 +5,12 @@
  *   - 点一行＝这张卡换成这个做法（全是底稿时，底稿换成这个做法上次的那几组）
  *   - 做法可改名 / 删除（删除不确认，点错了用全局撤销；历史记录带着删时的名字，照样能显示；
  *     删的是并入生成的做法，先把并进来的旧动作拆回成独立动作；工作台上正用着它的卡当场回到标准）
- *   - 新做法：换一件器材 / 配件的，直接点器材库里的那件（做法不另起名字，名字跟器材走；库里没有就把打的名字建成器材）；
+ *   - 新做法：换配件的（龙门架上换直杆、短曲杆），点配件库里的那件，器材跟动作走（2026-12-08 配件单独一栏）；
+ *     换器材的（哑铃版、史密斯版）点器材库里的那件。两种都不另起名字，名字跟配件 / 器材走；库里没有就把打的名字建成配件 / 器材。
  *     握法这类不是器材的，输入框打名字或点常用叫法的 chip。建完直接选中
  * 「默认」＝没选做法，旧记录都在这里。它也是一个做法：能起名（standardName），别的做法能并回它
- *   （改名那一行下面的「并入…」：那个做法的记录以后都算默认的，做法从表上消失；并入生成的做法要先拆回，不给这颗键）。
+ *   （改名那一行下面的「并入」：可以并回默认，也可以并进另一个做法——同一根杆子起了两个名字时合成一个；
+ *   那个做法的记录以后都算到目标名下，做法从表上消失；并入生成的做法要先拆回，不给这排键）。
  *
  * manage：从动作库（添加动作弹层的动作面板）进来时只管理 —— 改名 / 删除 / 新建，
  * 外加每个做法自己的细分和器材（2.3：不同的杆子、握法练不同的肌肉）。带细分的做法在添加动作的细分格里
@@ -73,6 +75,9 @@ export const VariantModal: React.FC<VariantModalProps> = ({
     equipmentIds,
     addVariantByEquipment,
     addVariantByNewEquipment,
+    addVariantByAttachment,
+    attachmentIds,
+    setAttachment,
   } = useExercisePrefs();
   const [draft, setDraft] = useState('');
   // id ''＝正在给默认做法改名
@@ -108,13 +113,20 @@ export const VariantModal: React.FC<VariantModalProps> = ({
     setDraft('');
     if (!manage) pick(id, name);
   };
-  // 打的名字就是库里一件器材的名字：按那件器材建，不另生一个同名的手打做法
+  // 打的名字就是库里一个配件 / 一件器材的名字：按它建，不另生一个同名的手打做法
   const gearNamed = (name: string) => equipmentIds.find(e => getTagName(e) === name);
+  const attNamed = (name: string) => attachmentIds.find(a => getTagName(a) === name);
   const create = (name: string) => {
     const n = name.trim();
     const gear = gearNamed(n);
-    created(gear ? addVariantByEquipment(exerciseName, gear) : addVariant(exerciseName, n), n);
+    created(attNamed(n) ? addVariantByAttachment(exerciseName, n) : gear ? addVariantByEquipment(exerciseName, gear) : addVariant(exerciseName, n), n);
   };
+  // 配件只对挂配重片的（龙门架、器械）有意义
+  const takesAttachment = inherited.resistance === 'stack';
+  const attChoices = attachmentIds.filter(a => {
+    const n = getTagName(a);
+    return n && a !== inherited.attachment && !variants.some(v => v.name === n);
+  });
   // 还能选的器材：动作自己的那件、已经有同名做法的不列
   const gearChoices = equipmentIds.filter(e => {
     const n = getTagName(e);
@@ -154,18 +166,28 @@ export const VariantModal: React.FC<VariantModalProps> = ({
               {isCn ? '保存' : 'Save'}
             </button>
           </div>
+          {/* 并入：同一个东西起了两个名字时合成一个，被并的记录以后都算到目标名下 */}
           {!!eid && mergedSourcesOf(exerciseName, eid).length === 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                foldVariant(exerciseName, eid);
-                setEditing(null);
-              }}
-              className="min-h-[36px] px-3 rounded-control text-xs font-bold text-secondary border border-divider active:bg-card-hover"
-              data-testid="variant-fold"
-            >
-              {isCn ? `并入「${stdName}」：这个做法的记录都算到它名下` : `Merge into "${stdName}" (its history moves there)`}
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5" data-testid="variant-fold">
+              <span className="text-xs text-tertiary">{isCn ? '并入' : 'Merge into'}</span>
+              {[{ id: undefined as string | undefined, name: stdName }, ...variants.filter(x => x.id !== eid)].map(t => (
+                <button
+                  key={t.id ?? 'std'}
+                  type="button"
+                  onClick={() => {
+                    foldVariant(exerciseName, eid, t.id);
+                    setEditing(null);
+                  }}
+                  className="min-h-[36px] px-3 rounded-control text-xs font-bold text-secondary border border-divider active:bg-card-hover"
+                  data-testid="variant-fold-target"
+                >
+                  {t.name}
+                </button>
+              ))}
+              <span className="basis-full text-xs text-tertiary">
+                {isCn ? '这个做法的记录都算到并入的那个名下' : 'Its history moves to the one you pick'}
+              </span>
+            </div>
           )}
         </div>
       );
@@ -197,7 +219,7 @@ export const VariantModal: React.FC<VariantModalProps> = ({
           {id && (() => {
             const v = variants.find(x => x.id === id);
             const own = v?.equipment || (v?.tags?.length && merged ? attrsOf(merged, v.id).equipment : '');
-            const bits = [...regionList(v).map(getTagName), own ? getTagName(own) : ''].filter(b => b && b !== name);
+            const bits = [...regionList(v).map(getTagName), own ? getTagName(own) : '', v?.attachment ? getTagName(v.attachment) : ''].filter(b => b && b !== name);
             return bits.length ? <span className="ml-auto text-xs font-medium text-tertiary truncate">{bits.join(' · ')}</span> : null;
           })()}
         </button>
@@ -271,8 +293,10 @@ export const VariantModal: React.FC<VariantModalProps> = ({
                         regions: regionList(v),
                         equipment: own?.equipment ?? '',
                         resistance: own?.resistance,
+                        attachment: v.attachment,
                       }}
                       onChange={nv => {
+                        if (nv.attachment !== v.attachment) return setAttachment(exerciseName, v.id, nv.attachment);
                         if (nv.regions.join('|') !== regionList(v).join('|')) updateVariant(exerciseName, v.id, regionsPatch(nv.regions));
                         if (nv.equipment !== (own?.equipment ?? '') || nv.resistance !== own?.resistance) {
                           setVariantAttrs(exerciseName, v.id, nv.equipment, nv.resistance);
@@ -322,6 +346,33 @@ export const VariantModal: React.FC<VariantModalProps> = ({
             {isCn ? '添加' : 'Add'}
           </button>
         </div>
+        {/* 新打的名字不是现成的配件 / 器材：可以就地建成配件 */}
+        {takesAttachment && (attChoices.length > 0 || (!!draft.trim() && !attNamed(draft.trim()) && !gearNamed(draft.trim()))) && (
+          <div className="flex flex-wrap gap-2 mt-2.5" data-testid="variant-attachment">
+            <span className="self-center text-xs text-tertiary">{isCn ? '换配件' : 'Attachment'}</span>
+            {attChoices.map(a => (
+              <button
+                key={a}
+                type="button"
+                onClick={() => created(addVariantByAttachment(exerciseName, getTagName(a)), getTagName(a))}
+                className="min-h-[36px] px-3 rounded-control text-xs font-bold text-primary border border-divider bg-card active:bg-card-hover"
+                data-testid="variant-attachment-option"
+              >
+                {getTagName(a)}
+              </button>
+            ))}
+            {draft.trim() && !attNamed(draft.trim()) && !gearNamed(draft.trim()) && (
+              <button
+                type="button"
+                onClick={() => created(addVariantByAttachment(exerciseName, draft), draft.trim())}
+                className="min-h-[36px] px-3 rounded-control text-xs font-bold text-accent border border-dashed border-accent/40 active:bg-accent/10"
+                data-testid="variant-attachment-new"
+              >
+                {isCn ? `把「${draft.trim()}」建成配件` : `Add "${draft.trim()}" as attachment`}
+              </button>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap gap-2 mt-2.5" data-testid="variant-gear">
           <span className="self-center text-xs text-tertiary">{isCn ? '换器材' : 'Gear'}</span>
           {gearChoices.map(e => (
@@ -335,7 +386,8 @@ export const VariantModal: React.FC<VariantModalProps> = ({
               {getTagName(e)}
             </button>
           ))}
-          {draft.trim() && !gearNamed(draft.trim()) && (
+          {/* 挂配重片的动作上，新打的名字建成配件（曲杆、绳），不再建一件和龙门架平级的器材 */}
+          {!takesAttachment && draft.trim() && !gearNamed(draft.trim()) && !attNamed(draft.trim()) && (
             <button
               type="button"
               onClick={() => created(addVariantByNewEquipment(exerciseName, draft), draft.trim())}

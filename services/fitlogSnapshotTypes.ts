@@ -28,7 +28,7 @@ export interface FitlogSyncedPrefs {
   customTags: {
     id: string;
     name: string;
-    category: 'bodyPart' | 'equipment' | 'region' | 'regionLayout';
+    category: 'bodyPart' | 'equipment' | 'attachment' | 'region' | 'regionLayout';
     parentCategory?: string;
     parentPart?: string;
     broadPart?: string;

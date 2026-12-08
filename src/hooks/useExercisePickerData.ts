@@ -202,6 +202,8 @@ export function useExercisePickerData({
       const tagNames: string[] = [];
       if (ex.bodyPart) tagNames.push(...namesOf(ex.bodyPart));
       for (const t of equipmentsOf(ex)) tagNames.push(...namesOf(t));
+      // 配件名也能搜到（搜「曲杆」出用它的动作）：动作本身的和各做法的
+      for (const a of [ex.attachment, ...(ex.variants ?? []).map(v => v.attachment)]) if (a && getTagName(a)) tagNames.push(getTagName(a));
       // 曾用名也能搜到（搜「杠铃上斜卧推」找得到改名后的「上斜杠铃卧推」）
       tagNames.push(...(ex.aliases ?? []));
       // 做法名也能搜到（搜「宽握」出高位下拉），并进来的旧名同理

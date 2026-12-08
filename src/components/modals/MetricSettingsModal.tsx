@@ -70,6 +70,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
     attrsOf,
     saveExerciseAttrs,
     setVariantAttrs,
+    setAttachment,
     clearSignedLoad,
     signedLoadOf,
     standardNameOf,
@@ -170,13 +171,14 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
         regions: regionList(merged),
         equipment: merged.equipment ?? '',
         resistance: merged.resistance,
+        attachment: merged.attachment ?? '',
       }
     : null;
   const own = variantAttrs(v);
   const effective = merged ? attrsOf(merged, editingId) : null;
   const signedNow = name ? signedLoadOf({ name, variantId: editingId }) : false;
   const byResistance = effective?.resistance === 'bodyweight';
-  const attrRows = cardio ? (['equipment'] as const) : (['equipment', 'resistance'] as const);
+  const attrRows = cardio ? (['equipment'] as const) : (['equipment', 'resistance', 'attachment'] as const);
 
   /** 动作这一层的类型 / 部位 / 细分：部位换了、细分没跟着选，存成未细分（细分只认当前部位下的，同动作面板） */
   const savePart = (nv: AttrValue) => {
@@ -186,6 +188,8 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
   };
   const saveStandard = (nv: AttrValue) => {
     if (!def || !exAttrs) return;
+    // 配件单独存，不碰器材 / 阻力（也就不用作废「负荷记法」）
+    if ((nv.attachment ?? '') !== exAttrs.attachment) return setAttachment(name, undefined, nv.attachment);
     if (nv.equipment === exAttrs.equipment && nv.resistance === exAttrs.resistance) return;
     // 不改类型，用不着落定记录项
     saveExerciseAttrs(def.id, { ...exAttrs, equipment: nv.equipment, resistance: nv.resistance }, false);
@@ -194,6 +198,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
   };
   const saveVariant = (nv: AttrValue) => {
     if (!v) return;
+    if (nv.attachment !== v.attachment) return setAttachment(name, v.id, nv.attachment);
     if (nv.equipment === (own?.equipment ?? '') && nv.resistance === own?.resistance) return;
     setVariantAttrs(name, v.id, nv.equipment, nv.resistance);
   };
@@ -448,7 +453,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
                 flat
                 rows={attrRows}
                 variant={{ inherited: attrsOf(merged), regions: [] }}
-                value={{ ...exAttrs, regions: [], equipment: own?.equipment ?? '', resistance: own?.resistance }}
+                value={{ ...exAttrs, regions: [], equipment: own?.equipment ?? '', resistance: own?.resistance, attachment: v.attachment }}
                 onChange={saveVariant}
               />
             ) : (

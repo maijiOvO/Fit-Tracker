@@ -6,6 +6,7 @@
  *   细分       上胸          ›
  *   器材       固定器械      ›
  *   阻力       配重片        ›      ← 器材自带阻力时锁定，只显示
+ *   配件       短曲杆        ›      ← 只在配重片（龙门架、器械）时出现；可以不用，不影响重量（2026-12-08）
  *
  * 每行单选。点一行就地展开它的选项（同一时间只展开一行），选中即收起。
  * 编辑动作、新建动作、做法三个地方共用；做法模式下第一项是「跟动作走」，部位 / 类型不出现。
@@ -36,6 +37,8 @@ export interface AttrValue {
   /** 做法模式下 '' = 跟动作走；动作模式下 '' = 无器材 */
   equipment: string;
   resistance?: Resistance;
+  /** 配件：做法模式下 undefined = 跟动作走；'' = 不用 */
+  attachment?: string;
 }
 
 interface Props {
@@ -43,7 +46,7 @@ interface Props {
   value: AttrValue;
   onChange: (next: AttrValue) => void;
   /** 做法：只出细分（可选）、器材、阻力；inherited 是跟动作走时的器材与阻力 */
-  variant?: { inherited: { equipment: string; resistance: Resistance }; regions: string[] };
+  variant?: { inherited: { equipment: string; resistance: Resistance; attachment?: string }; regions: string[] };
   testId?: string;
   /**
    * 只出这几项（不传＝全出）。动作设置里拆开用：「部位 ›」进来只要类型 / 部位 / 细分，
@@ -54,19 +57,22 @@ interface Props {
   flat?: boolean;
 }
 
-type RowKey = 'part' | 'region' | 'equipment' | 'resistance';
+type RowKey = 'part' | 'region' | 'equipment' | 'resistance' | 'attachment';
 export type AttrRow = 'category' | RowKey;
 
 export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, variant, testId, rows, flat }) => {
-  const { getTagName, customTags, equipmentIds, addTag, regionsOf } = useExercisePrefs();
+  const { getTagName, customTags, equipmentIds, attachmentIds, addTag, regionsOf } = useExercisePrefs();
   const [open, setOpen] = useState<RowKey | null>(null);
   /** 就地新建器材（新动作用的器材库里还没有时，不用先退出去建）：名字 + 默认阻力 */
   const [newEquip, setNewEquip] = useState<{ name: string; res: Resistance } | null>(null);
+  /** 就地新建配件：只要名字 */
+  const [newAtt, setNewAtt] = useState<string | null>(null);
   const isCn = lang === Language.CN;
   const shows = (k: AttrRow) => !rows || rows.includes(k);
   const set = (patch: Partial<AttrValue>) => onChange({ ...value, ...patch });
   const toggle = (k: RowKey) => {
     setNewEquip(null);
+    setNewAtt(null);
     setOpen(o => (o === k ? null : k));
   };
   const commitNewEquip = () => {
@@ -78,6 +84,13 @@ export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, var
     setOpen(null);
   };
   const resName = (r: Resistance) => RESISTANCE_NAMES[r][isCn ? 'cn' : 'en'];
+  const commitNewAtt = () => {
+    const id = newAtt && addTag('attachment', newAtt);
+    if (!id) return; // 重名：addTag 已 toast，表单留着改
+    set({ attachment: id });
+    setNewAtt(null);
+    setOpen(null);
+  };
 
   const following = !!variant && !value.equipment;
   const eqForRes = following ? variant!.inherited.equipment : value.equipment;
@@ -85,6 +98,14 @@ export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, var
     ? variant!.inherited.resistance
     : effectiveResistance(value.equipment, value.resistance, customTags);
   const resLocked = following || !resistanceSelectable(value.equipment);
+  // 配件只对挂配重片的（龙门架、器械）有意义：别的器材不出这一行
+  const showAttachment = shows('attachment') && resNow === 'stack';
+  const attFollowing = !!variant && value.attachment === undefined;
+  const noAttLabel = isCn ? '不用' : 'None';
+  const inheritedAtt = variant?.inherited.attachment ? getTagName(variant.inherited.attachment) : noAttLabel;
+  const attLabel = attFollowing
+    ? `${isCn ? '跟动作走' : 'Same as exercise'}${isCn ? `（${inheritedAtt}）` : ` (${inheritedAtt})`}`
+    : (value.attachment && getTagName(value.attachment)) || noAttLabel;
 
   const partIds = [...BODY_PARTS, ...customTags.filter(t => t.category === 'bodyPart').map(t => t.id)];
   const showRegion = shows('region') && (variant ? variant.regions.length > 0 : hasRegionSection(value.bodyPart, value.category, regionsOf));
@@ -287,6 +308,57 @@ export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, var
                 ),
               )}
             </div>
+          ),
+        })}
+
+        {showAttachment && row('attachment', isCn ? '配件' : 'Attachment', attLabel, {
+          body: (
+            <>
+              <div className="grid grid-cols-3 gap-1.5">
+                {variant && option('~follow', isCn ? '跟动作走' : 'Same as exercise', attFollowing, () => set({ attachment: undefined }))}
+                {option('', noAttLabel, !attFollowing && !value.attachment, () => set({ attachment: '' }))}
+                {attachmentIds.map(id => {
+                  const n = getTagName(id);
+                  return n ? option(id, n, value.attachment === id, () => set({ attachment: id }), true) : null;
+                })}
+                {newAtt === null && (
+                  <button
+                    type="button"
+                    onClick={() => setNewAtt('')}
+                    className="min-h-[40px] px-1.5 rounded-control text-xs font-bold text-accent border border-dashed border-accent/40 flex items-center justify-center gap-1 active:bg-accent/10"
+                    data-testid="attr-new-attachment"
+                  >
+                    <PlusCircle size={13} /> {isCn ? '新建配件' : 'New'}
+                  </button>
+                )}
+              </div>
+              {newAtt !== null && (
+                <div className="mt-2.5 flex gap-2">
+                  <input
+                    className="ui-input flex-1 min-w-0"
+                    value={newAtt}
+                    onChange={e => setNewAtt(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        commitNewAtt();
+                      }
+                    }}
+                    placeholder={isCn ? '如：短曲杆' : 'e.g. EZ bar'}
+                    aria-label={isCn ? '新配件名称' : 'New attachment name'}
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    onClick={commitNewAtt}
+                    disabled={!newAtt.trim()}
+                    className="flex-shrink-0 px-4 rounded-control bg-accent text-on-accent font-semibold disabled:opacity-40"
+                  >
+                    {isCn ? '添加' : 'Add'}
+                  </button>
+                </div>
+              )}
+            </>
           ),
         })}
       </div>

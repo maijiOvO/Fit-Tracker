@@ -74,6 +74,7 @@ export const ExerciseActionPanel: React.FC<Props> = ({
     clearSignedLoad,
     setWarmUse,
     regionsOf,
+    setAttachment,
   } = useExercisePrefs();
   const { toast } = useUiOverlay();
   const { workouts, currentWorkout } = useWorkoutContext();
@@ -109,8 +110,14 @@ export const ExerciseActionPanel: React.FC<Props> = ({
     regions: regionList(ex),
     equipment: ex.equipment ?? '',
     resistance: ex.resistance,
+    attachment: ex.attachment ?? '',
   };
   const saveAttrs = (nv: AttrValue) => {
+    // 配件只是说明挂的是什么：单独存，不碰器材 / 阻力 / 记录项
+    if ((nv.attachment ?? '') !== attrs.attachment) {
+      setAttachment(name, undefined, nv.attachment);
+      return;
+    }
     // 部位换了、细分没跟着选：存成未细分（细分只认当前部位下的，同属性弹窗）
     saveExerciseAttrs(
       ex.id,
@@ -230,7 +237,7 @@ export const ExerciseActionPanel: React.FC<Props> = ({
           lang={lang}
           value={attrs}
           onChange={saveAttrs}
-          rows={train ? undefined : ['equipment', 'resistance']}
+          rows={train ? undefined : ['equipment', 'resistance', 'attachment']}
           testId="action-panel-attrs"
         />
 

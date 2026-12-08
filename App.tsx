@@ -245,7 +245,7 @@ const AppWithAuthShell: React.FC = () => {
   const [showAddExerciseModal, setShowAddExerciseModal] = useState(false);
   const [newExerciseName, setNewExerciseName] = useState('');
   /** 新动作的器材与阻力（resistance 不写 = 跟器材默认） */
-  const [newExerciseEquip, setNewExerciseEquip] = useState<{ equipment: string; resistance?: Resistance }>({ equipment: '' });
+  const [newExerciseEquip, setNewExerciseEquip] = useState<{ equipment: string; resistance?: Resistance; attachment?: string }>({ equipment: '' });
   const [newExerciseRig, setNewExerciseRig] = useState<NewExerciseRig | null>(null);
   /** 新动作的细分（第 3 条）；'' = 未细分 */
   const [newExerciseRegions, setNewExerciseRegions] = useState<string[]>([]);
@@ -1201,6 +1201,7 @@ const AppWithAuthShell: React.FC = () => {
             name: { en: newExerciseName.trim(), cn: newExerciseName.trim() },
             bodyPart: newExerciseBodyPart,
             ...attrsPatch(newExerciseEquip.equipment, newExerciseEquip.resistance),
+            ...(newExerciseEquip.attachment ? { attachment: newExerciseEquip.attachment } : {}),
             category: currentCat,
             ...(newExerciseRegions.length ? regionsPatch(newExerciseRegions) : {}),
             // 热身栏里建的：挂在选的部位上（没选部位时同动作面板打开热身的默认），训练用途照留

@@ -3511,7 +3511,7 @@ function identity(st, builtins = []) {
   };
   const vid = ex => {
     const d = def(ex.name);
-    return d ? L.LI.variantIdIn(ex, aliases(d), [...(m(d).variants ?? []), ...(m(d).deletedVariants ?? [])], m(d).foldedVariants) : ex.variantId || undefined;
+    return d ? L.LI.variantIdIn(ex, aliases(d), [...(m(d).variants ?? []), ...(m(d).deletedVariants ?? [])], { folded: m(d).foldedVariants, redirects: m(d).variantRedirects }) : ex.variantId || undefined;
   };
   const label = ex => {
     const d = def(ex.name);
@@ -3535,7 +3535,7 @@ function identity(st, builtins = []) {
       isAlias: n => !!aliasOf(n),
       foldedOf: id => {
         const d = all.find(x => x.id === id);
-        return d && m(d).foldedVariants;
+        return d && { folded: m(d).foldedVariants, redirects: m(d).variantRedirects };
       },
     });
   return { def, vid, label, resolve, liftKey, stableId, aliasOf, aliases, canonical, isAlias: n => !!aliasOf(n) };
@@ -3659,6 +3659,69 @@ t('做法并回默认：带这个 id 的记录按默认认、稳定键和默认�
   // 同名再建是一个新做法，不接回并掉的 id
   assert.equal(L.EM.planAddVariant(T.variants, T.deletedVariants, [], '靠下', 'v_new').id, 'v_new');
 });
+// 防：同一根杆子起了两个名字，合并后旧记录还单独算一份（纪录、底稿、列表各一份）；被并的进墓碑、同名再建接回；连环合并认不到头；写成环卡死
+t('做法并进另一个做法：带它的记录按目标认、稳定键同一个；被并的不进墓碑；早先并进它的改指目标；环不卡死', () => {
+  const st0 = { customs: [idDef('T', '绳索弯举', [{ id: 'a', name: '90°曲杆' }, { id: 'b', name: '短曲杆' }, { id: 'c', name: '直杆' }])], overrides: {} };
+  const st = L.EM.planFoldVariantInto([], st0, 'T', 'a', 'b');
+  const T = st.customs.find(d => d.id === 'T');
+  assert.deepEqual(T.variants.map(v => v.id), ['b', 'c']);
+  assert.deepEqual(T.deletedVariants ?? [], []);
+  assert.deepEqual(T.variantRedirects, { a: 'b' });
+  const I = identity(st);
+  const old = { name: '绳索弯举', variantId: 'a', variantName: '90°曲杆' };
+  assert.equal(I.vid(old), 'b');
+  assert.equal(I.label(old), '短曲杆');
+  assert.equal(I.stableId(old), I.stableId({ name: '绳索弯举', variantId: 'b' }));
+  assert.equal(I.canonical('T|a'), 'T|b');
+  assert.equal(I.canonical('T|c'), 'T|c');
+  // 再把 b 并进 c：a 也写平指到 c
+  const st2 = L.EM.planFoldVariantInto([], st, 'T', 'b', 'c');
+  assert.deepEqual(st2.customs[0].variantRedirects, { a: 'c', b: 'c' });
+  assert.equal(identity(st2).vid(old), 'c');
+  // 再把 c 并回默认：沿链走到 c、c 在 folded 里 → 默认
+  const st3 = L.EM.planFoldVariant([], st2, 'T', 'c', '直杆');
+  assert.equal(identity(st3).vid(old), undefined);
+  assert.equal(identity(st3).canonical('T|a'), 'T|');
+  // 同一个、不在表上：不动
+  assert.equal(L.EM.planFoldVariantInto([], st0, 'T', 'a', 'a'), null);
+  assert.equal(L.EM.planFoldVariantInto([], st0, 'T', 'a', 'x'), null);
+  // 环：停在走回的地方，不卡死
+  assert.equal(L.LI.foldedIdIn('a', { redirects: { a: 'b', b: 'a' } }), 'a');
+});
+// 防：跨动作改做法名时，某个动作里已有同名做法 → 一个动作下两个同名做法（选哪个都对不上纪录）；默认就叫这个名字时同理；
+// 并入生成的做法被并掉后旧记录（靠别名认）和「拆回」都丢了
+t('按做法名跨动作改名：没撞名的改名；撞名的在那个动作里合成一个（含默认）；并入生成的反过来留它、改它的名；两个都是并入生成的跳过', () => {
+  let st = {
+    customs: [
+      idDef('A', '绳索弯举', [{ id: 'a1', name: '90°曲杆' }, { id: 'a2', name: '短曲杆' }]),
+      idDef('B', '绳索下压', [{ id: 'b1', name: '90°曲杆' }]),
+      { ...idDef('C', '划船', [{ id: 'c1', name: '90°曲杆' }]), standardName: '短曲杆' },
+      idDef('D', '高位下拉'),
+      idDef('S', '短曲杆高位下拉'),
+    ],
+    overrides: {},
+  };
+  st = L.EM.planMerge([], st, 'S', 'D', { lang: 'cn', named: l => l ?? [], newId: 'd2' }).state;
+  st = L.EM.writeDef(st, 'D', { variants: [{ id: 'd1', name: '90°曲杆' }, ...st.customs.find(d => d.id === 'D').variants] });
+  assert.equal(st.customs.find(d => d.id === 'D').variants[1].name, '短曲杆');
+  const uses = [['A', 'a1'], ['B', 'b1'], ['C', 'c1'], ['D', 'd1']].map(([defId, variantId]) => ({ defId, variantId }));
+  const r = L.EM.planRenameVariantsNamed([], st, uses, '短曲杆', l => l ?? []);
+  const def = id => r.state.customs.find(d => d.id === id);
+  assert.deepEqual(def('A').variants.map(v => [v.id, v.name]), [['a2', '短曲杆']]);
+  assert.deepEqual(def('A').variantRedirects, { a1: 'a2' });
+  assert.deepEqual(def('B').variants.map(v => [v.id, v.name]), [['b1', '短曲杆']]);
+  assert.deepEqual([def('C').variants, def('C').foldedVariants], [[], ['c1']]);
+  // D：d2 是并入生成的 → d1 并进 d2，d2 不动
+  assert.deepEqual(def('D').variants.map(v => [v.id, v.name]), [['d2', '短曲杆']]);
+  assert.deepEqual(def('D').variantRedirects, { d1: 'd2' });
+  assert.equal(r.merged, 3);
+  assert.deepEqual(r.moves, [['|A|a1', '|A|a2'], ['|C|c1', '|C|'], ['|D|d1', '|D|d2']]);
+  assert.deepEqual(r.skipped, []);
+  // 被改名的那个是并入生成的、撞上的不是：反过来并，它改名
+  const st2 = L.EM.planRenameVariantsNamed([], st, [{ defId: 'D', variantId: 'd2' }], '90°曲杆', l => l ?? []).state;
+  assert.deepEqual(st2.customs.find(d => d.id === 'D').variants.map(v => [v.id, v.name]), [['d2', '90°曲杆']]);
+  assert.deepEqual(st2.customs.find(d => d.id === 'D').variantRedirects, { d1: 'd2' });
+});
 // 防 C29：删掉并入生成的做法只滤 variants，别名指向死 id、来源还挂着 mergedInto，旧记录整批落进目标的「标准」
 t('删并入生成的做法：一次拆回全部来源（别名、mergedInto、hidden 都清掉），做法进墓碑；名字各自解析回自己', () => {
   let st = { customs: [idDef('T', '高位下拉'), idDef('S1', '窄距高位下拉'), idDef('S2', '高位下拉（窄距）')], overrides: {} };
@@ -3740,7 +3803,7 @@ t('新卡的来源（cardSourceFor）：上次的做法已删 → 按标准、�
 
 // 防：合并器材后还有动作 / 做法 / 墓碑指着已经不存在的器材（显示成无器材、取整变不计重）；合并让一个动作下出现两个同名做法；
 // 没碰到的动作被换了引用（commitLib 靠引用判断，会把整库重写一遍）
-t('器材库 · 合并：动作、做法、墓碑都改指目标，tags 镜像跟着；同动作已有按目标建的做法时落下原名；没用到的条目保持原引用', () => {
+t('器材库 · 合并：动作、做法、墓碑都改指目标，tags 镜像跟着；同动作已有按目标建的做法时两个合成一个；动作本身就是目标时并回默认；没用到的条目保持原引用', () => {
   const untouched = { id: 'c0', name: { cn: '深蹲', en: '' }, bodyPart: '', equipment: 'tagBarbell' };
   const st = {
     customs: [
@@ -3750,18 +3813,24 @@ t('器材库 · 合并：动作、做法、墓碑都改指目标，tags 镜像�
     ],
     overrides: { sq: { variants: [{ id: 'v3', name: '', equipment: 'CT_B' }], deletedVariants: [{ id: 'v4', name: '旧', equipment: 'ct_b' }] } },
   };
-  const out = L.EQ.planMergeEquipment(st, 'ct_b', 'ct_a', '史密斯机');
+  const { state: out, moves } = L.EQ.planMergeEquipment(st, 'ct_b', 'ct_a', '史密斯机', 'equipment');
   assert.equal(out.customs[0], untouched);
   assert.deepEqual([out.customs[1].equipment, out.customs[1].tags, out.customs[1].resistance], ['ct_a', ['ct_a'], 'plates']);
-  assert.deepEqual(out.customs[2].variants.map(v => [v.id, v.name, v.equipment]), [['v1', '', 'ct_a'], ['v2', '史密斯机', 'ct_a']]);
+  // 同一个动作里按 ct_a 建的已经有了：按 ct_b 建的那个就是它，合成一个，记录跟过去
+  assert.deepEqual(out.customs[2].variants.map(v => [v.id, v.name, v.equipment]), [['v1', '', 'ct_a']]);
+  assert.deepEqual(out.customs[2].variantRedirects, { v2: 'v1' });
+  assert.deepEqual(moves, [['|c2|v2', '|c2|v1']]);
   assert.deepEqual([out.overrides.sq.variants[0].equipment, out.overrides.sq.variants[0].name, out.overrides.sq.deletedVariants[0].equipment], ['ct_a', '', 'ct_a']);
   assert.ok(!JSON.stringify(out).toLowerCase().includes('ct_b'));
+  const own = { customs: [{ id: 'c3', name: { cn: '下压', en: '' }, bodyPart: '', equipment: 'ct_a', variants: [{ id: 'v5', name: '', equipment: 'ct_b' }] }], overrides: {} };
+  const r = L.EQ.planMergeEquipment(own, 'ct_b', 'ct_a', '史密斯机', 'equipment');
+  assert.deepEqual([r.state.customs[0].variants, r.state.customs[0].foldedVariants, r.moves], [[], ['v5'], [['|c3|v5', '|c3|']]]);
 });
 
 // 防：删掉器材后按它建的做法没了名字（读成 id）；别的器材的无名做法被误写名字
 t('器材库 · 删器材前落名：按它建的无名做法写上器材当时的名字，别的不动', () => {
   const st = { customs: [{ id: 'c', name: { cn: 'x', en: '' }, bodyPart: '', variants: [{ id: 'a', name: '', equipment: 'ct_a' }, { id: 'b', name: '', equipment: 'tagDumbbell' }, { id: 'c', name: '窄握', equipment: 'ct_a' }] }], overrides: {} };
-  assert.deepEqual(L.EQ.planBakeEquipmentName(st, 'ct_a', '直杆').customs[0].variants.map(v => v.name), ['直杆', '', '窄握']);
+  assert.deepEqual(L.EQ.planBakeEquipmentName(st, 'ct_a', '直杆', 'equipment').customs[0].variants.map(v => v.name), ['直杆', '', '窄握']);
 });
 
 // 防：合并器材后馆里按它存的那几台丢了（键还挂在旧器材上，读不到）；配重片全馆那一份、别的馆别的器材被动到
@@ -3776,20 +3845,53 @@ t('器材库 · 合并时馆里的台跟着走：「馆|器材」「馆|器材~�
   assert.deepEqual(out['A|ct_a~pair'].map(x => x.id), ['4']);
 });
 
-// 防：做法名转器材后重量的取整 / 画法变了（阻力跟了新器材的默认）；没点到的同名以外的做法、墓碑被改；并入生成的做法（用户自己起的名）没列进候选
-t('器材库 · 做法名转器材：候选按名字归拢（并入生成的也算，无名的不算）；转完名字清空、器材指过去、阻力写成转之前生效的', () => {
+// 防：做法名转配件后器材 / 阻力被改（重量的取整、选台变了）；同名以外的做法、墓碑被改；并入生成的做法（用户自己起的名）没列进候选
+t('器材库 · 做法名转配件：候选按名字归拢（并入生成的也算，无名的不算）；转完名字清空、配件指过去，器材和阻力原样', () => {
   const defs = [
     { id: 'd1', name: { cn: '弯举', en: '' }, bodyPart: '', variants: [{ id: 'a', name: '直杆' }, { id: 'm', name: '直杆' }, { id: 'n', name: '', equipment: 'tagDumbbell' }], variantAliases: { 直杆弯举: 'm' } },
-    { id: 'd2', name: { cn: '下压', en: '' }, bodyPart: '', variants: [{ id: 'b', name: '直杆' }, { id: 'c', name: '单臂' }] },
+    { id: 'd2', name: { cn: '下压', en: '' }, bodyPart: '', variants: [{ id: 'b', name: '直杆', equipment: 'tagMachine', resistance: 'plates' }, { id: 'c', name: '单臂' }] },
   ];
   const uses = L.EQ.namedVariantUses(defs);
   assert.deepEqual(uses.map(u => [u.name, u.uses.length]), [['直杆', 3], ['单臂', 1]]);
   const tomb = [{ id: 'z', name: '直杆' }];
   const st = { customs: [{ ...defs[1], deletedVariants: tomb }], overrides: { d1: { variants: defs[0].variants } } };
-  const out = L.EQ.planVariantsToEquipment(st, uses[0].uses, 'ct_bar', (d) => (d === 'd1' ? 'stack' : 'plates'));
-  assert.deepEqual(out.overrides.d1.variants[0], { id: 'a', name: '', equipment: 'ct_bar', resistance: 'stack', tags: ['ct_bar'] });
-  assert.deepEqual([out.customs[0].variants[0].resistance, out.customs[0].variants[1], out.customs[0].deletedVariants], ['plates', defs[1].variants[1], tomb]);
-  assert.deepEqual([out.overrides.d1.variants[1].equipment, out.overrides.d1.variants[2]], ['ct_bar', defs[0].variants[2]]);
+  const out = L.EQ.planVariantsToAttachment(st, uses[0].uses, 'ct_bar');
+  assert.deepEqual(out.overrides.d1.variants[0], { id: 'a', name: '', attachment: 'ct_bar' });
+  assert.deepEqual(out.customs[0].variants[0], { id: 'b', name: '', equipment: 'tagMachine', resistance: 'plates', attachment: 'ct_bar' });
+  assert.deepEqual([out.customs[0].variants[1], out.customs[0].deletedVariants, out.overrides.d1.variants[2]], [defs[1].variants[1], tomb, defs[0].variants[2]]);
+});
+
+// 防：早先建成器材的杆子转配件后，用它的动作 / 做法还按那件「器材」取整（不是龙门架那一档）；做法该跟动作走的写死了器材；墓碑漏改
+t('器材库 · 器材转配件：动作上是它 → 器材改宿主、配件写它；做法上是它 → 配件写它，器材和动作一样就跟动作走，不一样写宿主', () => {
+  const st = {
+    customs: [
+      { id: 'c1', name: { cn: '曲杆弯举', en: '' }, bodyPart: '', equipment: 'ct_ez', tags: ['ct_ez'], resistance: 'stack' },
+      { id: 'c2', name: { cn: '绳索弯举', en: '' }, bodyPart: '', equipment: 'tagCable', variants: [{ id: 'v1', name: '', equipment: 'ct_ez', resistance: 'stack', tags: ['ct_ez'] }], deletedVariants: [{ id: 'v9', name: '旧', equipment: 'ct_ez' }] },
+      { id: 'c3', name: { cn: '器械弯举', en: '' }, bodyPart: '', equipment: 'tagMachine', variants: [{ id: 'v2', name: '曲杆', equipment: 'ct_ez' }] },
+    ],
+    overrides: { cable_curl: { variants: [{ id: 'v3', name: '', equipment: 'ct_ez' }] } },
+  };
+  const out = L.EQ.planEquipmentToAttachment(st, 'ct_ez', 'tagCable', id => (id === 'cable_curl' ? 'tagCable' : ''));
+  assert.deepEqual(out.customs[0], { ...st.customs[0], equipment: 'tagCable', tags: ['tagCable'], resistance: undefined, attachment: 'ct_ez' });
+  assert.deepEqual(out.customs[1].variants, [{ id: 'v1', name: '', attachment: 'ct_ez' }]);
+  assert.deepEqual(out.customs[1].deletedVariants, [{ id: 'v9', name: '旧', attachment: 'ct_ez' }]);
+  assert.deepEqual(out.customs[2].variants, [{ id: 'v2', name: '曲杆', equipment: 'tagCable', resistance: undefined, tags: ['tagCable'], attachment: 'ct_ez' }]);
+  assert.deepEqual(out.overrides.cable_curl.variants, [{ id: 'v3', name: '', attachment: 'ct_ez' }]);
+  // 转完：生效的器材是龙门架（取整按龙门架那一档）
+  const m = L.mergeOverride(out.customs[1], undefined);
+  assert.equal(L.A.variantAttrs(m.variants[0]), null);
+});
+
+// 防：配件合并时同一动作里两个按配件建的做法没合成一个（两个同名做法）；配件合并误动了器材字段 / tags 镜像
+t('器材库 · 配件合并：做法和动作改指目标配件；同动作已有按目标建的做法时合成一个；器材和 tags 不动', () => {
+  const st = { customs: [{ id: 'c', name: { cn: 'x', en: '' }, bodyPart: '', equipment: 'tagCable', tags: ['tagCable'], attachment: 'ct_a', variants: [{ id: 'v1', name: '', attachment: 'ct_b' }, { id: 'v2', name: '', attachment: 'ct_c' }, { id: 'v3', name: '窄握', attachment: 'ct_b' }] }], overrides: {} };
+  const r = L.EQ.planMergeEquipment(st, 'ct_b', 'ct_c', '90°曲杆', 'attachment');
+  const c = r.state.customs[0];
+  assert.deepEqual(c.variants, [{ id: 'v2', name: '', attachment: 'ct_c' }, { id: 'v3', name: '窄握', attachment: 'ct_c' }]);
+  assert.deepEqual([c.variantRedirects, c.equipment, c.tags, c.attachment], [{ v1: 'v2' }, 'tagCable', ['tagCable'], 'ct_a']);
+  // 动作本身就是目标配件 → 并回默认
+  const r2 = L.EQ.planMergeEquipment(st, 'ct_b', 'ct_a', '90°曲杆', 'attachment');
+  assert.deepEqual(r2.state.customs[0].foldedVariants, ['v1']);
 });
 
 // 防：没练过的新做法铺成空行（换做法要从头试重量）；借来的那条把自己的做法带到新卡上

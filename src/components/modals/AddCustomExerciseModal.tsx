@@ -28,8 +28,8 @@ interface AddCustomExerciseModalProps {
   newExerciseBodyPart: string;
   setNewExerciseBodyPart: (s: string) => void;
   /** 器材与阻力（2026-10-20 起单选；resistance 不写 = 跟器材默认） */
-  newExerciseEquip: { equipment: string; resistance?: Resistance };
-  setNewExerciseEquip: (v: { equipment: string; resistance?: Resistance }) => void;
+  newExerciseEquip: { equipment: string; resistance?: Resistance; attachment?: string };
+  setNewExerciseEquip: (v: { equipment: string; resistance?: Resistance; attachment?: string }) => void;
   /** 细分，主细分在前；[] = 未细分 */
   newExerciseRegions: string[];
   setNewExerciseRegions: (ids: string[]) => void;
@@ -130,6 +130,7 @@ export const AddCustomExerciseModal: React.FC<AddCustomExerciseModalProps> = ({
           regions: newExerciseRegions,
           equipment: newExerciseEquip.equipment,
           resistance: newExerciseEquip.resistance,
+          attachment: newExerciseEquip.attachment ?? '',
         }}
         onChange={v => {
           if (v.category !== newExerciseCategory) setNewExerciseCategory(v.category);
@@ -137,7 +138,7 @@ export const AddCustomExerciseModal: React.FC<AddCustomExerciseModalProps> = ({
           if (v.regions.join('|') !== newExerciseRegions.join('|')) setNewExerciseRegions(v.regions);
           // 换了器材 / 阻力，台子列表就不是同一份了
           if (v.equipment !== equipment || v.resistance !== newExerciseEquip.resistance) setNewExerciseRig(null);
-          setNewExerciseEquip({ equipment: v.equipment, resistance: v.resistance });
+          setNewExerciseEquip({ equipment: v.equipment, resistance: v.resistance, attachment: v.attachment });
         }}
       />
 

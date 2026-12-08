@@ -206,6 +206,8 @@ export interface ExerciseVariant {
   resistance?: import('./src/utils/exerciseAttrs').Resistance;
   /** 旧字段（多选器材）：只读来换算、写时镜像 [equipment] 给旧版 APK */
   tags?: string[];
+  /** 做法用的配件（自建配件 id，如短曲杆）；不写＝跟动作走，'' = 不用配件。只说明挂的是什么，不影响重量 */
+  attachment?: string;
 }
 
 export interface ExerciseDefinition {
@@ -224,6 +226,8 @@ export interface ExerciseDefinition {
   equipment?: string;
   /** 阻力类型：重量从哪来、一格多少。不写 = 跟器材默认；只有器械 / 自建器材 / 无器材能改 */
   resistance?: import('./src/utils/exerciseAttrs').Resistance;
+  /** 配件（龙门架上挂的绳、直杆这类，自建配件 id）；不写 / '' = 不用配件。可选，只说明挂的是什么，不影响重量（2026-12-08） */
+  attachment?: string;
   /** 旧字段（多选器材标签）：只读来换算，写时镜像 [equipment] 给旧版 APK */
   tags?: string[];
   /**
@@ -269,6 +273,11 @@ export interface ExerciseDefinition {
    * 做法从表上拿掉、不进墓碑（utils/exerciseMerge.planFoldVariant）。
    */
   foldedVariants?: string[];
+  /**
+   * 并进另一个做法的做法：被并 id → 并进去的那个 id（同一个杆子起了两个名字时合成一个，2026-12-08 用户要的）。
+   * 记录上带被并 id 的按目标做法认（utils/liftIdentity.foldedIdIn），历史记录不改写；被并的做法从表上拿掉、不进墓碑。
+   */
+  variantRedirects?: Record<string, string>;
   /** 用户删掉的内置做法 id（只写覆盖层）：读时合并内置做法时跳过它们（utils/exerciseAttrs.combineVariants） */
   removedVariants?: string[];
   /**
