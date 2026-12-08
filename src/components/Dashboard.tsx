@@ -48,8 +48,7 @@ export interface DashboardActions {
   onEndInProgress: () => void;
   /** 按今天的计划开练：和计划页「开始这次训练」同一条路（先选馆） */
   onStartScheduledSession: (scheduleId: string) => void;
-  onEditWorkout: (workoutId: string, options?: { scrollToPicker?: boolean; focusExerciseId?: string }) => void;
-  onAddExerciseToPastWorkout: (workoutId: string) => void;
+  onEditWorkout: (workoutId: string, focusExerciseId?: string) => void;
   onDeleteWorkout: (workoutId: string) => void | Promise<void>;
   onMergeIntoPrevious: (workoutId: string) => void | Promise<void>;
   onCopyWorkoutToToday: (workoutId: string) => void | Promise<void>;
@@ -426,8 +425,7 @@ const Dashboard: React.FC<DashboardProps> = ({
           workouts={workouts}
           granularity={granularity}
           renderSetCapsule={renderSetCapsule}
-          onEditWorkout={(id, exerciseId) => actions.onEditWorkout(id, exerciseId ? { focusExerciseId: exerciseId } : undefined)}
-          onAddExerciseToWorkout={actions.onAddExerciseToPastWorkout}
+          onEditWorkout={actions.onEditWorkout}
           onDeleteWorkout={actions.onDeleteWorkout}
           onMergeIntoPrevious={actions.onMergeIntoPrevious}
           onCopyToToday={actions.onCopyWorkoutToToday}
@@ -476,7 +474,7 @@ const Dashboard: React.FC<DashboardProps> = ({
         onMetricChange={m => openLift && setChartMetricPreference(prev => ({ ...prev, [openLift.key]: m }))}
         onEditExerciseTime={(workoutId, exerciseId, initial) => setExerciseTimeEdit({ workoutId, exerciseId, initial })}
         // 详情不关（审查 B5）：改完回到首页，详情还开着、停在原处；编辑页滚到这个动作
-        onEditWorkout={(id, exerciseId) => actions.onEditWorkout(id, exerciseId ? { focusExerciseId: exerciseId } : undefined)}
+        onEditWorkout={actions.onEditWorkout}
         onDeleteRecord={actions.onDeleteExerciseRecord}
       />
 

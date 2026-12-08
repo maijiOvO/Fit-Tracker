@@ -4,7 +4,6 @@ import {
   ChevronDown,
   ChevronUp,
   Edit2,
-  Plus,
   BookmarkPlus,
   CopyPlus,
   Merge,
@@ -60,7 +59,6 @@ interface TimelineViewProps {
   renderSetCapsule: (s: any, exerciseName: string, setIdx?: number) => React.ReactNode;
   /** 进编辑页并滚到这个动作、闪一下（审查 D15） */
   onEditWorkout: (workoutId: string, focusExerciseId: string | undefined) => void;
-  onAddExerciseToWorkout: (workoutId: string) => void;
   /** 删整场：一律先确认（2026-10-25） */
   onDeleteWorkout: (workoutId: string) => void;
   /** 把这场并入时间上紧邻的前一场（误结束拆场的事后补救），带撤销 */
@@ -144,7 +142,6 @@ interface SessionCardProps {
   onToggleExpand: () => void;
   renderSetCapsule: (s: any, exerciseName: string, setIdx?: number) => React.ReactNode;
   onEdit: (focusExerciseId: string | undefined) => void;
-  onAppend: () => void;
   onDelete: () => void;
   onMerge: () => void;
   onCopy: () => void;
@@ -166,7 +163,7 @@ interface SessionCardProps {
  * 时间线里的一场训练（§12.8）。
  *
  * 点按＝展开/收起详情（原语义不动）；长按＝浮出操作菜单
- * （编辑 / 补记动作 / 删除）。原先每张卡常驻一排「编辑·补加·删除」按钮，
+ * （编辑 / 删除等）。原先每张卡常驻一排「编辑·补加·删除」按钮，
  * 低频操作永久占着版面 —— 收进长按后，卡面只剩内容本身。
  * 删除整场要确认：它在 design-ink-and-paper §12.5 通则 3 的例外名单里，其余删除靠顶栏全局撤销。
  * 菜单形态与 ExerciseCard 的 ⋯ 菜单同一idiom：卡内 absolute、点外关闭。
@@ -182,7 +179,6 @@ const SessionCard: React.FC<SessionCardProps> = ({
   onToggleExpand,
   renderSetCapsule,
   onEdit,
-  onAppend,
   onDelete,
   onMerge,
   onCopy,
@@ -473,15 +469,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
             <Edit2 size={16} strokeWidth={1.75} className="text-tertiary" />
             {isCN ? '编辑这场' : 'Edit workout'}
           </button>
-          <button
-            type="button"
-            role="menuitem"
-            className={menuItem}
-            onClick={() => runMenuAction(onAppend)}
-          >
-            <Plus size={16} strokeWidth={1.75} className="text-tertiary" />
-            {isCN ? '补记动作' : 'Add exercise'}
-          </button>
+          {/* 没有单独的「补记动作」：编辑页里本来就有「添加动作」，两项是同一件事（2026-12-08） */}
           {/* 「上次那套，再来一遍」：结构照抄，但每一组都以底稿铺下去（§12.6），
               点组号才描实 —— 复制不替用户上报他没做的事。 */}
           <button
@@ -606,7 +594,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   granularity,
   renderSetCapsule,
   onEditWorkout,
-  onAddExerciseToWorkout,
   onDeleteWorkout,
   onMergeIntoPrevious,
   onCopyToToday,
@@ -755,7 +742,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   }
                   renderSetCapsule={renderSetCapsule}
                   onEdit={exId => onEditWorkout(w.id, exId)}
-                  onAppend={() => onAddExerciseToWorkout(w.id)}
                   onDelete={() => onDeleteWorkout(w.id)}
                   onMerge={() => onMergeIntoPrevious(w.id)}
                   onCopy={() => onCopyToToday(w.id)}
@@ -820,7 +806,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   }
                   renderSetCapsule={renderSetCapsule}
                   onEdit={exId => onEditWorkout(w.id, exId)}
-                  onAppend={() => onAddExerciseToWorkout(w.id)}
                   onDelete={() => onDeleteWorkout(w.id)}
                   onMerge={() => onMergeIntoPrevious(w.id)}
                   onCopy={() => onCopyToToday(w.id)}

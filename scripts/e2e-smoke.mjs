@@ -2463,7 +2463,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       return `${seen.join(' → ')} · redo ×3 · undo finish → back on the bench · undo first unit switch → kg`;
     });
 
-    // 同一次运行里练完再「补记动作」（上架审查 C22）：弹层自动打开时要复位上一次的点选记录。
+    // 同一次运行里练完再编辑这场、补加动作（上架审查 C22）：弹层打开时要复位上一次的点选记录。
     // 原来点本场已有的 ×1 行会走「取消」分支，静默删掉已记录的那张卡
     await s('add-exercise-after-finish', async () => {
       await toDashboard();
@@ -2482,7 +2482,8 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await endWorkout(page);
       await dismissColophon(page);
       const latest = page.locator('[data-testid^="timeline-session-"]:not([data-testid="timeline-session-menu"])').first();
-      await sessionMenu(page, latest, /^(补记动作|Add exercise)$/);
+      await sessionMenu(page, latest, /^(编辑这场|Edit workout)$/);
+      await page.locator('[data-testid="open-picker-sheet"]').click();
       await sheet.waitFor({ state: 'visible', timeout: 5_000 });
       await sheet.locator('input[type="text"]').fill('高位下拉');
       await sheet.locator('[data-testid="picker-sheet-exercise"]').first().click();

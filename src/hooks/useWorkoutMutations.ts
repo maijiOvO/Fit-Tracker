@@ -109,11 +109,7 @@ export interface UseWorkoutMutationsResult {
   /** 训练页顶栏改这场的日期时间：旧训练整场平移（见 redateEdited）；训练中的场挪到那个时刻＝补录（见 redateLiveSession） */
   changeWorkoutDate: (date: Date) => void;
 
-  handleEditWorkout: (
-    workoutId: string,
-    options?: { scrollToPicker?: boolean; focusExerciseId?: string },
-  ) => void;
-  handleAddExerciseToPastWorkout: (workoutId: string) => void;
+  handleEditWorkout: (workoutId: string, focusExerciseId?: string) => void;
   handleNewWorkoutBack: () => Promise<void>;
   handleDeleteWorkout: (workoutId: string) => Promise<void>;
   /** §12.8 菜单项「并入上一场」：把这场的动作追加到紧邻的前一场，本场删除，可撤销 */
@@ -149,7 +145,7 @@ export interface UseWorkoutMutationsResult {
   startWorkoutGuarded: (proceed: () => void) => Promise<void>;
   /** 把一场已结束的训练接回工作台（时间线「继续这场」） */
   resumeWorkout: (w: WorkoutSession) => Promise<void>;
-  /** 进入 new tab 后是否滚到 ExercisePicker（用于"补加动作"快捷入口） */
+  /** 进入 new tab 后自动弹出添加动作弹层（FAB 印谱开练） */
   pendingScrollToPicker: boolean;
   setPendingScrollToPicker: React.Dispatch<React.SetStateAction<boolean>>;
 
@@ -634,7 +630,7 @@ export function useWorkoutMutations({
   );
 
   const handleEditWorkout = useCallback(
-    (workoutId: string, options?: { scrollToPicker?: boolean; focusExerciseId?: string }) => {
+    (workoutId: string, focusExerciseId?: string) => {
       const workoutToEdit = workouts.find(w => w.id === workoutId);
       if (workoutToEdit) {
         // 工作台上还有进行中的一场：记下来，退出编辑时同步放回（exitEditing）；说一声，别让人以为丢了。
@@ -644,20 +640,10 @@ export function useWorkoutMutations({
           toast(isCn ? '进行中的训练已暂存，退出编辑后接回' : 'Your workout in progress is saved; it comes back after editing', 'info');
         }
         enterEditing(workoutId, editKey(workoutToEdit), structuredClone(workoutToEdit));
-        onEnterEditWorkout?.(options?.focusExerciseId);
-        if (options?.scrollToPicker) {
-          setPendingScrollToPicker(true);
-        }
+        onEnterEditWorkout?.(focusExerciseId);
       }
     },
     [currentWorkout, editingWorkoutId, enterEditing, isCn, onEnterEditWorkout, toast, workoutCtx, workouts],
-  );
-
-  const handleAddExerciseToPastWorkout = useCallback(
-    (workoutId: string) => {
-      handleEditWorkout(workoutId, { scrollToPicker: true });
-    },
-    [handleEditWorkout],
   );
 
   const handleNewWorkoutBack = useCallback(async () => {
@@ -1616,7 +1602,6 @@ export function useWorkoutMutations({
     closeComboAsk,
     changeWorkoutDate,
     handleEditWorkout,
-    handleAddExerciseToPastWorkout,
     handleNewWorkoutBack,
     handleDeleteWorkout,
     handleMergeIntoPrevious,

@@ -326,7 +326,6 @@ const AppWithAuthShell: React.FC = () => {
     closeComboAsk,
     changeWorkoutDate,
     handleEditWorkout,
-    handleAddExerciseToPastWorkout,
     handleNewWorkoutBack,
     handleDeleteWorkout,
     handleMergeIntoPrevious,
@@ -556,7 +555,7 @@ const AppWithAuthShell: React.FC = () => {
     };
   }, []);
 
-  // ============== 「补加动作」：进入训练页后直接弹出添加动作弹层 ==============
+  // ============== FAB 印谱开练：进入训练页后直接弹出添加动作弹层 ==============
   useEffect(() => {
     if (activeTab === 'new' && pendingScrollToPicker) {
       const timer = setTimeout(() => {
@@ -564,7 +563,7 @@ const AppWithAuthShell: React.FC = () => {
         setPickerTargetGroup(null);
         setSheetSessionAdded(0);
         lastAddedExerciseIdRef.current = null;
-        // FAB 印谱那条路留下部位；「补加动作」等其他入口没有 → 退回这一场开练时选的部位
+        // FAB 印谱那条路留下部位；没留的 → 退回这一场开练时选的部位
         setPickerFocusPart(pendingFocusPartRef.current ?? sessionFocusPartRef.current);
         pendingFocusPartRef.current = null;
         setPickerSheetOpen(true);
@@ -708,7 +707,6 @@ const AppWithAuthShell: React.FC = () => {
         if (w) void resumeWorkout(w);
       },
       onEditWorkout: handleEditWorkout,
-      onAddExerciseToPastWorkout: handleAddExerciseToPastWorkout,
       onDeleteWorkout: handleDeleteWorkout,
       onMergeIntoPrevious: handleMergeIntoPrevious,
       onCopyWorkoutToToday: handleCopyWorkoutToToday,
@@ -724,7 +722,6 @@ const AppWithAuthShell: React.FC = () => {
     }),
     [
       handleEditWorkout,
-      handleAddExerciseToPastWorkout,
       handleDeleteWorkout,
       handleMergeIntoPrevious,
       handleCopyWorkoutToToday,
@@ -1629,7 +1626,7 @@ const AppWithAuthShell: React.FC = () => {
           }
           onStartWorkoutWithPart={(partKey, title) => resumeOrStart(() => {
             // §12.4 印谱扇开：一笔完成「开练 + 选部位」。
-            // 部位印 → 标题已定，进页后 120ms 自动弹动作弹层（复用补加动作的机制）；
+            // 部位印 → 标题已定，进页后 120ms 自动弹动作弹层（pendingScrollToPicker）；
             // 「制」 → 不填名，进页聚焦标题（partPrechosenId 抑制页内印谱再问一遍）。
             // 同样先选馆，选好再开
             const focus = partKey !== 'other' ? bodyPartTagFor(partKey) : null;
