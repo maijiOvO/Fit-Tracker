@@ -51,6 +51,9 @@ $commit = (& git rev-parse --short HEAD).Trim()
 $dirty = if (& git status --porcelain -- . ':!docs') { '+' } else { '' }
 $time = Get-Date -Format 'MMdd-HHmm'
 $stamp = "$time $commit$dirty"
+# 代码指纹写进下载页（HTML 注释，人看不到）：一键装机脚本按它判下载页上的包是不是当前代码
+. "$PSScriptRoot\codeTree.ps1"
+$tree = Get-CodeTree $repo
 $env:VITE_BUILD_STAMP = $stamp
 Write-Host ""
 Write-Host "=== 健身房热修包 · $stamp ===" -ForegroundColor Cyan
@@ -136,6 +139,7 @@ $html = @"
     .apk { background: #ecece8; color: #141413; }
   }
 </style>
+<!-- code-tree: $tree -->
 <h1>Fit Tracker 最新包</h1>
 <p>$at 打包 · $mb MB</p>
 <ul>
