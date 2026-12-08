@@ -4392,6 +4392,11 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
     // 起了名再练：收成带做法的一条，不带做法又没名字的那条让位
     const up = L.AC.collectAltCombos(l0, [done('wu', '2026-11-05T10:00:00Z', [card('飞鸟', 'g', { altName: '推' }), card('卧推', 'g', { altName: '推' })])], id, vid);
     assert.deepEqual(L.AC.liveAltCombos(up, id, vid).map(x => [x.entry.name, x.entry.members]), [['推', [S('飞鸟'), S('卧推')]]]);
+    // 防的错：旧版本从同一场收过的不带做法的那条（时刻和这一场一样）不让位，列表里同一个组合出现两条，
+    // 删其中一条时 hideAltCombosOf 按成员把另一条一起删掉（2026-12-08「腹肌撕裂者」两条、删一条全没了）
+    const wSame = done('ws', '2026-11-05T10:00:00Z', [card('飞鸟', 'g', { altName: '推' }), card('卧推', 'g', { altName: '推' })]);
+    const oldSame = { [sig]: { members: [A, B], at: ms('2026-11-05T10:00:00Z'), name: '推' } };
+    assert.deepEqual(L.AC.liveAltCombos(L.AC.collectAltCombos(oldSame, [wSame], id, vid), id, vid).map(x => x.entry.members), [[S('飞鸟'), S('卧推')]], '同一场收过的旧条目让位，只剩一条');
     assert.equal(L.AC.putAltCombo(named, Object.keys(named)[0], [S('飞鸟'), S('卧推')], 300, ' 新名字 ')[Object.keys(named)[0]].name, '新名字');
     assert.equal('name' in L.AC.putAltCombo(named, Object.keys(named)[0], [S('飞鸟'), S('卧推')], 300, '')[Object.keys(named)[0]], false);
     const changed = L.AC.putAltCombo(l0, sig, [A, C], 300);

@@ -108,8 +108,9 @@ export function collectAltCombos(
         else if (!had) for (const x of loose(entry.members, sig)) if (x.entry.at < at) put(x.sig, { ...out[x.sig], at });
         continue;
       }
-      // 起了名的这一条带着做法；清单里不带做法、成员一样的那条没名字或者同名，就是它的旧样子，让位
-      for (const x of loose(entry.members, sig)) if (x.entry.at < at && (!x.entry.name || x.entry.name === entry.name)) put(x.sig, { ...out[x.sig], at, gone: true });
+      // 起了名的这一条带着做法；清单里不带做法、成员一样的那条没名字或者同名，就是它的旧样子，让位。
+      // 时刻相同也让：那是旧版本从同一场收的（不让就同一个组合列两条，删一条时另一条被 hideAltCombosOf 一起带走）
+      for (const x of loose(entry.members, sig)) if (x.entry.at <= at &&(!x.entry.name || x.entry.name === entry.name)) put(x.sig, { ...out[x.sig], at, gone: true });
       put(sig, entry);
     }
   }
