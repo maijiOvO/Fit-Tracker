@@ -115,11 +115,12 @@ async function paceFrom(t0, ms) {
 
 /** UiOverlayProvider 自定义确认框（非 window.confirm） */
 async function acceptAppConfirm(page) {
-  const dlg = page.locator('[role="dialog"]');
+  // 只认确认框：底下可能还开着别的面板（按动作详情也是 dialog）
+  const dlg = page.locator('[data-testid="app-confirm"] [role="dialog"]');
   await dlg.waitFor({ state: 'visible', timeout: 5_000 });
   await dlg
     .locator('button')
-    .filter({ hasText: /^(确定|OK|保存|Save|Delete|删除|结束训练|End workout)$/ })
+    .filter({ hasText: /^(确定|OK|保存|Save|Delete|删除|结束训练|End workout|并入|Merge)$/ })
     .last()
     .click();
   await dlg.waitFor({ state: 'detached', timeout: 5_000 });
@@ -1617,7 +1618,7 @@ const SEEDED = {
     const X = 'E2E 孤单动作';
     await quiesce();
     const lone = seedWorkout('seed_lone', torontoAt(torontoYmd(2), 8, 0), 'E2E 孤单', X, [[30, 10]]);
-    // 再带一个动作：删 X 不是删整场，不走确认框
+    // 再带一个动作：删 X 不是删整场，问的是「删除这条」那个确认框（规则 1），不是删整场的
     lone.exercises.push({ id: 'seed_lone_ex2', name: '杠铃平板卧推', category: 'STRENGTH', sets: [{ id: 'seed_lone_s2', weight: 50, reps: 5 }] });
     remote.snapshot = { ...remote.snapshot, workouts: [...(remote.snapshot.workouts ?? []), lone] };
     await relaunch();
@@ -1631,6 +1632,7 @@ const SEEDED = {
       await detail.waitFor({ state: 'visible', timeout: 3_000 });
       await detail.locator('[data-testid="lift-session"] button[aria-expanded]').first().click();
       await detail.getByRole('button', { name: /^(删除这条|Delete entry)$/ }).click();
+      await acceptAppConfirm(page); // 已存盘的记录删前确认（规则 1）
       await detail.waitFor({ state: 'detached', timeout: 3_000 });
       await row.waitFor({ state: 'detached', timeout: 3_000 });
       if (await loneHasX()) throw new Error('deleting the last entry did not remove it from the db');
@@ -2194,6 +2196,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       const before = await cards.count();
       const mergedId = await cards.first().getAttribute('data-testid');
       await sessionMenu(page, cards.first(), /并入上一场|Merge into previous/);
+      await acceptAppConfirm(page); // 分不回来的并入先确认（规则 1）
       await page.locator(`[data-testid="${mergedId}"]`).waitFor({ state: 'detached', timeout: 3_000 });
       if ((await cards.count()) !== before - 1) throw new Error(`expected ${before - 1} cards after merge, got ${await cards.count()}`);
       await page.locator('header [data-testid="global-undo"]').click();

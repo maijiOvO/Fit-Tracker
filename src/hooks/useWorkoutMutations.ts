@@ -7,7 +7,8 @@ import { Exercise, Language, ScheduledExercise, ScheduledWorkout, SetLog, Workou
 import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planCardSets, planDateIso, planDraftKeyOf, planIsTemplate, planRev, planScheduleIdOf, type PlanEntry } from '../utils/planBench';
 import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
 import { altCombosFromItems, comboItems, unsavedCombos } from '../utils/altCombos';
-import { localYmd } from '../utils/dateUtils';
+import { dateFormat, localYmd } from '../utils/dateUtils';
+import { plural } from '../utils/format';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { db } from '../../services/db';
 import { recordTombstone } from '../../services/fitlogTombstones';
@@ -181,7 +182,7 @@ export function useWorkoutMutations({
   const workoutCtx = useWorkoutContext();
   const scheduleCtx = useScheduleContext();
   const settingsCtx = useUserSettingsContext();
-  const { confirm, toast } = useUiOverlay();
+  const { confirm, confirmDelete, toast } = useUiOverlay();
   const { resolveName, getActiveMetrics, liftKey, variantsOf, variantIdOf, mergeAliasOf, signedLoadOf, seedMetricsIfUnset, findExerciseDef, exerciseOverrides, exerciseMetricConfigs } = useExercisePrefs();
   /** 「杠铃片」馆档案：底稿按今天的馆和单位就近取整（docs/design-plates.md §3） */
   const rounderFor = useLoadRounder();
@@ -190,6 +191,12 @@ export function useWorkoutMutations({
   const lang = settingsCtx.lang;
   const unit = settingsCtx.unit;
   const isCn = lang === Language.CN;
+  // 确认框里写哪一天的那场。英文不写 11/12/2026：美式和欧式读者读成两个日子（i18n-settings#7）
+  const dayLabel = useCallback(
+    (iso: string) =>
+      dateFormat(isCn ? 'zh-CN' : 'en-US', isCn ? {} : { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(iso)),
+    [isCn],
+  );
 
   const { workouts, currentWorkout, setCurrentWorkout, deleteWorkout, refreshFromDb, finishWorkout: ctxFinishWorkout } =
     workoutCtx;
@@ -663,10 +670,7 @@ export function useWorkoutMutations({
     async (workoutId: string) => {
       const w = workouts.find(x => x.id === workoutId);
       if (!w) return;
-      // 英文不写 11/12/2026：美式和欧式读者读成两个日子（i18n-settings#7）
-      const dateLabel = isCn
-        ? new Date(w.date).toLocaleDateString('zh-CN')
-        : new Date(w.date).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+      const dateLabel = dayLabel(w.date);
       // 删整场训练一律先确认（design-ink-and-paper §12.5 通则 3 的例外名单），时间线长按菜单也不例外
       const ok = await confirm({
         message: isCn
@@ -688,7 +692,7 @@ export function useWorkoutMutations({
         toast(isCn ? '删除失败' : 'Delete failed', 'error');
       }
     },
-    [confirm, deleteWorkout, isCn, toast, unlinkPlanOf, workouts],
+    [confirm, dayLabel, deleteWorkout, isCn, toast, unlinkPlanOf, workouts],
   );
 
   /**
@@ -711,6 +715,16 @@ export function useWorkoutMutations({
         toast(isCn ? '前面没有训练可并入' : 'No earlier workout to merge into', 'info');
         return;
       }
+      // 并了就分不回来（规则 1：分不回来的并入要确认），写明并进哪一场
+      const intoName = plan.into.title || (isCn ? '未命名训练' : 'Untitled workout');
+      const ok = await confirm({
+        title: isCn ? '并入上一场？' : 'Merge into previous?',
+        message: isCn
+          ? `这场的动作并进 ${dayLabel(plan.into.date)} 的「${intoName}」，并了就分不回来。`
+          : `This workout's exercises go into "${intoName}" (${dayLabel(plan.into.date)}). Once merged, they can't be split apart again.`,
+        confirmLabel: isCn ? '并入' : 'Merge',
+      });
+      if (!ok) return;
       try {
         // 先写合并后的那行，再换工作台：换上之后的自动落盘写的也是合并后的样子
         await db.save('workouts', plan.merged);
@@ -721,15 +735,14 @@ export function useWorkoutMutations({
         await refreshFromDb();
         scheduleDebouncedFitlogPush();
 
-        // 并到了哪一场在时间线上看不出来：说一声（点错了用顶栏的全局撤销）
-        const intoName = plan.into.title || (isCn ? '未命名训练' : 'Untitled workout');
+        // 并到了哪一场在时间线上看不出来：说一声
         toast(isCn ? `已并入「${intoName}」` : `Merged into "${intoName}"`, 'info');
       } catch (err) {
         console.error('Merge workout failed:', err);
         toast(isCn ? '并入失败' : 'Merge failed', 'error');
       }
     },
-    [isCn, refreshFromDb, toast, unlinkPlanOf, workoutCtx, workouts],
+    [confirm, dayLabel, isCn, refreshFromDb, toast, unlinkPlanOf, workoutCtx, workouts],
   );
 
   /**
@@ -919,32 +932,37 @@ export function useWorkoutMutations({
   const handleDeleteExerciseRecord = useCallback(
     async (e: React.MouseEvent, workoutId: string, exerciseIds: string[]) => {
       e.stopPropagation();
-      // 不确认：点错了用顶栏的全局撤销（2026-10-25）。删的是最后一个动作＝删整场，走 handleDeleteWorkout 先确认（审查 D10）
+      // 已存盘的记录，删前确认（规则 1）。删的是最后一个动作＝删整场，走 handleDeleteWorkout 那一个确认（审查 D10），不问两遍
       // 按动作历史的一行是这场里这个项目的全部卡（同场多卡合成一场，C84）：一次写库删掉，撤销一次全回来
 
+      const ids = new Set(exerciseIds);
+      const load = async () => (await db.getAll<WorkoutSession>('workouts')).find(w => w.id === workoutId);
       try {
-        const allWorkouts = await db.getAll<WorkoutSession>('workouts');
-        const workout = allWorkouts.find(w => w.id === workoutId);
+        const workout = await load();
         if (!workout) {
           toast(isCn ? '训练记录不存在' : 'Workout not found', 'error');
           return;
         }
-        const ids = new Set(exerciseIds);
-        if (!workout.exercises.some(ex => ids.has(ex.id))) {
+        const removed = workout.exercises.filter(ex => ids.has(ex.id));
+        if (removed.length === 0) {
           toast(isCn ? '动作记录不存在' : 'Exercise not found', 'error');
           return;
         }
-
-        const updatedExercises = workout.exercises.filter(ex => !ids.has(ex.id));
-        if (updatedExercises.length === 0) {
+        if (removed.length === workout.exercises.length) {
           await handleDeleteWorkout(workoutId);
           return;
         }
-        await db.save('workouts', {
-          ...workout,
-          exercises: updatedExercises,
-          userId: workout.userId,
+        const n = removed.reduce((k, ex) => k + ex.sets.length, 0);
+        const day = dayLabel(workout.date);
+        const ok = await confirmDelete({
+          name: removed[0].name,
+          impact: isCn ? `删掉 ${day} 那场里的这条记录，共 ${n} 组。` : `Removes this entry (${n} ${plural(n, 'set')}) from the ${day} workout.`,
         });
+        if (!ok) return;
+        // 确认框开着时同步可能改过这一场：按确认后的库里那行删，不拿弹框前读到的旧行盖回去
+        const fresh = await load();
+        if (!fresh) return;
+        await db.save('workouts', { ...fresh, exercises: fresh.exercises.filter(ex => !ids.has(ex.id)) });
         await refreshFromDb();
         scheduleDebouncedFitlogPush();
       } catch (error) {
@@ -952,7 +970,7 @@ export function useWorkoutMutations({
         toast(isCn ? '删除失败' : 'Delete failed', 'error');
       }
     },
-    [handleDeleteWorkout, isCn, refreshFromDb, toast],
+    [confirmDelete, dayLabel, handleDeleteWorkout, isCn, refreshFromDb, toast],
   );
 
   /**

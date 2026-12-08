@@ -25,6 +25,7 @@ import { LongPressAffordance } from './LongPressAffordance';
 import { NameEdit } from './NameEdit';
 import PlanRowList from './PlanRowList';
 import { ReorderStrip } from './ReorderStrip';
+import { removeTapOk } from '../utils/tap';
 
 interface Props {
   lang: Language;
@@ -103,7 +104,8 @@ const ComboEditor: React.FC<{
             <button
               type="button"
               disabled={members.length <= 1}
-              onClick={() => onMembers(members.filter((_, j) => j !== i))}
+              // 移出后下一行补到指下：连点的第二下不再移出它（X3-02）
+              onClick={e => removeTapOk(e) && onMembers(members.filter((_, j) => j !== i))}
               aria-label={isCn ? '移出这个组合' : 'Remove from combo'}
               className="w-9 h-9 flex-shrink-0 flex items-center justify-center rounded-control text-secondary disabled:text-tertiary disabled:opacity-40 active:bg-card-hover"
               data-testid="combo-remove-member"

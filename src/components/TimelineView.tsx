@@ -61,7 +61,7 @@ interface TimelineViewProps {
   onEditWorkout: (workoutId: string, focusExerciseId: string | undefined) => void;
   /** 删整场：一律先确认（2026-10-25） */
   onDeleteWorkout: (workoutId: string) => void;
-  /** 把这场并入时间上紧邻的前一场（误结束拆场的事后补救），带撤销 */
+  /** 把这场并入时间上紧邻的前一场（误结束拆场的事后补救），先确认 */
   onMergeIntoPrevious: (workoutId: string) => void;
   /** 刚结束（10 分钟内）的那场接回工作台：误点结束的补救（原来是开新一场时弹「继续刚才那场？」） */
   onResumeFinished: (workoutId: string) => void;
@@ -165,7 +165,7 @@ interface SessionCardProps {
  * 点按＝展开/收起详情（原语义不动）；长按＝浮出操作菜单
  * （编辑 / 删除等）。原先每张卡常驻一排「编辑·补加·删除」按钮，
  * 低频操作永久占着版面 —— 收进长按后，卡面只剩内容本身。
- * 删除整场要确认：它在 design-ink-and-paper §12.5 通则 3 的例外名单里，其余删除靠顶栏全局撤销。
+ * 删除整场、并入上一场要确认：design-ink-and-paper §12.5 通则 3 规则 1（已存盘的删前确认、分不回来的并入确认）。
  * 菜单形态与 ExerciseCard 的 ⋯ 菜单同一idiom：卡内 absolute、点外关闭。
  *
  * ⚠️ 菜单开着时整张卡必须抬 z（不是只给菜单加 z-20）：菜单比矮卡片高，
@@ -491,7 +491,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
             <BookmarkPlus size={16} strokeWidth={1.75} className="text-tertiary" />
             {isCN ? '存为动作组合' : 'Save as combo'}
           </button>
-          {/* 误结束拆场的事后补救：把这场并回紧邻的前一场。点了就并，手滑了用顶栏的全局撤销。 */}
+          {/* 误结束拆场的事后补救：把这场并回紧邻的前一场。分不回来，先确认（规则 1）。 */}
           {canMerge && (
             <button
               type="button"

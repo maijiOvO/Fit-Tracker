@@ -6,6 +6,7 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useRef,
   useState,
 } from 'react';
@@ -13,6 +14,7 @@ import { X, Check, AlertCircle } from 'lucide-react';
 import { Language } from '../../types';
 import { Modal, ModalFooter } from '../components/Modal';
 import { useBackClose } from '../hooks/useBackClose';
+import { isRepeatTap } from '../utils/tap';
 
 export type ToastVariant = 'success' | 'error' | 'info';
 
@@ -33,8 +35,20 @@ interface ToastItem {
   durationMs: number;
 }
 
+/**
+ * 规则 1（2026-12-08）删前确认的判据：删已存盘的东西先确认；训练中的删改不问（顶栏撤销兜底）；
+ * 分不回来的并入要确认，能拆回的不确认。各处删除入口只调 confirmDelete，标题和按钮口径都在这里。
+ */
+interface DeleteConfirm {
+  /** 被删的那一个叫什么，进标题「删除「X」？」 */
+  name: string;
+  /** 一行影响面：删掉的是什么、牵连到什么 */
+  impact: string;
+}
+
 interface UiOverlayContextValue {
   confirm: (options: ConfirmOptions) => Promise<boolean>;
+  confirmDelete: (o: DeleteConfirm) => Promise<boolean>;
   toast: (message: string, variant?: ToastVariant) => void;
   /** 收起当前所有 toast（底部面板打开时：toast 会盖住面板底部的按钮，toast-covers-region-menu） */
   dismissToasts: () => void;
@@ -81,11 +95,34 @@ export const UiOverlayProvider: React.FC<UiOverlayProviderProps> = ({
     window.setTimeout(() => dismissToast(id), durationMs);
   }, [dismissToast]);
 
+  // 最近一次按下的位置和时刻：确认框打开时记成「打开它的那一下」（X3-02）
+  const lastDownRef = useRef<{ t: number; x: number; y: number } | null>(null);
+  const openerRef = useRef<{ t: number; x: number; y: number } | null>(null);
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      lastDownRef.current = { t: performance.now(), x: e.clientX, y: e.clientY };
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, []);
+
   const confirm = useCallback((options: ConfirmOptions): Promise<boolean> => {
+    openerRef.current = lastDownRef.current;
     return new Promise(resolve => {
       setConfirmState({ options, resolve });
     });
   }, []);
+
+  const confirmDelete = useCallback(
+    ({ name, impact }: DeleteConfirm) =>
+      confirm({
+        title: isCn ? `删除「${name}」？` : `Delete "${name}"?`,
+        message: impact,
+        confirmLabel: isCn ? '删除' : 'Delete',
+        danger: true,
+      }),
+    [confirm, isCn],
+  );
 
   const closeConfirm = useCallback((result: boolean) => {
     setConfirmState(prev => {
@@ -93,6 +130,14 @@ export const UiOverlayProvider: React.FC<UiOverlayProviderProps> = ({
       return null;
     });
   }, []);
+  /**
+   * 确认框的两个键吞连点（X3-02）：手抖连点删除键，第二下落在刚弹出的框里同一点上，不能替人按了「删除」。
+   * 键盘 / 读屏的 click 没有坐标（detail 0），照常生效。
+   */
+  const tapAnswer = (e: React.MouseEvent, result: boolean) => {
+    if (e.detail > 0 && isRepeatTap(openerRef.current, { t: performance.now(), x: e.clientX, y: e.clientY })) return;
+    closeConfirm(result);
+  };
   // 安卓返回键＝取消（确认框总在最上面）
   useBackClose(!!confirmState, () => closeConfirm(false));
 
@@ -105,7 +150,7 @@ export const UiOverlayProvider: React.FC<UiOverlayProviderProps> = ({
   };
 
   return (
-    <UiOverlayContext.Provider value={{ confirm, toast, dismissToasts }}>
+    <UiOverlayContext.Provider value={{ confirm, confirmDelete, toast, dismissToasts }}>
       {children}
 
       {/* 确认对话框。§6.6：danger 实心基本只在确认弹窗内（例外见 §6.6）——列表里的删除入口一律降级为墨色文字项。 */}
@@ -115,14 +160,15 @@ export const UiOverlayProvider: React.FC<UiOverlayProviderProps> = ({
         title={confirmState?.options.title}
         size="sm"
         layer="confirm"
+        testId="app-confirm"
         showCloseButton={false}
         dismissOnScrim={false}
         footer={
           <ModalFooter
             cancelLabel={confirmState?.options.cancelLabel ?? (isCn ? '取消' : 'Cancel')}
             confirmLabel={confirmState?.options.confirmLabel ?? (isCn ? '确定' : 'OK')}
-            onCancel={() => closeConfirm(false)}
-            onConfirm={() => closeConfirm(true)}
+            onCancel={e => tapAnswer(e, false)}
+            onConfirm={e => tapAnswer(e, true)}
             danger={confirmState?.options.danger}
           />
         }

@@ -730,7 +730,7 @@ function GymProfileForm({
                   type="button"
                   className="min-h-[44px] px-3 rounded-control border border-divider text-left text-small text-primary active:bg-card-hover"
                   onClick={async () => {
-                    // 合不回去：并过去的训练和那边原有的分不开了，这个馆的档案也没了（§12.5 通则 3 的例外）
+                    // 合不回去：并过去的训练和那边原有的分不开了，这个馆的档案也没了（§12.5 通则 3 规则 1）
                     if (
                       await confirm({
                         message: isCn

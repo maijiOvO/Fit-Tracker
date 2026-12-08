@@ -244,8 +244,8 @@ export const Modal: React.FC<ModalProps> = ({
 export const ModalFooter: React.FC<{
   cancelLabel: string;
   confirmLabel: string;
-  onCancel: () => void;
-  onConfirm: () => void;
+  onCancel: (e: React.MouseEvent) => void;
+  onConfirm: (e: React.MouseEvent) => void;
   confirmDisabled?: boolean;
   /** 真·危险确认。仅用于「删号/清空」这类不可逆动作。 */
   danger?: boolean;
