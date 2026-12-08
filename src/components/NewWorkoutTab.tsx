@@ -28,7 +28,12 @@ import { ExerciseCard, type PRPool } from './ExerciseCard';
 import { ComboFrame, Panel, panelBtn } from './ComboFrame';
 import {
   applySetUpdate,
+  arrangeGroup,
   buildCards,
+  cardSegments,
+  flatRows,
+  isAlternating,
+  moveLineRow,
   pairableCards,
   findSet,
   groupExercises,
@@ -264,7 +269,15 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
    * 只由点组号触发（tapSetNum 里记下目标卡），删组 / 拖书签 / 撤销挪动指针都不滚 —— 那些时候手在别处。
    */
   const scrollToCardRef = useRef<string | null>(null);
+  /** 动作组合里点完一组、下一组在别的动作那一段：跟到那一行（组的 id）。段是等这次渲染完才画进占位的，所以晚两帧再找 */
+  const scrollToSetRef = useRef<string | null>(null);
   useEffect(() => {
+    const setId = scrollToSetRef.current;
+    scrollToSetRef.current = null;
+    if (setId)
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => document.querySelector(`[data-set-id="${CSS.escape(setId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })),
+      );
     const key = scrollToCardRef.current;
     if (!key) return;
     scrollToCardRef.current = null;
@@ -373,7 +386,10 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     setPickedSetId(r.setId);
     if (res.outcome === 'select') return;
     const nextSeam = pointerSeam(res.exs);
-    if (nextSeam && nextSeam.exId !== seam?.exId) scrollToCardRef.current = nextSeam.exId;
+    const gid = res.exs.find(e => e.id === r.exId)?.altGroup;
+    const upNext = gid ? nextPendingRow(res.exs) : null;
+    if (upNext && upNext.exId !== r.exId && res.exs.find(e => e.id === upNext.exId)?.altGroup === gid) scrollToSetRef.current = upNext.setId;
+    else if (nextSeam && nextSeam.exId !== seam?.exId) scrollToCardRef.current = nextSeam.exId;
     setCurrentWorkout(w => ({ ...w, exercises: normalizeGroups(stampDoneUnit(exs, res.exs)) }));
   };
 
@@ -402,7 +418,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   const movePointer = (exId: string, gap: number) => {
     // 书签拎起来又放回原处：不算拖动
     if (seam?.exId === exId && seam.gap === gap) return;
-    const after = movePointerTo(exs, exId, gap);
+    const after = movePointerTo(exs, exId, gap, true);
     // 拖指针扫过的组同样记下当时挂的片
     setCurrentWorkout(w => ({ ...w, exercises: stampDoneUnit(w.exercises ?? [], after) }));
     setPickedSetId(null);
@@ -566,6 +582,69 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   });
 
   /**
+   * 按组排：动作组合里长按组的行尾（删除键）拖动改做的先后（workbench.moveLineRow）。进行中的训练拖的是没练的组，
+   * 编辑练完的训练全是练过的组、拖的就是它们（lineDone）；排计划没有做的先后，不给。
+   * 位置条上每个组合一段：组合名、能拖的各组、组尾；拖出自己那一段的按段首 / 段尾算。
+   * 手势挂在动作卡外层（setDrag）：组行画在卡里或卡后面各段的占位里，事件都沿 React 树冒到这张卡。
+   */
+  const canArrange = !planMode;
+  const lineDone = !!editingWorkoutId;
+  type LineRow = { kind: 'head' | 'tail'; gid: string } | { kind: 'set'; gid: string; exId: string; setId: string };
+  const lineRows: LineRow[] = canArrange
+    ? cards.flatMap((c): LineRow[] => {
+        if (!c.group) return [];
+        const gid = c.group;
+        const pend = flatRows(exs).filter(r => r.cardKey === c.key && !findSet(exs, r)?.ghost === lineDone);
+        return [{ kind: 'head', gid }, ...pend.map(r => ({ kind: 'set' as const, gid, exId: r.exId, setId: r.setId })), { kind: 'tail', gid }];
+      })
+    : [];
+  const setReorder = useCardReorder({
+    count: lineRows.length,
+    onReorder: (from, to) => {
+      const row = lineRows[from];
+      if (row.kind !== 'set') return;
+      const own = lineRows.flatMap((x, i) => (x.kind === 'set' && x.gid === row.gid ? [i] : []));
+      const at = Math.max(own[0], Math.min(own[own.length - 1], to));
+      setExs(list => moveLineRow(list, row.gid, from - own[0], at - own[0], lineDone));
+    },
+  });
+  const pressingLine = setReorder.pressingIdx === null ? undefined : lineRows[setReorder.pressingIdx];
+  const setDragRest = setReorder.handleProps(0);
+  const setDrag = {
+    onPointerDown: (e: React.PointerEvent) => {
+      const setId = (e.target as HTMLElement).closest('[data-row-drag]')?.closest<HTMLElement>('[data-set-id]')?.dataset.setId;
+      const i = setId ? lineRows.findIndex(x => x.kind === 'set' && x.setId === setId) : -1;
+      if (i >= 0) setReorder.handleProps(i).onPointerDown(e);
+    },
+    // 挪、松手、取消不认行号
+    onPointerMove: setDragRest.onPointerMove,
+    onPointerUp: setDragRest.onPointerUp,
+    onPointerCancel: setDragRest.onPointerCancel,
+    onContextMenu: (e: React.SyntheticEvent) => {
+      if ((e.target as HTMLElement).closest('[data-row-drag]')) e.preventDefault();
+    },
+  };
+  /**
+   * 组合里一个动作第一段之后的各段画在哪：按线上的先后摆好的占位（键＝动作 id#第几段），动作卡自己把那几组画进去（ExerciseCard.segs）。
+   * ref 回调按键留着同一个：每次渲染换一个的话 React 会先喂 null 再喂元素，占位表跟着抖。
+   */
+  const [slots, setSlots] = useState<Record<string, HTMLElement>>({});
+  const slotRefs = useRef(new Map<string, (el: HTMLElement | null) => void>());
+  const slotRef = (key: string) => {
+    let f = slotRefs.current.get(key);
+    if (!f) {
+      f = el =>
+        setSlots(m => {
+          if (el ? m[key] === el : !(key in m)) return m;
+          const { [key]: _old, ...rest } = m;
+          return el ? { ...rest, [key]: el } : rest;
+        });
+      slotRefs.current.set(key, f);
+    }
+    return f;
+  };
+
+  /**
    * 一次加完几个动作（审查 G7）：弹层打开时记下已有的动作，关掉时落在这批里排在最前、还在的那张卡 ——
    * 开场一次点 5 个，要做的是第 1 张，不是最后点的那张。中途补加一个时和原来一样。换一场就作废。
    */
@@ -673,7 +752,8 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
           </button>
           <button
             type="button"
-            // 点一下就结束，不问、不用再点一次（2026-11-29 用户定）：结束后 10 分钟内能从时间线「继续这场」
+            // 点一下就结束，不问、不用再点一次（2026-11-29 用户定）：结束后 10 分钟内能从时间线「继续这场」。
+            // 只有一种情况先问：有没起名、也没存过的动作组合（UnsavedCombosPanel，2026-12-08）
             onClick={onSave}
             // 编辑旧训练只看改没改：动作删光也能点，点了说去哪删整场（上架审查 C90）
             disabled={saveStatus === 'saving' || (editingWorkoutId ? !hasUnsavedChanges : !currentWorkout.exercises?.length)}
@@ -859,7 +939,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
 
       {/* 拖动排序时浮出的位置条；做法标在名字左边，同一个动作的两张卡才分得开 */}
       {(() => {
-        if (!reorder.strip && !rowReorder.strip) return null;
+        if (!reorder.strip && !rowReorder.strip && !setReorder.strip) return null;
         const exLabel = (id: string) => {
           const e = exs.find(x => x.id === id);
           const v = e ? variantTag(e) : '';
@@ -873,6 +953,18 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
         const groupName = (c: { exIds: string[] }) => exs.find(x => x.id === c.exIds[0])?.altName || (isCn ? '动作组合' : 'Combo');
         const line: StripRow = { kind: 'line', label: isCn ? '以上是热身' : 'Warm-up above' };
         // 按卡排：动作组合一行，写名字（没起名、成员不多的写全部成员）
+        if (setReorder.strip)
+          return (
+            <ReorderStrip
+              strip={setReorder.strip}
+              rows={lineRows.map(
+                (r): StripRow =>
+                  r.kind === 'set'
+                    ? { kind: 'item', label: [exLabel(r.exId), ` · ${(exs.find(e => e.id === r.exId)?.sets.findIndex(st => String(st.id) === r.setId) ?? 0) + 1}`] }
+                    : { kind: r.kind, label: r.kind === 'head' ? groupName(cards.find(c => c.group === r.gid)!) : undefined },
+              )}
+            />
+          );
         if (reorder.strip) {
           const items = cards.map(
             (c): StripRow => ({
@@ -928,8 +1020,9 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
           /**
            * 一张动作卡：单独的和组合里的是同一个组件、同一套接线。刊头长按拖的是这一个动作（按动作排，能拖进、拖出组合）。
            * no：刊头「第 N 个」——单独的卡按全场数，组合里的按组合里的先后数。
+           * segs：组合里这个动作按做的先后切成的各段（只有一段就不传）。
            */
-          const exCard = (ex: Exercise, no: number) => {
+          const exCard = (ex: Exercise, no: number, segs?: { idxs: number[]; slot: HTMLElement | null }[]) => {
             const exIdx = exs.indexOf(ex);
             const at = (name: string) => `${ex.id}|${name}`;
             const rowIdx = rowOf(ex.id);
@@ -942,6 +1035,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                 data-card-key={ex.id}
                 // scroll-mt：自动跟到下一张卡时别钻到吸顶页头底下
                 className={`relative rounded-card bg-base scroll-mt-28${rowReorder.draggingIdx === rowIdx ? ' reorder-lifted' : ''}`}
+                {...(ex.altGroup && canArrange ? setDrag : {})}
               >
                 <ExerciseCard
                   exercise={ex}
@@ -983,6 +1077,19 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                   })}
                   onDeleteExercise={cardFn('deleteExercise', onDeleteExerciseFromSession)}
                   dragHandle={handleOf(ex.id, rowReorder, rowIdx)}
+                  segs={
+                    segs &&
+                    keep(at('segs'), segs, (a, b) => a.length === b.length && a.every((x, i) => x.slot === b[i].slot && x.idxs.join() === b[i].idxs.join()))
+                  }
+                  rowDrag={
+                    ex.altGroup && canArrange
+                      ? keep(
+                          at('rowDrag'),
+                          { pressingSetId: pressingLine?.kind === 'set' && pressingLine.exId === ex.id ? pressingLine.setId : null, drawMs: setReorder.drawMs, done: lineDone },
+                          (a, b) => a.pressingSetId === b.pressingSetId && a.drawMs === b.drawMs && a.done === b.done,
+                        )
+                      : undefined
+                  }
                   onOpenTimePicker={cardFn('openTimePicker', onOpenTimePicker)}
                   onOpenExerciseTime={cardFn(at('exTime'), onOpenExerciseTime ? () => onOpenExerciseTime(ex.id) : undefined)}
                   // 两个都按输入缓存（App.tsx）：同样的输入回同一个对象，memo 比得住
@@ -1013,6 +1120,9 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
           };
           const members = card.exIds.map(id => exs.find(e => e.id === id)!);
           const sets = members.flatMap(m => m.sets);
+          // 组合：照做的先后一段一段摆。每个动作的第一段是它的卡，后面各段是占位，由那张卡把组画进去
+          const segList = card.group ? cardSegments(card, exs) : [];
+          const tailKey = (i: number) => `${segList[i].exId}#${segList.slice(0, i).filter(x => x.exId === segList[i].exId).length}`;
           return (
             <React.Fragment key={card.key}>
               {zone && (
@@ -1032,9 +1142,15 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                     onRename={name => setExs(list => renameGroup(list, card.group!, name))}
                     onAddMember={() => onPickerOpenChange(true, null, card.group)}
                     onSplit={() => setExs(list => splitGroup(list, card.group!))}
+                    alternating={isAlternating(exs, card.group, lineDone)}
+                    onArrange={canArrange ? alt => setExs(list => arrangeGroup(list, card.group!, alt, lineDone)) : undefined}
                     dragHandle={handleOf(card.key, reorder, slotOf(ci))}
                   >
-                    {members.map((m, mi) => exCard(m, mi + 1))}
+                    {segList.map((sg, i) => {
+                      if (!sg.head) return <div key={tailKey(i)} ref={slotRef(tailKey(i))} className="relative rounded-card bg-base scroll-mt-28" />;
+                      const own = segList.flatMap((x, k) => (x.exId === sg.exId ? [{ idxs: x.idxs, slot: x.head ? null : slots[tailKey(k)] ?? null }] : []));
+                      return exCard(members.find(m => m.id === sg.exId)!, card.exIds.indexOf(sg.exId) + 1, own.length > 1 ? own : undefined);
+                    })}
                   </ComboFrame>
                 </div>
               ) : (

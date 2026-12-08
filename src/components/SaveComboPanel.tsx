@@ -8,6 +8,7 @@ import { Check } from 'lucide-react';
 import type { ScheduledExercise } from '../../types';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { Panel } from './ComboFrame';
+import { COMBO_MAX } from '../utils/workbench';
 
 interface Props {
   isCn: boolean;
@@ -23,6 +24,9 @@ export const SaveComboPanel: React.FC<Props> = ({ isCn, title, rows, onSave, onC
   /** 没勾的行（按下标认：同一个动作在这一场里可以出现两次） */
   const [off, setOff] = useState<ReadonlySet<number>>(new Set());
   const picked = rows.filter((_, i) => !off.has(i));
+  // 热身行不算组合的成员（planBench.comboRows）
+  const members = picked.filter(r => !r.warm).length;
+  const tooMany = members > COMBO_MAX;
   const toggle = (i: number) =>
     setOff(prev => {
       const next = new Set(prev);
@@ -78,12 +82,14 @@ export const SaveComboPanel: React.FC<Props> = ({ isCn, title, rows, onSave, onC
       </div>
       <button
         type="button"
-        disabled={picked.length === 0}
+        disabled={picked.length === 0 || tooMany}
         onClick={() => onSave(name.trim(), picked)}
         className="w-full min-h-[48px] px-4 rounded-card bg-accent text-on-accent text-small font-bold flex items-center justify-center disabled:opacity-40 active:scale-press-sm transition"
         data-testid="save-combo-confirm"
       >
-        {isCn ? `存为动作组合（${picked.length} 个动作）` : `Save combo (${picked.length})`}
+        {tooMany
+          ? isCn ? `最多 ${COMBO_MAX} 个动作（现在选了 ${members} 个）` : `Up to ${COMBO_MAX} exercises (${members} picked)`
+          : isCn ? `存为动作组合（${picked.length} 个动作）` : `Save combo (${picked.length})`}
       </button>
     </Panel>
   );

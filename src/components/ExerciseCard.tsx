@@ -133,6 +133,14 @@ interface ExerciseCardProps {
     hinting: boolean;
     drawMs: number;
   };
+  /**
+   * 动作组合里按做的先后切成的段（workbench.cardSegments）：第一段画在卡里，后面各段只有动作名和那几组，
+   * 画进 slot（NewWorkoutTab 按线上的先后摆好的占位），页脚跟最后一段。卡还是这一张：卡头、调重量、菜单、各种状态都只有一份。
+   * 不传或只有一段＝整张卡照常画。
+   */
+  segs?: { idxs: number[]; slot: HTMLElement | null }[];
+  /** 组合里的组可以长按行尾拖动改先后：正按着的是哪一组（进度线画在它的行尾）；done＝能拖的是练过的组（编辑练完的训练），否则是没练的 */
+  rowDrag?: { pressingSetId: string | null; drawMs: number; done: boolean };
 }
 
 /**
@@ -191,6 +199,8 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   onLeaveGroup,
   gym,
   dragHandle,
+  segs,
+  rowDrag,
 }: ExerciseCardProps) {
   const isCn = lang === Language.CN;
   const exerciseName = resolveName(exercise.name);
@@ -356,6 +366,88 @@ export const ExerciseCard = React.memo(function ExerciseCard({
 
   const menuItem =
     'w-full min-h-[44px] px-4 flex items-center gap-3 text-left text-body text-primary active:bg-card-hover';
+
+  // 组合里切了段：第一段之后的各段（见 props.segs）
+  const tails = segs && segs.length > 1 ? segs.slice(1) : [];
+  /**
+   * 组区：idxs＝只画这几组，不传画全部。
+   * §12.13：书签是流里的一个零高节点，夹在两个组块之间。不测量、不挂 ResizeObserver —— 行长高了缝自己会跟着走。
+   * 第一组之前的那条缝只在画着第一组的那一段里有。
+   */
+  const paper = (idxs?: number[]) => (
+    <div
+      className="ledger-paper"
+      data-ledger-paper={exercise.id}
+      data-ex-name={exerciseName}
+    >
+      {pointerGap === 0 && onMovePointer && (!idxs || idxs.includes(0) || !exercise.sets.length) && <RestBookmark lang={lang} onMove={onMovePointer} />}
+      {exercise.sets.map((set, setIdx) =>
+        idxs && !idxs.includes(setIdx) ? null : (
+        <React.Fragment key={set.id}>
+          <SetCapsule
+            set={set}
+            setIdx={setIdx}
+            activeMetrics={activeMetrics}
+            loadMode={loadMode}
+            isNew={newSetIds.has(String(set.id))}
+            // 传顶栏的单位：组行自己按 rounder 换成这张卡的单位，两个不一样时在重量下标出换算预览
+            unit={shownUnit}
+            lang={lang}
+            onUpdate={updates => onSetUpdate(exIdx, setIdx, updates)}
+            onRemove={() => onRemoveSet(exIdx, setIdx)}
+            onRemoveSub={onRemoveSubSet ? subIdx => onRemoveSubSet(exIdx, setIdx, subIdx) : undefined}
+            // 书签落在第 k 条缝 → 它正下方那一行是第 k 组（下标 k）
+            selected={selectedSetId === String(set.id)}
+            onNumTap={onNumTap ? () => onNumTap(String(set.id)) : undefined}
+            noFailure={plan}
+            signed={signed ? { sign: s => carrySign(exercise, s) } : undefined}
+            onDurationClick={() => handleDurationClick(setIdx)}
+            loadKind={loadKind}
+            rounder={rounder}
+            isPR={setIdx === prIdx}
+            drag={rowDrag && !set.ghost === rowDrag.done ? { pressing: rowDrag.pressingSetId === String(set.id), drawMs: rowDrag.drawMs } : undefined}
+          />
+          {/* 缝在这一组的整块之后 —— 递减档全都在 SetCapsule 的 fragment 里，
+              所以书签自然落在「递减做完」之后，而不是母行之后。 */}
+          {pointerGap === setIdx + 1 && onMovePointer && (
+            <RestBookmark lang={lang} onMove={onMovePointer} />
+          )}
+        </React.Fragment>
+        ),
+      )}
+    </div>
+  );
+  /* ── 页脚：通栏虚线按钮；有组的重量改离了上次时，左下角多一颗「改回上次」 ── */
+  const footer = (
+    <div className="p-3 pt-2">
+      <button
+        type="button"
+        onClick={e => {
+          // 删的是最后一组时，「添加组」上移到删除键底下：连点的第二下不该把组加回来（审查 C40）
+          if (afterRemoveTap(e)) return;
+          haptic(H.tap);
+          onAddSet(exIdx);
+        }}
+        className="w-full min-h-[44px] border border-dashed border-divider rounded-control text-secondary font-medium flex items-center justify-center gap-2 transition-colors duration-tap ease-paper active:bg-card-hover"
+      >
+        <Plus size={16} strokeWidth={1.75} /> {isCn ? '添加组' : 'Add set'}
+      </button>
+      {restorable.length > 0 && (
+        <button
+          type="button"
+          data-testid="restore-last"
+          onClick={() => {
+            haptic(H.tap);
+            for (const x of restorable) onSetUpdate(exIdx, x.setIdx, restoreUpdate(x.set, x.kg, signed));
+          }}
+          className="mt-1 -mb-1 min-h-[44px] px-1 text-label font-medium text-secondary flex items-center gap-1.5 transition-opacity duration-tap ease-paper active:opacity-60"
+        >
+          <RotateCcw size={14} strokeWidth={1.75} />
+          {restorable.every(x => x.set.prefillRef?.plan) ? (isCn ? '改回计划' : 'Back to plan') : isCn ? '改回上次' : 'Back to last'}
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <div className="ui-card p-0 overflow-visible" style={{ ['--cols' as string]: cols }}>
@@ -668,47 +760,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
         <span />
       </div>
 
-      {/* ── 组区 ── */}
-      <div
-        className="ledger-paper"
-        data-ledger-paper={exercise.id}
-        data-ex-name={exerciseName}
-      >
-        {/* §12.13：书签是流里的一个零高节点，夹在两个组块之间。
-            不测量、不挂 ResizeObserver —— 行长高了缝自己会跟着走。 */}
-        {pointerGap === 0 && onMovePointer && <RestBookmark lang={lang} onMove={onMovePointer} />}
-        {exercise.sets.map((set, setIdx) => (
-          <React.Fragment key={set.id}>
-            <SetCapsule
-              set={set}
-              setIdx={setIdx}
-              activeMetrics={activeMetrics}
-              loadMode={loadMode}
-              isNew={newSetIds.has(String(set.id))}
-              // 传顶栏的单位：组行自己按 rounder 换成这张卡的单位，两个不一样时在重量下标出换算预览
-              unit={shownUnit}
-              lang={lang}
-              onUpdate={updates => onSetUpdate(exIdx, setIdx, updates)}
-              onRemove={() => onRemoveSet(exIdx, setIdx)}
-              onRemoveSub={onRemoveSubSet ? subIdx => onRemoveSubSet(exIdx, setIdx, subIdx) : undefined}
-              // 书签落在第 k 条缝 → 它正下方那一行是第 k 组（下标 k）
-              selected={selectedSetId === String(set.id)}
-              onNumTap={onNumTap ? () => onNumTap(String(set.id)) : undefined}
-              noFailure={plan}
-              signed={signed ? { sign: s => carrySign(exercise, s) } : undefined}
-              onDurationClick={() => handleDurationClick(setIdx)}
-              loadKind={loadKind}
-              rounder={rounder}
-              isPR={setIdx === prIdx}
-            />
-            {/* 缝在这一组的整块之后 —— 递减档全都在 SetCapsule 的 fragment 里，
-                所以书签自然落在「递减做完」之后，而不是母行之后。 */}
-            {pointerGap === setIdx + 1 && onMovePointer && (
-              <RestBookmark lang={lang} onMove={onMovePointer} />
-            )}
-          </React.Fragment>
-        ))}
-      </div>
+      {paper(tails.length ? segs![0].idxs : undefined)}
 
       {onSwitchVariant && (
         <VariantModal
@@ -724,35 +776,23 @@ export const ExerciseCard = React.memo(function ExerciseCard({
 
       {historyMounted && <ExerciseHistorySheet exercise={exercise} open={historyOpen} onClose={() => setHistoryOpen(false)} />}
 
-      {/* ── 页脚：通栏虚线按钮；有组的重量改离了上次时，左下角多一颗「改回上次」 ── */}
-      <div className="p-3 pt-2">
-        <button
-          type="button"
-          onClick={e => {
-            // 删的是最后一组时，「添加组」上移到删除键底下：连点的第二下不该把组加回来（审查 C40）
-            if (afterRemoveTap(e)) return;
-            haptic(H.tap);
-            onAddSet(exIdx);
-          }}
-          className="w-full min-h-[44px] border border-dashed border-divider rounded-control text-secondary font-medium flex items-center justify-center gap-2 transition-colors duration-tap ease-paper active:bg-card-hover"
-        >
-          <Plus size={16} strokeWidth={1.75} /> {isCn ? '添加组' : 'Add set'}
-        </button>
-        {restorable.length > 0 && (
-          <button
-            type="button"
-            data-testid="restore-last"
-            onClick={() => {
-              haptic(H.tap);
-              for (const x of restorable) onSetUpdate(exIdx, x.setIdx, restoreUpdate(x.set, x.kg, signed));
-            }}
-            className="mt-1 -mb-1 min-h-[44px] px-1 text-label font-medium text-secondary flex items-center gap-1.5 transition-opacity duration-tap ease-paper active:opacity-60"
-          >
-            <RotateCcw size={14} strokeWidth={1.75} />
-            {restorable.every(x => x.set.prefillRef?.plan) ? (isCn ? '改回计划' : 'Back to plan') : isCn ? '改回上次' : 'Back to last'}
-          </button>
-        )}
-      </div>
+      {!tails.length && footer}
+      {tails.map(
+        (sg, i) =>
+          sg.slot &&
+          createPortal(
+            <div className="ui-card p-0 overflow-visible" style={{ ['--cols' as string]: cols }} data-testid="card-tail">
+              <p className="px-3 pt-2.5 pb-1 text-label text-tertiary">
+                {variantName && <span className="variant-tag">{variantName}</span>}
+                <span className="font-semibold text-primary">{exerciseName}</span> · {isCn ? '接着做' : 'continued'}
+              </p>
+              {paper(sg.idxs)}
+              {i === tails.length - 1 && footer}
+            </div>,
+            sg.slot,
+            String(i),
+          ),
+      )}
     </div>
   );
 });

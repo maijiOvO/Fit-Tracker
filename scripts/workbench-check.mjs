@@ -143,9 +143,10 @@ t('拖书签进动作组合：落在成员卡的哪条缝就到那一组下面�
   assert.equal(read(W.movePointerTo(fresh, 'B', 1)), 'X1[D] B1[D] | A1[p] A2[p] B2[p]');
   let exs = tap(tap(tap(tap(fresh, 'X1').exs, 'A1').exs, 'B1').exs, 'A2').exs;
   assert.equal(read(exs), 'X1[D] A1[D] B1[D] A2[D] | B2[p]');
-  assert.equal(read(W.movePointerTo(exs, 'B', 0)), 'X1[D] A1[D] | A2[p] B1[p] B2[p]');
-  assert.equal(read(W.movePointerTo(exs, 'A', 1)), 'X1[D] A1[D] | A2[p] B1[p] B2[p]');
-  assert.equal(read(W.movePointerTo(exs, 'X', 0)), '| X1[p] A1[p] A2[p] B1[p] B2[p]');
+  // 退回的组按原来做的先后排在没练的最前面（2026-12-07：组合里的组按做的先后画成一条线）
+  assert.equal(read(W.movePointerTo(exs, 'B', 0)), 'X1[D] A1[D] | B1[p] A2[p] B2[p]');
+  assert.equal(read(W.movePointerTo(exs, 'A', 1)), 'X1[D] A1[D] | B1[p] A2[p] B2[p]');
+  assert.equal(read(W.movePointerTo(exs, 'X', 0)), '| X1[p] A1[p] B1[p] A2[p] B2[p]');
 });
 
 t('拖一个动作：拖进动作组合、组内换位、拖出组、跨组、跨热身线；组头组尾拖不动', () => {
@@ -1100,6 +1101,182 @@ t('位置条的原位线：缝在原来上下家之间，另一头在被拖行�
     assert.equal(end, to + 0.5);
   }
   assert.equal(W.RT.originTrail(2, 2), null, '回到原位不画');
+});
+
+/* ── 动作组合里做的顺序（2026-12-07：组合里的组按做的先后排成一条线，卡按线切成一段一段画） ── */
+const lineOf = exs => W.flatRows(exs).map(r => r.setId).join(' ');
+const pairAB = () => W.groupExercises([ex('A', [[1, 1], [2, 2], [3, 3]]), ex('B', [[4, 4], [5, 5]])], ['A', 'B']);
+
+t('组合里的顺序：默认一个做完再做下一个；排成轮换；加的组接在该动作最后一格后面；排回逐个', () => {
+  // 防的错：轮换排完加一组落到线尾（做完别的动作才轮到它）；排回逐个后还留着轮换的先后
+  let exs = pairAB();
+  const gid = exs[0].altGroup;
+  assert.equal(lineOf(exs), 'A1 A2 A3 B1 B2');
+  assert.equal(W.isAlternating(exs, gid), false);
+  exs = W.arrangeGroup(exs, gid, true);
+  assert.equal(lineOf(exs), 'A1 B1 A2 B2 A3');
+  assert.equal(W.isAlternating(exs, gid), true);
+  const more = exs.map(e => (e.id === 'B' ? { ...e, sets: [...e.sets, { id: 'B3', weight: 6, reps: 6, ghost: true }] } : e));
+  assert.equal(lineOf(more), 'A1 B1 A2 B2 B3 A3');
+  // 新成员没排过：整个排在线尾
+  const joined = W.groupExercises([...exs, ex('C', [[7, 7]])], ['A', 'C']);
+  assert.equal(lineOf(joined), 'A1 B1 A2 B2 A3 C1');
+  exs = W.arrangeGroup(exs, gid, false);
+  assert.equal(lineOf(exs), 'A1 A2 A3 B1 B2');
+  assert.ok(exs.every(e => e.sets.every(x => x.ord === undefined)), '逐个不留先后号');
+});
+
+t('组合里的顺序：点一组只把它自己那个动作到它为止的拉到指针前，别的成员保持排的先后；轮换从刚做完的下一个动作接着轮', () => {
+  // 防的错：跳着点把排在它前面的别的动作也记成练过；重排轮换时又从第一个成员起头（刚做完 A 又排 A）
+  let exs = W.arrangeGroup(pairAB(), 'x', true); // 不认识的组：原样
+  assert.equal(lineOf(exs), 'A1 A2 A3 B1 B2');
+  exs = pairAB();
+  const gid = exs[0].altGroup;
+  exs = W.arrangeGroup(exs, gid, true);
+  exs = tap(exs, 'A1').exs;
+  exs = tap(exs, 'B2').exs;
+  assert.equal(read(exs), 'A1[D] B1[D] B2[D] | A2[p] A3[p]');
+  exs = pairAB();
+  exs = tap(exs, 'A1').exs;
+  exs = W.arrangeGroup(exs, exs[0].altGroup, true);
+  assert.equal(read(exs), 'A1[D] | B1[p] A2[p] B2[p] A3[p]');
+});
+
+t('组合里拖书签：线上扫过的组都算练过（不分是哪个动作）；往回拖，退回的组按做的先后排在没练的最前面', () => {
+  // 防的错：书签往下拖过别的动作的组，那一组没记上、松手后跳到书签下面；往回拖后退回的组按动作归堆，轮换的先后丢了
+  let exs = pairAB();
+  exs = W.arrangeGroup(exs, exs[0].altGroup, true); // A1 B1 A2 B2 A3
+  exs = W.movePointerTo(exs, 'A', 2, true);
+  assert.equal(read(exs), 'A1[D] B1[D] A2[D] | B2[p] A3[p]');
+  const seqs = ['A1', 'B1', 'A2'].map(id => W.findSet(exs, { exId: id[0], setId: id }).seq);
+  assert.ok(seqs[0] < seqs[1] && seqs[1] < seqs[2], '扫过的组按线上的先后记');
+  exs = W.movePointerTo(exs, 'A', 1, true);
+  assert.equal(read(exs), 'A1[D] | B1[p] A2[p] B2[p] A3[p]');
+  exs = W.movePointerTo(exs, 'B', 0, true);
+  assert.equal(read(exs), 'A1[D] | B1[p] A2[p] B2[p] A3[p]', 'B 第一组之前＝线上它前面的都练过');
+  // 点组号往回点（不是拖书签）退回的也保持先后
+  exs = tap(tap(tap(exs, 'B1').exs, 'A2').exs, 'A1').exs;
+  assert.equal(read(exs), 'A1[D] | B1[p] A2[p] B2[p] A3[p]');
+});
+
+t('组合里拖一组：换到别的动作的组之间只改先后；越过同一动作的组时数跟着走（组号按位置重排）；练过的不动', () => {
+  // 防的错：拖过同一个动作的另一组后线上先后变了、卡上的数却没换位；拖动把练过的组卷进去
+  let exs = pairAB();
+  const gid = exs[0].altGroup;
+  exs = W.moveLineRow(exs, gid, 3, 1);
+  assert.equal(lineOf(exs), 'A1 B1 A2 A3 B2');
+  exs = W.moveLineRow(exs, gid, 3, 0);
+  assert.equal(lineOf(exs), 'A3 A1 B1 A2 B2');
+  assert.deepEqual(exs[0].sets.map(x => x.id), ['A3', 'A1', 'A2']);
+  exs = tap(exs, 'A3').exs;
+  exs = W.moveLineRow(exs, gid, 3, 0); // 没练的第 4 个（B2）拖到没练的最前
+  assert.equal(read(exs), 'A3[D] | B2[p] A1[p] B1[p] A2[p]');
+  assert.deepEqual(exs[1].sets.map(x => x.id), ['B2', 'B1']);
+  assert.equal(W.moveLineRow(exs, gid, 0, 9), exs, '落点不在线上：原样');
+});
+
+t('组合里的顺序：指针在最上面时书签画在线上第一组所属的动作；卡按线切段，每个动作的第一段带卡头、最后一段带页脚', () => {
+  // 防的错：线上第一组是第二个成员的，书签却画在第一个成员卡顶（没练的组跑到书签上面）；没有组的成员整张卡不见了
+  let exs = pairAB();
+  const gid = exs[0].altGroup;
+  exs = W.moveLineRow(exs, gid, 3, 0); // B1 A1 A2 A3 B2
+  assert.deepEqual(W.pointerSeam(exs), { exId: 'B', gap: 0 });
+  const segs = l => W.cardSegments(W.buildCards(l)[0], l).map(x => `${x.exId}${x.idxs.join('')}${x.head ? 'h' : ''}${x.foot ? 'f' : ''}`).join(' ');
+  assert.equal(segs(exs), 'B0h A012hf B1f');
+  assert.equal(segs(pairAB()), 'A012hf B01hf');
+  const empty = W.groupExercises([ex('A', [[1, 1]]), ex('B', [])], ['A', 'B']);
+  assert.equal(segs(empty), 'A0hf Bhf');
+  assert.equal(segs([ex('S', [[1, 1], [2, 2]])]), 'S01hf');
+});
+
+t('组合里的顺序：没有先后号的练过的组按成员先后排；先后号不出组合、不进历史', () => {
+  // 防的错：编辑一场练完的组合训练（入册时先后号已剥掉）被画成一轮一轮的碎段；移出组合的卡带着旧先后，再组合时乱序
+  const done = l => l.map(e => ({ ...e, sets: e.sets.map(x => ({ ...x, ghost: false })) }));
+  assert.equal(lineOf(done(pairAB())), 'A1 A2 A3 B1 B2');
+  let exs = pairAB();
+  const gid = exs[0].altGroup;
+  exs = W.arrangeGroup(exs, gid, true);
+  assert.ok(W.removeFromGroup(exs, 'A').every(e => e.sets.every(x => x.ord === undefined)));
+  assert.ok(W.splitGroup(exs, gid).length === 2 && W.normalizeGroups(W.splitGroup(exs, gid)).every(e => e.sets.every(x => x.ord === undefined)));
+  assert.equal(W.stripWorkbenchSet(exs[0].sets[1]).ord, undefined);
+});
+
+t('组合里做的先后进历史：入册时记下线上的先后，再入册一遍不变；一个做完再做下一个的不记', () => {
+  // 防的错：轮换着练完的一场，保存后再打开变回一个动作一堆；没改的旧记录打开就被判成「已修改」
+  let exs = pairAB();
+  const gid = exs[0].altGroup;
+  exs = W.movePointerTo(W.arrangeGroup(exs, gid, true), 'A', 2, true); // A1 B1 A2 | B2 A3
+  const rec = W.recordedExercises(exs);
+  assert.equal(lineOf(rec), 'A1 B1 A2 B2 A3');
+  assert.ok(rec.every(e => e.sets.every(x => !x.ghost && x.ord === undefined)));
+  assert.deepEqual(W.recordedExercises(rec), rec);
+  const plain = W.recordedExercises(W.movePointerTo(pairAB(), 'A', 2, true));
+  assert.ok(plain.every(e => e.sets.every(x => x.seq === undefined)), '逐个做的不留先后号');
+});
+
+t('编辑练完的训练：组合里练过的组也能排成轮换 / 逐个、拖一组；编辑时补的组接在该动作最后一格后面', () => {
+  // 防的错：编辑旧训练时「轮换着做」「拖一组」只认没练的组，全是练过的组就什么都不动
+  const done = l => l.map(e => ({ ...e, sets: e.sets.map(x => ({ ...x, ghost: false })) }));
+  let exs = done(pairAB());
+  const gid = exs[0].altGroup;
+  assert.equal(W.arrangeGroup(exs, gid, true), exs, '进行中的训练不排练过的组');
+  assert.equal(W.isAlternating(exs, gid, true), false);
+  exs = W.arrangeGroup(exs, gid, true, true);
+  assert.equal(lineOf(exs), 'A1 B1 A2 B2 A3');
+  assert.equal(W.isAlternating(exs, gid, true), true);
+  exs = W.moveLineRow(exs, gid, 4, 0, true);
+  assert.equal(lineOf(exs), 'A3 A1 B1 A2 B2');
+  assert.deepEqual(exs[0].sets.map(x => x.id), ['A3', 'A1', 'A2']);
+  const more = exs.map(e => (e.id === 'A' ? { ...e, sets: [...e.sets, { id: 'A4', weight: 6, reps: 6 }] } : e));
+  assert.equal(lineOf(more), 'A3 A1 B1 A2 A4 B2');
+  assert.equal(lineOf(W.recordedExercises(more)), 'A3 A1 B1 A2 A4 B2');
+  exs = W.arrangeGroup(exs, gid, false, true);
+  assert.equal(lineOf(exs), 'A3 A1 A2 B1 B2');
+  assert.ok(exs.every(e => e.sets.every(x => x.seq === undefined)));
+});
+
+t('动作组合成员上限：合完超过 COMBO_MAX 的并组 / 拖进 / 新建进组都原样返回，恰好满员的照做', () => {
+  // 防的错：只拦了一个入口（比如菜单），拖动或连带搭档照样能把组合撑过上限；把「恰好满」也拦掉；已经超限的旧组合被拆或拖不动
+  const one = id => ex(id, [[1, 1]]);
+  const M = W.COMBO_MAX;
+  const idsN = (n, p = 'm') => Array.from({ length: n }, (_, i) => `${p}${i}`);
+  const size = (exs, gid) => exs.filter(e => e.altGroup === gid).length;
+  const nearly = W.groupExercises([...idsN(M - 1).map(one), one('X'), one('Y')], idsN(M - 1));
+  const gid = nearly[0].altGroup;
+  const full = W.groupExercises(nearly, ['m0', 'X']);
+  assert.equal(size(full, gid), M, '第 M 个加得进');
+  assert.equal(W.groupExercises(full, ['m0', 'Y']), full, '满了再并：原样返回');
+  // 另一个组合的成员往满员的组合里并：也不并
+  const twoG = W.groupExercises([...full, one('P'), one('Q')], ['P', 'Q']);
+  assert.equal(W.groupExercises(twoG, ['m0', 'P']), twoG);
+  // 拖动：行＝0 线 1 头 2..M+1 成员 M+2 尾 M+3 Y
+  assert.equal(W.moveRow(full, M + 3, 3), full, '往满员的组合里拖：原样返回');
+  assert.equal(W.moveRow(full, 3, 2).filter(e => e.altGroup === gid).map(e => e.id).slice(0, 2).join(' '), 'm1 m0', '满员的组合里换位照常');
+  assert.equal(size(W.moveRow(full, 2, M + 3), gid), M - 1, '从满员的组合里拖出去照常');
+  // 新建进组（添加动作）
+  const tag = id => ({ ...one(id), altGroup: gid });
+  assert.equal(size(W.placeNewGroup(nearly, [tag('N')], [], []), gid), M);
+  assert.equal(W.placeNewGroup(full, [tag('N')], [], []), full, '满了再新建进组：原样返回');
+  const tagNew = id => ({ ...one(id), altGroup: 'gnew' });
+  assert.equal(size(W.placeNewGroup([one('X')], idsN(M + 1, 'n').map(tagNew), [], []), 'gnew'), M + 1, '清单里超限的旧条目整组带进来：照常');
+  assert.equal(W.rowDropFull(full, M + 3, 3), true);
+  assert.equal(W.rowDropFull(full, 3, 2), false);
+  assert.deepEqual(W.pairableCards(full, 'Y').map(c => c.exIds.length), [], '满员的组合不在「和…组合」的候选里');
+  assert.deepEqual(W.pairableCards(nearly, 'Y').map(c => c.exIds.length), [M - 1, 1]);
+  // 已经超限的旧组合：照常规整、组内照常挪，不拆不截
+  const old = idsN(M + 2, 'o').map(id => ({ ...one(id), altGroup: 'gold' }));
+  assert.equal(size(W.normalizeGroups(old), 'gold'), M + 2);
+  assert.equal(size(W.moveRow(old, 3, 2), 'gold'), M + 2);
+  assert.equal(W.comboFull(full, gid), true);
+  assert.equal(W.comboFull(nearly, gid), false);
+});
+
+t('组合成员的标记：字母按位置 A B C…，颜色五种循环', () => {
+  // 防的错：第 6 个成员取到不存在的第 6 种颜色（没有色带）；字母跟着颜色一起循环，两个成员同一个字母
+  assert.deepEqual(W.memberMark(0), { letter: 'A', slot: 1 });
+  assert.deepEqual(W.memberMark(4), { letter: 'E', slot: 5 });
+  assert.deepEqual(W.memberMark(5), { letter: 'F', slot: 1 });
+  assert.deepEqual(W.memberMark(14), { letter: 'O', slot: 5 });
 });
 
 console.log(`== ${n} passed ==`);

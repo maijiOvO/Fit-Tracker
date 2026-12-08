@@ -10,12 +10,18 @@
  *   - 入不入册另看 willRecord：有数就入册，和指针无关（2026-11 用户定）；不想记的组删掉。
  *   - 旧数据里的 skipped 标记一律当指针以下读，挪指针时顺手剥掉。
  *
- * 动作组合（Exercise.altGroup 相同、在数组里挨着；altName＝组合的名字）只是把几张动作卡框在一起：
- * 框里每张卡和框外的卡是同一个组件、同一套行为，组（行）永远留在自己的动作卡里。组合只在三处和单卡不同：
+ * 动作组合（Exercise.altGroup 相同、在数组里挨着；altName＝组合的名字）把几个动作框在一起，框里的卡和框外的是同一个组件。
+ * 组合和单卡的不同：
  *   - 排序、挪动时整个组合是一块（buildCards 的一张「卡」）；
- *   - 组合里可以来回做：点一组只把它自己那张卡里到它为止的组算练过，别的成员不动；
- *   - 所以组合里指针的先后按实际做的先后算（seq）：做完的按 seq，待做的排在后面、一个动作接一个动作。
- *     书签画在最后做完那一组的下面（pointerSeam 给的是动作 id + 第几条缝）。
+ *   - 组合里的组排成一条线（cardRows）：练过的按实际做的先后（seq），没练的按排的先后（ord）。画的时候照这条线
+ *     把每个动作的卡切成一段一段（cardSegments），从上到下就是做的先后，指针只有一个、书签在最后练过那一组下面；
+ *   - 没练的那一段只认「第几个轮到哪个动作」：轮到某个动作时做的是它自己 sets 里下一个没练的组，
+ *     所以同一个动作的组号在线上永远是顺的，ord 排乱了、缺了都画得出来；
+ *   - 点一组：只把它自己那个动作到它为止的组拉到指针前，别的成员保持排的先后（跳着做不把别人记成练过）；
+ *     拖书签：线上扫过的都算练过、往回拖的都退回，退回的按做的先后排在没练的最前面；
+ *   - 排的先后可以改：整个排成轮换 / 逐个（arrangeGroup），或拖一组（moveLineRow）。进行中的训练改的是没练的那截；
+ *     编辑练完的训练全是练过的组，改的是练过的那截；
+ *   - 做的先后进历史（recordedExercises）：入册时线上第几个记成 seq，没练的那截的 ord 剥掉。
  * 单个动作的行序＝sets 数组的顺序。
  *
  * 全部是纯函数：输入 exercises，输出新的 exercises。UI（NewWorkoutTab）只管调用和渲染。
@@ -75,6 +81,16 @@ export function warmFirst(exs: Exercise[]): Exercise[] {
  * 动作组合整组在一个区（跟第一个成员），热身区的卡排在最前。
  * 组名（altName）全组一个：跟第一个有名字的成员，新加进来的成员补上；不在组里的卡不带。
  */
+/** 先后号只在组合里有意义：出了组合还带着，再进别的组合会按旧先后乱排 */
+function dropOrd(e: Exercise): Exercise {
+  if (!e.sets.some(s => s.ord !== undefined)) return e;
+  return { ...e, sets: e.sets.map(({ ord: _o, ...s }) => s as SetLog) };
+}
+
+function dropSeq(e: Exercise): Exercise {
+  return { ...e, sets: e.sets.map(({ seq: _q, ...s }) => s as SetLog) };
+}
+
 export function normalizeGroups(exs: Exercise[]): Exercise[] {
   const count = new Map<string, number>();
   for (const e of exs) if (e.altGroup) count.set(e.altGroup, (count.get(e.altGroup) ?? 0) + 1);
@@ -87,9 +103,9 @@ export function normalizeGroups(exs: Exercise[]): Exercise[] {
       const { altName: _n, ...rest } = e;
       return (name ? { ...rest, altName: name } : rest) as Exercise;
     }
-    if (!e.altGroup && !e.altName) return e;
+    if (!e.altGroup && !e.altName) return dropOrd(e);
     const { altGroup: _g, altName: _n, ...rest } = e;
-    return rest as Exercise;
+    return dropOrd(rest as Exercise);
   });
   const out: Exercise[] = [];
   const placed = new Set<string>();
@@ -149,12 +165,28 @@ export function reorderRows(exs: Exercise[]): ReorderRow[] {
 
 /**
  * 拖一个动作（from / to 是 reorderRows 的行号）：落在组头和组尾之间＝进那个组、排在那一位；落在外面＝单独一张卡
- *（原来的组只剩一个就拆掉）；落在分界线上面＝热身区。组头、组尾、分界线自己拖不动。
+ *（原来的组只剩一个就拆掉）；落在分界线上面＝热身区。组头、组尾、分界线自己拖不动。往满员的组合里拖＝原样返回。
  */
+/** 这一拖是不是把动作拖进一个已经满员的别的组合（moveRow 会原样返回；调用方据此给一句提示） */
+export function rowDropFull(exs: Exercise[], from: number, to: number): boolean {
+  const rows = reorderRows(exs);
+  const moved = rows[from];
+  if (moved?.kind !== 'ex' || to < 0 || to >= rows.length) return false;
+  rows.splice(from, 1);
+  rows.splice(to, 0, moved);
+  let gid: string | undefined;
+  for (const r of rows) {
+    if (r === moved) break;
+    if (r.kind === 'head') gid = r.gid;
+    else if (r.kind !== 'ex') gid = undefined;
+  }
+  return !!gid && exs.find(e => e.id === moved.exId)?.altGroup !== gid && comboFull(exs, gid);
+}
+
 export function moveRow(exs: Exercise[], from: number, to: number): Exercise[] {
   const rows = reorderRows(exs);
   const moved = rows[from];
-  if (moved?.kind !== 'ex' || to === from || to < 0 || to >= rows.length) return exs;
+  if (moved?.kind !== 'ex' || to === from || to < 0 || to >= rows.length || rowDropFull(exs, from, to)) return exs;
   rows.splice(from, 1);
   rows.splice(to, 0, moved);
   const m = byId(exs);
@@ -204,27 +236,165 @@ export function insertDoneCards(base: Exercise[], incoming: Exercise[]): Exercis
 
 const byId = (exs: Exercise[]) => new Map<string, Exercise>(exs.map(e => [e.id, e] as [string, Exercise]));
 
-/** 一张卡（单个动作 / 整个动作组合）此刻在指针眼里的行序。只管指针算先后；卡上怎么画看各动作自己的 sets */
-function cardRows(card: WorkbenchCard, exs: Exercise[]): RowRef[] {
+const membersOf = (card: WorkbenchCard, exs: Exercise[]): Exercise[] => {
   const m = byId(exs);
-  const members = card.exIds.map(id => m.get(id)).filter(Boolean) as Exercise[];
+  return card.exIds.map(id => m.get(id)).filter(Boolean) as Exercise[];
+};
+
+/**
+ * 线分两截，读法一样：练过的那截（done）先后号是 seq，没练的那截是 ord。
+ * 每一截只认「第几个轮到哪个动作」，轮到谁就拿它 sets 里这一截的下一组。
+ */
+const inPart = (s: SetLog, done: boolean): boolean => isPending(s) !== done;
+const rankOf = (s: SetLog, done: boolean): number | undefined => (done ? s.seq : s.ord);
+
+/** 按「第几个轮到哪个动作」（动作 id 的排列）取出这一截的组 */
+function takeRows(members: Exercise[], turns: string[], done: boolean): RowRef[] {
+  const queue = new Map(members.map(ex => [ex.id, ex.sets.filter(s => inPart(s, done))] as [string, SetLog[]]));
+  const taken = new Map<string, number>();
+  return turns.map(id => {
+    const k = taken.get(id) ?? 0;
+    taken.set(id, k + 1);
+    return { exId: id, setId: String(queue.get(id)![k].id) };
+  });
+}
+
+/**
+ * 这一截轮到谁：有先后号的按先后号；没有的接在同一动作最后一格后面，整个动作都没有就按成员先后排在这一截的末尾。
+ * 练过的没有先后号：旧记录、一个做完再做下一个的记录、编辑旧训练时补的组。
+ */
+function turnsOf(members: Exercise[], done: boolean): string[] {
+  const ranked: { id: string; rank: number }[] = [];
+  for (const ex of members)
+    for (const s of ex.sets) {
+      const rank = rankOf(s, done);
+      if (inPart(s, done) && rank !== undefined) ranked.push({ id: ex.id, rank });
+    }
+  // sort 稳定：先后号相同的保持成员、组的先后
+  const turns = ranked.sort((a, b) => a.rank - b.rank).map(x => x.id);
+  for (const ex of members)
+    for (const s of ex.sets) {
+      if (!inPart(s, done) || rankOf(s, done) !== undefined) continue;
+      const at = turns.lastIndexOf(ex.id);
+      if (at < 0) turns.push(ex.id);
+      else turns.splice(at + 1, 0, ex.id);
+    }
+  return turns;
+}
+
+/** 轮换着排：从 after（刚做完的那个动作）的下一个成员起，一轮一轮，没组了的跳过 */
+function altTurns(members: Exercise[], after: string | undefined, done: boolean): string[] {
+  const left = new Map(members.map(ex => [ex.id, ex.sets.filter(s => inPart(s, done)).length] as [string, number]));
+  let ids = members.map(ex => ex.id);
+  const cut = after ? ids.indexOf(after) : -1;
+  if (cut >= 0) ids = [...ids.slice(cut + 1), ...ids.slice(0, cut + 1)];
+  const turns: string[] = [];
+  while (ids.some(id => left.get(id)! > 0))
+    for (const id of ids)
+      if (left.get(id)! > 0) {
+        turns.push(id);
+        left.set(id, left.get(id)! - 1);
+      }
+  return turns;
+}
+
+/** 一张卡（单个动作 / 整个动作组合）的行序＝这张卡里做的先后：指针按它算，组合也按它切段画（规则见文件头） */
+function cardRows(card: WorkbenchCard, exs: Exercise[]): RowRef[] {
+  const members = membersOf(card, exs);
   if (!card.group || members.length < 2) {
     const ex = members[0];
     return ex ? ex.sets.map(s => ({ exId: ex.id, setId: String(s.id) })) : [];
   }
-  const M = members.length;
-  const non: { r: RowRef; key: number }[] = [];
-  const pend: RowRef[] = [];
-  members.forEach((ex, mi) => {
-    ex.sets.forEach((s, k) => {
-      const r = { exId: ex.id, setId: String(s.id) };
-      if (isPending(s)) pend.push(r);
-      // 没有 seq 的（旧数据 / 接回来的训练）按一轮一轮的位次排在前面；seq 是时间戳，天然排在它们之后
-      else non.push({ r, key: s.seq ?? k * M + mi });
-    });
+  return [...takeRows(members, turnsOf(members, true), true), ...takeRows(members, turnsOf(members, false), false)];
+}
+
+/** 把组合里一截的组按 line 的先后写回去：各动作 sets 里这一截的那几格按线上的先后重排（数跟着走），并记下先后号 */
+function writeLine(exs: Exercise[], card: WorkbenchCard, line: RowRef[], done: boolean): Exercise[] {
+  const at = new Map(line.map((r, i) => [`${r.exId}|${r.setId}`, i] as [string, number]));
+  const ids = new Set(card.exIds);
+  return exs.map(e => {
+    if (!ids.has(e.id)) return e;
+    const rank = (s: SetLog) => at.get(`${e.id}|${s.id}`)!;
+    const part = e.sets.filter(s => inPart(s, done)).sort((a, b) => rank(a) - rank(b));
+    let k = 0;
+    return {
+      ...e,
+      sets: e.sets.map(s => {
+        if (!inPart(s, done)) return s;
+        const x = part[k++];
+        // seq 从 1 起：nextSeq 把 0 当没有
+        return done ? { ...x, seq: rank(x) + 1 } : { ...x, ord: rank(x) };
+      }),
+    };
   });
-  non.sort((a, b) => a.key - b.key);
-  return [...non.map(x => x.r), ...pend];
+}
+
+const groupCard = (exs: Exercise[], gid: string) => buildCards(exs).find(c => c.group === gid);
+const partRows = (card: WorkbenchCard, exs: Exercise[], done: boolean) => cardRows(card, exs).filter(r => inPart(findSet(exs, r)!, done));
+const lastDoneEx = (card: WorkbenchCard, exs: Exercise[]) => partRows(card, exs, true).at(-1)?.exId;
+/** 轮换从谁起头：没练的那截接着刚做完的往下轮；练过的那截（编辑旧训练）从第一个成员起 */
+const altStart = (card: WorkbenchCard, exs: Exercise[], done: boolean) => (done ? undefined : lastDoneEx(card, exs));
+
+/**
+ * 组合里的组整个重排：alt＝轮换着做，否则一个做完再做下一个（去掉先后号）。
+ * 排的是没练的那截；done＝排练过的那截（编辑练完的训练，那里没有没练的组）。
+ */
+export function arrangeGroup(exs: Exercise[], gid: string, alt: boolean, done = false): Exercise[] {
+  const card = groupCard(exs, gid);
+  if (!card) return exs;
+  if (!alt) return exs.map(e => (e.altGroup === gid ? (done ? dropSeq(e) : dropOrd(e)) : e));
+  const members = membersOf(card, exs);
+  const turns = altTurns(members, altStart(card, exs, done), done);
+  return turns.length ? writeLine(exs, card, takeRows(members, turns, done), done) : exs;
+}
+
+/** 这一截现在是不是轮换着排的（至少两个动作有组） */
+export function isAlternating(exs: Exercise[], gid: string, done = false): boolean {
+  const card = groupCard(exs, gid);
+  if (!card) return false;
+  const members = membersOf(card, exs);
+  const turns = turnsOf(members, done);
+  const alt = altTurns(members, altStart(card, exs, done), done);
+  return new Set(turns).size > 1 && turns.every((id, i) => id === alt[i]);
+}
+
+/** 拖一组：from / to 是它在这个组合这一截里排第几（另一截的不参与） */
+export function moveLineRow(exs: Exercise[], gid: string, from: number, to: number, done = false): Exercise[] {
+  const card = groupCard(exs, gid);
+  if (!card) return exs;
+  const line = partRows(card, exs, done);
+  if (from === to || !line[from] || !line[to]) return exs;
+  const [moved] = line.splice(from, 1);
+  line.splice(to, 0, moved);
+  return writeLine(exs, card, line, done);
+}
+
+export interface CardSegment {
+  exId: string;
+  /** 这一段画这个动作 sets 里的哪几组（下标） */
+  idxs: number[];
+  /** 这个动作的第一段（带完整卡头）/ 最后一段（带页脚） */
+  head: boolean;
+  foot: boolean;
+}
+
+/** 一张卡按行序切成的段：连着做的同一个动作一段。单个动作就是一段；组合里一个组都没有的成员也占一段（卡头和「添加组」得有地方放） */
+export function cardSegments(card: WorkbenchCard, exs: Exercise[]): CardSegment[] {
+  const m = byId(exs);
+  const segs: CardSegment[] = [];
+  for (const r of cardRows(card, exs)) {
+    const idx = m.get(r.exId)!.sets.findIndex(s => String(s.id) === r.setId);
+    const last = segs[segs.length - 1];
+    if (last?.exId === r.exId) last.idxs.push(idx);
+    else segs.push({ exId: r.exId, idxs: [idx], head: false, foot: false });
+  }
+  for (const id of card.exIds) if (!segs.some(s => s.exId === id)) segs.push({ exId: id, idxs: [], head: false, foot: false });
+  for (const id of card.exIds) {
+    const own = segs.filter(s => s.exId === id);
+    own[0].head = true;
+    own[own.length - 1].foot = true;
+  }
+  return segs;
 }
 
 export function flatRows(exs: Exercise[]): (RowRef & { cardKey: string })[] {
@@ -254,8 +424,13 @@ export function pointerIndex(exs: Exercise[]): number {
 export function pointerSeam(exs: Exercise[]): { exId: string; gap: number } | null {
   if (!exs.length) return null;
   const P = pointerIndex(exs);
-  if (P === 0) return { exId: exs[0].id, gap: 0 };
-  const r = flatRows(exs)[P - 1];
+  const flat = flatRows(exs);
+  if (P === 0) {
+    // 第一张卡是组合：线上第一组不一定是第一个成员的
+    const first = exs[0].altGroup ? exs.find(e => e.id === flat[0]?.exId) : undefined;
+    return { exId: first && first.altGroup === exs[0].altGroup ? first.id : exs[0].id, gap: 0 };
+  }
+  const r = flat[P - 1];
   const ex = exs.find(e => e.id === r.exId)!;
   return { exId: r.exId, gap: ex.sets.findIndex(x => String(x.id) === r.setId) + 1 };
 }
@@ -625,8 +800,10 @@ export function isJustDone(exs: Exercise[], r: RowRef): boolean {
  *   - 单个动作：缝上面的记成练过，下面的退回。
  *   - 动作组合里的成员：缝上面那一组还没练 → 这个动作到它为止的组记成练过，别的成员不动（组合里可以来回做）；
  *     那一组练过了（往回挪）→ 组合里在它之后做的都退回；gap 0 → 从这个动作第一组起、之后做的都退回。
+ *     sweep（拖书签）：按组合的线算，缝上面的一律练过、下面的一律退回，和单个动作一样。
+ * 组合里退回的组按原来做的先后排在没练的最前面（keepReturnedOrder）。
  */
-export function movePointerTo(exs: Exercise[], exId: string, gap: number): Exercise[] {
+export function movePointerTo(exs: Exercise[], exId: string, gap: number, sweep = false): Exercise[] {
   const cards = buildCards(exs);
   const ci = cards.findIndex(c => c.exIds.includes(exId));
   const ex = exs.find(e => e.id === exId);
@@ -635,9 +812,13 @@ export function movePointerTo(exs: Exercise[], exId: string, gap: number): Exerc
   const before = new Set(cards.slice(0, ci).flatMap(c => c.exIds));
   const keyOf = (id: string, st: SetLog) => `${id}|${st.id}`;
   let above: Set<string>;
+  const rows = cardRows(card, exs);
   if (!card.group) above = new Set(ex.sets.slice(0, gap).map(st => keyOf(exId, st)));
-  else {
-    const rows = cardRows(card, exs);
+  else if (sweep) {
+    const target = ex.sets[Math.max(0, gap - 1)];
+    const at = target ? rows.findIndex(r => r.exId === exId && r.setId === String(target.id)) : -1;
+    above = new Set(rows.slice(0, at < 0 ? 0 : gap > 0 ? at + 1 : at).map(r => `${r.exId}|${r.setId}`));
+  } else {
     const doneRows = rows.filter(r => !isPending(findSet(exs, r)!));
     const target = gap > 0 ? ex.sets[gap - 1] : ex.sets.find(st => !isPending(st));
     const at = target ? doneRows.findIndex(r => r.exId === exId && r.setId === String(target.id)) : -1;
@@ -645,18 +826,36 @@ export function movePointerTo(exs: Exercise[], exId: string, gap: number): Exerc
     above = new Set(kept.map(r => `${r.exId}|${r.setId}`));
     if (gap > 0 && at < 0) for (const st of ex.sets.slice(0, gap)) above.add(keyOf(exId, st));
   }
+  // 先后号按行序发：前面的卡先，这张卡里按它的线（组合里书签扫过几个动作时，记下的先后就是线上的先后）
   let seq = nextSeq(exs);
-  const up = (st: SetLog) => (isPending(st) ? asDone(st, seq++) : st);
+  const seqOf = new Map<string, number>();
+  for (const e of exs) if (before.has(e.id)) for (const st of e.sets) if (isPending(st)) seqOf.set(keyOf(e.id, st), seq++);
+  for (const r of rows) if (above.has(`${r.exId}|${r.setId}`) && isPending(findSet(exs, r)!)) seqOf.set(`${r.exId}|${r.setId}`, seq++);
+  const up = (id: string, st: SetLog) => (isPending(st) ? asDone(st, seqOf.get(keyOf(id, st))!) : st);
   const down = (st: SetLog): SetLog => {
     if (isPending(st)) return st;
     const { seq: _q, skipped: _sk, ...rest } = st;
     return { ...rest, ghost: true };
   };
   const inCard = new Set(card.exIds);
-  return exs.map(e => {
-    const sets = e.sets.map(st => (before.has(e.id) ? up(st) : inCard.has(e.id) ? (above.has(keyOf(e.id, st)) ? up(st) : down(st)) : down(st)));
+  const next = exs.map(e => {
+    const sets = e.sets.map(st => (before.has(e.id) || (inCard.has(e.id) && above.has(keyOf(e.id, st))) ? up(e.id, st) : down(st)));
     return sets.every((st, i) => st === e.sets[i]) ? e : { ...e, sets };
   });
+  return keepReturnedOrder(exs, next);
+}
+
+/** 组合里从练过退回没练的组：按原来做的先后排在这个组合没练的最前面（不然退回的按动作归堆，排好的先后就丢了） */
+function keepReturnedOrder(prev: Exercise[], next: Exercise[]): Exercise[] {
+  let out = next;
+  for (const card of buildCards(next)) {
+    if (!card.group) continue;
+    const stillPending = (r: RowRef) => isPending(findSet(next, r)!);
+    const rows = cardRows(card, prev).filter(stillPending);
+    const back = rows.filter(r => !isPending(findSet(prev, r)!));
+    if (back.length) out = writeLine(out, card, [...back, ...rows.filter(r => !back.includes(r))], false);
+  }
+  return out;
 }
 
 /* ── 动作组合 ─────────────────────────────────────────────── */
@@ -670,6 +869,23 @@ export const newGroupId = () => `alt_${Date.now().toString(36)}${Math.random().t
  * 动作组合成员按什么认（简称、菜单、判重、连带搭档）：组里同名的（§12.10 左右分记＝同一动作的两个做法）用 labelOf（调用方传 liftKey，带做法），
  * 不同名的照旧只用名字 —— 一律带做法会把「哑铃卧推（宽握）⇄哑铃飞鸟」的简称从「卧推」改成「宽握」（审查 gap-4#2）。
  */
+/**
+ * 一个动作组合最多几个成员（2026-12-08 用户定：十几个动作的腹肌循环要放得下）。只拦「往里加」：
+ * 已经超过的旧组合照常打开、照常练，不拆不截。
+ */
+export const COMBO_MAX = 15;
+
+export const comboFull = (exs: Exercise[], gid: string): boolean => exs.filter(e => e.altGroup === gid).length >= COMBO_MAX;
+
+/** 成员色只有五种（五套强调色，index.css 的 --member-1..5），超过五个成员时循环；字母不循环，所以字母才是唯一的那个 */
+const MEMBER_COLORS = 5;
+
+/** 组合里第 i 个成员（从 0 数）的标记：字母和第几种颜色。跟着位置走，不存进数据 */
+export const memberMark = (i: number): { letter: string; slot: number } => ({
+  letter: String.fromCharCode(65 + i),
+  slot: (i % MEMBER_COLORS) + 1,
+});
+
 export function memberKeys<T>(members: T[], nameOf: (m: T) => string, labelOf: (m: T) => string): string[] {
   const names = members.map(nameOf);
   return members.map((m, i) => (names.indexOf(names[i]) !== names.lastIndexOf(names[i]) ? labelOf(m) : names[i]));
@@ -677,6 +893,7 @@ export function memberKeys<T>(members: T[], nameOf: (m: T) => string, labelOf: (
 
 /**
  * 把几个动作合成一个动作组合（已经在组里的沿用那个组）。成员挨着放在最靠前那个的位置，顺序按数组原顺序。
+ * 合完超过 COMBO_MAX＝原样返回。
  */
 export function groupExercises(exs: Exercise[], exIds: string[]): Exercise[] {
   const ids = new Set(exIds);
@@ -684,6 +901,8 @@ export function groupExercises(exs: Exercise[], exIds: string[]): Exercise[] {
   const gid = existing ?? newGroupId();
   // 已在组里的成员连同整组一起算
   const all = new Set([...ids, ...exs.filter(e => e.altGroup && e.altGroup === existing).map(e => e.id)]);
+  // 往里加才拦：已经超限的旧组合原样重排不算
+  if (all.size > COMBO_MAX && all.size > exs.filter(e => e.altGroup && e.altGroup === existing).length) return exs;
   const first = exs.findIndex(e => all.has(e.id));
   const members = exs
     .filter(e => all.has(e.id))
@@ -695,23 +914,29 @@ export function groupExercises(exs: Exercise[], exIds: string[]): Exercise[] {
 
 /**
  * 「和哪个组合」的候选：和这张卡同一个区的别的卡。整组的区跟第一个成员、热身卡排在最前，
- * 正式卡和热身卡成组会让整组（连做完的组）变成热身。
+ * 正式卡和热身卡成组会让整组（连做完的组）变成热身。合起来超过 COMBO_MAX 的不列。
  */
 export function pairableCards(exs: Exercise[], exId: string): WorkbenchCard[] {
   const warm = !!exs.find(e => e.id === exId)?.warm;
-  return buildCards(exs).filter(c => !c.exIds.includes(exId) && !!exs.find(e => e.id === c.exIds[0])?.warm === warm);
+  const own = buildCards(exs).find(c => c.exIds.includes(exId))?.exIds.length ?? 1;
+  return buildCards(exs).filter(
+    c => !c.exIds.includes(exId) && !!exs.find(e => e.id === c.exIds[0])?.warm === warm && c.exIds.length + own <= COMBO_MAX,
+  );
 }
 
 /**
  * 新建的卡落进本场（添加动作连带搭档）：fresh 已经带好组 id 和组名；本场已有的搭档（joinIds）并进这个组、跟着带上，
  * 成员按 order（清单里的先后，卡 id）排，整组放在最靠前那张已有搭档的位置。没有已有的搭档就追加在末尾。
- * 不能先规整再并：只有一张新卡时它的单人组会先被拆掉，组名跟着丢。
+ * 不能先规整再并：只有一张新卡时它的单人组会先被拆掉，组名跟着丢。往本场已有的组合里加、合完超过 COMBO_MAX＝原样返回（一张都不加）。
  */
 export function placeNewGroup(exs: Exercise[], fresh: Exercise[], joinIds: string[], order: string[]): Exercise[] {
   const join = new Set(joinIds);
   const at = exs.findIndex(e => join.has(e.id));
-  if (at < 0) return normalizeGroups([...exs, ...fresh]);
   const { altGroup, altName } = fresh[0];
+  // 往本场已有的组合里加才拦；清单里连带进来的一整组（新的组 id）是打开现成的组合，超限的旧条目照常带进来
+  const had = altGroup ? exs.filter(e => e.altGroup === altGroup).length : 0;
+  if (had && had + exs.filter(e => join.has(e.id) && e.altGroup !== altGroup).length + fresh.length > COMBO_MAX) return exs;
+  if (at < 0) return normalizeGroups([...exs, ...fresh]);
   const members = [...exs.filter(e => join.has(e.id)).map(e => ({ ...e, altGroup, ...(altName ? { altName } : {}) })), ...fresh].sort(
     (a, b) => order.indexOf(a.id) - order.indexOf(b.id),
   );
@@ -769,24 +994,35 @@ export function willRecord(s: SetLog): boolean {
 
 /**
  * 入册的样子：只留 willRecord 的组，剥掉工作台标记；一组都不剩的动作整个丢掉，只剩一个成员的动作组合拆掉。
- * prefillFrom / prefillGym / prefillIds 只服务工作台眉批；fromGhost（已停写）、touched、seq、added 都是工作台上的标记，不跟进历史。
+ * prefillFrom / prefillGym / prefillIds 只服务工作台眉批；fromGhost（已停写）、touched、added 都是工作台上的标记，不跟进历史。
+ * 动作组合里做的先后进历史（2026-12-08）：入册的组都算练过，线上第几个就记成 seq（从 1 起），编辑这场时照它画、照它改；
+ * 一个做完再做下一个的不记（和旧记录一个样子，打开不会被判成改过）。组合外的组不带 seq。
  * 结束训练、保存修改、判「编辑态改没改」共用这一份；刊末页的组数也从它来。
  */
 export function recordedExercises(exercises: Exercise[] | undefined): Exercise[] {
-  return normalizeGroups(
-    (exercises ?? [])
-      .map(ex => {
-        const { prefillFrom: _pf, prefillGym: _pg, prefillIds: _pi, ...rest } = ex;
-        return {
-          ...rest,
-          sets: (ex.sets ?? []).filter(willRecord).map(s => {
-            const { fromGhost: _fg, touched: _t, ...set } = stripWorkbenchSet({ ...s, ghost: false });
-            return set.subSets?.length ? { ...set, subSets: set.subSets.map(({ touched: _st, ...sub }) => sub) } : set;
-          }),
-        };
-      })
-      .filter(ex => ex.sets.length > 0),
+  const kept = normalizeGroups(
+    (exercises ?? []).map(ex => ({ ...ex, sets: (ex.sets ?? []).filter(willRecord) })).filter(ex => ex.sets.length > 0),
   );
+  const turn = new Map<string, number>();
+  for (const card of buildCards(kept)) {
+    if (!card.group) continue;
+    const line = cardRows(card, kept);
+    const plain = membersOf(card, kept).flatMap(ex => ex.sets.map(() => ex.id));
+    if (line.every((r, i) => r.exId === plain[i])) continue;
+    line.forEach((r, i) => turn.set(`${r.exId}|${r.setId}`, i + 1));
+  }
+  return kept.map(ex => {
+    const { prefillFrom: _pf, prefillGym: _pg, prefillIds: _pi, ...rest } = ex;
+    return {
+      ...rest,
+      sets: ex.sets.map(s => {
+        const { fromGhost: _fg, touched: _t, ...bare } = stripWorkbenchSet({ ...s, ghost: false });
+        const seq = turn.get(`${ex.id}|${s.id}`);
+        const set = seq ? { ...bare, seq } : bare;
+        return set.subSets?.length ? { ...set, subSets: set.subSets.map(({ touched: _st, ...sub }) => sub) } : set;
+      }),
+    };
+  });
 }
 
 /** 键排好序、去掉 undefined 和 ghost:false 的 JSON：工作台改了又改回去时，对象的键序 / 显式 false 会变，内容没变 */
@@ -875,7 +1111,7 @@ export function hasUserInput(exercises: Exercise[] | undefined): boolean {
 /** 结束训练：剥掉工作台标记；只剩一个成员的动作组合拆掉 */
 export function stripWorkbenchSet<T extends SetLog>(s: T): T {
   // prefillRef / draftAuto 只服务工作台上的「上次 x」与切单位重算，movedKg 只服务改记往返，不进历史（递减档上的也剥）
-  const { skipped: _sk, seq: _q, added: _ad, prefillRef: _pr, draftAuto: _da, checkWeight: _cw, want: _wa, movedKg: _mk, ...rest } = s;
+  const { skipped: _sk, seq: _q, ord: _o, added: _ad, prefillRef: _pr, draftAuto: _da, checkWeight: _cw, want: _wa, movedKg: _mk, ...rest } = s;
   return (rest.subSets?.length
     ? { ...rest, subSets: rest.subSets.map(({ prefillRef: _spr, draftAuto: _sda, checkWeight: _scw, want: _swa, movedKg: _smk, ...sub }) => sub) }
     : rest) as T;

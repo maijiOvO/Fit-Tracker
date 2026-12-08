@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Demo · 动作组合里做的顺序（两种方案对比）</title>
+<!--
+  对比 demo（2026-12-07）：动作组合里「做的顺序」放在哪。两个方案共用同一份数据和同一套规则，只有顺序的呈现与编辑入口不同。
+
+  共用的规则：
+    - 顺序是一串动作名（line），某个动作第 n 次出现＝它卡上的第 n 组；任意排列都合法。
+    - 线永远是「练过的（按实际先后）＋ 没练的（按排的先后）」，中间一个指针（done）。
+    - 点卡上的组号：该卡到这一组为止算练过，这几格挪到指针前；别的成员不动。点刚做完的那一组＝退回。
+    - 加一组：接在该动作最后一次出现的后面。
+    - 「轮换」「逐个」只重排没练的部分。
+
+  方案一：刊头一行「顺序：轮换 ▾」，点开面板，按住行尾把手上下拖。
+  方案二：刊头下常驻顺序谱，每个成员一行，从左到右是先后；按住没练的格子横拖，点格子只定位。
+
+  不在这个 demo 里：改重量 / 次数、删组、递减档、休息书签、撤销、成员加入 / 移出。
+-->
+<style>
+  :root{
+    --bg:#0E1317; --card:#1A2029; --inset:#141A21; --line:#2A323C; --line2:#3A4450;
+    --t1:#F2F4F5; --t2:#A3ACB7; --t3:#6B7684;
+    --ac:#6ADBC0; --ac-dim:#2E5F56; --ac-ink:#0E1317;
+    --cw:36px; --rh:46px;
+    --f:-apple-system,'PingFang SC','MiSans','Microsoft YaHei',system-ui,sans-serif;
+    --fm:ui-monospace,'SF Mono','Roboto Mono',Consolas,monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--t1);font-family:var(--f);font-size:15px}
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+  #app{max-width:460px;margin:0 auto;padding-bottom:120px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+
+  .top{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 12px 8px;border-bottom:1px solid var(--line)}
+  .tabs{display:flex;gap:6px}
+  .tab{flex:1;height:40px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--t2);font-weight:600}
+  .tab.on{background:var(--ac);color:var(--ac-ink);border-color:var(--ac)}
+  .reset{width:64px;flex:none;height:40px;border:1px solid var(--line);border-radius:6px;color:var(--t2)}
+  .note{margin:8px 2px 0;color:var(--t2);font-size:13px;line-height:1.5}
+
+  .combo{margin:12px;border-left:3px solid var(--ac-dim);padding-left:9px}
+  .chead{display:flex;align-items:center;gap:8px;min-height:44px}
+  .cname{font-size:17px;font-weight:700;flex:1}
+  .chip{height:34px;padding:0 10px;border:1px solid var(--line2);border-radius:6px;color:var(--t1);font-size:13px;background:var(--card)}
+  .chip.on{border-color:var(--ac);color:var(--ac)}
+
+  /* 方案二：顺序谱 */
+  .score{display:flex;background:var(--inset);border:1px solid var(--line);border-radius:6px;margin:4px 0 12px;overflow:hidden}
+  .names{flex:none;width:86px;border-right:1px solid var(--line)}
+  .names div{height:var(--cw);line-height:var(--cw);padding:0 8px;font-size:12px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .names .hd{height:20px;line-height:20px;color:var(--t3);font-size:11px}
+  .scroll{flex:1;overflow-x:auto;position:relative;scrollbar-width:none}
+  .scroll::-webkit-scrollbar{display:none}
+  .lane{display:flex;width:max-content}
+  .lane.hd{height:20px}
+  .lane.hd span{width:var(--cw);text-align:center;font-size:10px;line-height:20px;color:var(--ac)}
+  .cell{width:var(--cw);height:var(--cw);flex:none;display:flex;align-items:center;justify-content:center;position:relative;font-family:var(--fm);font-size:14px;font-weight:600}
+  .cell.dot{color:var(--line2)}
+  .cell.cut::before{content:'';position:absolute;left:-1px;top:0;bottom:0;width:2px;background:var(--ac)}
+  .cell b{width:28px;height:28px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-weight:600;border:1.5px solid var(--line2);color:var(--t2)}
+  .cell.done b{background:var(--ac-dim);border-color:var(--ac-dim);color:var(--t1)}
+  .cell.next b{background:var(--ac);border-color:var(--ac);color:var(--ac-ink)}
+  .lift b{transform:scale(1.18);border-color:var(--ac)!important;color:var(--ac)!important;box-shadow:0 6px 16px rgba(0,0,0,.5)}
+  [data-drag]{touch-action:none}
+  #ghost{position:fixed;z-index:20;pointer-events:none;display:none;transform:translate(-50%,-140%);background:var(--ac);color:var(--ac-ink);font-weight:700;font-size:13px;padding:6px 10px;border-radius:6px;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,.55)}
+  #vind{position:fixed;left:26px;right:14px;height:3px;margin-top:-1.5px;background:var(--ac);border-radius:2px;z-index:19;pointer-events:none;display:none}
+  .seg{background:var(--card);border:1px solid var(--line);border-radius:6px;margin-bottom:8px}
+  .cont{padding:8px 14px 6px;font-size:13px;color:var(--t2);border-bottom:1px solid var(--line)}
+  .cont b{color:var(--t1);font-weight:600}
+  .seg .row:last-child{border-bottom:0}
+  .grip{margin-left:auto;margin-right:-14px;width:52px;height:100%;display:flex;align-items:center;justify-content:center;color:var(--t2);font-size:20px}
+  .row.done .grip{color:var(--t3);font-size:14px}
+  .row.lift{background:var(--inset);outline:1.5px solid var(--ac);outline-offset:-2px}
+  .adds{display:flex;gap:8px;margin-top:4px} .adds .add{margin:0;flex:1;font-size:13px}
+  .ind{position:absolute;background:var(--ac);border-radius:2px;pointer-events:none;display:none;z-index:2}
+  .scroll .ind{top:20px;bottom:0;width:3px;margin-left:-1.5px}
+
+  /* 动作卡 */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:6px;margin-bottom:12px}
+  .mast{display:flex;align-items:baseline;justify-content:space-between;padding:14px 14px 10px;border-bottom:1px solid var(--line)}
+  .mast h3{margin:0;font-size:19px;font-style:italic}
+  .mast span{color:var(--t2);font-size:12px}
+  .row{display:flex;align-items:center;height:56px;padding:0 14px;border-bottom:1px solid var(--line);gap:18px}
+  .num{width:40px;height:40px;border:1.5px solid var(--ac-dim);border-radius:6px;color:var(--ac);font-family:var(--fm);font-weight:600}
+  .row.next .num{background:var(--ac);border-color:var(--ac);color:var(--ac-ink)}
+  .val{font-size:26px;font-weight:700;font-family:var(--fm);color:var(--t3);min-width:92px}
+  .val small{font-size:12px;font-weight:400;margin-left:3px;font-family:var(--f)}
+  .row.done .val,.row.next .val{color:var(--t1)}
+  .row.done .num{background:var(--ac-dim);color:var(--t1)}
+  .ord{margin-left:auto;font-size:11px;color:var(--t3)}
+  .row.flash{animation:fl .9s}
+  @keyframes fl{0%,60%{background:rgba(106,219,192,.22)}100%{background:transparent}}
+  .add{display:block;width:calc(100% - 28px);margin:12px 14px;height:44px;border:1px dashed var(--line2);border-radius:6px;color:var(--t2)}
+
+  .bar{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--inset);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+  .bar>div{max-width:436px;margin:0 auto;display:flex;align-items:center;gap:12px}
+  .bar p{flex:1;margin:0;font-size:13px;color:var(--t2)}
+  .bar p b{display:block;color:var(--t1);font-size:15px}
+  .go{height:48px;padding:0 20px;border-radius:6px;background:var(--ac);color:var(--ac-ink);font-weight:700}
+  .go:disabled{opacity:.35}
+
+  /* 方案一：面板 */
+  .scrim{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.55)}
+  .sheet{position:fixed;left:0;right:0;bottom:0;z-index:9;background:var(--card);border-top:1px solid var(--line2);border-radius:10px 10px 0 0;max-height:78vh;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+  .shead{display:flex;align-items:center;gap:8px;padding:14px}
+  .shead h4{margin:0;flex:1;font-size:16px}
+  .qlist{overflow-y:auto;position:relative;border-top:1px solid var(--line)}
+  .qlist .ind{left:12px;right:12px;height:3px;margin-top:-1.5px}
+  .q{display:flex;align-items:center;gap:10px;height:var(--rh);padding:0 14px;border-bottom:1px solid var(--line)}
+  .q i{font-style:normal;width:22px;color:var(--t3);font-family:var(--fm);font-size:12px}
+  .q em{font-style:normal;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .q span{color:var(--t2);font-size:13px;font-family:var(--fm)}
+  .q u{text-decoration:none;color:var(--t2);width:48px;height:100%;margin-right:-14px;display:flex;align-items:center;justify-content:center;font-size:20px}
+  .q.done{color:var(--t3)} .q.done span{color:var(--t3)}
+  .q.next{background:rgba(106,219,192,.10)} .q.next i{color:var(--ac)}
+  .q.lift{background:var(--inset);outline:1.5px solid var(--ac);outline-offset:-2px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="ghost"></div>
+<div id="vind"></div>
+<script>
+const init = () => ({
+  tab: 3, sheet: false,
+  ex: [
+    { id: 'a', name: '二头哑铃弯举', sets: [[35, 12], [35, 12], [35, 12], [35, 12]] },
+    { id: 'b', name: '身后支撑臂屈伸', sets: [[0, 12], [0, 12], [0, 12], [0, 12]] },
+  ],
+  line: ['a', 'a', 'a', 'a', 'b', 'b', 'b', 'b'],
+  done: 0,
+});
+let S = init();
+const app = document.getElementById('app');
+const exOf = id => S.ex.find(e => e.id === id);
+const setNo = i => S.line.slice(0, i + 1).filter(x => x === S.line[i]).length;
+const doneOf = id => S.line.slice(0, S.done).filter(x => x === id).length;
+const idxOf = (id, n) => { let c = 0; return S.line.findIndex(x => x === id && ++c === n); };
+
+/** 没练的部分按「逐个」或「轮换」排出来；轮换从最后做完那个动作的下一个接着轮 */
+function arranged(mode) {
+  const left = Object.fromEntries(S.ex.map(e => [e.id, e.sets.length - doneOf(e.id)]));
+  let ids = S.ex.map(e => e.id);
+  if (mode === 'each') return ids.flatMap(id => Array(left[id]).fill(id));
+  const last = ids.indexOf(S.line[S.done - 1]);
+  if (last >= 0) ids = [...ids.slice(last + 1), ...ids.slice(0, last + 1)];
+  const out = [];
+  while (ids.some(id => left[id] > 0)) for (const id of ids) if (left[id] > 0) { out.push(id); left[id]--; }
+  return out;
+}
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+function modeLabel() {
+  const p = S.line.slice(S.done);
+  return same(p, arranged('alt')) ? '轮换' : same(p, arranged('each')) ? '逐个' : '自定';
+}
+function arrange(mode) { S.line = [...S.line.slice(0, S.done), ...arranged(mode)]; }
+
+function tapSet(id, n) {
+  const d = doneOf(id);
+  if (n > d) {
+    let need = n - d;
+    const rest = S.line.slice(S.done).filter(x => !(x === id && need-- > 0));
+    S.line = [...S.line.slice(0, S.done), ...Array(n - d).fill(id), ...rest];
+    S.done += n - d;
+    return true;
+  }
+  if (n === d && S.line[S.done - 1] === id) { S.done--; return true; }
+  return false;
+}
+function addSet(id) {
+  const e = exOf(id);
+  e.sets.push([...e.sets[e.sets.length - 1]]);
+  S.line.splice(Math.max(S.line.lastIndexOf(id) + 1, S.done), 0, id);
+}
+function move(from, to) { const [t] = S.line.splice(from, 1); S.line.splice(to, 0, t); }
+
+const NOTES = {
+  1: '方案一：顺序收在面板里。点刊头的「顺序」打开，按住右边的 ≡ 上下拖。训练页本身和现在一样。',
+  3: '方案三：组合里的组直接按做的先后排，从上到下就是顺序。按住行尾的 ≡ 上下拖；连着做的同一个动作并成一段。',
+  2: '方案二：顺序谱常驻。竖线左边练过、右边没练；按住没练的格子横着拖过另一个动作的格子，点格子只定位到那一组。',
+};
+
+function render(follow) {
+  const keepX = app.querySelector('.scroll')?.scrollLeft, keepY = app.querySelector('.qlist')?.scrollTop;
+  const n = S.line.length, nextId = S.line[S.done], nextNo = S.done < n ? setNo(S.done) : 0;
+  const label = modeLabel();
+  let h = `<div class="top"><div class="tabs">
+    <button class="tab ${S.tab === 1 ? 'on' : ''}" data-act="tab" data-v="1">一 面板</button>
+    <button class="tab ${S.tab === 2 ? 'on' : ''}" data-act="tab" data-v="2">二 顺序谱</button>
+    <button class="tab ${S.tab === 3 ? 'on' : ''}" data-act="tab" data-v="3">三 直接排</button>
+    <button class="reset" data-act="reset">重置</button></div>
+    <p class="note">${NOTES[S.tab]}</p></div>`;
+
+  h += `<div class="combo"><div class="chead"><div class="cname">手臂超级组</div>`;
+  h += S.tab === 1
+    ? `<button class="chip" data-act="sheet">顺序：${label} ▾</button>`
+    : `<button class="chip ${label === '轮换' ? 'on' : ''}" data-act="arr" data-v="alt">排成轮换</button>
+       <button class="chip ${label === '逐个' ? 'on' : ''}" data-act="arr" data-v="each">排成逐个</button>`;
+  h += `</div>`;
+
+  if (S.tab === 2) {
+    h += `<div class="score"><div class="names"><div class="hd">共 ${n} 组 · 已做 ${S.done}</div>${S.ex.map(e => `<div>${e.name}</div>`).join('')}</div>
+      <div class="scroll"><div class="ind"></div>
+      <div class="lane hd">${S.line.map((_, i) => `<span>${i === S.done ? '▼' : ''}</span>`).join('')}</div>`;
+    for (const e of S.ex) {
+      h += `<div class="lane">` + S.line.map((id, i) => {
+        const cut = i === S.done ? ' cut' : '';
+        if (id !== e.id) return `<span class="cell dot${cut}">·</span>`;
+        const st = i < S.done ? 'done' : i === S.done ? 'next' : '';
+        return `<button class="cell ${st}${cut}" data-act="peek" data-i="${i}" ${i >= S.done ? `data-drag="${i}" data-axis="x"` : ''}><b>${setNo(i)}</b></button>`;
+      }).join('') + `</div>`;
+    }
+    h += `</div></div>`;
+  }
+
+  if (S.tab === 3) {
+    let i = 0;
+    while (i < n) {
+      const id = S.line[i], e = exOf(id), first = setNo(i) === 1;
+      h += `<div class="seg">` + (first
+        ? `<div class="mast"><h3>${e.name}</h3><span>${doneOf(id)}/${e.sets.length} 组</span></div>`
+        : `<div class="cont"><b>${e.name}</b> · 接着做</div>`);
+      for (; i < n && S.line[i] === id; i++) {
+        const no = setNo(i), [w, r] = e.sets[no - 1];
+        const st = i < S.done ? 'done' : i === S.done ? 'next' : '';
+        h += `<div class="row ${st}" data-li="${i}"><button class="num" data-act="tap" data-ex="${id}" data-n="${no}">${no}</button>
+          <div class="val">${w}<small>lbs</small></div><div class="val">${r}<small>次</small></div>
+          <div class="grip" ${i >= S.done ? `data-drag="${i}" data-axis="v"` : ''}>${i < S.done ? '✓' : '≡'}</div></div>`;
+      }
+      h += `</div>`;
+    }
+    h += `<div class="adds">${S.ex.map(e => `<button class="add" data-act="add" data-ex="${e.id}">＋ ${e.name}</button>`).join('')}</div>`;
+  } else for (const e of S.ex) {
+    const d = doneOf(e.id);
+    h += `<div class="card"><div class="mast"><h3>${e.name}</h3><span>${d}/${e.sets.length} 组</span></div>`;
+    e.sets.forEach(([w, r], k) => {
+      const no = k + 1, isNext = e.id === nextId && no === nextNo;
+      const st = no <= d ? 'done' : isNext ? 'next' : '';
+      h += `<div class="row ${st}" data-row="${e.id}-${no}"><button class="num" data-act="tap" data-ex="${e.id}" data-n="${no}">${no}</button>
+        <div class="val">${w}<small>lbs</small></div><div class="val">${r}<small>次</small></div>
+        <div class="ord">全组第 ${idxOf(e.id, no) + 1}</div></div>`;
+    });
+    h += `<button class="add" data-act="add" data-ex="${e.id}">＋ 添加组</button></div>`;
+  }
+  h += `</div>`;
+
+  h += `<div class="bar"><div><p>${nextId ? `下一组<b>${exOf(nextId).name} · 第 ${nextNo} 组</b>` : '<b>这个组合做完了</b>'}</p>
+    <button class="go" data-act="go" ${nextId ? '' : 'disabled'}>做完这组</button></div></div>`;
+
+  if (S.tab === 1 && S.sheet) {
+    h += `<div class="scrim" data-act="close"></div><div class="sheet"><div class="shead"><h4>做的顺序</h4>
+      <button class="chip ${label === '轮换' ? 'on' : ''}" data-act="arr" data-v="alt">轮换</button>
+      <button class="chip ${label === '逐个' ? 'on' : ''}" data-act="arr" data-v="each">逐个</button>
+      <button class="chip" data-act="close">完成</button></div><div class="qlist"><div class="ind"></div>`;
+    S.line.forEach((id, i) => {
+      const e = exOf(id), no = setNo(i), [w, r] = e.sets[no - 1];
+      const st = i < S.done ? 'done' : i === S.done ? 'next' : '';
+      h += `<div class="q ${st}"><i>${i + 1}</i><em>${e.name} · 第 ${no} 组</em>
+        <span>${w} × ${r}</span><u ${i >= S.done ? `data-drag="${i}" data-axis="y"` : ''}>${i < S.done ? '✓' : '≡'}</u></div>`;
+    });
+    h += `</div></div>`;
+  }
+  app.innerHTML = h;
+
+  const sc = app.querySelector('.scroll'), ql = app.querySelector('.qlist');
+  if (sc) sc.scrollLeft = follow ? Math.max(0, (S.done - 2) * 36) : keepX ?? Math.max(0, (S.done - 2) * 36);
+  if (ql) ql.scrollTop = keepY ?? Math.max(0, (S.done - 1) * 46);
+  if (follow) app.querySelector('.row.next')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+/* 点按：自己从 pointerdown / pointerup 认，不等浏览器合成 click（触摸拖过一次之后，紧接着的那一下点按 Chrome 不给 click） */
+let down = null;
+app.addEventListener('pointerdown', e => { down = { b: e.target.closest('[data-act]'), x: e.clientX, y: e.clientY }; });
+app.addEventListener('pointerup', e => {
+  const d = down; down = null;
+  if (!d || !d.b || drag || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) return;
+  act(d.b);
+});
+function act(b) {
+  const { act, v, ex, n, i } = b.dataset;
+  if (act === 'tab') { S.tab = +v; S.sheet = false; return render(); }
+  if (act === 'reset') { const tab = S.tab; S = init(); S.tab = tab; return render(true); }
+  if (act === 'sheet') { S.sheet = true; return render(); }
+  if (act === 'close') { S.sheet = false; return render(); }
+  if (act === 'arr') { arrange(v); return render(); }
+  if (act === 'add') { addSet(ex); return render(); }
+  if (act === 'tap') { if (tapSet(ex, +n)) render(true); return; }
+  if (act === 'go') { tapSet(S.line[S.done], setNo(S.done)); return render(true); }
+  if (act === 'peek') {
+    const row = app.querySelector(`[data-row="${S.line[i]}-${setNo(+i)}"]`);
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
+  }
+}
+
+/* 拖动：按住可拖的格子 / 把手一挪就开始（按住不动 0.2 秒也会浮起）。元素 touch-action:none，浏览器不抢去滚动。
+   拖的时候不重排 DOM，只挪落点线和跟手的浮标，松手才改 line。 */
+let pend = null, drag = null;
+const ghost = document.getElementById('ghost');
+const geom = d => {
+  const box = d.el.closest(d.axis === 'x' ? '.scroll' : '.qlist'), r = box.getBoundingClientRect();
+  return { box, size: d.axis === 'x' ? 36 : 46, start: d.axis === 'x' ? r.left - box.scrollLeft : r.top - box.scrollTop };
+};
+function begin(e) {
+  clearTimeout(pend.timer);
+  drag = { ...pend, to: pend.i }; pend = null;
+  (drag.el.closest('.q') || drag.el.closest('.row') || drag.el).classList.add('lift');
+  // 主列表里拖到屏幕上下边缘时带着页面滚
+  if (drag.axis === 'v') drag.auto = setInterval(() => {
+    if (!drag) return;
+    const dy = drag.ly < 170 ? -9 : drag.ly > innerHeight - 140 ? 9 : 0;
+    if (dy) { scrollBy(0, dy); trackV({ clientY: drag.ly }); }
+  }, 16);
+  ghost.textContent = exOf(S.line[drag.i]).name + ' · 第 ' + setNo(drag.i) + ' 组';
+  ghost.style.display = 'block';
+  navigator.vibrate?.(12);
+  track(e);
+}
+function trackV(e) {
+  const rows = [...app.querySelectorAll('[data-li]')], n = rows.length;
+  const p = rows.filter(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 < e.clientY; }).length;
+  drag.to = Math.min(n - 1, Math.max(S.done, p > drag.i ? p - 1 : p));
+  const q = drag.to <= drag.i ? drag.to : drag.to + 1, vind = document.getElementById('vind');
+  vind.style.display = drag.to === drag.i ? 'none' : 'block';
+  vind.style.top = (q < n ? rows[q].getBoundingClientRect().top : rows[n - 1].getBoundingClientRect().bottom) + 'px';
+}
+function track(e) {
+  drag.lx = e.clientX; drag.ly = e.clientY;
+  ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px';
+  if (drag.axis === 'v') return trackV(e);
+  const g = geom(drag), pos = drag.axis === 'x' ? e.clientX : e.clientY;
+  drag.to = Math.min(S.line.length - 1, Math.max(S.done, Math.floor((pos - g.start) / g.size)));
+  const ind = g.box.querySelector('.ind'), at = (drag.to <= drag.i ? drag.to : drag.to + 1) * g.size;
+  ind.style.display = drag.to === drag.i ? 'none' : 'block';
+  ind.style[drag.axis === 'x' ? 'left' : 'top'] = at + 'px';
+}
+app.addEventListener('pointerdown', e => {
+  const el = e.target.closest('[data-drag]');
+  if (!el) return;
+  try { el.setPointerCapture(e.pointerId); } catch {}
+  pend = { el, i: +el.dataset.drag, axis: el.dataset.axis, x: e.clientX, y: e.clientY };
+  pend.timer = setTimeout(() => { if (pend) begin({ clientX: pend.x, clientY: pend.y }); }, 200);
+});
+window.addEventListener('pointermove', e => {
+  if (pend && Math.hypot(e.clientX - pend.x, e.clientY - pend.y) > 6) begin(e);
+  else if (drag) track(e);
+});
+function endDrag(commit) {
+  if (pend) { clearTimeout(pend.timer); pend = null; }
+  if (!drag) return;
+  const d = drag; drag = null; ghost.style.display = 'none';
+  clearInterval(d.auto); document.getElementById('vind').style.display = 'none';
+  if (commit && d.to !== d.i) move(d.i, d.to);
+  // 晚一拍再重画：手指按着的元素在 pointerup 里就被换掉的话，touchend 送不到，下一次点按不出 click
+  setTimeout(render, 30);
+}
+window.addEventListener('pointerup', () => endDrag(true));
+window.addEventListener('pointercancel', () => endDrag(false));
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+render();
+</script>
+</body>
+</html>

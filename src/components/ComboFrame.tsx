@@ -2,16 +2,17 @@
  * 动作组合的框（2026-12-06，替掉把几个动作合成一张卡的 AlternatingCard）。
  *
  * 组合只是把几张动作卡框在一起、起个名字：框里是一张张完整的 ExerciseCard（children），调重量、做法、历史、设置都在各自的卡上，
- * 这里一样都不重做。框自己只管四件事：名字、整组拖动（长按刊头）、往里添加动作、拆开。
+ * 这里一样都不重做。框自己只管五件事：名字、整组拖动（长按刊头）、往里添加动作、组排成轮换 / 逐个、拆开。
  * 动作在组合里的先后、拖进拖出，走成员卡自己刊头上的长按（按动作排的位置条，NewWorkoutTab）。
  * 行序和指针的规则在 utils/workbench 文件头。
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MoreHorizontal, Pencil, Plus, Scissors } from 'lucide-react';
+import { ListOrdered, MoreHorizontal, Pencil, Plus, Repeat, Scissors } from 'lucide-react';
 import { useBackClose } from '../hooks/useBackClose';
 import { LongPressAffordance } from './LongPressAffordance';
 import { revealMenu } from './ExerciseCard';
+import { COMBO_MAX } from '../utils/workbench';
 import { haptic, H } from '../utils/haptics';
 import { plural } from '../utils/format';
 
@@ -106,6 +107,9 @@ interface Props {
   onRename: (name: string) => void;
   onAddMember: () => void;
   onSplit: () => void;
+  /** 组现在是不是轮换着排的（进行中看没练的，编辑练完的训练看练过的）；onArrange(true)＝排成轮换，false＝一个做完再做下一个。排计划时不传（没有做的先后） */
+  alternating: boolean;
+  onArrange?: (alt: boolean) => void;
   /** 长按刊头拖整个组合（按卡排的位置条） */
   dragHandle?: {
     handlers: React.DOMAttributes<HTMLElement>;
@@ -116,7 +120,7 @@ interface Props {
   children: React.ReactNode;
 }
 
-export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, isCn, onRename, onAddMember, onSplit, dragHandle, children }) => {
+export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, isCn, onRename, onAddMember, onSplit, alternating, onArrange, dragHandle, children }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [naming, setNaming] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -177,10 +181,16 @@ export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, is
           </button>
           {menuOpen && (
             <div role="menu" ref={revealMenu} className="card-menu anim-reveal absolute right-0 top-full z-20 mt-1 w-48 py-1 bg-card border border-divider rounded-card shadow-overlay">
-              <button type="button" role="menuitem" className={menuItem} onClick={pick(onAddMember)} data-testid="combo-add-member">
+              <button type="button" role="menuitem" className={`${menuItem} disabled:opacity-40`} disabled={count >= COMBO_MAX} onClick={pick(onAddMember)} data-testid="combo-add-member">
                 <Plus size={16} strokeWidth={1.75} className="text-tertiary" />
                 {isCn ? '添加动作' : 'Add exercise'}
               </button>
+              {onArrange && (
+                <button type="button" role="menuitem" className={menuItem} onClick={pick(() => onArrange(!alternating))} data-testid="combo-arrange">
+                  {alternating ? <ListOrdered size={16} strokeWidth={1.75} className="text-tertiary" /> : <Repeat size={16} strokeWidth={1.75} className="text-tertiary" />}
+                  {alternating ? (isCn ? '一个一个做' : 'One at a time') : isCn ? '轮换着做' : 'Alternate'}
+                </button>
+              )}
               <button type="button" role="menuitem" className={menuItem} onClick={pick(() => setNaming(true))} data-testid="combo-rename">
                 <Pencil size={16} strokeWidth={1.75} className="text-tertiary" />
                 {name ? (isCn ? '改名' : 'Rename') : isCn ? '起个名字' : 'Name it'}

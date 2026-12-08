@@ -116,6 +116,8 @@ interface SetCapsuleProps {
    * 只有点过的那组实心，没点过时谁都不实心（审查 A5）。
    */
   selected?: boolean;
+  /** 动作组合里能改先后的组：长按「竭」键拖动改先后（手势在 NewWorkoutTab，这里只给把手打标记、画长按进度线） */
+  drag?: { pressing: boolean; drawMs: number };
   /**
    * 点组号交给工作台（选中 + 挪指针，由 workbench 判）。只读历史视图不传。
    * 长按组号仍是加一档递减，这里只收「点」。
@@ -180,6 +182,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   onRemove,
   onDurationClick,
   selected = false,
+  drag,
   onNumTap,
   signed,
   onRemoveSub,
@@ -675,6 +678,9 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
         ) : !readOnly ? (
           <button
             type="button"
+            // 短按照常标力竭；按满抬起是拖动，松手带出的那次 click 由 useCardReorder 吞掉（data-reorder-ok）。
+            // 把手不放在删除键上：按得不够久就成了删除（2026-12-08）
+            {...(drag ? { 'data-reorder-ok': '', 'data-row-drag': '' } : {})}
             onClick={() => {
               const next = !set.toFailure;
               haptic(next ? H.longpress : H.tap);
@@ -686,7 +692,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                 ? isCn ? '取消力竭标记' : 'Clear failure mark'
                 : isCn ? '标记这一组做到力竭' : 'Mark set to failure'
             }
-            className={`w-9 h-11 justify-self-center flex items-center justify-center
+            className={`relative w-9 h-11 justify-self-center flex items-center justify-center
               font-display font-semibold leading-none transition-ui active:scale-press-sm
               text-lg`}
           >
@@ -696,6 +702,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
             <span className={`w-7 h-7 flex items-center justify-center rounded-chip ${set.toFailure ? 'bg-accent text-on-accent' : 'border border-divider text-tertiary'}`}>
               {isCn ? '竭' : 'F'}
             </span>
+            {drag && <LongPressAffordance active={drag.pressing} label={isCn ? '拖动' : 'Move'} drawMs={drag.drawMs} />}
           </button>
         ) : set.toFailure ? (
           <span

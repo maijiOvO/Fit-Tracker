@@ -125,7 +125,7 @@ async function acceptAppConfirm(page) {
   await dlg.waitFor({ state: 'detached', timeout: 5_000 });
 }
 
-/** 训练页「结束训练」：点一下就结束，不弹任何对话框（2026-11-29 用户定）。弹了就算回退到老行为 */
+/** 训练页「结束训练」：点一下就结束，不弹任何对话框（2026-11-29 用户定）。弹了就算回退到老行为。唯一的例外是有没起名的新组合（seeded-alt-combos） */
 async function endWorkout(page) {
   await page.locator('[data-testid="finish-button"]').click();
   if (await page.locator('[role="dialog"]').isVisible().catch(() => false)) throw new Error('ending a workout should not open a dialog');
@@ -464,7 +464,7 @@ const W_HEAT = seedWorkout('seed_heat', torontoAt(torontoYmd(1), 21, 15), 'E2E �
 // 带秒和毫秒（真实记录都带）：整分钟的种子测不到「原样确定把秒截掉、亮已修改」（审查 C26）
 const W_DATE = seedWorkout('seed_date', new Date(torontoAt(threeDaysAgo, 14, 33).getTime() + 27_384), 'E2E 改时间', '哑铃平板卧推', [[20, 10]]);
 const W_DEL = seedWorkout('seed_del', torontoAt(torontoYmd(5), 10, 0), 'E2E 待删', '杠铃深蹲', [[60, 5]]);
-// 同一个动作的两种交替搭配：最近一次两个动作，更早一次三个
+// 同一个动作的两种交替搭配：最近一次两个动作，更早一次三个。组都起了名：清单只收起了名的（2026-12-08）
 const seedAlt = (id, days, names) => ({
   ...seedWorkout(id, torontoAt(torontoYmd(days), 10, 0), 'E2E 交替', names[0], []),
   exercises: names.map((name, i) => ({
@@ -472,6 +472,7 @@ const seedAlt = (id, days, names) => ({
     name,
     category: 'STRENGTH',
     altGroup: `${id}_g`,
+    altName: `E2E ${names.length} 个`,
     sets: [{ id: `${id}_s${i}`, weight: 10, reps: 12 }],
   })),
 });
@@ -487,6 +488,7 @@ const W_ALT_LR = {
     variantId,
     variantName,
     altGroup: 'seed_alt_lr_g',
+    altName: 'E2E 左右',
     sets: [{ id: `seed_alt_lr_s${i}`, weight, reps }],
   })),
 };
@@ -1651,7 +1653,8 @@ const SEEDED = {
   },
 
   // 防三种下层测不到的错：菜单里选的那一组从列表到添加入口的四层传参断掉（断了带的是最近那组，两个成员）；
-  // 在几个组里的动作点行就直接加了（没经过菜单）；底部面板改回就地渲染（落进 transform 包装层，被底栏压住）；组合里的卡不是普通动作卡（刊头拖不动、没有 ⋯ 菜单）
+  // 在几个组里的动作点行就直接加了（没经过菜单）；底部面板改回就地渲染（落进 transform 包装层，被底栏压住）；组合里的卡不是普通动作卡（刊头拖不动、没有 ⋯ 菜单）；
+  // 结束训练时没起名的新组合不问就没了 / 起的名字没跟着这一场入册（清单里收不到）
   'seeded-alt-combos': async ({ page, startWorkout, readLs }) => {
     await startWorkout();
     await page.locator('[data-testid="open-picker-sheet"]').click();
@@ -1754,10 +1757,57 @@ const SEEDED = {
     await page.locator('[data-testid="picker-settle"]').waitFor({ state: 'detached', timeout: 3_000 });
     await backAndDiscard(page);
 
+    // 当场并的组没起名、也没存过：结束时问一次。「回到训练」不结束；起了名再结束，这一场带着名字入册，动作组合页里有它。
+    // 接线在结束键、面板、入册和收录之间，下层只测得到各自的纯函数
+    const sessions = () =>
+      page.locator('[data-testid^="timeline-session-"]:not([data-testid="timeline-session-menu"])').evaluateAll(els => els.map(e => e.getAttribute('data-testid')));
+    const hadSessions = await sessions();
+    await startWorkout();
+    for (const name of ['杠铃平板卧推', '哑铃平板卧推']) {
+      await page.locator('[data-testid="open-picker-sheet"]').click();
+      await sheet.locator('input[type="text"]').fill(name);
+      await sheet.locator('[data-testid="picker-sheet-exercise"]', { hasText: name }).first().click();
+      await page.locator('[data-testid="picker-sheet-close"]').click();
+      await page.locator('[data-testid="picker-settle"]').waitFor({ state: 'detached', timeout: 3_000 });
+    }
+    // 两张卡都要有一组有数的（有数才入册，做了的成员够两个才问）
+    for (const i of [0, 1]) await page.locator('[data-card-key]').nth(i).locator('.ledger-row [data-testid="ledger-field-reps"] input').first().fill('8');
+    await page.locator('[data-card-key] button[aria-haspopup="menu"]').first().click();
+    await page.locator('[data-testid="alternate-with-next"]').click();
+    await members(2);
+    const ask = page.locator('[data-testid="unsaved-combos-panel"]');
+    await page.locator('[data-testid="finish-button"]').click();
+    await ask.waitFor({ state: 'visible', timeout: 3_000 });
+    if (!(await ask.locator('[data-testid="unsaved-combos-save"]').isDisabled())) throw new Error('saving a combo without a name should not be possible');
+    await ask.locator('button').last().click();
+    await ask.waitFor({ state: 'detached', timeout: 3_000 });
+    if (!(await page.locator('[data-testid="finish-button"]').isVisible())) throw new Error('closing the combo question should go back to the workout, not end it');
+    await page.locator('[data-testid="finish-button"]').click();
+    await ask.locator('[data-testid="unsaved-combo-name"]').fill('E2E 临时组');
+    await ask.locator('[data-testid="unsaved-combos-save"]').click();
+    await dismissColophon(page);
+    const fresh = page.locator('[data-testid^="timeline-session-"]:not([data-testid="timeline-session-menu"])' + hadSessions.map(t => `:not([data-testid="${t}"])`).join(''));
+    await fresh.first().waitFor({ state: 'visible', timeout: 5_000 });
+    await page.waitForFunction(
+      k => Object.values(JSON.parse(localStorage.getItem(k) || '{}').altCombos ?? {}).some(e => e.name === 'E2E 临时组' && !e.gone),
+      await page.evaluate(() => lsKey('fitlog_app_prefs')),
+      { timeout: 3_000 },
+    ).catch(() => {
+      throw new Error('a combo named at the end of a workout should land in the combo list');
+    });
+    // 这一场和这个组合别留给同片后面的用例
+    await sessionMenu(page, fresh.first(), /^(删除|Delete)$/);
+    await acceptAppConfirm(page);
+    await fresh.first().waitFor({ state: 'detached', timeout: 3_000 });
+
     // 动作组合页（原来的模板页和组合页合成的）：收录的那一条浏览时没有改东西的控件；点「编辑」才存成计划表里的一份，
     // 面板里长按拖成员先后、松手就存；删掉之后历史里照它练过的那场不把它带回来。接线在组件和两处存储之间，下层测不到
     await page.locator('[data-testid="tab-plan"]').click();
     await page.locator('[data-testid="plan-subview-combos"]').click();
+    const mine = page.locator('[data-testid="combo-item"]', { hasText: 'E2E 临时组' });
+    await mine.locator('[data-testid="combo-edit"]').click();
+    await page.locator('[data-testid="combo-editor"] [data-testid="combo-delete"]').click();
+    await mine.waitFor({ state: 'detached', timeout: 3_000 });
     const item = page.locator('[data-testid="combo-item"]', { hasText: '卷腹' });
     await item.waitFor({ timeout: 3_000 });
     const controls = await item.locator('button').evaluateAll(els => els.map(el => el.dataset.testid).sort().join());
@@ -1789,7 +1839,7 @@ const SEEDED = {
     await item.waitFor({ state: 'detached', timeout: 3_000 });
     const left = Object.entries((await readLs('fitlog_app_prefs'))?.altCombos ?? {}).filter(([k, e]) => k.includes('卷腹') && !e.gone);
     if (left.length) throw new Error(`deleting a combo should leave no live list entry for it, got ${JSON.stringify(left.map(([k]) => k))}`);
-    return 'row → group menu, nothing added · older group → all three · name panel portaled · drag out / back in · 左 ⇄ 右 pair keeps both sides · combos page: read-only card → editor drag reorders → delete stays deleted';
+    return 'row → group menu, nothing added · older group → all three · name panel portaled · drag out / back in · 左 ⇄ 右 pair keeps both sides · unnamed new combo asked at the end, named → listed · combos page: read-only card → editor drag reorders → delete stays deleted';
   },
 
   // 窄屏顶栏（审查 C46 / i18n-settings#4）：训练页顶栏中间列被撤销列和结束键挤扁、编辑态折行后 ::before 热区盖住上一行、

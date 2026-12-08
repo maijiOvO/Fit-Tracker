@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Exercise, Language, ScheduledExercise, ScheduledWorkout, SetLog, WorkoutSession } from '../../types';
 import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planCardSets, planDateIso, planDraftKeyOf, planIsTemplate, planRev, planScheduleIdOf, type PlanEntry } from '../utils/planBench';
 import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
-import { altCombosFromItems, comboItems } from '../utils/altCombos';
+import { altCombosFromItems, comboItems, unsavedCombos } from '../utils/altCombos';
 import { localYmd } from '../utils/dateUtils';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { db } from '../../services/db';
@@ -24,7 +24,7 @@ import { ExerciseCategory } from '../constants/exercises';
 import { detectPRs, sessionSummary, stampsInUnit, PRHit } from '../utils/prDetect';
 import { prRuleFor, prSetsOf } from '../utils/prRecords';
 import { KG_TO_LBS } from '../constants';
-import { editKey, groupExercises, hasDoneSets, isDefaultTitle, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, refillDraft, toRecorded } from '../utils/workbench';
+import { COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, isDefaultTitle, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, refillDraft, renameGroup, rowDropFull, toRecorded } from '../utils/workbench';
 import { setActedOn, toGhostSets } from '../utils/setValues';
 import { useLoadRounder, roundPrefill } from './useLoadRounder';
 import { plateUnitOf } from '../utils/plates';
@@ -95,8 +95,17 @@ export interface UseWorkoutMutationsResult {
   /** 刊末页数据。§9：非 PR 日也必须有收尾，所以每次结束训练都会有值。 */
   colophon: ColophonState | null;
   dismissColophon: () => void;
-  /** 结束训练，不问（2026-11-29 用户定）：卡上有数的组全部入册；一组有数的都没有就放弃这场，不留空场在库里。编辑旧训练＝保存修改 */
+  /**
+   * 结束训练，不问（2026-11-29 用户定）：卡上有数的组全部入册；一组有数的都没有就放弃这场，不留空场在库里。编辑旧训练＝保存修改。
+   * 只有一种情况先问：这一场里有没起名、也没存过的动作组合（comboAsk，2026-12-08 用户定）
+   */
   handleFinish: () => Promise<void>;
+  /** 结束前要问「留不留」的动作组合（UnsavedCombosPanel）；null＝没在问 */
+  comboAsk: ReturnType<typeof unsavedCombos> | null;
+  /** 问完了：names＝组 id → 起的名字（只有要留的），带着名字结束这一场 */
+  finishWithCombos: (names: Record<string, string>) => Promise<void>;
+  /** 不结束，回到训练 */
+  closeComboAsk: () => void;
   /** 训练页顶栏改这场的日期时间：旧训练整场平移（见 redateEdited）；训练中的场挪到那个时刻＝补录（见 redateLiveSession） */
   changeWorkoutDate: (date: Date) => void;
 
@@ -192,6 +201,7 @@ export function useWorkoutMutations({
   const gymNow = currentWorkout.gym;
 
   const [colophon, setColophon] = useState<ColophonState | null>(null);
+  const [comboAsk, setComboAsk] = useState<ReturnType<typeof unsavedCombos> | null>(null);
   const dismissColophon = useCallback(() => setColophon(null), []);
 
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
@@ -444,7 +454,7 @@ export function useWorkoutMutations({
   /**
    * 结束训练：标记 finishedAt → 写 DB → 清空 workbench → 跳转
    */
-  const finishWorkout = useCallback(async () => {
+  const finishWorkout = useCallback(async (bench: WorkoutSession = currentWorkout) => {
     // 排计划：保存的是计划，不是一场训练。挡在最前面 —— 往下走会把工作台当成一场训练写进 workouts
     if (planDraftKey !== null) {
       // 连点两下：第二下落在第一下写库的空档里，新建的会再存出一份一模一样的。ref 同步挡住，按钮跟着置灰
@@ -463,12 +473,12 @@ export function useWorkoutMutations({
 
     try {
       // 只给新训练：编辑旧训练删光动作要落到下面那句去向提示（上架审查 C90）
-      if (!editingWorkoutId && !currentWorkout.exercises?.length) {
+      if (!editingWorkoutId && !bench.exercises?.length) {
         setSaveStatus('idle');
         return;
       }
 
-      const cleanedExercises = recordedExercises(currentWorkout.exercises);
+      const cleanedExercises = recordedExercises(bench.exercises);
 
       if (cleanedExercises.length === 0) {
         setSaveStatus('idle');
@@ -484,7 +494,7 @@ export function useWorkoutMutations({
       // 编辑旧训练＝保存修改：只写库，finishedAt / status / 期号都不动，不出刊末页，也不挂计划
       // （edit-history-end-semantics：原先这里会把 finishedAt 改成现在，接着「继续刚才那场」就指向这场旧训练）
       if (editingWorkoutId) {
-        await workoutCtx.saveEditedWorkout({ ...currentWorkout, exercises: cleanedExercises });
+        await workoutCtx.saveEditedWorkout({ ...bench, exercises: cleanedExercises });
         setSaveStatus('idle');
         toast(isCn ? '已保存' : 'Saved', 'success');
         exitEditing();
@@ -492,9 +502,9 @@ export function useWorkoutMutations({
       }
 
       // 计划关联：开练时记在这场上的 fromSchedule 为准（App 被回收后接回来的也认得），ref 兜旧数据
-      const scheduleId = currentWorkout.fromSchedule?.scheduleId ?? activeScheduleIdRef.current;
+      const scheduleId = bench.fromSchedule?.scheduleId ?? activeScheduleIdRef.current;
       // 和自动收尾（WorkoutContext.settle*）同一个口径；上面已经判过有可入册的组
-      const finalWorkout = toRecorded(currentWorkout, { isCn, scheduleId })!;
+      const finalWorkout = toRecorded(bench, { isCn, scheduleId })!;
 
       // PR 判定必须在写库【之前】算：写完之后 workouts 里就含本场了，
       // 拿它当「历史」会把自己和自己比，永远不可能破纪录。
@@ -596,8 +606,32 @@ export function useWorkoutMutations({
   const handleFinish = useCallback(async () => {
     // 编辑旧训练没改动：没东西可存
     if (editingWorkoutId && !hasUnsavedChanges) return;
+    // 没起名、也没存过的动作组合：先问留不留（名字＝要留，收录只收起了名的）。排计划、编辑旧训练不问
+    if (planDraftKey === null && !editingWorkoutId) {
+      const ask = unsavedCombos(
+        recordedExercises(currentWorkout.exercises ?? []),
+        comboItems(scheduleCtx.templates, appPrefsNow().altCombos, resolveName, variantIdOf),
+        resolveName,
+        variantIdOf,
+      );
+      if (ask.length) {
+        setComboAsk(ask);
+        return;
+      }
+    }
     await finishWorkout();
-  }, [editingWorkoutId, finishWorkout, hasUnsavedChanges]);
+  }, [currentWorkout.exercises, editingWorkoutId, finishWorkout, hasUnsavedChanges, planDraftKey, resolveName, scheduleCtx.templates, variantIdOf]);
+
+  const closeComboAsk = useCallback(() => setComboAsk(null), []);
+  const finishWithCombos = useCallback(
+    async (names: Record<string, string>) => {
+      setComboAsk(null);
+      // 名字写在这一场的组上再入册；等不了 state，改过的这一份直接交给结束
+      const exercises = Object.entries(names).reduce((exs, [gid, name]) => renameGroup(exs, gid, name), currentWorkout.exercises ?? []);
+      await finishWorkout({ ...currentWorkout, exercises });
+    },
+    [currentWorkout, finishWorkout],
+  );
 
   const handleEditWorkout = useCallback(
     (workoutId: string, options?: { scrollToPicker?: boolean; focusExerciseId?: string }) => {
@@ -1259,6 +1293,8 @@ export function useWorkoutMutations({
     proceed();
   }, []);
 
+  const comboFullMsg = isCn ? `一个动作组合最多 ${COMBO_MAX} 个动作` : `A combo holds up to ${COMBO_MAX} exercises`;
+
   const addExerciseToWorkout = useCallback(
     (
       ex: {
@@ -1297,6 +1333,11 @@ export function useWorkoutMutations({
           const label = opts.variantId === undefined ? resolvedTarget : liftKey(inGroup);
           toast(isCn ? `「${label}」已经在这个组合里了` : `"${label}" is already in the combo`, 'info');
           return inGroup.id;
+        }
+        // 界面上满员的组合「添加动作」已经置灰，这里兜的是弹层开着时组合被别的路径加满
+        if (comboFull(currentWorkout.exercises ?? [], gid)) {
+          toast(comboFullMsg, 'info');
+          return '';
         }
         // 只并同一个区的：整组的区跟第一个成员，热身卡排在最前，把它并进正式组会让整组（连做完的组）变成热身
         const groupWarm = (currentWorkout.exercises ?? []).some(e => e.altGroup === gid && e.warm);
@@ -1401,6 +1442,11 @@ export function useWorkoutMutations({
       // 编辑一个动作组合时整张工作台就是这个组合：连带进来的成员照样加，不另成组
       const inCombo = planDraftKey !== null && planIsTemplate(planDraftKey);
       const fresh = (ordered.length ? ordered : [newEx]).map(e => (gid && !inCombo ? { ...e, altGroup: gid, ...(altName ? { altName } : {}) } : e));
+      // 模板工作台的成员不带 altGroup（整台非热身的卡就是这个组合），上限在这里数
+      if (inCombo && !opts.warm && (currentWorkout.exercises ?? []).filter(e => !e.warm).length + fresh.length > COMBO_MAX) {
+        toast(comboFullMsg, 'info');
+        return '';
+      }
 
       opts.onCreated?.(fresh.map(e => e.id), partnerNames);
       setCurrentWorkout((p: WorkoutSession) => {
@@ -1418,7 +1464,7 @@ export function useWorkoutMutations({
       onPersist?.();
       return newEx.id;
     },
-    [buildExercise, currentWorkout.date, currentWorkout.exercises, currentWorkout.gym, currentWorkout.id, editingWorkoutId, planDraftKey, scheduleCtx.templates, exerciseMetricConfigs, findExerciseDef, isCn, lang, liftKey, onPersist, pickSource, preferGymFor, resolveName, seedMetricsIfUnset, setCurrentWorkout, toast, variantIdOf, workouts],
+    [buildExercise, comboFullMsg, currentWorkout.date, currentWorkout.exercises, currentWorkout.gym, currentWorkout.id, editingWorkoutId, planDraftKey, scheduleCtx.templates, exerciseMetricConfigs, findExerciseDef, isCn, lang, liftKey, onPersist, pickSource, preferGymFor, resolveName, seedMetricsIfUnset, setCurrentWorkout, toast, variantIdOf, workouts],
   );
 
   /**
@@ -1427,6 +1473,11 @@ export function useWorkoutMutations({
    */
   const moveCard = useCallback(
     (from: number, to: number, byRow: boolean) => {
+      // 往满员的组合里拖：moveRow 原样返回，这里说一句为什么没动
+      if (byRow && rowDropFull(currentWorkout.exercises ?? [], from, to)) {
+        toast(comboFullMsg, 'info');
+        return;
+      }
       setCurrentWorkout((p: WorkoutSession) => {
         const list = p.exercises ?? [];
         const was = new Map(list.map(e => [e.id, !!e.warm]));
@@ -1449,7 +1500,7 @@ export function useWorkoutMutations({
       });
       onPersist?.();
     },
-    [buildExercise, editingWorkoutId, findLast, onPersist, preferGymFor, setCurrentWorkout, variantIdOf],
+    [buildExercise, comboFullMsg, currentWorkout.exercises, editingWorkoutId, findLast, onPersist, preferGymFor, setCurrentWorkout, toast, variantIdOf],
   );
 
   /**
@@ -1560,6 +1611,9 @@ export function useWorkoutMutations({
     colophon,
     dismissColophon,
     handleFinish,
+    comboAsk,
+    finishWithCombos,
+    closeComboAsk,
     changeWorkoutDate,
     handleEditWorkout,
     handleAddExerciseToPastWorkout,

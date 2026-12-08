@@ -59,6 +59,7 @@ import { NewWorkoutTab } from './src/components/NewWorkoutTab';
 import { DateTimePicker } from './src/components/DateTimePicker';
 import type { NewExercisePreset } from './src/components/ExercisePickerSheet';
 import { SaveComboPanel } from './src/components/SaveComboPanel';
+import { UnsavedCombosPanel } from './src/components/UnsavedCombosPanel';
 import type { ComboDraft } from './src/utils/planBench';
 import { AppHeader } from './src/components/AppHeader';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
@@ -320,6 +321,9 @@ const AppWithAuthShell: React.FC = () => {
     colophon,
     dismissColophon,
     handleFinish,
+    comboAsk,
+    finishWithCombos,
+    closeComboAsk,
     changeWorkoutDate,
     handleEditWorkout,
     handleAddExerciseToPastWorkout,
@@ -1412,6 +1416,8 @@ const AppWithAuthShell: React.FC = () => {
           onClose={() => setComboDraft(null)}
         />
       )}
+
+      {comboAsk && <UnsavedCombosPanel isCn={isCn} combos={comboAsk} onFinish={names => void finishWithCombos(names)} onClose={closeComboAsk} />}
 
       {libraryMounted && createPortal(
         <Suspense fallback={null}>

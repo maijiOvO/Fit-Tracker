@@ -66,8 +66,10 @@ function scanSeams(isCn: boolean): Seam[] {
 
     const total = rows.reduce((m, el) => Math.max(m, Number(el.dataset.setIdx) + 1), 0);
     const nameOf = (si: number) => (isCn ? `第 ${si + 1} 组` : `Set ${si + 1}`);
-    out.push({ exId, gap: 0, docY: box.top + sy, left: box.left, width: box.width,
-               label: isCn ? `${name} · ${nameOf(0)}之前` : `${name} · before ${nameOf(0)}` });
+    // 动作组合里一个动作按做的先后切成几段、各是一张组区：「第一组之前」只在画着第一组的那一段
+    if (rows.some(el => el.dataset.setIdx === '0'))
+      out.push({ exId, gap: 0, docY: box.top + sy, left: box.left, width: box.width,
+                 label: isCn ? `${name} · ${nameOf(0)}之前` : `${name} · before ${nameOf(0)}` });
 
     for (let si = 0; si < total; si++) {
       const parts = rows.filter(el => Number(el.dataset.setIdx) === si);
