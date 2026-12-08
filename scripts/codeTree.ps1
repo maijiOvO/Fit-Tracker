@@ -6,6 +6,9 @@
 # ⚠️ 本文件必须存成 UTF-8 with BOM（PowerShell 5.1 否则按 ANSI 读中文）。
 
 function Get-CodeTree([string]$repo) {
+    # 调用方（gym-ship）设了 Stop：PS 5.1 把原生命令写 stderr 包成 ErrorRecord，git add 的
+    # 「LF will be replaced by CRLF」警告就会中止整个打包。只在这个函数里放宽，警告也一并关掉
+    $ErrorActionPreference = 'Continue'
     $gitDir = (& git -C $repo rev-parse --absolute-git-dir).Trim()
     $tmp = Join-Path $env:TEMP ("fitlog-tree-" + [guid]::NewGuid().ToString('N'))
     # 从真索引起步：文件状态缓存在里面，git add 不用把每个文件重新读一遍
@@ -13,7 +16,7 @@ function Get-CodeTree([string]$repo) {
     $old = $env:GIT_INDEX_FILE
     try {
         $env:GIT_INDEX_FILE = $tmp
-        & git -C $repo add -A 2>$null
+        & git -C $repo -c core.safecrlf=false add -A 2>$null
         & git -C $repo rm -r -q --cached --ignore-unmatch -- docs 2>$null | Out-Null
         return (& git -C $repo write-tree).Trim()
     } finally {
