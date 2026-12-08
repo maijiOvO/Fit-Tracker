@@ -22,7 +22,7 @@
  *   - 排的先后可以改：整个排成轮换 / 逐个（arrangeGroup），或拖一组（moveLineRow）。进行中的训练改的是没练的那截；
  *     编辑练完的训练全是练过的组，改的是练过的那截；
  *   - 做的先后进历史（recordedExercises）：入册时线上第几个记成 seq，没练的那截的 ord 剥掉。
- * 单个动作的行序＝sets 数组的顺序。
+ * 单个动作的行序＝sets 数组的顺序；拖一组（moveSetRow）换的就是数组里的位置，哪一截能拖同组合。
  *
  * 全部是纯函数：输入 exercises，输出新的 exercises。UI（NewWorkoutTab）只管调用和渲染。
  */
@@ -367,6 +367,21 @@ export function moveLineRow(exs: Exercise[], gid: string, from: number, to: numb
   const [moved] = line.splice(from, 1);
   line.splice(to, 0, moved);
   return writeLine(exs, card, line, done);
+}
+
+/**
+ * 单个动作的卡里拖一组：from / to 是它在这张卡这一截里排第几（哪一截同 moveLineRow）。
+ * 单卡的先后就是 sets 的顺序，不记先后号。排计划时组合里的成员也走这里：计划不存组合里做的先后。
+ */
+export function moveSetRow(exs: Exercise[], exId: string, from: number, to: number, done = false): Exercise[] {
+  const ex = exs.find(e => e.id === exId);
+  const part = ex?.sets.filter(s => inPart(s, done)) ?? [];
+  if (!ex || from === to || !part[from] || !part[to]) return exs;
+  const [moved] = part.splice(from, 1);
+  part.splice(to, 0, moved);
+  let k = 0;
+  const sets = ex.sets.map(s => (inPart(s, done) ? part[k++] : s));
+  return exs.map(e => (e === ex ? { ...e, sets } : e));
 }
 
 export interface CardSegment {
@@ -1098,13 +1113,13 @@ export function toRecorded(w: WorkoutSession, opts: { isCn: boolean; scheduleId?
 }
 
 /**
- * 这一场有没有人亲手动过：点过组号（指针以上），或改过数、点过力竭。原样的底稿 / 计划行不算。
+ * 这一场有没有人亲手动过：点过组号（指针以上），或改过数。原样的底稿 / 计划行不算。
  * 自动收尾（用户没点结束）只收动过的场：开了场、加了带底稿的动作就走了，不该凭空记成一场训练。
  */
 export function hasUserInput(exercises: Exercise[] | undefined): boolean {
   const touched = (t?: Record<string, boolean | undefined>) => Object.values(t ?? {}).some(Boolean);
   return (exercises ?? []).some(ex =>
-    (ex.sets ?? []).some(s => !s.ghost || s.toFailure || touched(s.touched) || (s.subSets ?? []).some(sub => touched(sub.touched))),
+    (ex.sets ?? []).some(s => !s.ghost || touched(s.touched) || (s.subSets ?? []).some(sub => touched(sub.touched))),
   );
 }
 

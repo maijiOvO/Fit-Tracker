@@ -1519,7 +1519,7 @@ export function useWorkoutMutations({
          * （2026-12-07 用户定，一律借；哪种做法都没练过才是一行空的待做）；
          * 已经有做完 / 改过的 → 剩下的底稿留着，按新做法的器材取整。
          * 卡上有做完 / 改过的行时组数不变（上架审查 C43：原来把新做法上次多出来的组接在后面，结束时作为有数的底稿入册）。
-         * 「改过」含速度 / 自定义项、点了力竭（setValues.setActedOn）。
+         * 「改过」含速度 / 自定义项（setValues.setActedOn）。
          */
         const kept = ex.sets.filter(setActedOn);
         const nextEx = { ...ex, name: cardName, ...(variantId ? { variantId } : { variantId: undefined }) } as Exercise;

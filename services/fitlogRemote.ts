@@ -25,6 +25,7 @@ import { getDataEnv, isOffline, statePath } from './appEnv';
 import { migrateCableTags } from '../src/utils/cableTagMigration';
 import { migrateWarmRegions } from '../src/utils/warmRegionMigration';
 import { migrateGoal } from '../src/utils/goalProgress';
+import { dropFailureMark } from '../src/utils/setValues';
 import { GYM_RENAME_ROW_ID } from './gymRename';
 
 /**
@@ -588,7 +589,15 @@ export function writePrefsToLocalStorage(raw: FitlogSyncedPrefs): void {
 export async function migrateLocalData(): Promise<boolean> {
   const userId = FITLOG_SOLO_USER_ID;
   let wrote = false;
-  const [allW, allG] = await Promise.all([db.getAll<WorkoutSession>('workouts'), db.getAll<Goal>('goals')]);
+  const [rawW, allG] = await Promise.all([db.getAll<WorkoutSession>('workouts'), db.getAll<Goal>('goals')]);
+
+  // 力竭标记不记了：库里旧行上的键清掉，往后的快照、备份里都没有。和下面换目标形状一样不进撤销日志、不抬 updatedAt
+  const allW = rawW.map(dropFailureMark);
+  const unmarked = allW.filter((w, i) => w !== rawW[i]);
+  if (unmarked.length) {
+    await undoJournal.withoutJournal(() => db.saveMany('workouts', unmarked));
+    wrote = true;
+  }
 
   for (const workout of allW) {
     if (workout.userId !== userId || !Array.isArray(workout.exercises)) continue;
@@ -677,9 +686,10 @@ export function mergeLocalWithRemote(
   return {
     schemaVersion: 2,
     clientExportedAt: new Date().toISOString(),
+    // 旧记录上的力竭标记进门就丢（本机这边启动时也清过，这里兜的是还没清的那一次和远端 / 备份）
     workouts: mergeEntityList(
-      local.workouts,
-      remote.workouts,
+      local.workouts.map(dropFailureMark),
+      remote.workouts.map(dropFailureMark),
       entityUpdatedMs,
       tombstoneIdSet(tombstones, 'workouts'),
     ),

@@ -2640,7 +2640,6 @@ t('入册口径手动结束和自动收尾共用：全零行丢掉、工作台�
   assert.equal(L.toRecorded({ ...w, exercises: [{ id: 'e', name: '深蹲', sets: [zero] }] }, { isCn: true }), null);
   assert.equal(L.hasUserInput(w.exercises), true);
   assert.equal(L.hasUserInput([{ id: 'e', name: '深蹲', sets: [draft, zero] }]), false);
-  assert.equal(L.hasUserInput([{ id: 'e', name: '深蹲', sets: [{ ...draft, toFailure: true }] }]), true);
   assert.equal(L.hasUserInput([{ id: 'e', name: '深蹲', sets: [{ ...draft, ghost: false }] }]), true);
 });
 
@@ -2779,12 +2778,26 @@ t('备份解析：坏行逐行规整或跳过，组 id 补得确定，单位语�
   assert.equal(p.counts.workouts, 4);
 });
 
+t('力竭标记不记了：旧备份、远端和本机旧记录进门时丢掉组上的 toFailure，别的键原样；没有这个键的行回原对象', () => {
+  // 防的错：只在一处入口丢，另一处（恢复备份 / 另一台旧版设备推上来的快照）又把它带回库里，下次导出、同步接着传
+  const set = extra => ({ id: 's', weight: 60, reps: 5, plateUnit: 'kg', ...extra });
+  const w = (id, extra) => ({ id, date: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z', title: 't', exercises: [{ id: 'e', name: '深蹲', sets: [set(extra), set({ id: 's2' })] }] });
+  const snap = ws => ({ schemaVersion: 2, clientExportedAt: 'x', workouts: ws, goals: [], weightLogs: [], customMetrics: [], prs: [], scheduledWorkouts: [], customExerciseDefsFromDb: [], prefs: L.PREFS_SENTINEL, tombstones: {} });
+  const old = w('a', { toFailure: true });
+  const clean = w('b', {});
+  assert.deepEqual(L.FB.parseBackupFile(v2File(snap([old]))).snapshot.workouts[0].exercises[0].sets, [set({}), set({ id: 's2' })]);
+  const merged = L.FR.mergeLocalWithRemote(snap([old, clean]), snap([w('c', { toFailure: false })]));
+  assert.ok(merged.workouts.every(x => x.exercises[0].sets.every(st => !('toFailure' in st))));
+  assert.equal(merged.workouts.length, 3);
+  assert.equal(merged.workouts.find(x => x.id === 'b'), clean);
+});
+
 t('备份解析：合法的完整快照原样通过（展开后只覆盖个别键，不按白名单重拼；未知字段留着），一条不跳', () => {
   const w = {
     id: 'w', date: '2026-11-01T10:00:00.000Z', title: 't', gym: 'G', focusPart: 'x', fromSchedule: { scheduleId: 'p' }, extra: 1,
     exercises: [{
       id: 'e', name: '深蹲', variantId: 'v', altGroup: 'g', exerciseTime: '2026-11-01T10:00:00.000Z',
-      sets: [{ id: 's', weight: 60, reps: 5, toFailure: true, plateUnit: 'kg', subSets: [{ id: 'd', weight: 50, reps: 3 }] }],
+      sets: [{ id: 's', weight: 60, reps: 5, plateUnit: 'kg', subSets: [{ id: 'd', weight: 50, reps: 3 }] }],
     }],
   };
   const snap = {
@@ -4157,14 +4170,13 @@ t('工作台 → 计划行：组上只留值，工作台标记一个不带（递
   const marks = { prefillRef: { kg: 60, unit: 'kg' }, draftAuto: true, touched: { weight: true }, seq: 3, added: true, want: 61, checkWeight: true, movedKg: 2 };
   const [row, warm] = L.PB.benchToPlan(
     [
-      benchCard('a', '卧推', [benchSet('s0', 60, 8, { ...marks, plateUnit: 'kg', subSets: [{ id: 'x', weight: 40, reps: 6, prefillRef: { kg: 40, unit: 'kg' }, draftAuto: true, touched: { reps: true } }] }), benchSet('s1', 60, 6, { toFailure: true })], { altGroup: 'g1', bodyPart: 'subChest', tags: ['tagBarbell'], prefillFrom: '2026-11-01', prefillIds: ['z'], instanceConfig: { bodyweightMode: 'none' } }),
+      benchCard('a', '卧推', [benchSet('s0', 60, 8, { ...marks, plateUnit: 'kg', subSets: [{ id: 'x', weight: 40, reps: 6, prefillRef: { kg: 40, unit: 'kg' }, draftAuto: true, touched: { reps: true } }] }), benchSet('s1', 60, 6)], { altGroup: 'g1', bodyPart: 'subChest', tags: ['tagBarbell'], prefillFrom: '2026-11-01', prefillIds: ['z'], instanceConfig: { bodyweightMode: 'none' } }),
       benchCard('b', '绕环', [benchSet('t0', 0, 10)], { warm: true, variantId: 'v1', variantName: '左' }),
     ],
     null,
   );
   assert.deepEqual(row.sets, [
     { id: 'p0', weight: 60, reps: 8, plateUnit: 'kg', subSets: [{ id: 'p0_sub0', weight: 40, reps: 6 }] },
-    // 力竭是当日的事实，不是排出来的目标：不进计划（和底稿不抄力竭同一个口径）
     { id: 'p1', weight: 60, reps: 6 },
   ]);
   assert.deepEqual([row.variantId, row.altGroup, row.bodyPart, row.tags, row.instanceConfig], ['', 'g1', 'subChest', ['tagBarbell'], { bodyweightMode: 'none' }]);

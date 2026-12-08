@@ -110,7 +110,7 @@ interface ExerciseCardProps {
   selectedSetId?: string | null;
   /** 点组号（选中 / 做完 / 退回由工作台判） */
   onNumTap?: (setId: string) => void;
-  /** 排计划：卡头不写几点做的、做完几组和容量（都还没发生），只写排了几组；组行不给力竭键 */
+  /** 排计划：卡头不写几点做的、做完几组和容量（都还没发生），只写排了几组 */
   plan?: boolean;
   /** 带正负的负荷（变体第二层）：这张卡按「辅助负、自重 0、负重正」记 */
   signed?: boolean;
@@ -139,9 +139,18 @@ interface ExerciseCardProps {
    * 不传或只有一段＝整张卡照常画。
    */
   segs?: { idxs: number[]; slot: HTMLElement | null }[];
-  /** 组合里的组可以长按行尾拖动改先后：正按着的是哪一组（进度线画在它的行尾）；done＝能拖的是练过的组（编辑练完的训练），否则是没练的 */
+  /** 组行的把手「≡」长按拖动改先后：正按着的是哪一组（进度线画在它的把手上）；done＝能拖的是练过的组（编辑练完的训练），否则是没练的 */
   rowDrag?: { pressingSetId: string | null; drawMs: number; done: boolean };
+  /** 动作组合的成员：字母和第几种成员色（workbench.memberMark）。卡头、各续段头是字母块，组区左缘一条同色竖带 */
+  member?: { letter: string; slot: number };
 }
+
+/** 组合成员的字母块（颜色由 data-member-slot 取 index.css 的 --member-N） */
+export const MemberChip: React.FC<{ letter: string; slot: number }> = ({ letter, slot }) => (
+  <span className="member-chip" data-member-slot={slot} data-testid="member-chip">
+    {letter}
+  </span>
+);
 
 /**
  * 卡片 ⋯ 菜单的 ref：一挂上就把整张菜单卷到吸顶页头和底栏之间。菜单往下展开，卡在屏幕下半截时后几项会落到底栏后面
@@ -201,6 +210,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   dragHandle,
   segs,
   rowDrag,
+  member,
 }: ExerciseCardProps) {
   const isCn = lang === Language.CN;
   const exerciseName = resolveName(exercise.name);
@@ -378,7 +388,9 @@ export const ExerciseCard = React.memo(function ExerciseCard({
     <div
       className="ledger-paper"
       data-ledger-paper={exercise.id}
-      data-ex-name={exerciseName}
+      // 休息书签的标签从这里取名字：组合里带上字母，和卡头对得上
+      data-ex-name={member ? `${member.letter} · ${exerciseName}` : exerciseName}
+      data-member-slot={member?.slot}
     >
       {pointerGap === 0 && onMovePointer && (!idxs || idxs.includes(0) || !exercise.sets.length) && <RestBookmark lang={lang} onMove={onMovePointer} />}
       {exercise.sets.map((set, setIdx) =>
@@ -399,7 +411,6 @@ export const ExerciseCard = React.memo(function ExerciseCard({
             // 书签落在第 k 条缝 → 它正下方那一行是第 k 组（下标 k）
             selected={selectedSetId === String(set.id)}
             onNumTap={onNumTap ? () => onNumTap(String(set.id)) : undefined}
-            noFailure={plan}
             signed={signed ? { sign: s => carrySign(exercise, s) } : undefined}
             onDurationClick={() => handleDurationClick(setIdx)}
             loadKind={loadKind}
@@ -470,6 +481,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
         )}
         <div className="flex items-baseline gap-3">
           <h3 className="title-face text-xl text-primary leading-tight flex-1 min-w-0 break-words">
+            {member && <MemberChip {...member} />}
             {exerciseName}
           </h3>
 
@@ -661,7 +673,8 @@ export const ExerciseCard = React.memo(function ExerciseCard({
             </button>
           )}
           <span className="ml-auto font-mono text-label text-tertiary tabular-nums whitespace-nowrap">
-            {isCn ? `第${cardNo ?? exIdx + 1}个` : `#${cardNo ?? exIdx + 1}`} ·{' '}
+            {/* 组合里的卡头有字母块，不再写「第 N 个」 */}
+            {!member && <>{isCn ? `第${cardNo ?? exIdx + 1}个` : `#${cardNo ?? exIdx + 1}`} · </>}
             <span className="text-primary font-semibold">{plan ? plannedCount : realSetCount}</span>
             {!plan && ghostSetCount > 0 && <span className="text-tertiary">/{plannedCount}</span>}
             {/* 有分母时按分母定单复数（"1/4 sets"），没分母时还按原来的分子 */}
@@ -754,9 +767,8 @@ export const ExerciseCard = React.memo(function ExerciseCard({
             </span>
           );
         })}
-        {/* 力竭列的表头。给它一个列名而不是留空——这一列是全行唯一
-            没有数字、也没有图标语义的控件，不写字就没人知道那个「竭」能点。 */}
-        <span className="text-center">{plan ? '' : isCn ? '竭' : 'F'}</span>
+        {/* 把手列、删组列没有列名 */}
+        <span />
         <span />
       </div>
 
@@ -783,6 +795,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
           createPortal(
             <div className="ui-card p-0 overflow-visible" style={{ ['--cols' as string]: cols }} data-testid="card-tail">
               <p className="px-3 pt-2.5 pb-1 text-label text-tertiary">
+                {member && <MemberChip {...member} />}
                 {variantName && <span className="variant-tag">{variantName}</span>}
                 <span className="font-semibold text-primary">{exerciseName}</span> · {isCn ? '接着做' : 'continued'}
               </p>

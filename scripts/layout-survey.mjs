@@ -31,7 +31,7 @@ const finished = (n, title, exercises) => ({
 const workouts = [];
 for (let i = 1; i <= 10; i++) {
   workouts.push(finished(i * 3, i % 2 ? '胸 + 三头' : '背 + 二头', i % 2 ? [
-    ex('杠铃平板卧推', 'subChest', [S(100 + i, 8), S(102.5, 6, { toFailure: true }), S(97.5, 8, { subSets: [{ id: `sb${i}`, weight: 80, reps: 10 }] })]),
+    ex('杠铃平板卧推', 'subChest', [S(100 + i, 8), S(102.5, 6), S(97.5, 8, { subSets: [{ id: `sb${i}`, weight: 80, reps: 10 }] })]),
     ex('哑铃上斜卧推', 'subChest', [S(32.5, 10), S(32.5, 9)]),
     ex('肱三头肌下压', 'subArms', [S(40, 12), S(42.5, 10)]),
     ex('跑步机', 'subLegs', [{ id: `s${++sid}`, weight: 0, reps: 0, distance: 5.2, duration: 1860, speed: 10.1 }], 'CARDIO'),
@@ -45,7 +45,7 @@ for (let i = 1; i <= 10; i++) {
 const today = {
   id: 'w_fix_today', userId: 'u_solo', date: day(0, 0), startTime: new Date(Date.now() - 50 * 60000).toISOString(),
   title: '胸 + 三头', exercises: [
-    ex('杠铃平板卧推', 'subChest', [S(140, 5), S(142.5, 3, { toFailure: true }), S(137.5, 5, { subSets: [{ id: 'sbt1', weight: 115, reps: 8 }, { id: 'sbt2', weight: 92.5, reps: 10 }] }), S(140, 5, { ghost: true })]),
+    ex('杠铃平板卧推', 'subChest', [S(140, 5), S(142.5, 3), S(137.5, 5, { subSets: [{ id: 'sbt1', weight: 115, reps: 8 }, { id: 'sbt2', weight: 92.5, reps: 10 }] }), S(140, 5, { ghost: true })]),
     ex('坐姿器械单臂高位下拉（窄握对握）', 'subBack', [S(45.36, 12), S(47.5, 10)]),
     ex('跑步机', 'subLegs', [{ id: 'ct1', weight: 0, reps: 0, distance: 12.35, duration: 4523, speed: 11.8 }], 'CARDIO'),
     ex('四指标测试动作', 'subLegs', [{ id: 'ct2', weight: 182.5, reps: 12, distance: 1.25, duration: 95 }]),

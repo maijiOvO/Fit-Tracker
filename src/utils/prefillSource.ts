@@ -80,7 +80,7 @@ export function sourceCards(hit: LastHit, k: number, n: number): Exercise[] {
 }
 
 /**
- * 这张卡是不是「全是没动过的底稿」：都是待做、一格都没改过（含速度 / 自定义项、点了力竭，见 setValues.setActedOn）、不是从计划来的。
+ * 这张卡是不是「全是没动过的底稿」：都是待做、一格都没改过（含速度 / 自定义项，见 setValues.setActedOn）、不是从计划来的。
  * 换馆时只有这种卡按新馆重新挑底稿来源（有做完 / 改过的组的卡只重新取整，同换做法的口径）。
  */
 export function isPristineDraftCard(sets: SetLog[] | undefined): boolean {

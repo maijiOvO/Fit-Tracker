@@ -528,12 +528,12 @@ t('入册口径（2026-11 用户定）：有数的组都入册，不论点没点
   assert.ok(rec[0].sets.every(x => !x.ghost && x.seq === undefined && x.touched === undefined));
 });
 
-t('入册口径认速度和自定义记录项（上架审查 C21）：只记速度 / RPE / 坡度的组也入册；seq、want、added、只点了竭都不算数', () => {
+t('入册口径认速度和自定义记录项（上架审查 C21）：只记速度 / RPE / 坡度的组也入册；seq、want、added 都不算数', () => {
   const s = patch => ({ id: 'x', weight: 0, reps: 0, ...patch });
   assert.equal(W.willRecord(s({ speed: 9.5 })), true, 'speed only');
   assert.equal(W.willRecord(s({ custom_高度: 55 })), true, 'custom only');
   assert.equal(W.willRecord(s({ custom_角度: -15 })), true, 'custom may be negative');
-  assert.equal(W.willRecord(s({ ghost: true, seq: 1795505657792, want: 60, added: true, toFailure: true })), false, 'non-value fields');
+  assert.equal(W.willRecord(s({ ghost: true, seq: 1795505657792, want: 60, added: true })), false, 'non-value fields');
   const run = { id: 'T', name: '跑步机', sets: [{ id: 'T1', weight: 0, reps: 0, speed: 10, ghost: false, seq: 3 }, { id: 'T2', weight: 0, reps: 0, speed: 11, ghost: true, touched: { speed: true } }] };
   const rec = W.recordedExercises([run, ex('B', [[100, 5]])]);
   assert.deepEqual(rec.map(e => e.id), ['T', 'B'], '跑步机整个动作不能被丢');
@@ -548,17 +548,16 @@ t('换做法重铺底稿（上架审查 C43）：卡上有做完 / 改过的行�
   assert.deepEqual(W.refillDraft([done('a'), done('b')], f(4)).map(x => x.id), ['a', 'b']);
   assert.deepEqual(W.refillDraft([draft('a'), draft('b')], f(4)).map(x => x.id), ['f0', 'f1', 'f2', 'f3']);
   assert.deepEqual(W.refillDraft([done('a'), draft('b')], f(3)).map(x => x.id), ['a', 'f1']);
-  assert.deepEqual(W.refillDraft([{ ...draft('a'), toFailure: true }, draft('b')], f(2)).map(x => x.id), ['a', 'f1'], '只点了竭也算动过');
   assert.deepEqual(W.refillDraft([{ ...draft('a'), touched: { custom_RPE: true } }, draft('b')], f(2)).map(x => x.id), ['a', 'f1'], '只改了自定义项也算动过');
 });
 
 t('底稿 / 添加组只抄开着的记录项（上架审查 gap-2#2、gap-5#1 #2）：关掉的次数、重量不再藏在组里入册；速度和自定义项照抄；改速度记进 touched', () => {
-  const last = { id: 'L', weight: 40, reps: 10, duration: 1800, distance: 5, distanceUnit: 'km', speed: 12, custom_坡度: 3, toFailure: true, seq: 9, touched: { reps: true } };
+  const last = { id: 'L', weight: 40, reps: 10, duration: 1800, distance: 5, distanceUnit: 'km', speed: 12, custom_坡度: 3, seq: 9, touched: { reps: true } };
   const cardio = W.V.copyValues(last, ['duration', 'distance', 'speed', 'custom_坡度']);
   assert.deepEqual(cardio, { weight: 0, reps: 0, duration: 1800, distance: 5, distanceUnit: 'km', speed: 12, custom_坡度: 3 });
   assert.deepEqual(W.V.copyValues(last, ['weight', 'reps']), { weight: 40, reps: 10 });
   const ghosts = W.V.toGhostSets([last, { id: 'g', weight: 1, reps: 1, ghost: true }], 'p', ['reps'], false);
-  assert.deepEqual(ghosts, [{ id: 'p_0', weight: 0, reps: 10, ghost: true }], '底稿只抄开着的、先滤掉 ghost、力竭不继承');
+  assert.deepEqual(ghosts, [{ id: 'p_0', weight: 0, reps: 10, ghost: true }], '底稿只抄开着的、先滤掉 ghost');
   assert.deepEqual(W.SW.markTouched({ id: 's', weight: 0, reps: 0, ghost: true }, { speed: 11 }).touched, { speed: true });
   assert.deepEqual(W.SW.markTouched({ id: 's', weight: 0, reps: 0, ghost: true }, { custom_RPE: 8 }).touched, { custom_RPE: true });
 });
@@ -1233,6 +1232,22 @@ t('编辑练完的训练：组合里练过的组也能排成轮换 / 逐个、�
   exs = W.arrangeGroup(exs, gid, false, true);
   assert.equal(lineOf(exs), 'A3 A1 A2 B1 B2');
   assert.ok(exs.every(e => e.sets.every(x => x.seq === undefined)));
+});
+
+t('单个动作的卡里拖一组：进行中只排没练的那几组，编辑练完的训练排练过的；数跟着组走，另一截和别的卡不动', () => {
+  // 防的错：from / to 按整张卡的下标算，拖的不是手指按的那一组；拖动把指针以上练过的组卷进去（书签跟着乱）
+  let exs = [ex('S', [[1, 1], [2, 2], [3, 3], [4, 4]]), ex('T', [[9, 9]])];
+  exs = tap(exs, 'S1').exs;
+  assert.equal(read(exs), 'S1[D] | S2[p] S3[p] S4[p] T1[p]');
+  const moved = W.moveSetRow(exs, 'S', 2, 0); // 没练的第 3 个（S4）拖到没练的最前
+  assert.equal(read(moved), 'S1[D] | S4[p] S2[p] S3[p] T1[p]');
+  assert.equal(moved[0].sets[1].weight, 4);
+  assert.equal(moved[1], exs[1]);
+  assert.equal(W.moveSetRow(exs, 'S', 0, 3), exs, '落点不在这一截：原样');
+  assert.equal(W.moveSetRow(exs, 'S', 0, 1, true), exs, '进行中练过的只有一组，没处可拖');
+  const done = exs.map(e => ({ ...e, sets: e.sets.map(x => ({ ...x, ghost: false })) }));
+  assert.deepEqual(W.moveSetRow(done, 'S', 0, 3, true)[0].sets.map(x => x.id), ['S2', 'S3', 'S4', 'S1']);
+  assert.equal(W.moveSetRow(done, 'S', 0, 3), done, '不带 done 不排练过的组');
 });
 
 t('动作组合成员上限：合完超过 COMBO_MAX 的并组 / 拖进 / 新建进组都原样返回，恰好满员的照做', () => {

@@ -268,7 +268,9 @@ function normalizeSnapshot(s: Obj): { snapshot: FitlogRemoteSnapshot; skipped: n
   const objs = (v: unknown): Obj[] => asArray<unknown>(v).filter(isObj);
 
   const fixSet = (set: Obj, id: string): Obj => {
-    const out = fixNums({ ...set, id: typeof set.id === 'string' && set.id ? set.id : id }, ['weight', 'reps']);
+    const out: Obj = fixNums({ ...set, id: typeof set.id === 'string' && set.id ? set.id : id }, ['weight', 'reps']);
+    // 力竭标记 2026-12-08 起不记：旧备份里的进门就丢
+    delete out.toFailure;
     if ('subSets' in out) {
       if (Array.isArray(out.subSets)) {
         const raw: unknown[] = out.subSets;

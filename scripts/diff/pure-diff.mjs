@@ -158,7 +158,7 @@ function genSet(i, opts = {}) {
     plateUnit: maybe(0.5, pick(UNITS)), ghost: maybe(opts.ghostP ?? 0.2, true), seq: maybe(0.3, FIXED_NOW - i * 1000),
     bodyweightMode: maybe(0.2, pick(['normal', 'weighted', 'assisted'])), duration: maybe(0.15, pick([30, 60, 90])),
     prefillRef: maybe(0.2, { kg: w, unit: pick(UNITS), plan: maybe(0.3, true) }), draftAuto: maybe(0.2, true),
-    toFailure: maybe(0.1, true), touched: maybe(0.2, { weight: true }),
+    touched: maybe(0.2, { weight: true }),
     subSets: maybe(0.2, [strip({ id: `s${i}_d1`, weight: Math.max(0, w - 10), reps: 8, ghost: maybe(0.3, true) })]),
   });
 }

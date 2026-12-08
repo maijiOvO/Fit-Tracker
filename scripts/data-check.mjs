@@ -1897,7 +1897,7 @@ await t('CSV 导出：公式符号开头的文字加单引号、数值不加；�
   const assisted = lines[2].split(',');
   assert.deepEqual([assisted[11], assisted[13]], ['-20', '-20']);
   const de = D.buildWorkoutsCsv([w], { ...h, decimalComma: true }).text.replace(/^﻿/, '').trim().split('\r\n');
-  assert.equal(de[0].split(';').length, 20);
+  assert.equal(de[0].split(';').length, 19);
   const deRow = de[1].split(';');
   assert.deepEqual([deRow[11], deRow[13]], ['22,5', '22,5']);
   assert.ok(de[1].endsWith(`"'- 左肩不舒服; 下次轻点"`));

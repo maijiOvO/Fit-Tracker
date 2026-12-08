@@ -204,7 +204,6 @@ PrefsSheet「数据」组是一列行，按钮都在二级页里（demo：`docs/
 | 单位 | kg | |
 | 重量(kg) | 100 | 统一换算成 kg，方便直接算 |
 | 次数 | 5 | |
-| 力竭 | 是 | |
 | 时长(秒) | | 有氧 / 计时组 |
 | 距离 | | |
 | 距离单位 | | |
@@ -226,7 +225,7 @@ PrefsSheet「数据」组是一列行，按钮都在二级页里（demo：`docs/
 | 一场训练（Strong 按 `Date`，Hevy 按 `title + start_time`） | 一条 `WorkoutSession`，`date` / `startTime` / `endTime`（Strong 用 Duration 推算）、`title`、`notes` |
 | 动作名 | 先按英文名 / 曾用名对内置动作，中文、俄文、日文等非拉丁文字按原文比对；括号里的器材和对上的动作不同时，记到同器材的做法上（「Calf Raise (Machine)」→ 提踵 · 固定器械）。没有这个做法、或名字里只剩器材词，就**新建自定义动作**。导错的可以事后用现有的「并入另一个动作」合过去 |
 | 正式组 | `SetLog`：`weight` 换算成 kg 存，`plateUnit` 记来源单位 |
-| 力竭组（Strong `F` / Hevy `failure`） | 正式组 + `toFailure: true` |
+| 力竭组（Strong `F` / Hevy `failure`） | 当正式组（fitlog 不记力竭） |
 | 递减组（Strong `D` / Hevy `dropset`） | 挂到前一个正式组的 `subSets` |
 | 热身组（`W` / `warmup`） | **默认不导入**；确认页勾选「热身组也导入（N 组）」后，导进同一场、同一动作的一张热身卡（`Exercise.warm: true`：整张卡标热身，不进纪录 / 最佳 / 容量），不混进正式卡 |
 | `Seconds` / `duration_seconds`、`Distance` | `duration`、`distance` / `distanceUnit` |

@@ -22,11 +22,26 @@ export const isTouchKey = (k: string): boolean => isValueKey(k) || COMPANIONS.ha
 const anyTouched = (t: Record<string, boolean | undefined> | undefined) => Object.values(t ?? {}).some(Boolean);
 
 /**
- * 这一行亲手动过：改过某一格（touched）、点了力竭、或某个递减档改过。
- * 力竭直接读字段、不进 touched：取消竭以后这行自动回到「没动过」。
+ * 这一行亲手动过：改过某一格（touched），或某个递减档改过。
  */
 export function rowEdited(s: SetLog): boolean {
-  return anyTouched(s.touched) || !!s.toFailure || (s.subSets ?? []).some(sub => anyTouched(sub.touched));
+  return anyTouched(s.touched) || (s.subSets ?? []).some(sub => anyTouched(sub.touched));
+}
+
+/**
+ * 旧记录进门时丢掉力竭标记（组上的 toFailure，2026-12-08 起不记）：本机库启动时（fitlogRemote.migrateLocalData）、
+ * 远端和备份合并（mergeLocalWithRemote）各过一遍；备份文件在 fitlogBackup.normalizeSnapshot 里删。没有这个键的回原对象。
+ */
+export function dropFailureMark<W extends { exercises?: { sets?: SetLog[] }[] }>(w: W): W {
+  const marked = (s: unknown) => !!s && typeof s === 'object' && 'toFailure' in s;
+  const hit = (ex: { sets?: SetLog[] } | null | undefined) => Array.isArray(ex?.sets) && ex.sets.some(marked);
+  if (!Array.isArray(w?.exercises) || !w.exercises.some(hit)) return w;
+  return {
+    ...w,
+    exercises: w.exercises.map(ex =>
+      hit(ex) ? { ...ex, sets: ex.sets!.map(s => (marked(s) ? (({ toFailure: _f, ...rest }) => rest as SetLog)(s as SetLog & { toFailure?: unknown }) : s)) } : ex,
+    ),
+  };
 }
 
 /** 这一组「做完或改过」：描实了（不是底稿），或底稿上亲手动过。换做法 / 换馆重铺时保留它、开练时刻在第一次有它时重打 */
@@ -41,7 +56,7 @@ export function setHasValue(s: SetLog): boolean {
 
 /**
  * 抄一组的值（底稿、添加组共用）：只抄开着的记录项。重量连带正负号和片子单位，次数照抄；这两项没开就写 0。
- * 其余开着的项有值才抄。力竭、touched、seq、want、prefillRef、added 一律不抄（力竭是当日事实，不继承）。
+ * 其余开着的项有值才抄。touched、seq、want、prefillRef、added 一律不抄。
  */
 export function copyValues(s: SetLog, metrics: string[]): Partial<SetLog> & { weight: number; reps: number } {
   const on = new Set(metrics);

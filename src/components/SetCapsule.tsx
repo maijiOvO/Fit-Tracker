@@ -106,8 +106,6 @@ interface SetCapsuleProps {
   unit: string;
   lang: Language;
   readOnly?: boolean;
-  /** 排计划：不给力竭键（力竭是当日的事实，不进计划，utils/planBench） */
-  noFailure?: boolean;
   onUpdate: (updates: Partial<SetLog>) => void;
   onRemove: () => void;
   onDurationClick?: () => void;
@@ -116,7 +114,7 @@ interface SetCapsuleProps {
    * 只有点过的那组实心，没点过时谁都不实心（审查 A5）。
    */
   selected?: boolean;
-  /** 动作组合里能改先后的组：长按「竭」键拖动改先后（手势在 NewWorkoutTab，这里只给把手打标记、画长按进度线） */
+  /** 能改先后的组：长按把手「≡」拖动改先后（手势在 NewWorkoutTab，这里只画把手、打标记、画长按进度线）；不传就不画把手 */
   drag?: { pressing: boolean; drawMs: number };
   /**
    * 点组号交给工作台（选中 + 挪指针，由 workbench 判）。只读历史视图不传。
@@ -177,7 +175,6 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   unit: shownUnit,
   lang,
   readOnly = false,
-  noFailure = false,
   onUpdate,
   onRemove,
   onDurationClick,
@@ -330,7 +327,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
    * 加一档子组（组型：递减 / 递增，变体第三层）。
    * 上次练过、带着子组的组，底稿里已经原样抄来了（toGhostSets），不经过这里。
    * 这里只管手动加一档：从【上一行】（最后一档，没有就是母组）走一档（算法在 setStep.nextDropShown，
-   * 底栏上方操作条的「递减」键同一份）。次数跟上一行一致：递减组多半做到力竭，具体数只能现填。
+   * 底栏上方操作条的「递减」键同一份）。次数跟上一行一致，具体数现填。
    */
   const handleAddSubSet = (dir: -1 | 1 = -1) => {
     const prev = subSets.length > 0 ? subSets[subSets.length - 1] : set;
@@ -669,48 +666,19 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
           );
         })}
 
-        {/* 力竭：可见开关，不做隐藏手势。只标力竭，不顺带算做完（2026-10 指针：做完只看指针）。
-            再点一次取消。§5.7 两档触感：标记＝确认感，取消＝点击感。
-            字形用正文字体（原来的印章体子集里没有「竭」，印章体已于 2026-10-22 退役），
-            而且印章字体留给印章本身，别稀释掉 PR 那一处仪式。 */}
-        {noFailure ? (
-          <span />
-        ) : !readOnly ? (
-          <button
-            type="button"
-            // 短按照常标力竭；按满抬起是拖动，松手带出的那次 click 由 useCardReorder 吞掉（data-reorder-ok）。
-            // 把手不放在删除键上：按得不够久就成了删除（2026-12-08）
-            {...(drag ? { 'data-reorder-ok': '', 'data-row-drag': '' } : {})}
-            onClick={() => {
-              const next = !set.toFailure;
-              haptic(next ? H.longpress : H.tap);
-              onUpdate({ toFailure: next });
-            }}
-            aria-pressed={!!set.toFailure}
-            aria-label={
-              set.toFailure
-                ? isCn ? '取消力竭标记' : 'Clear failure mark'
-                : isCn ? '标记这一组做到力竭' : 'Mark set to failure'
-            }
-            className={`relative w-9 h-11 justify-self-center flex items-center justify-center
-              font-display font-semibold leading-none transition-ui active:scale-press-sm
-              text-lg`}
-          >
-            {/* 标了力竭＝墨底反白的小方块：换装后强调色是墨，单靠颜色已经和数字分不开（2026-10-18 审查）。
-                没标＝同尺寸的空心框 + 实色三级字：开关两态靠「实心 / 空心」区分。
-                以前没标时是 tertiary/35，对比度约 1.6:1，健身房里看不见这一列能点（2026-10-22 界面审查 P0）。 */}
-            <span className={`w-7 h-7 flex items-center justify-center rounded-chip ${set.toFailure ? 'bg-accent text-on-accent' : 'border border-divider text-tertiary'}`}>
-              {isCn ? '竭' : 'F'}
-            </span>
-            {drag && <LongPressAffordance active={drag.pressing} label={isCn ? '拖动' : 'Move'} drawMs={drag.drawMs} />}
-          </button>
-        ) : set.toFailure ? (
+        {/* 把手：长按拖动改这一组的先后，短按什么都不发生（不是按钮，没有 click 可吞）。
+            不放在删除键上：按得不够久就成了删除（2026-12-08）。三条横线是画的，不占字体子集。 */}
+        {drag ? (
           <span
-            className="w-9 justify-self-center flex items-center justify-center
-              font-display font-semibold text-lg leading-none"
-            title={isCn ? '做到力竭' : 'To failure'}
+            data-row-drag=""
+            role="img"
+            aria-label={isCn ? '按住拖动，改这一组的先后' : 'Hold and drag to reorder'}
+            className="relative w-9 h-11 justify-self-center flex items-center justify-center text-tertiary"
           >
-            <span className="w-7 h-7 flex items-center justify-center rounded-chip bg-accent text-on-accent">{isCn ? '竭' : 'F'}</span>
+            <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
+              <path d="M1 1.5h14M1 6h14M1 10.5h14" />
+            </svg>
+            <LongPressAffordance active={drag.pressing} label={isCn ? '拖动' : 'Move'} drawMs={drag.drawMs} />
           </span>
         ) : (
           <span />
@@ -991,8 +959,7 @@ const SubSetRow: React.FC<SubSetRowProps> = ({
         );
       })}
 
-      {/* 力竭列的占位：子组按定义多半就是做到力竭的，逐档再标一遍只是噪音。
-          力竭挂在母组上。这里必须留一个格，否则子组行会比父行少一列、整排错位。 */}
+      {/* 把手列的占位：递减档跟着母组走，自己不能拖。这里必须留一个格，否则子组行会比父行少一列、整排错位。 */}
       <span />
 
       {readOnly ? (

@@ -57,8 +57,8 @@ function localTime(iso: string | undefined): string {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const CSV_HEADERS = {
-  cn: ['日期', '开始时间', '训练时长(分)', '训练', '场地', '动作', '做法', '部位', '细分', '组序', '类型', '重量', '单位', '重量(kg)', '次数', '力竭', '时长(秒)', '距离', '距离单位', '训练备注'],
-  en: ['Date', 'Start Time', 'Workout Duration (min)', 'Workout', 'Gym', 'Exercise', 'Variant', 'Body Part', 'Region', 'Set', 'Type', 'Weight', 'Unit', 'Weight (kg)', 'Reps', 'To Failure', 'Duration (s)', 'Distance', 'Distance Unit', 'Workout Notes'],
+  cn: ['日期', '开始时间', '训练时长(分)', '训练', '场地', '动作', '做法', '部位', '细分', '组序', '类型', '重量', '单位', '重量(kg)', '次数', '时长(秒)', '距离', '距离单位', '训练备注'],
+  en: ['Date', 'Start Time', 'Workout Duration (min)', 'Workout', 'Gym', 'Exercise', 'Variant', 'Body Part', 'Region', 'Set', 'Type', 'Weight', 'Unit', 'Weight (kg)', 'Reps', 'Duration (s)', 'Distance', 'Distance Unit', 'Workout Notes'],
 };
 
 /** 返回整份 CSV 文本（含 BOM）和行数（不含表头） */
@@ -115,7 +115,6 @@ function row(
     hasLoad ? (unit === 'lbs' ? 'lb' : 'kg') : '',
     hasLoad ? round2(kg) : '',
     s.reps ?? '',
-    full.toFailure ? (h.isCn ? '是' : 'yes') : '',
     full.duration ?? '',
     full.distance ?? '',
     full.distance != null ? full.distanceUnit ?? 'km' : '',

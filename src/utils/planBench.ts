@@ -134,9 +134,9 @@ export const planBenchKey = (w: WorkoutSession): string => {
   return JSON.stringify([w.title ?? '', w.date, w.notes ?? '', (w.exercises ?? []).map(ex => [ex.name, ex.variantId ?? '', groupNo(ex.altGroup), ex.altName ?? '', !!ex.warm, cardKey(ex)])]);
 };
 
-/** 工作台上的一组 → 计划里存的样子：只留值。力竭是当日的事实，不进计划（底稿不抄力竭是同一个口径，setValues.copyValues） */
+/** 工作台上的一组 → 计划里存的样子：只留值 */
 function planSet(s: SetLog, j: number): SetLog {
-  const { ghost: _g, fromGhost: _fg, touched: _t, toFailure: _tf, subSets, ...rest } = stripWorkbenchSet(s);
+  const { ghost: _g, fromGhost: _fg, touched: _t, subSets, ...rest } = stripWorkbenchSet(s);
   const id = `p${j}`;
   return {
     ...rest,

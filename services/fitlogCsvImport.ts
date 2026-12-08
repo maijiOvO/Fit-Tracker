@@ -6,7 +6,7 @@
  * Strong：安卓版用 `;` 分隔、iOS 版用 `,`。
  *   Date; Workout Name; Duration; Exercise Name; Set Order; Weight; Reps; Distance; Seconds; Notes; Workout Notes; RPE
  *   变体：Duration (sec) / Weight (kg) / Distance (m) / Distance (meters)；有的版本多 Weight Unit / Distance Unit 列。
- *   Set Order：数字 = 正式组，W 热身，F 力竭，D 递减；Rest Timer / Note 行不是组。
+ *   Set Order：数字 = 正式组，W 热身，D 递减，F 力竭（fitlog 不记力竭，当正式组）；Rest Timer / Note 行不是组。
  *   **只有表头是裸的 Weight、又没有 Weight Unit 列时不知道单位** —— 这正是要按动作问用户的情形。
  *   Hevy 把这种文件一律当 kg 导，lb 用户的记录就全错了；做对本身就是卖点。
  *
@@ -301,7 +301,7 @@ function readNum(v: string | undefined, ctx: NumCtx): number | null {
 
 // ============ 中间结构 ============
 
-export type DraftSetType = 'normal' | 'warmup' | 'failure' | 'drop';
+export type DraftSetType = 'normal' | 'warmup' | 'drop';
 
 export interface DraftSet {
   type: DraftSetType;
@@ -580,7 +580,7 @@ function parseStrong(raw: string[], rows: string[][], delimiter: string): Parsed
       byKey.set(key, w);
     }
     const ex = exerciseIn(w, exName, null);
-    const type: DraftSetType = /^w$/i.test(order) ? 'warmup' : /^f$/i.test(order) ? 'failure' : /^d$/i.test(order) ? 'drop' : 'normal';
+    const type: DraftSetType = /^w$/i.test(order) ? 'warmup' : /^d$/i.test(order) ? 'drop' : 'normal';
     let distKm = iDist >= 0 ? readNum(r[iDist], ctx) : null;
     if (distKm != null) {
       // 行上的 Distance Unit 优先，再看表头括号，都没有按 Strong 的默认（米）
@@ -670,7 +670,7 @@ function parseHevy(raw: string[], rows: string[][], delimiter: string): Parsed {
     const ex = exerciseIn(w, exName, (r[iSuperset] ?? '').trim() || null);
     const exNote = (r[iExNotes] ?? '').trim();
     if (exNote && !ex.notes.includes(exNote)) ex.notes.push(exNote);
-    const type: DraftSetType = t === 'warmup' ? 'warmup' : t === 'failure' ? 'failure' : t === 'dropset' ? 'drop' : 'normal';
+    const type: DraftSetType = t === 'warmup' ? 'warmup' : t === 'dropset' ? 'drop' : 'normal';
     const km = iKm >= 0 ? readNum(r[iKm], ctx) : null;
     const mi = iMi >= 0 ? readNum(r[iMi], ctx) : null;
     ex.sets.push({
@@ -1044,7 +1044,6 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
         const set: SetLog = { id, weight: kg, reps };
         if (kg > 0) set.plateUnit = unit; // 有氧 / 自重组没有片子可言
         if (raw < 0) set.bodyweightMode = 'assisted';
-        if (s.type === 'failure') set.toFailure = true;
         if (s.seconds) set.duration = s.seconds;
         if (s.distanceKm) {
           set.distance = Math.round(s.distanceKm * 1000) / 1000;

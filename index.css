@@ -105,12 +105,37 @@
   --text-secondary: #43474E;
   --text-tertiary: #626872;
 
+  /* 五套强调色的实色和压在它上面的字色，只在这里写值：--accent / --text-on-accent 和组合成员色（--member-N）都引用它们 */
+  --hue-teal: #12B39A;
+  --hue-teal-on: #04211C;
+  --hue-rose: #E11D5C;
+  --hue-rose-on: #FFFFFF;
+  --hue-violet: #7C3AED;
+  --hue-violet-on: #FFFFFF;
+  --hue-orange: #F97316;
+  --hue-orange-on: #1F1205;
+  --hue-sky: #0EA5E9;
+  --hue-sky-on: #03202E;
+
   /* 青（默认） */
-  --accent: #12B39A;
+  --accent: var(--hue-teal);
   --accent-soft: #DCF4EF;
   --accent-ink: #0E9A84;     /* 按压态 */
   --accent-text: #097464;
-  --text-on-accent: #04211C;
+  --text-on-accent: var(--hue-teal-on);
+
+  /* 动作组合的成员色：第 1 个成员是当前强调色，后面按 青 → 紫 → 橙 → 浅蓝 → 玫红 的圈轮下去
+     （青和浅蓝、橙和玫红两对相近的不挨着）。超过五个成员循环，分清谁是谁靠字母（workbench.memberMark） */
+  --member-1: var(--hue-teal);
+  --member-1-on: var(--hue-teal-on);
+  --member-2: var(--hue-violet);
+  --member-2-on: var(--hue-violet-on);
+  --member-3: var(--hue-orange);
+  --member-3-on: var(--hue-orange-on);
+  --member-4: var(--hue-sky);
+  --member-4-on: var(--hue-sky-on);
+  --member-5: var(--hue-rose);
+  --member-5-on: var(--hue-rose-on);
 
   /* 分段切换的选中滑块：靠「凸起」区分，不靠强调色（淡色块叠在灰槽上发脏） */
   --seg-pill: #FFFFFF;
@@ -186,33 +211,73 @@
 
 /* 浅色 · 其余几套强调色（青是默认，写在上面 :root 里） */
 :root[data-accent='rose'] {
-  --accent: #E11D5C;
+  --member-1: var(--hue-rose);
+  --member-1-on: var(--hue-rose-on);
+  --member-2: var(--hue-teal);
+  --member-2-on: var(--hue-teal-on);
+  --member-3: var(--hue-violet);
+  --member-3-on: var(--hue-violet-on);
+  --member-4: var(--hue-orange);
+  --member-4-on: var(--hue-orange-on);
+  --member-5: var(--hue-sky);
+  --member-5-on: var(--hue-sky-on);
+  --accent: var(--hue-rose);
   --accent-soft: #FCE4EC;
   --accent-ink: #C2154D;
   --accent-text: #C4134C;
-  --text-on-accent: #FFFFFF;
+  --text-on-accent: var(--hue-rose-on);
 }
 :root[data-accent='violet'] {
-  --accent: #7C3AED;
+  --member-1: var(--hue-violet);
+  --member-1-on: var(--hue-violet-on);
+  --member-2: var(--hue-orange);
+  --member-2-on: var(--hue-orange-on);
+  --member-3: var(--hue-sky);
+  --member-3-on: var(--hue-sky-on);
+  --member-4: var(--hue-rose);
+  --member-4-on: var(--hue-rose-on);
+  --member-5: var(--hue-teal);
+  --member-5-on: var(--hue-teal-on);
+  --accent: var(--hue-violet);
   --accent-soft: #EDE5FD;
   --accent-ink: #6D28D9;
   --accent-text: #6D28D9;
-  --text-on-accent: #FFFFFF;
+  --text-on-accent: var(--hue-violet-on);
 }
 :root[data-accent='orange'] {
-  --accent: #F97316;
+  --member-1: var(--hue-orange);
+  --member-1-on: var(--hue-orange-on);
+  --member-2: var(--hue-sky);
+  --member-2-on: var(--hue-sky-on);
+  --member-3: var(--hue-rose);
+  --member-3-on: var(--hue-rose-on);
+  --member-4: var(--hue-teal);
+  --member-4-on: var(--hue-teal-on);
+  --member-5: var(--hue-violet);
+  --member-5-on: var(--hue-violet-on);
+  --accent: var(--hue-orange);
   --accent-soft: #FFEDD5;
   --accent-ink: #EA580C;
   --accent-text: #BB3F0C; /* 原 #C2410C 在 inset 底上 4.34:1，不过 4.5（2026-10-22 颜色审查） */
-  --text-on-accent: #1F1205;
+  --text-on-accent: var(--hue-orange-on);
 }
 /* 浅蓝：偏青的天蓝，和 20 kg 蓝片（#1E5BC6，更深更紫）拉开 */
 :root[data-accent='sky'] {
-  --accent: #0EA5E9;
+  --member-1: var(--hue-sky);
+  --member-1-on: var(--hue-sky-on);
+  --member-2: var(--hue-rose);
+  --member-2-on: var(--hue-rose-on);
+  --member-3: var(--hue-teal);
+  --member-3-on: var(--hue-teal-on);
+  --member-4: var(--hue-violet);
+  --member-4-on: var(--hue-violet-on);
+  --member-5: var(--hue-orange);
+  --member-5-on: var(--hue-orange-on);
+  --accent: var(--hue-sky);
   --accent-soft: #E0F2FE;
   --accent-ink: #0284C7;
   --accent-text: #0369A1;
-  --text-on-accent: #03202E;
+  --text-on-accent: var(--hue-sky-on);
 }
 
 /* ── 深色（独立设计，不是反色）──
@@ -230,11 +295,21 @@
   --text-secondary: #A9B4BE;
   --text-tertiary: #8693A0;
 
-  --accent: #2BE0C0;
+  --hue-teal: #2BE0C0;
+  --hue-teal-on: #06201C;
+  --hue-rose: #E0245C;
+  --hue-rose-on: #FFFFFF;
+  --hue-violet: #7445F0;
+  --hue-violet-on: #FFFFFF;
+  --hue-orange: #FF8A3D;
+  --hue-orange-on: #1F1205;
+  --hue-sky: #38BDF8;
+  --hue-sky-on: #04202E;
+
+  /* --accent / --text-on-accent 不在深色里再写：它们引用 --hue-*，上面换了值就跟着换 */
   --accent-soft: #12332F;
   --accent-ink: #5BF0D6;
   --accent-text: #2BE0C0;
-  --text-on-accent: #06201C;
 
   --seg-pill: #2A3642;
   --seg-shadow: 0 1px 2px rgba(0, 0, 0, .45);
@@ -299,32 +374,24 @@
   --seg-shadow: 0 1px 2px rgba(0, 0, 0, .55);
 }
 .dark[data-accent='rose'] {
-  --accent: #E0245C;
   --accent-soft: #3A1420;
   --accent-ink: #F2386B;
   --accent-text: #FF6D95;
-  --text-on-accent: #FFFFFF;
 }
 .dark[data-accent='violet'] {
-  --accent: #7445F0;
   --accent-soft: #271C45;
   --accent-ink: #8B63FF;
   --accent-text: #B49CFF;
-  --text-on-accent: #FFFFFF;
 }
 .dark[data-accent='orange'] {
-  --accent: #FF8A3D;
   --accent-soft: #3A2210;
   --accent-ink: #FFA061;
   --accent-text: #FF9F5A;
-  --text-on-accent: #1F1205;
 }
 .dark[data-accent='sky'] {
-  --accent: #38BDF8;
   --accent-soft: #0C2A3A;
   --accent-ink: #6CD0FA;
   --accent-text: #38BDF8;
-  --text-on-accent: #04202E;
 }
 
 /* ── 动效令牌 §5.1（与主题无关） ── */
@@ -1947,6 +2014,40 @@ button {
 .scrub-num.is-scrubbing input { border-bottom-style: solid; color: var(--accent-text); }
 .scrub-num.is-disabled { cursor: default; }
 .scrub-num.is-disabled input { border-bottom-color: transparent; }
+
+/* 动作组合的成员标记：元素上写 data-member-slot（1..5），字母块和组区左缘的竖带取同一种成员色。
+   颜色只说重量（design-plates §0）的唯一例外，只用这两处。 */
+[data-member-slot='1'] { --member: var(--member-1); --member-on: var(--member-1-on); }
+[data-member-slot='2'] { --member: var(--member-2); --member-on: var(--member-2-on); }
+[data-member-slot='3'] { --member: var(--member-3); --member-on: var(--member-3-on); }
+[data-member-slot='4'] { --member: var(--member-4); --member-on: var(--member-4-on); }
+[data-member-slot='5'] { --member: var(--member-5); --member-on: var(--member-5-on); }
+.member-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 6px;
+  border-radius: var(--radius-chip);
+  background: var(--member);
+  color: var(--member-on);
+  font: 700 var(--fs-label)/1 'Noto Sans SC', system-ui, sans-serif;
+  vertical-align: middle;
+}
+/* 画成伪元素而不是 inset 阴影：纪录行、选中行有自己的底色，会把父层的阴影盖住 */
+.ledger-paper[data-member-slot]::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--member);
+  pointer-events: none;
+}
 
 /* 动作组合的框（ComboFrame）：左边一条竖线从刊头贯到最后一张卡，说明这几张卡是一起的；框里的卡还是原样的动作卡，只是挨得比框外近 */
 .combo-frame {
