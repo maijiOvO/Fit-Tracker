@@ -122,6 +122,23 @@ if (!rootElement) {
   throw new Error("Could not find root element to mount to");
 }
 
+/**
+ * 输入框之外不许留选区：真机上（Android WebView）偶尔会在组行附近冒出系统的「复制 / 全选 / 网页搜索」条，
+ * 触发路径没抓到（2026-12-08）。全局 user-select:none 让它更糟：点在不可选的地方系统不收选区，那条菜单就关不掉。
+ * 所以不管选区怎么来的，只要焦点不在可打字的元素上，一出现就清掉。
+ */
+const isTypingTarget = (el: Element | null): boolean =>
+  !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable);
+const dropStraySelection = (): void => {
+  const sel = document.getSelection();
+  if (sel && !sel.isCollapsed && !isTypingTarget(document.activeElement)) sel.removeAllRanges();
+};
+document.addEventListener('selectionchange', dropStraySelection);
+// 已经挂着的那条：手指再落到任何非输入的地方就收掉
+document.addEventListener('pointerdown', e => {
+  if (!isTypingTarget(e.target as Element)) dropStraySelection();
+}, true);
+
 function mount(): void {
   const root = ReactDOM.createRoot(rootElement!);
   root.render(
