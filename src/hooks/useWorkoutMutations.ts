@@ -44,7 +44,7 @@ import { EDIT_DRAFT_ID, resumableEditDraft, type EditDraftRow } from '../../serv
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 /** 选好馆之后铺出新的一场（gyms：刚存的馆档案，context 还没刷新） */
 export type StartMaker = (gym: string | undefined, gyms?: Record<string, GymProfile>) => WorkoutSession;
-/** 开练前检查过的结果：replaces＝问过、用户同意顶掉的那场进行中训练的 id（startAtGym 复查时只放行它） */
+/** 开练前检查过的结果：replaces＝新的一场要顶掉的那场进行中训练的 id（startAtGym 复查时只放行它） */
 export interface StartPlan {
   make: StartMaker;
   replaces: string | null;
@@ -120,7 +120,7 @@ export interface UseWorkoutMutationsResult {
   handleMergeIntoPrevious: (workoutId: string) => Promise<void>;
   /**
    * §12.8 菜单项「复制为今天的训练」：整场结构铺成底稿进工作台（§12.6 语义）。
-   * 只做检查和确认，返回「选好馆之后怎么铺这一场」和同意顶掉的那场；App 交给 startAtGym（先选馆，审查 A12）。null＝不开。
+   * 只做检查，返回「选好馆之后怎么铺这一场」和要顶掉的那场；App 交给 startAtGym（先选馆，审查 A12）。null＝不开。
    */
   handleCopyWorkoutToToday: (workoutId: string) => Promise<StartPlan | null>;
   /** 删掉一场里的这几张卡（按动作历史的一行＝这场里这个项目的全部卡） */

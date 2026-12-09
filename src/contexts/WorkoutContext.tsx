@@ -106,9 +106,10 @@ interface WorkoutContextType {
   keepWorkbenchWith: <T,>(overwrite: (live: WorkoutSession | undefined) => Promise<T>) => Promise<T>;
   /**
    * 工作台上这场要被换掉（复制为今天、从计划开始、继续另一场）：先按入册口径替它收尾，
-   * 结束时刻取最后一次改动；没人动过的直接删掉。不清工作台，由调用方换上新的。编辑草稿不碰。
+   * 结束时刻取最后一次改动；一组有数的都没有就删掉。不清工作台，由调用方换上新的。编辑草稿不碰。
+   * 返回记进时间线的那场的标题，没记成（删了、没有可收的、写失败）是 null。
    */
-  settleWorkbench: () => Promise<void>;
+  settleWorkbench: () => Promise<string | null>;
   /**
    * 收掉过期的未结束场（上架审查 C01–C03）：工作台那场闲置满 12 小时就收尾并清空工作台，库里其余过期的一起收。
    * 返回工作台这场是不是被收掉了（FAB「回到训练」据此改成开新的一场）。
@@ -254,19 +255,17 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   const isCnRef = useRef(lang === Language.CN);
   isCnRef.current = lang === Language.CN;
 
-  /** 替一场没点结束的训练收尾（settledSession）。返回带计划的那条关联，没有就 null。只写库，不动工作台。 */
-  const settleOne = async (w: WorkoutSession, lastChange: number): Promise<SettledLink | null> => {
+  /** 替一场没点结束的训练收尾（settledSession）。返回记下的那场，删掉的是 null。只写库，不动工作台。 */
+  const settleOne = async (w: WorkoutSession, lastChange: number): Promise<WorkoutSession | null> => {
     const rec = settledSession(w, lastChange, { isCn: isCnRef.current });
-    if (!rec) {
-      await db.delete('workouts', w.id);
-      return null;
-    }
-    await db.save('workouts', rec);
-    return rec.fromSchedule ? { scheduleId: rec.fromSchedule.scheduleId, workoutId: rec.id } : null;
+    if (rec) await db.save('workouts', rec);
+    else await db.delete('workouts', w.id);
+    return rec;
   };
 
   /** 收尾写过库之后：刷新列表、推送、补备份（从不点结束的人也能等到首次备份引导），带计划的交给 App 标完成 */
-  const afterSettle = async (links: SettledLink[]) => {
+  const afterSettle = async (settled: (WorkoutSession | null)[]) => {
+    const links: SettledLink[] = settled.flatMap(r => (r?.fromSchedule ? [{ scheduleId: r.fromSchedule.scheduleId, workoutId: r.id }] : []));
     await refreshFromDb();
     scheduleDebouncedFitlogPush();
     scheduleAutoBackup();
@@ -281,17 +280,19 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   const settleWorkbench = useCallback(async () => {
     const w = liveWorkbench();
-    if (!w) return;
+    if (!w) return null;
     try {
-      const link = await settleOne(w, saverRef.current!.lastChange(w.id) ?? Date.now());
-      await afterSettle(link ? [link] : []);
+      const rec = await settleOne(w, saverRef.current!.lastChange(w.id) ?? Date.now());
+      await afterSettle([rec]);
+      return rec?.title ?? null;
     } catch (err) {
       console.error('[WorkoutContext] 收尾被换下的训练失败:', err);
+      return null;
     }
   }, [refreshFromDb]);
 
   const settleStale = useCallback(async (): Promise<boolean> => {
-    const links: SettledLink[] = [];
+    const settled: (WorkoutSession | null)[] = [];
     let wrote = false;
     let benchSettled = false;
     try {
@@ -299,8 +300,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
       if (w) {
         const last = saverRef.current!.lastChange(w.id) ?? lastChangeMs(w);
         if (isStale(last)) {
-          const link = await settleOne(w, last);
-          if (link) links.push(link);
+          settled.push(await settleOne(w, last));
           const empty = createEmptyWorkout();
           currentWorkoutRef.current = empty;
           setCurrentWorkout(empty);
@@ -309,14 +309,13 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
       }
       const benchId = currentWorkoutRef.current.id;
       for (const row of staleRows(await db.getAll<WorkoutSession>('workouts'), benchId)) {
-        const link = await settleOne(row, lastChangeMs(row));
-        if (link) links.push(link);
+        settled.push(await settleOne(row, lastChangeMs(row)));
         wrote = true;
       }
     } catch (err) {
       console.error('[WorkoutContext] 收尾过期的训练失败:', err);
     }
-    if (wrote) await afterSettle(links);
+    if (wrote) await afterSettle(settled);
     return benchSettled;
   }, [refreshFromDb]);
 

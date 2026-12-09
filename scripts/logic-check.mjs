@@ -54,7 +54,7 @@ await build({
       "export { doneWorkoutsOf, liftSummariesFor } from './src/hooks/useLiftSummaries.ts';",
       "export * as G from './src/utils/goalProgress.ts';",
       "export * as PL from './src/utils/plates.ts';",
-      "export { stripWorkbenchSet, toRecorded, hasUserInput, editKey } from './src/utils/workbench.ts';",
+      "export { stripWorkbenchSet, toRecorded, settledSession, editKey } from './src/utils/workbench.ts';",
       "export * as S from './src/utils/exerciseSearch.ts';",
       "export { trackScrub, scrubGate, ENGAGE_PX } from './src/utils/scrubFeel.ts';",
       "export { buildHeatmapDays, heatmapCells } from './src/utils/heatmapDays.ts';",
@@ -2639,7 +2639,7 @@ t('该自动收尾的：没结束、有动作、不是工作台那场、闲置�
   assert.equal(L.WP.isStale(now - 12 * H, now), true);
 });
 
-t('入册口径手动结束和自动收尾共用：全零行丢掉、工作台标记剥掉、空标题拿缺省；一组可入册的都没有是 null；只有原样底稿的场算没动过', () => {
+t('入册口径手动结束和自动收尾共用：全零行丢掉、工作台标记剥掉、空标题拿缺省；一组可入册的都没有是 null', () => {
   const typed = { id: 's1', weight: 60, reps: 5, ghost: true, touched: { weight: true }, prefillRef: { kg: 55, unit: 'kg' }, draftAuto: false };
   const zero = { id: 's2', weight: 0, reps: 0, ghost: true };
   const draft = { id: 's3', weight: 50, reps: 8, ghost: true, prefillRef: { kg: 50, unit: 'kg' }, draftAuto: true };
@@ -2653,9 +2653,23 @@ t('入册口径手动结束和自动收尾共用：全零行丢掉、工作台�
   assert.match(r.title, /^训练 /);
   assert.deepEqual(r.fromSchedule, { scheduleId: 'p1' });
   assert.equal(L.toRecorded({ ...w, exercises: [{ id: 'e', name: '深蹲', sets: [zero] }] }, { isCn: true }), null);
-  assert.equal(L.hasUserInput(w.exercises), true);
-  assert.equal(L.hasUserInput([{ id: 'e', name: '深蹲', sets: [draft, zero] }]), false);
-  assert.equal(L.hasUserInput([{ id: 'e', name: '深蹲', sets: [{ ...draft, ghost: false }] }]), true);
+});
+
+// 防规则 5（2026-12-08）被改回去：自动收尾和手动结束口径分叉，加进来没点组号的组整场被删
+t('自动收尾和手动结束同一口径：只有原样底稿的场照数入册、结束时刻＝最后改动、计划标记带着；一组有数的都没有才删', () => {
+  const lastChange = Date.parse('2026-11-20T10:30:00.000Z');
+  const draft = { id: 's1', weight: 50, reps: 8, ghost: true, draftAuto: true };
+  const zero = { id: 's2', weight: 0, reps: 0, ghost: true };
+  const w = {
+    id: 'w', title: '', date: '2026-11-20T10:00:00.000Z', fromSchedule: { scheduleId: 'p1' },
+    exercises: [{ id: 'e', name: '深蹲', sets: [draft, zero] }],
+  };
+  const r = L.settledSession(w, lastChange, { isCn: true });
+  assert.equal(r?.status, 'completed');
+  assert.equal(r.finishedAt, '2026-11-20T10:30:00.000Z');
+  assert.deepEqual(r.exercises[0].sets.map(s => [s.id, s.ghost]), [['s1', false]]);
+  assert.deepEqual(r.fromSchedule, { scheduleId: 'p1' });
+  assert.equal(L.settledSession({ ...w, exercises: [{ id: 'e', name: '深蹲', sets: [zero] }] }, lastChange, { isCn: true }), null);
 });
 
 // ── 一台器械换单位 / 关设置时收掉白加的台（审查 B4、B5）──────────────────

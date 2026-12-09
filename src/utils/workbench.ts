@@ -1113,21 +1113,11 @@ export function toRecorded(w: WorkoutSession, opts: { isCn: boolean; scheduleId?
 }
 
 /**
- * 这一场有没有人亲手动过：点过组号（指针以上），或改过数。原样的底稿 / 计划行不算。
- * 自动收尾（用户没点结束）只收动过的场：开了场、加了带底稿的动作就走了，不该凭空记成一场训练。
- */
-export function hasUserInput(exercises: Exercise[] | undefined): boolean {
-  const touched = (t?: Record<string, boolean | undefined>) => Object.values(t ?? {}).some(Boolean);
-  return (exercises ?? []).some(ex =>
-    (ex.sets ?? []).some(s => !s.ghost || touched(s.touched) || (s.subSets ?? []).some(sub => touched(sub.touched))),
-  );
-}
-
-/**
- * 没点结束的场自动收尾后的样子：动过、有可入册的组就按入册口径写成结束的一场（结束时刻＝最后改动）；null＝删掉。
+ * 没点结束的场自动收尾后的样子：和手动结束同一个 toRecorded，结束时刻＝最后改动；null＝一组有数的都没有，删掉。
+ * 规则 5（2026-12-08）：开了场就走也照数记，不看有没有点过组号。
  */
 export function settledSession(w: WorkoutSession, lastChange: number, opts: { isCn: boolean }): WorkoutSession | null {
-  const rec = hasUserInput(w.exercises) ? toRecorded(w, { isCn: opts.isCn, scheduleId: w.fromSchedule?.scheduleId }) : null;
+  const rec = toRecorded(w, { isCn: opts.isCn, scheduleId: w.fromSchedule?.scheduleId });
   if (!rec) return null;
   return { ...rec, status: 'completed', finishedAt: new Date(lastChange).toISOString(), updatedAt: new Date().toISOString() };
 }
