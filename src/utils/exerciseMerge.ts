@@ -330,6 +330,58 @@ export function planMerge(
 }
 
 /**
+ * 改名撞上已删除的动作（B44）：把正在改名的 source 并进那个已隐藏的 target，当成同一个动作，不出做法标签。
+ * 身份留 target 的（id、内置英文名）：摘掉 hidden；source 标 mergedInto 并隐藏，它的全部名字进 target 的曾用名，
+ * 历史记录一条不改，按名字解析到 target，没写做法的记录落在 target 的标准做法上。
+ * 设置以 source 为准：器材 / 阻力 / 部位 / 细分 / 配件盖掉 target 删除前的。
+ * source 的做法带去 target：id 原样，target 已有同 id 的就认 target 的；source 的并入别名、折叠记账一并带上。
+ * moves：馆设置要复制的键段（「|源 id|…」→「|目标 id|…」）。target 没隐藏、或已并进别处时返回 null（不该走这条）。
+ */
+export function planAbsorb(
+  builtins: ExerciseDefinition[],
+  st: LibState,
+  sourceId: string,
+  targetId: string,
+): { state: LibState; moves: [string, string][] } | null {
+  if (sourceId === targetId) return null;
+  const s = mergedDef(builtins, st, sourceId);
+  const t = mergedDef(builtins, st, targetId);
+  if (!s || !t || !t.hidden || t.mergedInto) return null;
+  const tNames = [t.name.cn, t.name.en].map(n => normalizeName(n));
+  const former = mergeNamesOf(s).filter(n => !tNames.includes(normalizeName(n)));
+  const tIds = new Set((t.variants ?? []).map(v => v.id));
+  const carried = (s.variants ?? []).filter(v => !tIds.has(v.id));
+  const rawT = mergeOverride(rawDef(builtins, st, targetId)!, st.overrides[targetId]).variants ?? [];
+  let out = carried.length ? withVariantsIn(builtins, st, targetId, [...rawT, ...carried]) : st;
+  const after = mergedDef(builtins, out, targetId)!;
+  const tombIds = new Set((after.deletedVariants ?? []).map(v => v.id));
+  const tombs = [...(after.deletedVariants ?? []), ...(s.deletedVariants ?? []).filter(v => !tombIds.has(v.id) && !tIds.has(v.id))];
+  // 器材 / 阻力 / 配件 source 没有也照写（undefined 盖掉 target 旧值），不过 stripUndef
+  out = writeDef(out, targetId, {
+    ...attrsPatch(s.equipment ?? '', s.resistance),
+    category: s.category ?? t.category,
+    bodyPart: s.bodyPart ?? t.bodyPart,
+    ...regionsPatch(regionList(s)),
+    attachment: s.attachment,
+    aliases: [...new Set([...(after.aliases ?? []), ...former])],
+    variantAliases: { ...(after.variantAliases ?? {}), ...(s.variantAliases ?? {}) },
+    foldedVariants: [...new Set([...(after.foldedVariants ?? []), ...(s.foldedVariants ?? [])])],
+    variantRedirects: { ...(after.variantRedirects ?? {}), ...(s.variantRedirects ?? {}) },
+    deletedVariants: tombs,
+  });
+  const { hidden: _gone, ...tRest } = out.overrides[targetId] || {};
+  const overrides = { ...out.overrides };
+  if (Object.keys(tRest).length) overrides[targetId] = tRest;
+  else delete overrides[targetId];
+  overrides[sourceId] = { ...(overrides[sourceId] || {}), mergedInto: targetId, hidden: true };
+  const moves: [string, string][] = [
+    [`|${sourceId}|`, `|${targetId}|`],
+    ...(s.variants ?? []).map((v): [string, string] => [`|${sourceId}|${v.id}`, `|${targetId}|${v.id}`]),
+  ];
+  return { state: { ...out, overrides }, moves };
+}
+
+/**
  * 已经成了孤儿的并入（审查 C29 的存量）：mergedInto 还在，可目标上它的名字指向的做法已经没了
  * （这批之前删并入做法不先拆回）。「已删除」托盘列出它们，恢复就走拆回。
  */

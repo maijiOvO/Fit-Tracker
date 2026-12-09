@@ -54,6 +54,7 @@ import {
   planGearVariant,
   planTagRenamed,
   variantNameStatus,
+  planAbsorb,
   planMerge,
   planFoldVariant,
   planFoldVariantInto,
@@ -1073,96 +1074,6 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     scheduleDebouncedFitlogPush();
   }, []);
 
-  /**
-   * 改名（第 7 条）。改的是动作库里的名字，历史记录一条都不改写 ——
-   * 旧名推进 aliases，名字解析靠它把旧记录认回来；历史 / PR / 图表 / 备注 / 设置 / 收藏跟着走。
-   *   - 覆盖层 name 按语言合并（只动当前语言那一个）
-   *   - 与别的动作现名 / 曾用名重名 → 拒绝（否则两个动作的历史会被认成一个）
-   *   - 备注 / 维度配置 / 收藏的原键搬到新名下（视图本来就认得旧键，搬是为了存储整洁）
-   */
-  const renameExercise = useCallback(
-    (exerciseId: string, newName: string): boolean => {
-      const next = newName.trim();
-      const def = [...DEFAULT_EXERCISES, ...customExercises].find(d => d.id === exerciseId);
-      if (!def || !next) return false;
-      const current = exerciseOverrides[exerciseId] || {};
-      const oldName = mergedName(def, current)[lang];
-      if (next === oldName) return true;
-
-      const clash = nameClashOf(next, exerciseId);
-      if (clash) {
-        toast(nameClashText(clash, next, lang), 'error');
-        return false;
-      }
-
-      // 在改名前的状态下找出要搬的原键（此刻的 resolveName 还认旧名）
-      const moveKeys = <T,>(raw: Record<string, T>): Record<string, T> | null => {
-        const keys = rawKeysFor(raw, oldName);
-        if (!keys.length) return null;
-        const out = { ...raw };
-        const keep = keys.includes(oldName) ? oldName : keys[0];
-        const val = raw[keep];
-        for (const k of keys) delete out[k];
-        return { ...out, [next]: val };
-      };
-      const notes = moveKeys(rawNotes);
-      const metrics = moveKeys(rawMetricConfigs);
-      const starred = moveKeys(rawStarred);
-
-      // 自建动作中英本来是同一个名字：改名两种语言一起改（rename-custom-only-current-lang ——
-      // 只改当前语言的话，切到英文还是旧名，还会跟另一个同名动作撞在一起）。内置动作仍按语言改。
-      const isCustom = customExercises.some(c => c.id === exerciseId);
-      const otherLang = lang === Language.CN ? Language.EN : Language.CN;
-      const otherOld = mergedName(def, current)[otherLang];
-      // 曾用名：旧名进去、新名出来（改回原来的名字时它就不再是「曾用」）
-      const aliases = [
-        ...new Set([...(current.aliases ?? []), oldName, ...(isCustom ? [otherOld] : [])]),
-      ].filter(a => a && a !== next);
-      const name = isCustom
-        ? { cn: next, en: next }
-        : { ...((current.name as ExerciseDefinition['name']) || {}), [lang]: next };
-      const updated = {
-        ...exerciseOverrides,
-        [exerciseId]: { ...current, name, aliases } as Partial<ExerciseDefinition>,
-      };
-      setExerciseOverrides(updated);
-      writeJSON(LS_KEYS.exerciseOverrides, updated);
-      if (notes) {
-        setExerciseNotes(notes);
-        writeJSON(LS_KEYS.exerciseNotes, notes);
-      }
-      if (metrics) {
-        // 自动标记跟着值搬：搬过去的是 moveKeys 留下的那条，它是自动写的新名也算
-        const moved = rawKeysFor(rawMetricConfigs, oldName);
-        const kept = moved.includes(oldName) ? oldName : moved[0];
-        retagMetricAuto(metricAutoNow().includes(kept) ? [next] : [], moved);
-        setExerciseMetricConfigs(metrics);
-        writeJSON(LS_KEYS.exerciseMetricConfigs, metrics);
-        storage.setItem(LS_KEYS.metricsLastUpdate, String(Date.now()));
-      }
-      if (starred) {
-        setStarredExercises(starred);
-        writeJSON(LS_KEYS.starredExercises, starred);
-        storage.setItem(LS_KEYS.starredLastUpdate, String(Date.now()));
-      }
-      markPrefsUpdated();
-      scheduleDebouncedFitlogPush();
-      return true;
-    },
-    [
-      customExercises,
-      exerciseOverrides,
-      findExerciseDef,
-      lang,
-      rawKeysFor,
-      rawMetricConfigs,
-      rawNotes,
-      rawStarred,
-      toast,
-      variantAliasesOf,
-    ],
-  );
-
   /** 覆盖层里写 / 摘 hidden（内置、自建一样；自建动作的定义不再移走，所以能恢复，历史也还认得） */
   const writeHidden = useCallback((exId: string, hidden: boolean) => {
     setExerciseOverrides(prev => {
@@ -1272,6 +1183,140 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       toast(lang === Language.CN ? `已恢复「${displayNameOf(exId)}」` : `Restored "${displayNameOf(exId)}"`, 'success');
     },
     [displayNameOf, exerciseOverrides, lang, toast, unmergeExercise, writeHidden],
+  );
+
+  /**
+   * 改名（第 7 条）。改的是动作库里的名字，历史记录一条都不改写 ——
+   * 旧名推进 aliases，名字解析靠它把旧记录认回来；历史 / PR / 图表 / 备注 / 设置 / 收藏跟着走。
+   *   - 覆盖层 name 按语言合并（只动当前语言那一个）
+   *   - 与别的动作现名 / 曾用名重名 → 拒绝（否则两个动作的历史会被认成一个）
+   *   - 备注 / 维度配置 / 收藏的原键搬到新名下（视图本来就认得旧键，搬是为了存储整洁）
+   *   - 撞上已删除的动作：当成同一个动作接回来（planAbsorb），不提示
+   */
+  const renameExercise = useCallback(
+    (exerciseId: string, newName: string): boolean => {
+      const next = newName.trim();
+      const def = [...DEFAULT_EXERCISES, ...customExercises].find(d => d.id === exerciseId);
+      if (!def || !next) return false;
+      const current = exerciseOverrides[exerciseId] || {};
+      const oldName = mergedName(def, current)[lang];
+      if (next === oldName) return true;
+
+      const clash = nameClashOf(next, exerciseId);
+      if (clash) {
+        // 撞上的是已删除的动作：当成同一个动作接回来（B44），不提示；其余照旧拒绝
+        const gone = clash.kind === 'current' ? mergeOverride(clash.def, exerciseOverrides[clash.def.id]) : null;
+        const plan = gone?.hidden && !gone.mergedInto ? planAbsorb(DEFAULT_EXERCISES, libState, exerciseId, clash.def.id) : null;
+        if (!plan) {
+          toast(nameClashText(clash, next, lang), 'error');
+          return false;
+        }
+        // 备注 / 记录项 / 收藏：source 有就盖掉 target 删除前的（原键搬到 target 现名下），没有就不动
+        const tgtName = mergedName(clash.def, exerciseOverrides[clash.def.id])[lang];
+        const swap = <T,>(raw: Record<string, T>): Record<string, T> | null => {
+          const mine = rawKeysFor(raw, oldName);
+          if (!mine.length) return null;
+          const out = { ...raw };
+          const val = raw[mine.includes(oldName) ? oldName : mine[0]];
+          for (const k of [...mine, ...rawKeysFor(raw, tgtName)]) delete out[k];
+          return { ...out, [tgtName]: val };
+        };
+        const notes = swap(rawNotes);
+        const metrics = swap(rawMetricConfigs);
+        const starred = swap(rawStarred);
+        const machine = copyMachineKeysIn(readAppPrefs().appPrefs, plan.moves);
+        commitLib(plan.state);
+        if (Object.keys(machine).length) changeAppPrefs(machine);
+        if (notes) {
+          setExerciseNotes(notes);
+          writeJSON(LS_KEYS.exerciseNotes, notes);
+        }
+        if (metrics) {
+          const moved = [...rawKeysFor(rawMetricConfigs, oldName), ...rawKeysFor(rawMetricConfigs, tgtName)];
+          const kept = rawKeysFor(rawMetricConfigs, oldName).includes(oldName) ? oldName : rawKeysFor(rawMetricConfigs, oldName)[0];
+          retagMetricAuto(metricAutoNow().includes(kept) ? [tgtName] : [], moved);
+          setExerciseMetricConfigs(metrics);
+          writeJSON(LS_KEYS.exerciseMetricConfigs, metrics);
+          storage.setItem(LS_KEYS.metricsLastUpdate, String(Date.now()));
+        }
+        if (starred) {
+          setStarredExercises(starred);
+          writeJSON(LS_KEYS.starredExercises, starred);
+          storage.setItem(LS_KEYS.starredLastUpdate, String(Date.now()));
+        }
+        return true;
+      }
+
+      // 在改名前的状态下找出要搬的原键（此刻的 resolveName 还认旧名）
+      const moveKeys = <T,>(raw: Record<string, T>): Record<string, T> | null => {
+        const keys = rawKeysFor(raw, oldName);
+        if (!keys.length) return null;
+        const out = { ...raw };
+        const keep = keys.includes(oldName) ? oldName : keys[0];
+        const val = raw[keep];
+        for (const k of keys) delete out[k];
+        return { ...out, [next]: val };
+      };
+      const notes = moveKeys(rawNotes);
+      const metrics = moveKeys(rawMetricConfigs);
+      const starred = moveKeys(rawStarred);
+
+      // 自建动作中英本来是同一个名字：改名两种语言一起改（rename-custom-only-current-lang ——
+      // 只改当前语言的话，切到英文还是旧名，还会跟另一个同名动作撞在一起）。内置动作仍按语言改。
+      const isCustom = customExercises.some(c => c.id === exerciseId);
+      const otherLang = lang === Language.CN ? Language.EN : Language.CN;
+      const otherOld = mergedName(def, current)[otherLang];
+      // 曾用名：旧名进去、新名出来（改回原来的名字时它就不再是「曾用」）
+      const aliases = [
+        ...new Set([...(current.aliases ?? []), oldName, ...(isCustom ? [otherOld] : [])]),
+      ].filter(a => a && a !== next);
+      const name = isCustom
+        ? { cn: next, en: next }
+        : { ...((current.name as ExerciseDefinition['name']) || {}), [lang]: next };
+      const updated = {
+        ...exerciseOverrides,
+        [exerciseId]: { ...current, name, aliases } as Partial<ExerciseDefinition>,
+      };
+      setExerciseOverrides(updated);
+      writeJSON(LS_KEYS.exerciseOverrides, updated);
+      if (notes) {
+        setExerciseNotes(notes);
+        writeJSON(LS_KEYS.exerciseNotes, notes);
+      }
+      if (metrics) {
+        // 自动标记跟着值搬：搬过去的是 moveKeys 留下的那条，它是自动写的新名也算
+        const moved = rawKeysFor(rawMetricConfigs, oldName);
+        const kept = moved.includes(oldName) ? oldName : moved[0];
+        retagMetricAuto(metricAutoNow().includes(kept) ? [next] : [], moved);
+        setExerciseMetricConfigs(metrics);
+        writeJSON(LS_KEYS.exerciseMetricConfigs, metrics);
+        storage.setItem(LS_KEYS.metricsLastUpdate, String(Date.now()));
+      }
+      if (starred) {
+        setStarredExercises(starred);
+        writeJSON(LS_KEYS.starredExercises, starred);
+        storage.setItem(LS_KEYS.starredLastUpdate, String(Date.now()));
+      }
+      markPrefsUpdated();
+      scheduleDebouncedFitlogPush();
+      return true;
+    },
+    [
+      changeAppPrefs,
+      commitLib,
+      customExercises,
+      exerciseOverrides,
+      findExerciseDef,
+      lang,
+      libState,
+      nameClashOf,
+      rawKeysFor,
+      rawMetricConfigs,
+      rawNotes,
+      rawStarred,
+      toast,
+      variantAliasesOf,
+    ],
   );
 
   const addCustomExercise = useCallback((ex: ExerciseDefinition) => {

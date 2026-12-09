@@ -5665,4 +5665,45 @@ t('没动过的底稿卡（B38 B-02）：手加过组、来自计划的卡不算
   assert.equal(L.isPristineDraftCard([{ ...d('a'), prefillRef: { kg: 60, unit: 'kg', plan: true } }]), false);
 });
 
+// ── 改名撞上已删除的动作（B44）：当成同一个动作接回来 ─────────────────────────────
+const absorbSt = () => ({
+  customs: [
+    { ...idDef('A', '史密斯卧推', [{ id: 'va', name: '窄握' }]), equipment: 'tagSmith', aliases: ['旧史密斯'] },
+    { ...idDef('B', '杠铃卧推', [{ id: 'vb', name: '宽握' }]), equipment: 'tagBarbell', resistance: 'fixedBar' },
+  ],
+  overrides: { B: { hidden: true } },
+});
+t('改名撞已删除动作：B 摘掉隐藏、A 并进 B，两个名字（含 A 的曾用名）都解析到 B，A 的做法在 B 上认得', () => {
+  const r = L.EM.planAbsorb([], absorbSt(), 'A', 'B');
+  assert.ok(r);
+  const { state } = r;
+  const mB = L.mergeOverride(state.customs.find(c => c.id === 'B'), state.overrides.B);
+  assert.equal(!!mB.hidden, false);
+  assert.equal(state.overrides.A.mergedInto, 'B');
+  assert.equal(state.overrides.A.hidden, true);
+  assert.deepEqual(mB.variants.map(v => v.id).sort(), ['va', 'vb']);
+  const idx = L.buildNameIndex([], state.customs, state.overrides);
+  for (const n of ['杠铃卧推', '史密斯卧推', '旧史密斯']) assert.equal(idx.get(n)?.id, 'B', n);
+  assert.equal(mB.name.cn, '杠铃卧推');
+  // 没写做法的 A 的记录落在标准做法上；写了 A 自己做法 id 的认 B 上带过来的那个
+  const vid = ex => L.LI.variantIdOfDef(ex, state.customs.find(c => c.id === 'B'), state.overrides.B);
+  assert.equal(vid({ name: '史密斯卧推' }), undefined);
+  assert.equal(vid({ name: '史密斯卧推', variantId: 'va' }), 'va');
+  assert.deepEqual(r.moves, [['|A|', '|B|'], ['|A|va', '|B|va']]);
+});
+t('改名撞已删除动作：设置以 A 为准（器材 / 阻力盖掉 B 旧的，A 没有阻力就清掉）', () => {
+  const st = absorbSt();
+  st.customs[0] = { ...st.customs[0], equipment: 'tagDumbbell' };
+  const { state } = L.EM.planAbsorb([], st, 'A', 'B');
+  const mB = L.mergeOverride(state.customs.find(c => c.id === 'B'), state.overrides.B);
+  assert.equal(mB.equipment, 'tagDumbbell');
+  assert.equal(mB.resistance, undefined);
+});
+t('改名撞已删除动作：B 没删除（或已并进别处）不走这条，返回 null（防修过头：撞活动作仍然拒绝）', () => {
+  const st = absorbSt();
+  assert.equal(L.EM.planAbsorb([], { ...st, overrides: {} }, 'A', 'B'), null);
+  assert.equal(L.EM.planAbsorb([], { ...st, overrides: { B: { hidden: true, mergedInto: 'X' } } }, 'A', 'B'), null);
+  assert.equal(L.EM.planAbsorb([], st, 'A', 'A'), null);
+});
+
 console.log(`\nlogic-check: ${n} passed`);
