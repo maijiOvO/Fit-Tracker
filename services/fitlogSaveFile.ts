@@ -25,7 +25,7 @@ export type SaveOutcome =
   // 原生：分享 resolve 了但没报是哪个应用。OEM 面板可能不发 EXTRA_CHOSEN_COMPONENT（真交出去了也是空串），
   // 分享面板被系统收掉、锁屏回来关掉也是这样 —— 只能说「没能确认」，不能说成功也不能说取消
   | { kind: 'unconfirmed' }
-  | { kind: 'cancelled' };              // 原生：用户关掉了分享面板，什么都没交出
+  | { kind: 'cancelled' };              // 原生：用户关掉了分享面板，或上一次分享还没结束（插件拒绝再开一个）—— 什么都没交出
 
 export async function saveTextFile(
   filename: string,
@@ -64,7 +64,8 @@ export async function saveTextFile(
     // 用户关掉分享面板走的是 reject。这**不是**错误，但也绝不能当成功报 ——
     // 分不清这两者，就等于又造了一个「提示成功但文件不存在」的信号。
     const msg = String((error as Error)?.message ?? error).toLowerCase();
-    if (msg.includes('cancel') || msg.includes('abort')) return { kind: 'cancelled' };
+    // 「in progress」：上一次分享还开着时又点了一次，插件拒绝；这一次什么都没交出，不是导出失败
+    if (msg.includes('cancel') || msg.includes('abort') || msg.includes('in progress')) return { kind: 'cancelled' };
     throw error;
   }
 }

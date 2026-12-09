@@ -4,6 +4,10 @@
  * 这不是备份 —— 完整数据在 JSON 备份里。CSV 是给人看、给 Excel / AI 分析用的，
  * 同时回答「App 哪天没了，我的记录还在不在」：普通文本，任何软件都读得了。
  *
+ * - 固定 19 列之外，速度和自建记录项（custom_*）这次导出里出现过的，在「距离单位」之后各加一列，表头由调用方给（metricHeader：名字加单位）；
+ *   没出现过的不加。组合、配件不进 CSV。
+ * - 距离写到 3 位小数；没有次数的组（有氧）次数留空，不写 0。
+ *
  * - UTF-8 带 BOM：不带的话 Windows Excel 按本地编码读，中文全成乱码。
  * - CRLF 换行、RFC 4180 引号：Excel / Numbers / Google 表格都按这个认。
  * - 文字格以 = + - @ 制表符 回车开头（又不是纯数字）的前面加一个单引号：不加的话表格软件把「- 左肩不舒服」「=1+1」当公式算
@@ -33,6 +37,8 @@ export interface CsvExportHelpers {
   fallbackUnit: 'kg' | 'lbs';
   /** 系统区域用逗号当小数点：分隔符换成分号、数值写 22,5 */
   decimalComma: boolean;
+  /** 速度 / 自建记录项的列名（名字加单位），按 'speed' 或 'custom_…' 键 */
+  metricHeader: (key: string) => string;
 }
 
 /** 数值传 number（不加公式前缀，小数符号跟区域）；文字以公式符号开头又不是纯数字的，前面加单引号 */
@@ -55,6 +61,23 @@ function localTime(iso: string | undefined): string {
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 const round2 = (n: number) => Math.round(n * 100) / 100;
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** 这次导出里出现过的速度和自建记录项的键：速度在前，自建项按出现先后。底稿行不算 */
+function extraKeys(workouts: WorkoutSession[]): string[] {
+  const seen = new Set<string>();
+  for (const w of workouts) {
+    for (const ex of w.exercises ?? []) {
+      for (const s of ex.sets ?? []) {
+        if (s.ghost) continue;
+        for (const [k, v] of Object.entries(s)) if ((k === 'speed' || k.startsWith('custom_')) && isNum(v)) seen.add(k);
+      }
+    }
+  }
+  return [...seen].sort((a, b) => Number(b === 'speed') - Number(a === 'speed'));
+}
 
 const CSV_HEADERS = {
   cn: ['日期', '开始时间', '训练时长(分)', '训练', '场地', '动作', '做法', '部位', '细分', '组序', '类型', '重量', '单位', '重量(kg)', '次数', '时长(秒)', '距离', '距离单位', '训练备注'],
@@ -64,7 +87,10 @@ const CSV_HEADERS = {
 /** 返回整份 CSV 文本（含 BOM）和行数（不含表头） */
 export function buildWorkoutsCsv(workouts: WorkoutSession[], h: CsvExportHelpers): { text: string; rows: number } {
   const sep = h.decimalComma ? ';' : ',';
-  const lines: string[] = [(h.isCn ? CSV_HEADERS.cn : CSV_HEADERS.en).map(v => cell(v, h.decimalComma)).join(sep)];
+  const extra = extraKeys(workouts);
+  const head = h.isCn ? CSV_HEADERS.cn : CSV_HEADERS.en;
+  // 额外的列插在「距离单位」之后、「训练备注」之前
+  const lines: string[] = [[...head.slice(0, -1), ...extra.map(k => h.metricHeader(k)), head[head.length - 1]].map(v => cell(v, h.decimalComma)).join(sep)];
   // 日期、排序都按 date：那是 App 里看到、用户改过的那个时刻；startTime 只用来算时长（审查 C23：
   // 以前读 startTime，编辑时只改过 date 的旧记录导出成原来那天）
   const sorted = [...workouts].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
@@ -80,9 +106,9 @@ export function buildWorkoutsCsv(workouts: WorkoutSession[], h: CsvExportHelpers
       for (const s of ex.sets ?? []) {
         if (s.ghost) continue; // 底稿行不是事实
         n++;
-        lines.push(row(base, exCols, String(n), ex.warm ? (h.isCn ? '热身' : 'Warm-up') : h.isCn ? '正式' : 'Working', s, ex, undefined, w, h));
+        lines.push(row(base, exCols, String(n), ex.warm ? (h.isCn ? '热身' : 'Warm-up') : h.isCn ? '正式' : 'Working', s, ex, undefined, w, h, extra));
         (s.subSets ?? []).forEach((sub, i) => {
-          lines.push(row(base, exCols, `${n}.${i + 1}`, h.isCn ? '递减' : 'Drop', sub, ex, s, w, h));
+          lines.push(row(base, exCols, `${n}.${i + 1}`, h.isCn ? '递减' : 'Drop', sub, ex, s, w, h, extra));
         });
       }
     }
@@ -100,6 +126,7 @@ function row(
   parent: SetLog | undefined,
   w: WorkoutSession,
   h: CsvExportHelpers,
+  extra: string[],
 ): string {
   const kg = signedKg(s, ex, parent);
   const unit = plateUnitOf(parent ? { weight: s.weight, plateUnit: s.plateUnit ?? parent.plateUnit } : s, h.fallbackUnit);
@@ -114,10 +141,15 @@ function row(
     hasLoad ? round2(shown) : '',
     hasLoad ? (unit === 'lbs' ? 'lb' : 'kg') : '',
     hasLoad ? round2(kg) : '',
-    s.reps ?? '',
+    // 没有次数的组（有氧）留空，不写 0
+    (s.reps ?? 0) > 0 ? s.reps : '',
     full.duration ?? '',
-    full.distance ?? '',
+    isNum(full.distance) ? round3(full.distance) : '',
     full.distance != null ? full.distanceUnit ?? 'km' : '',
+    ...extra.map(k => {
+      const v = (s as unknown as Record<string, unknown>)[k];
+      return isNum(v) ? v : '';
+    }),
     w.notes ?? '',
   ]
     .map(v => cell(v, h.decimalComma))

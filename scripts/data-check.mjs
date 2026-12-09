@@ -972,6 +972,38 @@ await t('CSV：日期 / 开始时间 / 排序跟 date 走，startTime 只用来�
   assert.ok(lines[1].includes('E2E 另一场'), lines[1]);
 });
 
+// 防 L-06 / M-13 / L-13：速度和自建记录项导出时丢了，距离原值十几位小数，没次数的有氧写 0
+await t('CSV 导出：速度和自建记录项按出现加列（表头带名字和单位）、没出现过的不加；距离 3 位小数；没次数留空；分号版同样成立', () => {
+  const run = seedWorkout('seed_run', 2, '跑步', '跑步机', []);
+  run.exercises[0].category = 'CARDIO';
+  run.exercises[0].sets = [
+    { id: 'r1', weight: 0, reps: 0, distance: 4.988967300000001, distanceUnit: 'km', duration: 1800, speed: 9.5 },
+    { id: 'r2', weight: 0, reps: 0, duration: 600, speed: 10 },
+  ];
+  const lift = seedWorkout('seed_lift', 1, '推', '杠铃平板卧推', [[100, 5]]);
+  lift.exercises[0].sets[0].custom_rpe = 8;
+  const h = {
+    isCn: true, resolveName: x => x, variantOf: () => '', bodyPartOf: () => '', regionsOf: () => '', fallbackUnit: 'kg', decimalComma: false,
+    metricHeader: k => (k === 'speed' ? '速度(km/h)' : k === 'custom_rpe' ? 'RPE(分)' : k),
+  };
+  const lines = D.buildWorkoutsCsv([run, lift], h).text.replace(/^﻿/, '').trim().split('\r\n');
+  const head = lines[0].split(',');
+  assert.equal(head.length, 21, '19 列 + 速度 + RPE');
+  assert.deepEqual(head.slice(17, 21), ['距离单位', '速度(km/h)', 'RPE(分)', '训练备注']);
+  const f = i => lines[i].split(',');
+  assert.ok(lines.slice(1).every((l, i) => f(i + 1).length === 21), '每行和表头一样宽');
+  assert.deepEqual([f(1)[14], f(1)[15], f(1)[16], f(1)[17], f(1)[18], f(1)[19]], ['', '1800', '4.989', 'km', '9.5', ''], '跑步第 1 组：次数空、距离 3 位、速度有、RPE 空');
+  assert.equal(f(2)[14], '', '次数为 0 的有氧组留空');
+  assert.deepEqual([f(3)[14], f(3)[18], f(3)[19]], ['5', '', '8'], '力量组：次数照写、没速度、RPE 是 8');
+  const only = D.buildWorkoutsCsv([lift], { ...h, metricHeader: h.metricHeader }).text.replace(/^﻿/, '').trim().split('\r\n');
+  assert.equal(only[0].split(',').length, 20, '只出现 RPE：只多一列');
+  const plain = D.buildWorkoutsCsv([seedWorkout('seed_p', 1, '推', '杠铃平板卧推', [[100, 5]])], h).text.replace(/^﻿/, '').trim().split('\r\n');
+  assert.equal(plain[0].split(',').length, 19, '都没出现过：列数不变');
+  const de = D.buildWorkoutsCsv([run, lift], { ...h, decimalComma: true }).text.replace(/^﻿/, '').trim().split('\r\n');
+  assert.equal(de[0].split(';').length, 21);
+  assert.deepEqual([de[1].split(';')[16], de[1].split(';')[18]], ['4,989', '9,5']);
+});
+
 // ── 合并式恢复 ───────────────────────────────────────────────────────
 await t('合并恢复：本机删过的（墓碑）不被旧备份捞回来，本机新练的留着', () => {
   const snap = (workouts, tombstones) => ({

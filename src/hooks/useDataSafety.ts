@@ -27,6 +27,8 @@ import { buildWorkoutsCsv, csvFileName } from '../../services/fitlogCsvExport';
 import { saveTextFile } from '../../services/fitlogSaveFile';
 import { backupErrorText, saveOutcomeText } from '../components/data/flash';
 import { plural } from '../utils/format';
+import { metricLabel } from '../utils/liftDisplay';
+import { metricUnitLabel } from '../utils/exerciseConfig';
 
 export const OPEN_DATA_FLOW_EVENT = 'fitlog:open-data-flow';
 export type DataFlow = 'restore' | 'import-csv' | 'setup';
@@ -134,15 +136,17 @@ export function useBackupNow(): () => Promise<void> {
 /**
  * 导出 CSV。target = 'share' 走系统分享面板；'folder' 写进备份文件夹并读回核对。
  * 文件夹那条读回核对过才报成功；分享那条按 saveOutcomeText 只报到「已交给所选应用」，没报接收应用的说「没能确认」。
+ * busy：导出进行中（两条出口共用），导出页那两行据此变灰，连点第二下不会再进来。
  */
-export function useExportCsv(): (target: 'share' | 'folder') => Promise<void> {
+export function useExportCsv(): { exportCsv: (target: 'share' | 'folder') => Promise<void>; busy: boolean } {
   const { lang, unit } = useUserSettingsContext();
   const { toast } = useUiOverlay();
   const { workouts } = useWorkoutContext();
   const { resolveName, findExerciseDef, getTagName, effectiveRegions, effectivePart, exerciseOverrides, variantLabel } = useExercisePrefs();
   const isCn = lang === Language.CN;
+  const [busy, setBusy] = useState(false);
 
-  return useCallback(
+  const exportCsv = useCallback(
     async (target: 'share' | 'folder') => {
       const done = workouts.filter(w => (w.exercises ?? []).length);
       if (!done.length) {
@@ -151,6 +155,11 @@ export function useExportCsv(): (target: 'share' | 'folder') => Promise<void> {
       }
       const { text, rows } = buildWorkoutsCsv(done, {
         isCn,
+        // 速度固定存 km/h；自建项写用户定的单位文字
+        metricHeader: key => {
+          const u = key === 'speed' ? 'km/h' : metricUnitLabel(key, unit, isCn);
+          return metricLabel(key, lang) + (u ? (isCn ? `(${u})` : ` (${u})`) : '');
+        },
         resolveName,
         variantOf: variantLabel,
         // 部位按覆盖层之后的（内置动作改过部位、自建部位被删的都按现状，审查 gap-6#8）
@@ -170,6 +179,7 @@ export function useExportCsv(): (target: 'share' | 'folder') => Promise<void> {
         decimalComma: new Intl.NumberFormat().formatToParts(1.5).find(p => p.type === 'decimal')?.value === ',',
       });
       const name = csvFileName(isCn);
+      setBusy(true);
       const ok = isCn ? `已导出 ${rows} 组（${done.length} 场训练）` : `Exported ${rows} ${plural(rows, 'set')} (${done.length} ${plural(done.length, 'workout')})`;
       try {
         if (target === 'folder') {
@@ -193,8 +203,11 @@ export function useExportCsv(): (target: 'share' | 'folder') => Promise<void> {
         console.error('CSV export failed:', e);
         const msg = e instanceof FolderError ? backupErrorText(e.code, isCn) : '';
         toast((isCn ? '导出失败' : 'Export failed') + (msg ? (isCn ? `：${msg}` : `: ${msg}`) : ''), 'error');
+      } finally {
+        setBusy(false);
       }
     },
     [effectivePart, effectiveRegions, exerciseOverrides, findExerciseDef, getTagName, isCn, lang, resolveName, toast, unit, variantLabel, workouts],
   );
+  return { exportCsv, busy };
 }

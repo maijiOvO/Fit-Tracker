@@ -209,12 +209,12 @@ export const BackupPage: React.FC = () => {
 export const ExportPage: React.FC<{ onExportJson: () => void; busy: boolean }> = ({ onExportJson, busy }) => {
   const { t } = useT();
   const { supported, folder } = useBackupState();
-  const exportCsv = useExportCsv();
+  const { exportCsv, busy: csvBusy } = useExportCsv();
   return (
     <Group>
-      <Go name={t('分享 CSV', 'Share CSV')} onClick={() => void exportCsv('share')} testId="export-csv" />
+      <Go name={t('分享 CSV', 'Share CSV')} onClick={() => void exportCsv('share')} disabled={csvBusy} testId="export-csv" />
       {supported && folder && (
-        <Go name={t('CSV 存到备份文件夹', 'Save CSV to backup folder')} onClick={() => void exportCsv('folder')} testId="export-csv-folder" />
+        <Go name={t('CSV 存到备份文件夹', 'Save CSV to backup folder')} onClick={() => void exportCsv('folder')} disabled={csvBusy} testId="export-csv-folder" />
       )}
       <Go name={t('完整备份（JSON）', 'Full backup (JSON)')} onClick={onExportJson} disabled={busy} testId="export-json" />
     </Group>
