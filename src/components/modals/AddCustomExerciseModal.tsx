@@ -105,6 +105,7 @@ export const AddCustomExerciseModal: React.FC<AddCustomExerciseModalProps> = ({
           confirmLabel={translations.save[lang]}
           onCancel={onClose}
           onConfirm={onConfirm}
+          confirmDisabled={!newExerciseName.trim()}
         />
       }
     >

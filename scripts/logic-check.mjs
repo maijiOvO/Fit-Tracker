@@ -70,7 +70,7 @@ await build({
       "export { sessionsBefore, redateLiveSession, redateEdited, isBackdated, undoLogExpired, canResumeFinished, restampStaleStart, settleStart, STALE_START_MS } from './src/utils/sessionDate.ts';",
       "export { resolvePickedDate, stepMinute, msToNextLocalMidnight, monthDay } from './src/utils/dateUtils.ts';",
       "export { nextKeyboardGuess } from './src/utils/keyboardGuess.ts';",
-      "export { isDefaultTitle, retitleForDate } from './src/utils/workbench.ts';",
+      "export { isDefaultTitle, retitleForDate, recordedTitle } from './src/utils/workbench.ts';",
       "export { handleHardwareBack } from './src/hooks/useBackClose.ts';",
       "export { planMergeIntoPrevious, mergeableIds, absorbIntoResumed } from './src/utils/sessionMerge.ts';",
       "export * as SS from './src/utils/setStep.ts';",
@@ -5609,6 +5609,14 @@ t('力量目标比的那一项这个动作不记：报它只记什么，不当�
   const old = viewOf(g, { lifts: [goalLift([[3, 40, 8]])], ...only });
   assert.equal(old.current, 8, '以前记过次数的照常显示');
   assert.equal(old.only, undefined);
+});
+
+t('入册标题：首尾空白去掉，只剩空白算没写、补「训练 日期」', () => {
+  // 防的错：X1-04 纯空格标题原样入库，时间线上是一条空白标题
+  const at = '2026-12-08T10:00:00';
+  assert.equal(L.recordedTitle('   ', true, at), '训练 2026/12/8');
+  assert.equal(L.recordedTitle('练胸 ', true, at), '练胸');
+  assert.equal(L.recordedTitle('', true, at), '训练 2026/12/8');
 });
 
 console.log(`\nlogic-check: ${n} passed`);

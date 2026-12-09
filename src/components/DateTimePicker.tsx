@@ -228,7 +228,11 @@ const DateTimePickerBody: React.FC<Omit<DateTimePickerProps, 'isOpen'>> = ({
             {
               label: lang === Language.CN ? '现在' : 'Now',
               action: () => {
+                // 连日期一起设：打开时停在前一天（跨零点、改旧记录）只改钟点会存成那天的此刻
                 const now = new Date();
+                setSelectedDate(now);
+                setCurrentYear(now.getFullYear());
+                setCurrentMonth(now.getMonth());
                 setSelectedHour(now.getHours());
                 setSelectedMinute(now.getMinutes());
               },

@@ -27,7 +27,7 @@ import { ExerciseCategory } from '../constants/exercises';
 import { detectPRs, sessionSummary, stampsInUnit, PRHit } from '../utils/prDetect';
 import { prRuleFor, prSetsOf } from '../utils/prRecords';
 import { KG_TO_LBS } from '../constants';
-import { COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, isDefaultTitle, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, refillDraft, renameGroup, rowDropFull, toRecorded } from '../utils/workbench';
+import { COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, isDefaultTitle, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, toRecorded } from '../utils/workbench';
 import { setActedOn, toGhostSets } from '../utils/setValues';
 import { useLoadRounder, roundPrefill, useCardUnit } from './useLoadRounder';
 import { plateUnitOf } from '../utils/plates';
@@ -515,13 +515,14 @@ export function useWorkoutMutations({
           return;
         }
         await discardCurrentWorkout();
+        toast(isCn ? '没有填数的组，这场没记下' : 'No sets with numbers, so this workout was not saved', 'info');
         return;
       }
 
       // 编辑旧训练＝保存修改：只写库，finishedAt / status / 期号都不动，不出刊末页，也不挂计划
       // （edit-history-end-semantics：原先这里会把 finishedAt 改成现在，接着「继续刚才那场」就指向这场旧训练）
       if (editingWorkoutId) {
-        await workoutCtx.saveEditedWorkout({ ...bench, exercises: cleanedExercises });
+        await workoutCtx.saveEditedWorkout({ ...bench, title: recordedTitle(bench.title, isCn, bench.date), exercises: cleanedExercises });
         setSaveStatus('idle');
         toast(isCn ? '已保存' : 'Saved', 'success');
         exitEditing();
