@@ -1128,6 +1128,35 @@ await t('单机：导入写下的记录项种子记成自动的，之后合并�
   assert.deepEqual(p.metricAutoKeys, []);
 });
 
+// 防 K-01：归并同名自建动作只搬了做法表，本机做过的做法并入全部失效、做法弹窗里还列不出来；两边同名做法并排出两个
+await t('合并时归并同名自建动作：本机的做法并入照样生效，两边同名的做法合成一个，并进来的旧动作改指留下那条', async () => {
+  const NAME = '合并臀桥';
+  const bk = { ...def('1000', NAME), variants: [{ id: 'b_one', name: '单腿' }, { id: 'b_pause', name: '暂停' }] };
+  const local = {
+    ...def('2000', NAME),
+    variants: [{ id: 'l_pause', name: '暂停' }],
+    foldedVariants: ['l_foot'],
+    variantRedirects: { l_stop: 'l_pause' },
+    variantAliases: { 臀推: 'l_pause' },
+    standardName: '双腿',
+  };
+  S.writePrefsToLocalStorage(PREFS(200, {
+    customExercises: [local, def('2500', '臀推')],
+    exerciseOverrides: { 2500: { mergedInto: '2000', hidden: true } },
+    appPrefs: { gymNotes: { '铁馆|2000|l_pause': '垫高' }, featuredLifts: ['2000|l_stop'] },
+  }));
+  await S.mergeBackup(S.parseBackupFile(JSON.stringify({ app: 'Fit Tracker', formatVersion: 2, exportedAt: iso(3), snapshot: snapP(PREFS(100, { customExercises: [bk] })) })));
+  const p = S.readPrefsFromLocalStorage();
+  const keep = p.customExercises.find(d => d.id === '1000');
+  assert.deepEqual(keep.variants.map(v => v.id), ['b_one', 'b_pause']);
+  assert.deepEqual(keep.variantRedirects, { l_stop: 'l_pause', l_pause: 'b_pause' });
+  assert.deepEqual(keep.foldedVariants, ['l_foot']);
+  assert.deepEqual(keep.variantAliases, { 臀推: 'l_pause' });
+  assert.equal(keep.standardName, '双腿');
+  assert.equal(p.exerciseOverrides['2500'].mergedInto, '1000', '拆回走的是「并进了谁」，得指着留下那条');
+  assert.deepEqual(p.appPrefs.gymNotes, { '铁馆|1000|b_pause': '垫高' });
+});
+
 await t('合并时两边各一条同名自建动作：归成 id 较老的那条，做法、本馆设置、特别关注跟过去，不建同名做法；本机原有的重名不碰（C34）', async () => {
   const NAME = '测试臀桥';
   const v1 = { id: 'v1', name: '窄距' };
@@ -1368,6 +1397,18 @@ await t('导入：Hevy / Strong 常见名认回内置动作（引体、哑铃罗
 
 // 防：做法写死成内置的 eq_machine、或弹窗拿没合覆盖层的动作表 —— 用户删掉的做法还往上记、
 // 用户早先自建的同器材做法（combineVariants 认成同一个）记不上
+// 防 L-03：做法并回默认 / 并进别的做法之后再导同一份文件，对不上就另建一个同名自定义动作，历史一分为二
+await t('导入：括号器材对上已并掉的做法，记到它的并入目标，不新建动作', () => {
+  const folded = importAs(['Calf Raise (Machine)'], [], { calf_raise: { variants: [], removedVariants: ['eq_machine'], foldedVariants: ['eq_machine'] } });
+  assert.deepEqual(recs(folded).map(e => [e.name, e.variantId]), [['提踵', undefined]]);
+  assert.equal(folded.newDefs.length, 0);
+  const into = importAs(['Calf Raise (Machine)'], [], {
+    calf_raise: { variants: [{ id: 'v_1', name: '坐姿' }], removedVariants: ['eq_machine'], variantRedirects: { eq_machine: 'v_1' } },
+  });
+  assert.deepEqual(recs(into).map(e => [e.name, e.variantId, e.variantName]), [['提踵', 'v_1', '坐姿']]);
+  assert.equal(into.newDefs.length, 0);
+});
+
 await t('导入：做法按合上覆盖层后的做法表认 —— 删掉的不记、自建的同器材做法认它', () => {
   const removed = importAs(['Calf Raise (Machine)'], [], { calf_raise: { variants: [], removedVariants: ['eq_machine'] } });
   assert.deepEqual(recs(removed).map(e => [e.name, e.variantId]), [['Calf Raise (Machine)', undefined]]);

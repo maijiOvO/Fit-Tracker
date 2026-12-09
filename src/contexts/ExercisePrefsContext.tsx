@@ -40,6 +40,7 @@ import {
   renameClashIn,
   stableIdIn,
   variantEntryIn,
+  mergedSourcesByName,
   variantIdOfDef,
   variantLabelIn,
 } from '../utils/liftIdentity';
@@ -538,21 +539,28 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   );
   const isMergeAlias = useCallback((name: string) => !!mergeAliasOf(name), [mergeAliasOf]);
 
+  const mergedSources = useMemo(
+    () => mergedSourcesByName([...DEFAULT_EXERCISES, ...customExercises], exerciseOverrides),
+    [customExercises, exerciseOverrides],
+  );
+
   // 口径在 utils/liftIdentity：并入别名又自带源自己的做法 → 命名空间 id（审查 C33#5）
   const variantIdOf = useCallback(
     (ex: { name: string; variantId?: string }) => {
       const def = findExerciseDef(ex.name);
-      return def ? variantIdOfDef(ex, def, exerciseOverrides[def.id]) : ex.variantId || undefined;
+      return def ? variantIdOfDef(ex, def, exerciseOverrides[def.id], mergedSources.get((ex.name || '').trim())) : ex.variantId || undefined;
     },
-    [exerciseOverrides, findExerciseDef],
+    [exerciseOverrides, findExerciseDef, mergedSources],
   );
 
   const variantLabel = useCallback(
     (ex: { name: string; variantId?: string; variantName?: string }) => {
       const def = findExerciseDef(ex.name);
-      return variantLabelIn(ex, variantIdOf(ex), variantsOf(ex.name), def ? deletedVariantsOf(def) : undefined);
+      const source = mergedSources.get((ex.name || '').trim());
+      const sourceVariants = source && [...withVariantNames(source.variants), ...(source.deletedVariants ?? [])];
+      return variantLabelIn(ex, variantIdOf(ex), variantsOf(ex.name), def ? deletedVariantsOf(def) : undefined, sourceVariants);
     },
-    [deletedVariantsOf, findExerciseDef, variantIdOf, variantsOf],
+    [deletedVariantsOf, findExerciseDef, mergedSources, variantIdOf, variantsOf, withVariantNames],
   );
 
   /** 默认做法的名字：用户起的，没起就是「默认」 */

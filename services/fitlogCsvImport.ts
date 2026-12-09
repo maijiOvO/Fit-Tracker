@@ -26,6 +26,7 @@ import { KG_PER_LB } from '../src/utils/plates';
 import { DEFAULT_EXERCISES } from '../src/constants/exercises';
 import { mergeOverride } from '../src/utils/exerciseOverride';
 import { buildNameIndex, ownValue } from '../src/utils/nameIndex';
+import { foldedIdIn } from '../src/utils/liftIdentity';
 import { mergeNamesOf } from '../src/utils/exerciseMerge';
 import { fnv1a } from '../src/utils/hash';
 import { pad2 } from '../src/utils/format';
@@ -823,11 +824,22 @@ interface ExerciseMatch {
   variant?: ExerciseVariant;
 }
 
-/** 括号里的器材和动作本身的不同时，记到当前做法表里同器材的做法；没有这个做法就算对不上 */
+/**
+ * 括号里的器材和动作本身的不同时，记到当前做法表里同器材的做法。同器材的内置做法并掉了的，记到它的并入目标
+ * （和读旧记录同一口径，不然再导一次同一份文件会另建同名动作，L-03）。都没有就算对不上。
+ * 自建的做法并掉后表上不留它的器材，认不出来。
+ */
 function withEquip(d: ExerciseDefinition, eq: string | undefined): ExerciseMatch | undefined {
   if (!eq || (d.equipment ?? '').toLowerCase() === eq.toLowerCase()) return { def: d };
-  const variant = d.variants?.find(v => variantAttrs(v)?.equipment.toLowerCase() === eq.toLowerCase());
-  return variant ? { def: d, variant } : undefined;
+  const sameEquip = (v: ExerciseVariant) => variantAttrs(v)?.equipment.toLowerCase() === eq.toLowerCase();
+  const variant = d.variants?.find(sameEquip);
+  if (variant) return { def: d, variant };
+  const gone = DEFAULT_EXERCISES.find(x => x.id === d.id)?.variants?.find(
+    v => sameEquip(v) && (d.foldedVariants?.includes(v.id) || !!ownValue(d.variantRedirects, v.id)),
+  );
+  if (!gone) return undefined;
+  const into = foldedIdIn(gone.id, { folded: d.foldedVariants, redirects: d.variantRedirects });
+  return { def: d, variant: [...(d.variants ?? []), ...(d.deletedVariants ?? [])].find(v => v.id === into) };
 }
 
 /**

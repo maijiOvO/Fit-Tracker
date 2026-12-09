@@ -41,19 +41,50 @@ export function variantIdIn(
   return id && foldedIdIn(id, fold);
 }
 
-/** 一条记录在动作库里算哪个做法。def：按记录名查到的动作，override：它的覆盖层 */
+/**
+ * 一条记录在动作库里算哪个做法。def：按记录名查到的动作，override：它的覆盖层。
+ * source：记录名是整个并进来的旧动作时，那个旧动作（mergedSourcesByName）——它早先并过的做法先照它自己的账折一遍，
+ * 再拼命名空间 id；目标的账里没有源的做法 id，不折的话整体并入后它们又拆成单独一项（I-02）。
+ */
 export function variantIdOfDef(
   ex: { name: string; variantId?: string },
   def: ExerciseDefinition,
   override: Partial<ExerciseDefinition> | undefined,
+  source?: ExerciseDefinition,
 ): string | undefined {
   const m = mergeOverride(def, override);
+  const aliases = override?.variantAliases ?? def.variantAliases ?? {};
+  const own =
+    source && ex.variantId && ownValue(aliases, (ex.name || '').trim())
+      ? foldedIdIn(ex.variantId, { folded: source.foldedVariants, redirects: source.variantRedirects })
+      : ex.variantId;
   return variantIdIn(
-    ex,
-    override?.variantAliases ?? def.variantAliases ?? {},
+    { name: ex.name, variantId: own },
+    aliases,
     [...(mergedVariants(def, override) ?? []), ...(m.deletedVariants ?? [])],
     { folded: m.foldedVariants, redirects: m.variantRedirects },
   );
+}
+
+/**
+ * 整个并进别处的动作，按它们自己的名字（现名和曾用名，不含并进它们的更早的名字）查。
+ * 同名的两条一条并进了另一条（合并备份归并的）时认并到最后的那条：账都在它身上。
+ */
+export function mergedSourcesByName(
+  defs: readonly ExerciseDefinition[],
+  overrides: Record<string, Partial<ExerciseDefinition>>,
+): Map<string, ExerciseDefinition> {
+  const out = new Map<string, ExerciseDefinition>();
+  for (const d of defs) {
+    if (!overrides[d.id]?.mergedInto) continue;
+    const m = mergeOverride(d, overrides[d.id]);
+    for (const raw of [m.name.cn, m.name.en, ...(m.aliases ?? [])]) {
+      const n = (raw || '').trim();
+      const held = out.get(n);
+      if (n && (!held || overrides[held.id]?.mergedInto === d.id)) out.set(n, m);
+    }
+  }
+  return out;
 }
 
 /** 一个动作并掉的做法：folded 并回了默认，redirects 并进了另一个做法（ExerciseDefinition 上同名字段） */
@@ -81,18 +112,23 @@ export function foldedIdIn(id: string, fold: VariantFold | undefined): string | 
 /**
  * 做法 id → 显示名。variants：现有的做法（已补好内置做法的名字）；deleted：做法墓碑。
  * 现有的优先，被删的取墓碑里删时的名字，再退回记录上当时的名字（老数据没有墓碑）。
- * 命名空间 id 显示「并入做法名 · 记录上的做法名」。
+ * 命名空间 id 显示「并入做法名 · 源做法名」。sourceVariants：源动作的做法表和墓碑，源做法名先从这里取
+ * （源里并掉过的做法，记录上还是并掉前的名字），查不到退回记录上的名字。
  */
 export function variantLabelIn(
   ex: { variantName?: string },
   vid: string | undefined,
   variants: readonly ExerciseVariant[],
   deleted: readonly ExerciseVariant[] | undefined,
+  sourceVariants?: readonly ExerciseVariant[],
 ): string {
   if (!vid) return '';
   const nameOf = (id: string) => variants.find(v => v.id === id)?.name || deleted?.find(v => v.id === id)?.name || '';
   const head = variantHead(vid);
-  if (head !== vid) return [nameOf(head), ex.variantName || ''].filter(Boolean).join(' · ');
+  if (head !== vid) {
+    const own = sourceVariants?.find(v => v.id === vid.slice(head.length + 1))?.name;
+    return [nameOf(head), own || ex.variantName || ''].filter(Boolean).join(' · ');
+  }
   return nameOf(vid) || ex.variantName || '';
 }
 

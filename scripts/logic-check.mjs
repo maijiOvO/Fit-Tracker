@@ -3573,13 +3573,16 @@ function identity(st, builtins = []) {
     const d = def(n);
     return (d && L.ownValue(aliases(d), (n || '').trim())) || undefined;
   };
+  const sources = L.LI.mergedSourcesByName([...builtins, ...st.customs], st.overrides);
+  const source = n => sources.get((n || '').trim());
   const vid = ex => {
     const d = def(ex.name);
-    return d ? L.LI.variantIdOfDef(ex, d, st.overrides[d.id]) : ex.variantId || undefined;
+    return d ? L.LI.variantIdOfDef(ex, d, st.overrides[d.id], source(ex.name)) : ex.variantId || undefined;
   };
   const label = ex => {
     const d = def(ex.name);
-    return L.LI.variantLabelIn(ex, vid(ex), d ? m(d).variants ?? [] : [], d ? m(d).deletedVariants : undefined);
+    const s = source(ex.name);
+    return L.LI.variantLabelIn(ex, vid(ex), d ? m(d).variants ?? [] : [], d ? m(d).deletedVariants : undefined, s && [...(s.variants ?? []), ...(s.deletedVariants ?? [])]);
   };
   const resolve = n => {
     const d = def(n);
@@ -3625,6 +3628,37 @@ const benchWs = [
   oneSet('w2', 2, { name: '史密斯卧推', variantId: 'v_a', variantName: '宽握' }, 90),
   oneSet('w3', 3, { name: '史密斯卧推' }, 100),
 ];
+
+// 防 I-02：整体并入只认源动作现有的做法，早先并回默认 / 并进别的做法的又拆成单独一项，目标的「已达成」跟着没了
+t('整体并入：源动作早先并过的做法照样算一个（并回默认的、并进别的做法的、连环并入都是），目标仍达成', () => {
+  let st = {
+    customs: [idDef('T', '平板卧推'), idDef('S', '窄距卧推', [{ id: 'v_w', name: '宽握' }, { id: 'v_s', name: '停顿' }, { id: 'v_p', name: '暂停' }])],
+    overrides: {},
+  };
+  st = L.EM.planFoldVariant([], st, 'S', 'v_w', '宽握');
+  st = L.EM.planFoldVariantInto([], st, 'S', 'v_s', 'v_p');
+  const ws = [
+    oneSet('w1', 20, { name: '窄距卧推', variantId: 'v_w', variantName: '宽握' }, 80),
+    oneSet('w2', 15, { name: '窄距卧推' }, 72),
+    oneSet('w3', 10, { name: '窄距卧推', variantId: 'v_s', variantName: '停顿' }, 60),
+    oneSet('w4', 5, { name: '窄距卧推', variantId: 'v_p', variantName: '暂停' }, 65),
+  ];
+  const check = (st, into, head, tail) => {
+    const I = identity(st);
+    assert.deepEqual(ws.map(w => I.vid(w.exercises[0])), [head, head, tail, tail]);
+    assert.equal(I.liftKey(ws[2].exercises[0]), I.liftKey(ws[3].exercises[0]));
+    const lifts = summariesOf(I, ws);
+    assert.equal(lifts.length, 2);
+    const goal = { id: 'g', type: 'strength', unit: 'kg', startDate: ago(30), targetValue: 78, lift: 'S|v_w', metric: 'weight' };
+    const view = L.G.goalView(goal, { lifts, workouts: [], weightEntries: [], measurements: [], canonical: I.canonical, inLibrary: () => false, now: new Date(NOW) });
+    assert.deepEqual([view.current, view.done], [80, true]);
+    assert.equal(I.canonical('S|v_s'), `${into}|${tail}`);
+  };
+  const merged = mergeIn(st, 'S', 'T', 'v_m');
+  check(merged, 'T', 'v_m', 'v_m/v_p');
+  // 目标又整个并进第三个动作：记录名还是最早那个动作的，账也按它的算
+  check(mergeIn({ ...merged, customs: [...merged.customs, idDef('U', '卧推架卧推')] }, 'T', 'U', 'v_n'), 'U', 'v_n', 'v_n/v_p');
+});
 
 t('并入：做法带走源动作生效的器材和阻力，跟目标一样才跟动作走', () => {
   const variantOf = (s, tg) => {

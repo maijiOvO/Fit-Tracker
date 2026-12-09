@@ -20,7 +20,9 @@ import type {
   ScheduledWorkout,
   WeightEntry,
   WorkoutSession,
+  ExerciseVariant,
 } from '../types';
+import { foldedIdIn } from '../src/utils/liftIdentity';
 import type { FitlogRemoteSnapshot, FitlogSyncedPrefs, FitlogTombstones } from './fitlogSnapshotTypes';
 import {
   collectLocalSnapshot,
@@ -540,7 +542,8 @@ export async function mergeBackup(
  * 本机原有的重名不碰（真实数据里就有两条原名都叫「悍马卧推」的）。
  * 留 id 较老的那条（一般设置多、历史长），另一条标 mergedInto + hidden：名字解析把它的名字交给留下的那条，
  * 训练、备注、星标、记录项都按名字存，不用动。不走 mergeExerciseInto：它会建出同名做法，历史变成「臀桥（臀桥）」。
- * 按 id 挂的东西搬过去：做法（按 id 并进，留下那条已有的不覆盖）、馆里各台器械的设置、特别关注、力量目标的动作键。
+ * 按 id 挂的东西搬过去：做法和做法上的账（并掉过的、删掉的、并进来的旧名，见 absorbVariants）、
+ * 并进了输方的旧动作、馆里各台器械的设置、特别关注、力量目标的动作键。
  */
 export function dedupeSameNameCustoms(merged: FitlogRemoteSnapshot, localIds: Set<string>, backupIds: Set<string>): FitlogRemoteSnapshot {
   const over = merged.prefs.exerciseOverrides ?? {};
@@ -565,24 +568,30 @@ export function dedupeSameNameCustoms(merged: FitlogRemoteSnapshot, localIds: Se
 
   const winners = new Set(loserOf.values());
   const defs = new Map(merged.prefs.customExercises.map(d => [d.id, d]));
-  const absorb = (d: ExerciseDefinition): ExerciseDefinition => {
-    if (!winners.has(d.id)) return d;
-    const own = d.variants ?? [];
-    const extra = [...loserOf].filter(([, w]) => w === d.id).flatMap(([lose]) => defs.get(lose)?.variants ?? []);
-    const add = extra.filter(v => !own.some(o => o.id === v.id));
-    return add.length ? { ...d, variants: [...own, ...add] } : d;
-  };
+  const absorbed = new Map<string, ExerciseDefinition>();
+  for (const [lose, win] of loserOf) {
+    const w = absorbed.get(win) ?? defs.get(win);
+    const l = defs.get(lose);
+    if (w && l) absorbed.set(win, absorbVariants(w, l));
+  }
+  const absorb = (d: ExerciseDefinition): ExerciseDefinition => (winners.has(d.id) ? absorbed.get(d.id) ?? d : d);
   /** 「馆|动作 id|做法」里的动作 id 换成留下的那条；那条已有同键就留它的 */
   const rekey = <T,>(m: Record<string, T> | undefined): Record<string, T> | undefined => {
     if (!m) return m;
     const out: Record<string, T> = { ...m };
-    for (const [k, v] of Object.entries(m)) {
+    const moves = Object.entries(m).flatMap(([k, v]) => {
       const p = k.split('|');
       const win = p.length === 3 ? loserOf.get(p[1]) : undefined;
-      if (!win) continue;
+      if (!win) return [];
+      // 做法并进了别的做法的，键跟到并入目标上（读的时候做法 id 就是目标的）
+      const def = absorbed.get(win);
+      const vid = p[2] && (foldedIdIn(p[2], { folded: def?.foldedVariants, redirects: def?.variantRedirects }) ?? '');
+      return [{ k, v, nk: `${p[0]}|${win}|${vid}`, moved: vid !== p[2] }];
+    });
+    // 本来就在目标做法上的设置排前面，不让并掉那个做法的旧设置占了它的键
+    for (const { k, v, nk } of moves.sort((a, b) => Number(a.moved) - Number(b.moved))) {
       delete out[k];
-      const nk = `${p[0]}|${win}|${p[2]}`;
-      if (!Object.prototype.hasOwnProperty.call(m, nk)) out[nk] = v;
+      if (!Object.prototype.hasOwnProperty.call(out, nk)) out[nk] = v;
     }
     return out;
   };
@@ -604,12 +613,52 @@ export function dedupeSameNameCustoms(merged: FitlogRemoteSnapshot, localIds: Se
     ...(app.featuredLifts ? { featuredLifts: [...new Set(app.featuredLifts.map(liftKey))] } : {}),
   };
   const overrides = { ...over };
+  // 早先并进输方的旧动作改指留下那条：它们的名字已经随 variantAliases 搬过来，拆回要找得到
+  for (const [id, o] of Object.entries(over)) {
+    const win = o.mergedInto ? loserOf.get(o.mergedInto) : undefined;
+    if (win) overrides[id] = { ...o, mergedInto: win };
+  }
   for (const [lose, win] of loserOf) overrides[lose] = { ...overrides[lose], mergedInto: win, hidden: true };
   return {
     ...merged,
     customExerciseDefsFromDb: merged.customExerciseDefsFromDb.map(absorb),
     goals: merged.goals.map(g => (g.lift && liftKey(g.lift) !== g.lift ? { ...g, lift: liftKey(g.lift) } : g)),
     prefs: { ...merged.prefs, customExercises: merged.prefs.customExercises.map(absorb), exerciseOverrides: overrides, appPrefs },
+  };
+}
+
+/**
+ * 归并两条同名自建动作时做法这一头：win 已有的不覆盖。两边同名的做法合成一个（输方的 id 记成并进 win 那个），
+ * 其余按 id 接上；输方并掉过的、删掉的、并进来的旧名、默认做法的名字一起带上。
+ */
+function absorbVariants(win: ExerciseDefinition, lose: ExerciseDefinition): ExerciseDefinition {
+  const own = win.variants ?? [];
+  const ownRedirects = win.variantRedirects ?? {};
+  const taken = (id: string) =>
+    own.some(v => v.id === id) || !!win.foldedVariants?.includes(id) || Object.prototype.hasOwnProperty.call(ownRedirects, id);
+  const redirects = { ...ownRedirects };
+  const add: ExerciseVariant[] = [];
+  for (const v of lose.variants ?? []) {
+    if (taken(v.id)) continue;
+    const same = v.name ? own.find(o => o.name === v.name) : undefined;
+    if (same) redirects[v.id] = same.id;
+    else add.push(v);
+  }
+  for (const [from, to] of Object.entries(lose.variantRedirects ?? {})) if (!taken(from)) redirects[from] = to;
+  const folded = [...new Set([...(win.foldedVariants ?? []), ...(lose.foldedVariants ?? []).filter(id => !taken(id))])];
+  const variants = [...own, ...add];
+  const deleted = [...(win.deletedVariants ?? [])];
+  for (const v of lose.deletedVariants ?? []) if (!taken(v.id) && !deleted.some(d => d.id === v.id)) deleted.push(v);
+  const aliases = { ...(lose.variantAliases ?? {}), ...(win.variantAliases ?? {}) };
+  const standardName = win.standardName || lose.standardName;
+  return {
+    ...win,
+    ...(variants.length ? { variants } : {}),
+    ...(folded.length ? { foldedVariants: folded } : {}),
+    ...(Object.keys(redirects).length ? { variantRedirects: redirects } : {}),
+    ...(deleted.length ? { deletedVariants: deleted } : {}),
+    ...(Object.keys(aliases).length ? { variantAliases: aliases } : {}),
+    ...(standardName ? { standardName } : {}),
   };
 }
 
