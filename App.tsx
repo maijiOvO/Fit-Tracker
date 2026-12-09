@@ -46,6 +46,7 @@ import {
 import { attrsPatch, regionsPatch, type Resistance } from './src/utils/exerciseAttrs';
 import { hasDoneSets, normalizeGroups } from './src/utils/workbench';
 import { writeDuration } from './src/utils/setWrite';
+import { resetWordOk } from './src/utils/resetWord';
 import { usedGyms } from './src/utils/gyms';
 import { nameClashText, normalizeName, warmPartsFor } from './src/utils/nameIndex';
 import { sessionsBefore } from './src/utils/sessionDate';
@@ -1563,8 +1564,7 @@ const AppWithAuthShell: React.FC = () => {
           setResetConfirmText('');
         }}
         onConfirmRequested={() => {
-          const confirmWord = isCn ? '重置' : 'RESET';
-          if (resetConfirmText === confirmWord) {
+          if (resetWordOk(resetConfirmText, lang)) {
             handleResetAccount();
           } else {
             toast(

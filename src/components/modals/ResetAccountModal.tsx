@@ -5,6 +5,7 @@ import { translations } from '../../../translations';
 import { Modal, ModalFooter } from '../Modal';
 import { useWorkoutContext } from '../../contexts/WorkoutContext';
 import { workbenchDropNote } from '../data/flash';
+import { resetWordOk } from '../../utils/resetWord';
 
 interface ResetAccountModalProps {
   open: boolean;
@@ -27,7 +28,6 @@ export const ResetAccountModal: React.FC<ResetAccountModalProps> = ({
   onConfirmRequested,
 }) => {
   const isCn = lang === Language.CN;
-  const confirmWord = isCn ? '重置' : 'RESET';
   const { currentWorkout } = useWorkoutContext();
   return (
     <Modal
@@ -43,7 +43,7 @@ export const ResetAccountModal: React.FC<ResetAccountModalProps> = ({
           confirmLabel={isResetting ? translations.resetInProgress[lang] : translations.resetConfirm[lang]}
           onCancel={onClose}
           onConfirm={onConfirmRequested}
-          confirmDisabled={isResetting || resetConfirmText !== confirmWord}
+          confirmDisabled={isResetting || !resetWordOk(resetConfirmText, lang)}
           danger
           confirmIcon={
             isResetting ? (
