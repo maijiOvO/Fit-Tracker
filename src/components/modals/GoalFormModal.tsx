@@ -4,7 +4,7 @@ import { Goal, GoalMetric, GoalType, Language } from '../../../types';
 import { translations } from '../../../translations';
 import { FITLOG_SOLO_USER_ID } from '../../../services/fitlogSolo';
 import { KG_TO_LBS } from '../../constants';
-import { useGoalsContext, useUserSettingsContext } from '../../contexts';
+import { useGoalsContext, useUiOverlay, useUserSettingsContext } from '../../contexts';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useLibraryLift } from '../../hooks/useLibraryLift';
 import {
@@ -51,7 +51,7 @@ const isLoad = (d: Pick<GoalDraft, 'type' | 'metric'>) => d.type === 'weight' ||
  * 名字自动带（goalProgress.autoGoalTitle），没自己改过就跟着类别、动作、哪一项换。
  * 力量绑哪个动作不在这里挑：点那一行，调用方打开「添加动作」那套选择器（onPickLift），选回来的是稳定键。
  * 动作库里的都能绑，没练过的也行 —— 那时没有「现在」，可比的项、带不带号从动作定义取。
- * 删除在这里（浏览时卡上不放改东西的键），点了就删，删错了用顶栏的撤销。
+ * 删除在这里（浏览时卡上不放改东西的键），删前确认（规则 1）。
  */
 export function GoalFormModal({
   open,
@@ -70,6 +70,7 @@ export function GoalFormModal({
   onClose: () => void;
 }) {
   const { saveGoal, deleteGoal } = useGoalsContext();
+  const { confirmDelete } = useUiOverlay();
   const { unit, measurements, weightEntries } = useUserSettingsContext();
   const { canonicalLiftId, getActiveMetrics } = useExercisePrefs();
   const libraryLiftOf = useLibraryLift();
@@ -275,8 +276,13 @@ export function GoalFormModal({
         {goal && (
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
               haptic(H.tap);
+              const ok = await confirmDelete({
+                name: goal.title || goalTypeLabel(goal.type, lang) || '',
+                impact: isCn ? '只删这个目标，训练和身体记录不受影响。' : 'Only the goal is removed. Your workouts and body logs stay.',
+              });
+              if (!ok) return;
               void deleteGoal(goal.id);
               onClose();
             }}

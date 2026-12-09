@@ -5,23 +5,30 @@
  */
 import React, { useState } from 'react';
 import type { AltMember } from '../../services/appPrefs';
-import { Panel, panelBtn } from './ComboFrame';
+import { ComboNameTaken, Panel, panelBtn } from './ComboFrame';
 
 interface Props {
   isCn: boolean;
   combos: { gid: string; members: AltMember[] }[];
+  /** 这个名字被存过的组合、或这一场里别的框占了没有 */
+  nameTaken: (name: string) => boolean;
   /** 结束训练。names：组 id → 起的名字，只有填了的；空的＝一个都不存 */
   onFinish: (names: Record<string, string>) => void;
   onClose: () => void;
 }
 
-export const UnsavedCombosPanel: React.FC<Props> = ({ isCn, combos, onFinish, onClose }) => {
+export const UnsavedCombosPanel: React.FC<Props> = ({ isCn, combos, nameTaken, onFinish, onClose }) => {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const names: Record<string, string> = {};
+  /** 撞名的那几格：撞已有的，或者撞上面某一格填的 */
+  const taken = new Set<string>();
   for (const { gid } of combos) {
     const n = (drafts[gid] ?? '').trim();
-    if (n) names[gid] = n;
+    if (!n) continue;
+    if (nameTaken(n) || Object.values(names).includes(n)) taken.add(gid);
+    names[gid] = n;
   }
+  const ready = Object.keys(names).length > 0 && taken.size === 0;
   const many = combos.length > 1;
   return (
     <Panel
@@ -39,7 +46,7 @@ export const UnsavedCombosPanel: React.FC<Props> = ({ isCn, combos, onFinish, on
         className="space-y-2"
         onSubmit={e => {
           e.preventDefault();
-          if (Object.keys(names).length) onFinish(names);
+          if (ready) onFinish(names);
         }}
       >
         {combos.map(({ gid, members }, i) => (
@@ -57,9 +64,10 @@ export const UnsavedCombosPanel: React.FC<Props> = ({ isCn, combos, onFinish, on
               className="w-full min-h-[48px] px-4 rounded-card bg-card border border-divider text-body text-primary outline-none focus:border-accent placeholder:text-tertiary"
               data-testid="unsaved-combo-name"
             />
+            {taken.has(gid) && <ComboNameTaken isCn={isCn} name={names[gid]} />}
           </label>
         ))}
-        <button type="submit" disabled={!Object.keys(names).length} className={`${panelBtn} justify-center`} data-testid="unsaved-combos-save">
+        <button type="submit" disabled={!ready} className={`${panelBtn} justify-center`} data-testid="unsaved-combos-save">
           {isCn ? '保存并结束训练' : 'Save and end workout'}
         </button>
         <button type="button" onClick={() => onFinish({})} className={`${panelBtn} justify-center`} data-testid="unsaved-combos-skip">

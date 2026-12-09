@@ -60,10 +60,9 @@ import { usesSignedLoad } from '../utils/load';
 import { useCardUnit, useLoadRounder } from '../hooks/useLoadRounder';
 import { haptic, H } from '../utils/haptics';
 import { ExercisePickerSheet, type NewExercisePreset } from './ExercisePickerSheet';
-import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { type LastHit } from '../utils/prefillSource';
-import { altCombosFromItems, comboItems } from '../utils/altCombos';
-import { useScheduleContext } from '../contexts/ScheduleContext';
+import { altCombosFromItems, cardMembers, comboNameClash, frameItems } from '../utils/altCombos';
+import { useComboItems } from '../hooks/useAltComboCollector';
 import { isBackdated } from '../utils/sessionDate';
 import { isToday, localYmd, monthDay } from '../utils/dateUtils';
 import { planDateIso } from '../utils/planBench';
@@ -211,11 +210,10 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   // 排计划不算：计划在将来，历史全都看
   const historyBefore = (editingWorkoutId && !planMode) || backdated ? currentWorkout.date : undefined;
   // 选动作列表里的组合：计划页「动作组合」那一份列表（comboItems），和点行时连带的是同一份
-  const { appPrefs } = useUserSettingsContext();
-  const { templates } = useScheduleContext();
+  const comboList = useComboItems();
   const altCombos = useMemo(
-    () => (pickerOpen ? altCombosFromItems(comboItems(templates, appPrefs.altCombos, resolveName, variantIdOf), liftKey, isDeletedName) : undefined),
-    [pickerOpen, templates, appPrefs.altCombos, resolveName, liftKey, variantIdOf],
+    () => (pickerOpen ? altCombosFromItems(comboList, liftKey, isDeletedName) : undefined),
+    [pickerOpen, comboList, liftKey],
   );
   const rounderFor = useLoadRounder();
   const cardUnit = useCardUnit();
@@ -1134,6 +1132,13 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                     total={sets.length}
                     plan={planMode}
                     isCn={isCn}
+                    nameTaken={name =>
+                      comboNameClash([...comboList, ...frameItems(exs, resolveName, variantIdOf)], name, {
+                        key: card.group!,
+                        was: members[0].altName,
+                        members: cardMembers(members, resolveName, variantIdOf),
+                      })
+                    }
                     onRename={name => setExs(list => renameGroup(list, card.group!, name))}
                     onAddMember={() => onPickerOpenChange(true, null, card.group)}
                     onSplit={() => setExs(list => splitGroup(list, card.group!))}

@@ -327,6 +327,7 @@ const AppWithAuthShell: React.FC = () => {
     comboAsk,
     finishWithCombos,
     closeComboAsk,
+    comboNameTaken,
     changeWorkoutDate,
     handleEditWorkout,
     handleNewWorkoutBack,
@@ -1487,6 +1488,7 @@ const AppWithAuthShell: React.FC = () => {
         <SaveComboPanel
           isCn={isCn}
           title={comboDraft.title}
+          notes={comboDraft.notes}
           rows={comboDraft.rows}
           onSave={(title, rows) => {
             setComboDraft(null);
@@ -1496,7 +1498,7 @@ const AppWithAuthShell: React.FC = () => {
         />
       )}
 
-      {comboAsk && <UnsavedCombosPanel isCn={isCn} combos={comboAsk} onFinish={names => void finishWithCombos(names)} onClose={closeComboAsk} />}
+      {comboAsk && <UnsavedCombosPanel isCn={isCn} combos={comboAsk} nameTaken={comboNameTaken} onFinish={names => void finishWithCombos(names)} onClose={closeComboAsk} />}
 
       {libraryMounted && createPortal(
         <Suspense fallback={null}>

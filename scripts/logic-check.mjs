@@ -4541,7 +4541,7 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
     const std = done('std', '2026-11-03T10:00:00Z', [card('卧推', 'g', { altName: '推胸' }), card('飞鸟', 'g', { altName: '推胸' })]);
     const list = L.AC.collectAltCombos({}, [std, bf, lr], id, vid);
     assert.deepEqual(
-      Object.values(list).map(e => e.members),
+      Object.values(list).sort((a, b) => b.at - a.at).map(e => e.members),
       [
         [S('卧推'), S('飞鸟')],
         [{ name: '卧推', variantId: 'wide', variantName: '宽握' }, S('飞鸟')],
@@ -4692,6 +4692,79 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
     assert.equal(L.AC.collectAltCombos(hidden, [old], id, vid), null, '更早照它练的那场带不回来');
     assert.equal(L.AC.comboItems([], L.AC.hideAltCombosOf({}, [A, B, C], undefined, 5), id, vid).length, 0, '清单里本来没有这条也压得住');
     assert.equal(L.AC.altCombosFromItems(L.AC.comboItems([{ ...tpl, exercises: [row('深蹲')] }], {}, id, vid), lbl, () => false).size, 0, '只有一个动作的没有可连带的');
+  });
+
+  t('动作组合 · 照它练的不另收：名字被另一份占着、成员又有重合的（少做一个、换一个）只记它的最近；删掉它之后不借这几场回来', () => {
+    // 防的错：组合名字不能重复（规则 18），可从收录的那一条开练、少做一个，结束后清单里就多出一条同名的
+    const N = { altName: '推胸' };
+    const w1 = done('w1', '2026-11-01T10:00:00Z', ['卧推', '飞鸟', '臂屈伸'].map(n => card(n, 'g', N)));
+    const w2 = done('w2', '2026-11-03T10:00:00Z', ['卧推', '飞鸟'].map(n => card(n, 'g', N)));
+    const l = L.AC.collectAltCombos({}, [w2, w1], id, vid);
+    assert.deepEqual(Object.values(l).map(e => [e.members.length, e.name, e.at]), [[3, '推胸', ms('2026-11-03T10:00:00Z')]]);
+    assert.equal(L.AC.collectAltCombos(l, [w2, w1], id, vid), null, '第二遍没有变化');
+    const hidden = L.AC.hideAltCombosOf(l, Object.values(l)[0].members, '推胸', ms('2026-11-05T00:00:00Z'));
+    assert.equal(L.AC.collectAltCombos(hidden, [w2, w1], id, vid), null, '删掉之后不冒出来');
+    // 一个成员都不重合的同名组是另一套，照收（起名处现在拦着，只剩旧数据 / 别的设备来的；启动时加后缀）
+    const other = done('w3', '2026-11-06T10:00:00Z', ['弯举', '下压'].map(n => card(n, 'h', N)));
+    assert.equal(L.AC.liveAltCombos(L.AC.collectAltCombos(l, [other, w2, w1], id, vid), id, vid).length, 2);
+  });
+
+  t('动作组合 · 重名：起名 / 改名撞上列表里另一份算撞（前后空格不算区别）；和自己、没改名的框、成员一样的那一份不算', () => {
+    // 防的错：两个组合同名，认领和删除按名字走，编辑一个另一个消失、删一个连带删光（C-10）
+    const row = name => ({ id: name, name, category: 'STRENGTH', variantId: '' });
+    const tpl = { id: 't1', title: '超级组', status: 'template', date: '', exercises: [row('卧推'), row('飞鸟')], updatedAt: '2026-11-01T00:00:00Z' };
+    const list = L.AC.putAltCombo({}, null, [S('弯举'), S('下压')], 200, '手臂');
+    const items = L.AC.comboItems([tpl], list, id, vid);
+    const clash = (name, self) => L.AC.comboNameClash(items, name, self);
+    assert.equal(clash('超级组'), true);
+    assert.equal(clash(' 超级组 '), true);
+    assert.equal(clash('手臂'), true, '清单里单列的也算');
+    assert.equal(clash('超级组2'), false);
+    assert.equal(clash(''), false);
+    assert.equal(clash('超级组', { key: 't1' }), false, '改名时和自己同名');
+    assert.equal(clash('超级组', { key: 'gX', was: '超级组' }), false, '从组合开练、名字没改的框');
+    assert.equal(clash('手臂', { key: 't1' }), true, '改成另一份的名字');
+    assert.equal(clash('超级组', { members: [S('飞鸟'), S('卧推')] }), false, '训练里同一套动作起它的名字＝就是它');
+    assert.equal(clash('超级组', { members: [S('飞鸟'), S('卧推')], saving: true }), true, '另存一份会多出一个同名的');
+    assert.equal(clash('手臂', { members: [S('下压'), S('弯举')], saving: true }), false, '清单里成员一样的那条会被新存的一份认走');
+    // 本场里别的框也占名字
+    const frames = L.AC.frameItems([card('硬拉', 'f1', { altName: '拉' }), card('划船', 'f1', { altName: '拉' }), card('深蹲', 'f2')], id, vid);
+    assert.deepEqual(frames.map(x => [x.key, x.entry.name]), [['f1', '拉']]);
+    assert.equal(L.AC.comboNameClash(frames, '拉', { key: 'f2' }), true);
+  });
+
+  t('动作组合 · 存量同名加后缀：最早的一份不动，其余按时刻改「X 2」「X 3」；照它记的清单条目跟着改；跑两遍不变、旧训练盖不回旧名', () => {
+    // 防的错：存量同名的照样互相吞并；两台设备加出两套后缀；收录器拿旧训练里的名字把后缀盖回去
+    const row = name => ({ id: name, name, category: 'STRENGTH', variantId: '' });
+    const tpl = (tid, names, at, title = '超级组') => ({ id: tid, title, status: 'template', date: '', exercises: names.map(row), createdAt: at, updatedAt: at });
+    const apply = (tpls, r) => tpls.map(x => r.templates.find(n => n.id === x.id) ?? x);
+    const a = tpl('ta', ['卧推', '飞鸟'], '2026-11-01T00:00:00Z');
+    const b = tpl('tb', ['弯举', '下压'], '2026-11-02T00:00:00Z');
+    const w = done('w', '2026-11-03T10:00:00Z', ['硬拉', '划船'].map(n => card(n, 'g', { altName: '超级组' })));
+    const list = L.AC.collectAltCombos({}, [w], id, vid);
+    // 两份存着的 + 一条清单里的：清单那条名字被存着的认着（不另列），不改
+    const r = L.AC.dedupeComboNames([b, a], list, id, vid);
+    assert.deepEqual(apply([a, b], r).map(x => [x.id, x.title, x.updatedAt]), [['ta', '超级组', a.updatedAt], ['tb', '超级组 2', b.updatedAt]]);
+    assert.equal(r.list, list);
+    assert.equal(L.AC.dedupeComboNames(apply([a, b], r), r.list, id, vid), null, '跑两遍不变');
+    // 清单里三条同名（结束面板起出来的）
+    const named = (wid, at, names) => done(wid, at, names.map(n => card(n, wid, { altName: '超级组' })));
+    const ws = [named('w1', '2026-11-01T10:00:00Z', ['卧推', '飞鸟']), named('w2', '2026-11-02T10:00:00Z', ['弯举', '下压']), named('w3', '2026-11-03T10:00:00Z', ['硬拉', '划船'])];
+    const three = ws.reduce((l, x) => L.AC.putAltCombo(l, null, x.exercises.map(e => S(e.name)), Date.parse(x.finishedAt), '超级组'), {});
+    const taken = L.AC.putAltCombo(three, null, [S('深蹲'), S('腿举')], 5, '超级组 2');
+    const r2 = L.AC.dedupeComboNames([], taken, id, vid);
+    const names = l => L.AC.comboItems([], l, id, vid).sort((x, y) => x.entry.at - y.entry.at).map(x => x.entry.name);
+    assert.deepEqual(names(r2.list), ['超级组 2', '超级组', '超级组 3', '超级组 4'], '已经占着的号跳过');
+    assert.equal(L.AC.collectAltCombos(r2.list, ws, id, vid), null, '旧训练里的名字盖不回去');
+    assert.equal(L.AC.dedupeComboNames([], r2.list, id, vid), null);
+    // 删掉其中一份，另外两份还在（加后缀之前同样一步会连带删光）
+    const clean = L.AC.dedupeComboNames([], three, id, vid).list;
+    const first = L.AC.comboItems([], clean, id, vid).find(x => x.entry.name === '超级组');
+    assert.equal(L.AC.comboItems([], L.AC.hideAltCombosOf(clean, first.entry.members, first.entry.name, 9e12), id, vid).length, 2);
+    // 存着的一份改了名，清单里照它记的那条（成员一样）跟着改
+    const aList = L.AC.putAltCombo({}, null, [S('弯举'), S('下压')], 100, '超级组');
+    const r3 = L.AC.dedupeComboNames([a, b], aList, id, vid);
+    assert.deepEqual(Object.values(r3.list).map(e => [e.name, e.at]), [['超级组 2', 100]]);
   });
 
   t('动作组合 · 带进训练时不算热身的成员框成一个组、组名是它的名字；存的那一份里不分组', () => {

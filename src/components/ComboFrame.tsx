@@ -57,9 +57,17 @@ export const Panel: React.FC<{ title: string; subtitle?: string; onClose: () => 
   );
 };
 
+/** 起名撞上别的组合时写在输入框下面（规则 18：名字不能重复，撞上不让存） */
+export const ComboNameTaken: React.FC<{ isCn: boolean; name: string }> = ({ isCn, name }) => (
+  <p className="px-2 text-xs font-medium text-danger" role="alert" data-testid="combo-name-taken">
+    {isCn ? `已经有叫「${name.trim()}」的动作组合，换个名字` : `A combo named "${name.trim()}" already exists. Pick another name.`}
+  </p>
+);
+
 /** 给动作组合起名（训练页的框；计划页的组合清单在编辑面板里就地改）。存空的＝去掉名字 */
-const GroupNamePanel: React.FC<{ isCn: boolean; name: string; onSave: (name: string) => void; onClose: () => void }> = ({ isCn, name, onSave, onClose }) => {
+const GroupNamePanel: React.FC<{ isCn: boolean; name: string; nameTaken: (name: string) => boolean; onSave: (name: string) => void; onClose: () => void }> = ({ isCn, name, nameTaken, onSave, onClose }) => {
   const [draft, setDraft] = useState(name);
+  const taken = nameTaken(draft);
   return (
     <Panel
       title={isCn ? '给这个组合起个名字' : 'Name this combo'}
@@ -72,6 +80,7 @@ const GroupNamePanel: React.FC<{ isCn: boolean; name: string; onSave: (name: str
         className="space-y-2"
         onSubmit={e => {
           e.preventDefault();
+          if (taken) return;
           onSave(draft.trim());
           onClose();
         }}
@@ -86,7 +95,8 @@ const GroupNamePanel: React.FC<{ isCn: boolean; name: string; onSave: (name: str
           aria-label={isCn ? '组合的名字' : 'Combo name'}
           data-testid="alt-name-input"
         />
-        <button type="submit" className={`${panelBtn} justify-center`} data-testid="alt-name-save">
+        {taken && <ComboNameTaken isCn={isCn} name={draft} />}
+        <button type="submit" disabled={taken} className={`${panelBtn} justify-center`} data-testid="alt-name-save">
           {isCn ? '保存' : 'Save'}
         </button>
       </form>
@@ -104,6 +114,8 @@ interface Props {
   total: number;
   plan: boolean;
   isCn: boolean;
+  /** 这个名字被别的组合占了没有 */
+  nameTaken: (name: string) => boolean;
   onRename: (name: string) => void;
   onAddMember: () => void;
   onSplit: () => void;
@@ -120,7 +132,7 @@ interface Props {
   children: React.ReactNode;
 }
 
-export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, isCn, onRename, onAddMember, onSplit, alternating, onArrange, dragHandle, children }) => {
+export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, isCn, nameTaken, onRename, onAddMember, onSplit, alternating, onArrange, dragHandle, children }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [naming, setNaming] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -204,7 +216,7 @@ export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, is
         </div>
       </div>
       <div className="combo-body">{children}</div>
-      {naming && <GroupNamePanel isCn={isCn} name={name} onSave={onRename} onClose={() => setNaming(false)} />}
+      {naming && <GroupNamePanel isCn={isCn} name={name} nameTaken={nameTaken} onSave={onRename} onClose={() => setNaming(false)} />}
     </div>
   );
 };

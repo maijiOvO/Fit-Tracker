@@ -34,7 +34,7 @@ export interface UseMeasurementLogResult {
   latestMetrics: MetricGlance[];
 
   handleSaveMeasurement: () => Promise<void>;
-  /** 删掉正在改的那一条（入口只在「修改记录」弹窗里） */
+  /** 删掉正在改的那一条（入口只在「修改记录」弹窗里），先确认 */
   handleDeleteMeasurement: () => Promise<void>;
   triggerEditMeasurement: (item: Measurement) => void;
   /** 整项改名（新名字已有就并进去）；改成同名不写库 */
@@ -47,7 +47,7 @@ export interface UseMeasurementLogResult {
 
 export function useMeasurementLog(): UseMeasurementLogResult {
   const settingsCtx = useUserSettingsContext();
-  const { confirm, toast } = useUiOverlay();
+  const { confirm, confirmDelete, toast } = useUiOverlay();
 
   const lang = settingsCtx.lang;
   const isCn = lang === Language.CN;
@@ -125,7 +125,7 @@ export function useMeasurementLog(): UseMeasurementLogResult {
 
   /**
    * 整项删除要先问（2026-11-24 作者定，§12.5 例外）：一碰丢掉一整项的全部记录，
-   * 全局撤销只在内存里、重启就没了，和删整场训练同一个理由。单条删除照旧不问。
+   * 全局撤销只在内存里、重启就没了，和删整场训练同一个理由。
    */
   const deleteMetric = useCallback(
     async (name: string) => {
@@ -150,10 +150,17 @@ export function useMeasurementLog(): UseMeasurementLogResult {
   );
 
   const handleDeleteMeasurement = useCallback(async () => {
-    if (!editingMeasurementId) return;
+    const row = measurements.find(m => m.id === editingMeasurementId);
+    if (!row) return;
+    const day = localYmd(new Date(row.date));
+    const ok = await confirmDelete({
+      name: `${row.name} ${row.value} ${row.unit}`.trim(),
+      impact: isCn ? `只删 ${day} 记的这一条。` : `Only the entry logged on ${day} is removed.`,
+    });
+    if (!ok) return;
     try {
-      await db.delete('custom_metrics', editingMeasurementId);
-      recordTombstone('customMetrics', editingMeasurementId);
+      await db.delete('custom_metrics', row.id);
+      recordTombstone('customMetrics', row.id);
       await settingsCtx.reloadFromIndexedDb();
       scheduleDebouncedFitlogPush();
       setShowMeasureModal(false);
@@ -161,7 +168,7 @@ export function useMeasurementLog(): UseMeasurementLogResult {
     } catch (err) {
       console.error(err);
     }
-  }, [editingMeasurementId, settingsCtx]);
+  }, [confirmDelete, editingMeasurementId, isCn, measurements, settingsCtx]);
 
   const triggerEditMeasurement = useCallback((item: Measurement) => {
     setEditingMeasurementId(item.id);

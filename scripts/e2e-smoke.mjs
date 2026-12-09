@@ -1502,6 +1502,7 @@ const SEEDED = {
     const leftover = page.locator('[data-testid="combo-item"]', { hasText: 'E2E 计划多选' });
     await leftover.locator('[data-testid="combo-edit"]').click();
     await page.locator('[data-testid="combo-delete"]').click();
+    await acceptAppConfirm(page); // 删组合先确认（规则 1）
     await leftover.waitFor({ state: 'detached', timeout: 3_000 });
     await page.locator('[data-testid="plan-subview-schedule"]').click();
     return `pick 2 / create 1 → plan · 137 lbs ↔ ${kg.toFixed(2)} kg · start 135 · template → workout, still a template`;
@@ -1870,6 +1871,7 @@ const SEEDED = {
     const mine = page.locator('[data-testid="combo-item"]', { hasText: 'E2E 临时组' });
     await mine.locator('[data-testid="combo-edit"]').click();
     await page.locator('[data-testid="combo-editor"] [data-testid="combo-delete"]').click();
+    await acceptAppConfirm(page); // 删组合先确认（规则 1）
     await mine.waitFor({ state: 'detached', timeout: 3_000 });
     const item = page.locator('[data-testid="combo-item"]', { hasText: '卷腹' });
     await item.waitFor({ timeout: 3_000 });
@@ -1898,6 +1900,7 @@ const SEEDED = {
       throw new Error(`dragging a member row should swap the first two, got ${JSON.stringify(await names())} from ${JSON.stringify(before)}`);
     });
     await editor.locator('[data-testid="combo-delete"]').click();
+    await acceptAppConfirm(page); // 删组合先确认（规则 1）
     await editor.waitFor({ state: 'detached', timeout: 3_000 });
     await item.waitFor({ state: 'detached', timeout: 3_000 });
     const left = Object.entries((await readLs('fitlog_app_prefs'))?.altCombos ?? {}).filter(([k, e]) => k.includes('卷腹') && !e.gone);

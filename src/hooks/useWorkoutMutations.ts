@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Exercise, Language, ScheduledExercise, ScheduledWorkout, SetLog, WorkoutSession } from '../../types';
 import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planCardSets, planDateIso, startableRows, planDraftKeyOf, planIsTemplate, planRev, planScheduleIdOf, type PlanEntry, planSlot, planVariantOf } from '../utils/planBench';
 import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
-import { altCombosFromItems, comboItems, unsavedCombos } from '../utils/altCombos';
+import { altCombosFromItems, comboItems, comboNameClash, frameItems, unsavedCombos } from '../utils/altCombos';
 import { dateFormat, localYmd } from '../utils/dateUtils';
 import { plural } from '../utils/format';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
@@ -107,6 +107,7 @@ export interface UseWorkoutMutationsResult {
   finishWithCombos: (names: Record<string, string>) => Promise<void>;
   /** 不结束，回到训练 */
   closeComboAsk: () => void;
+  comboNameTaken: (name: string) => boolean;
   /** 训练页顶栏改这场的日期时间：旧训练整场平移（见 redateEdited）；训练中的场挪到那个时刻＝补录（见 redateLiveSession） */
   changeWorkoutDate: (date: Date) => void;
 
@@ -629,6 +630,15 @@ export function useWorkoutMutations({
   }, [currentWorkout.exercises, editingWorkoutId, finishWorkout, hasUnsavedChanges, planDraftKey, resolveName, scheduleCtx.templates, variantIdOf]);
 
   const closeComboAsk = useCallback(() => setComboAsk(null), []);
+  /** 结束面板起名查重：存过的组合，加上这一场里已经起了名的框 */
+  const comboNameTaken = useCallback(
+    (name: string) =>
+      comboNameClash(
+        [...comboItems(scheduleCtx.templates, appPrefsNow().altCombos, resolveName, variantIdOf), ...frameItems(currentWorkout.exercises ?? [], resolveName, variantIdOf)],
+        name,
+      ),
+    [currentWorkout.exercises, resolveName, scheduleCtx.templates, variantIdOf],
+  );
   const finishWithCombos = useCallback(
     async (names: Record<string, string>) => {
       setComboAsk(null);
@@ -1187,6 +1197,16 @@ export function useWorkoutMutations({
       const existing = sid ? planById(sid) : undefined;
       const now = new Date().toISOString();
       const date = tpl ? '' : localYmd(new Date(currentWorkout.date));
+      // 组合改成了别的组合的名字（规则 18）：留在页面上改
+      const title = currentWorkout.title?.trim() ?? '';
+      if (tpl && comboNameClash(
+        comboItems(scheduleCtx.templates, appPrefsNow().altCombos, resolveName, variantIdOf),
+        title,
+        { key: existing?.id, was: existing?.title, members: comboItems([newTemplate({}, rows, '', now)], {}, resolveName, variantIdOf)[0].entry.members, saving: true },
+      )) {
+        toast(isCn ? `已经有叫「${title}」的动作组合，换个名字` : `A combo named "${title}" already exists. Pick another name.`, 'error');
+        return;
+      }
       const next: ScheduledWorkout = {
         id: existing?.id ?? newPlanId(),
         userId: existing?.userId ?? FITLOG_SOLO_USER_ID,
@@ -1212,7 +1232,7 @@ export function useWorkoutMutations({
       writePlanDraft(draftKey, null);
       exitEditing();
     },
-    [currentWorkout, exitEditing, findExerciseDef, planById, planCards, scheduleCtx],
+    [currentWorkout, exitEditing, findExerciseDef, isCn, planById, planCards, resolveName, scheduleCtx, toast, variantIdOf],
   );
   savePlanRef.current = savePlan;
 
@@ -1671,6 +1691,7 @@ export function useWorkoutMutations({
     comboAsk,
     finishWithCombos,
     closeComboAsk,
+    comboNameTaken,
     changeWorkoutDate,
     handleEditWorkout,
     handleNewWorkoutBack,

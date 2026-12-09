@@ -7,19 +7,25 @@ import React, { useState } from 'react';
 import { Check } from 'lucide-react';
 import type { ScheduledExercise } from '../../types';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
-import { Panel } from './ComboFrame';
+import { useComboItems } from '../hooks/useAltComboCollector';
+import { comboItems, comboNameClash } from '../utils/altCombos';
+import { newTemplate, planRev } from '../utils/planBench';
+import { ComboNameTaken, Panel } from './ComboFrame';
 import { COMBO_MAX } from '../utils/workbench';
 
 interface Props {
   isCn: boolean;
   title: string;
+  /** 来源的备注（跟着存进去） */
+  notes?: string;
   rows: ScheduledExercise[];
   onSave: (title: string, rows: ScheduledExercise[]) => void;
   onClose: () => void;
 }
 
-export const SaveComboPanel: React.FC<Props> = ({ isCn, title, rows, onSave, onClose }) => {
-  const { resolveName, variantTag } = useExercisePrefs();
+export const SaveComboPanel: React.FC<Props> = ({ isCn, title, notes, rows, onSave, onClose }) => {
+  const { resolveName, variantIdOf, variantTag } = useExercisePrefs();
+  const items = useComboItems();
   const [name, setName] = useState(title);
   /** 没勾的行（按下标认：同一个动作在这一场里可以出现两次） */
   const [off, setOff] = useState<ReadonlySet<number>>(new Set());
@@ -27,6 +33,13 @@ export const SaveComboPanel: React.FC<Props> = ({ isCn, title, rows, onSave, onC
   // 热身行不算组合的成员（planBench.comboRows）
   const members = picked.filter(r => !r.warm).length;
   const tooMany = members > COMBO_MAX;
+  // 和已有的一模一样那份不算撞名：照常点下去，由保存那边说「已经有一个一样的」
+  const draft = newTemplate({ title: name, notes }, picked, '', '');
+  const taken = comboNameClash(
+    items.filter(x => !x.tpl || planRev(x.tpl) !== planRev(draft)),
+    name,
+    { members: comboItems([draft], {}, resolveName, variantIdOf)[0].entry.members, saving: true },
+  );
   const toggle = (i: number) =>
     setOff(prev => {
       const next = new Set(prev);
@@ -51,6 +64,7 @@ export const SaveComboPanel: React.FC<Props> = ({ isCn, title, rows, onSave, onC
         onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
         data-testid="save-combo-name"
       />
+      {taken && <ComboNameTaken isCn={isCn} name={name} />}
       <div className="rounded-card border border-divider bg-card divide-y divide-divider overflow-hidden">
         {rows.map((r, i) => {
           const on = !off.has(i);
@@ -82,7 +96,7 @@ export const SaveComboPanel: React.FC<Props> = ({ isCn, title, rows, onSave, onC
       </div>
       <button
         type="button"
-        disabled={picked.length === 0 || tooMany}
+        disabled={picked.length === 0 || tooMany || taken}
         onClick={() => onSave(name.trim(), picked)}
         className="w-full min-h-[48px] px-4 rounded-card bg-accent text-on-accent text-small font-bold flex items-center justify-center disabled:opacity-40 active:scale-press-sm transition"
         data-testid="save-combo-confirm"

@@ -46,7 +46,7 @@ export function comboMembers(
  * 训练卡 / 计划行写成成员：一律带做法，没写的就是标准（2026-12-08 用户定：同一练法才算同一个组合，
  * 「宽握卧推 ⇄ 飞鸟」和「卧推 ⇄ 飞鸟」是两种）。
  */
-const cardMembers = (cards: Card[], resolveName: (n: string) => string, variantIdOf: (ex: Card) => string | undefined) =>
+export const cardMembers = (cards: Card[], resolveName: (n: string) => string, variantIdOf: (ex: Card) => string | undefined) =>
   comboMembers(cards.map(c => ({ ...c, variantId: variantIdOf(c) ?? '' })), resolveName, variantIdOf);
 
 /** 两组成员是不是同一种搭配：个数一样，逐个对得上（名字一样；两边都写了做法的做法也一样）。和先后无关 */
@@ -68,6 +68,8 @@ const comboEntry =(members: AltMember[], at: number, name?: string): [string, Al
  * 同一种搭配取 at 大的那条：at＝那场结束的时刻，所以清单里更晚的删除 / 手改压得住更早的训练，之后又起着名字练了一次才盖过去。
  * 只算有做完的组的成员，够两个才成组。先后跟较晚的那一场。
  * 没名字的组不新建条目：清单里有这一种（还在的）就只记一次「最近」，名字留清单里原来的；没有、删过的都不管。
+ * 名字不能重复（规则 18）：清单里没有这一种、名字却被成员有重合的另一条占着＝照它练的（少做一个、换了一个，名字跟着框带来），
+ * 不另收，只记那一条的「最近」；那一条是更晚删掉的，这一场也不收。所以按结束时刻从早到晚收，原版先占住名字。
  */
 export function collectAltCombos(
   list: List,
@@ -86,10 +88,13 @@ export function collectAltCombos(
     if (live?.of !== out) live = { of: out, rows: liveAltCombos(out, resolveName, variantIdOf) };
     return live.rows.filter(x => x.sig !== sig && sameMembers(x.entry.members, members));
   };
-  for (const w of workouts) {
-    if (!w.finishedAt && w.status !== 'completed') continue;
-    const at = Date.parse(w.finishedAt || w.date);
-    if (!Number.isFinite(at)) continue;
+  const finished = workouts
+    .flatMap(w => {
+      const at = w.finishedAt || w.status === 'completed' ? Date.parse(w.finishedAt || w.date) : NaN;
+      return Number.isFinite(at) ? [{ w, at }] : [];
+    })
+    .sort((a, b) => a.at - b.at);
+  for (const { w, at } of finished) {
     const groups = new Map<string, GroupCard[]>();
     for (const e of w.exercises ?? []) {
       if (e.altGroup && e.sets?.some(s => !s.ghost)) groups.set(e.altGroup, [...(groups.get(e.altGroup) ?? []), e]);
@@ -107,6 +112,16 @@ export function collectAltCombos(
         if (had && !had.gone) put(sig, had.name ? { ...entry, name: had.name } : entry);
         else if (!had) for (const x of loose(entry.members, sig)) if (x.entry.at < at) put(x.sig, { ...out[x.sig], at });
         continue;
+      }
+      if (!had) {
+        const kin = Object.entries(out).filter(([, e]) => {
+          if (e.name !== entry.name) return false;
+          const members = comboMembers(e.members, resolveName, variantIdOf);
+          return !sameMembers(members, entry.members) && members.some(m => entry.members.some(x => x.name === m.name));
+        });
+        const owner = kin.find(([, e]) => !e.gone);
+        if (owner && owner[1].at < at) put(owner[0], { ...owner[1], at });
+        if (owner || kin.some(([, e]) => e.at >= at)) continue;
       }
       // 起了名的这一条带着做法；清单里不带做法、成员一样的那条没名字或者同名，就是它的旧样子，让位。
       // 时刻相同也让：那是旧版本从同一场收的（不让就同一个组合列两条，删一条时另一条被 hideAltCombosOf 一起带走）
@@ -179,6 +194,76 @@ export function comboItems(
 }
 
 /**
+ * 起名 / 改名撞没撞上别的动作组合（规则 18：名字不能重复。认领和删除都按名字走，两个同名会互相吞并）。items 是已经占着名字的那些。
+ * self 说的是「正在起名的这一个」：key 是它自己那一条；was 是它现在的名字（照组合开练的框带着原名，没改不查）；
+ * members 是它的成员 —— 同一套动作本来就是同一个组合。saving：要另存成一份计划表里的行，只有清单里单列的那条会被它认走。
+ */
+export function comboNameClash(
+  items: ComboItem[],
+  name: string,
+  self: { key?: string; was?: string; members?: AltMember[]; saving?: boolean } = {},
+): boolean {
+  const n = name.trim();
+  if (!n || n === self.was?.trim()) return false;
+  return items.some(
+    x => x.entry.name === n && x.key !== self.key && !(self.members && !(self.saving && x.tpl) && sameMembers(x.entry.members, self.members)),
+  );
+}
+
+/** 这一场里起了名的框：还没进列表，名字一样占着（查重和列表那些拼起来用） */
+export function frameItems(cards: Exercise[], resolveName: (n: string) => string, variantIdOf: (ex: Card) => string | undefined): ComboItem[] {
+  const groups = new Map<string, Exercise[]>();
+  for (const e of cards) if (e.altGroup && e.altName?.trim()) groups.set(e.altGroup, [...(groups.get(e.altGroup) ?? []), e]);
+  return [...groups].map(([gid, g]) => ({ key: gid, entry: { members: cardMembers(g, resolveName, variantIdOf), at: 0, name: g[0].altName!.trim() } }));
+}
+
+/**
+ * 存量同名的加后缀区分（启动时跑，useAltComboCollector）：列表里单列的几份按名字分组，最早的一份不动，其余按先后改成「X 2」「X 3」，
+ * 占着的号跳过。先后：存着的行看建它的时刻（「最近」会跟着练、跟着认领变），清单里的条目看它的时刻。只改名字、时刻不动：同步平手取本机，旧训练里的原名按时刻也盖不回来；两台设备各跑一次得到同一套名字。
+ * 返回改过名的那几份存着的行和新清单（清单没动是原对象）；没有同名返回 null。
+ */
+export function dedupeComboNames(
+  templates: ScheduledWorkout[],
+  list: List,
+  resolveName: (n: string) => string,
+  variantIdOf: (ex: Card) => string | undefined,
+): { templates: ScheduledWorkout[]; list: List; names: string[] } | null {
+  const items = comboItems(templates, list, resolveName, variantIdOf);
+  const born = (x: ComboItem) => (x.tpl ? Date.parse(x.tpl.createdAt) || 0 : x.entry.at);
+  const used = new Set(items.flatMap(x => x.entry.name ?? []));
+  const groups = new Map<string, ComboItem[]>();
+  for (const x of items) if (x.entry.name) groups.set(x.entry.name, [...(groups.get(x.entry.name) ?? []), x]);
+  const renamed: ScheduledWorkout[] = [];
+  const names: string[] = [];
+  let out = list;
+  const rename = (sig: string, name: string) => {
+    if (out === list) out = { ...list };
+    out[sig] = { ...out[sig], name };
+  };
+  for (const [name, group] of groups) {
+    const [keep, ...rest] = group.sort((a, b) => born(a) - born(b) || (a.key < b.key ? -1 : 1));
+    let no = 2;
+    for (const x of rest) {
+      while (used.has(`${name} ${no}`)) no++;
+      const next = `${name} ${no}`;
+      used.add(next);
+      names.push(next);
+      if (!x.tpl) {
+        rename(x.key, next);
+        continue;
+      }
+      renamed.push({ ...x.tpl, title: next });
+      // 清单里照它记的条目（成员一样、还叫原名）跟着改，之后删另一份时才不会按名字把它带走
+      if (sameMembers(keep.entry.members, x.entry.members)) continue;
+      for (const [sig, e] of Object.entries(out)) {
+        if (e.name === name && sameMembers(comboMembers(e.members, resolveName, variantIdOf), x.entry.members)) rename(sig, next);
+      }
+    }
+  }
+  return names.length ? { templates: renamed, list: out, names } : null;
+}
+
+/**
  * 结束训练时要问「存不存」的组合（2026-12-08 用户定）：没名字、不在热身区、做了的成员够两个，
  * 而且和哪一个存过的组合成员都不一样 —— 多一个、少一个、换了做法都算新的；先后、组数、记录项不看。
  * 起了名的不在这里：收录会把它带进清单。cards：这一场要入册的卡。
@@ -211,7 +296,8 @@ export function hideAltCombosOf(list: List, members: AltMember[], name: string |
     out[sig] = { ...e, at, gone: true };
   };
   for (const [sig, e] of Object.entries(list)) if (!e.gone && ((name && e.name === name) || sameMembers(e.members, members))) drop(sig, e);
-  if (members.length >= 2) drop(comboSig(members), { members, at });
+  // 名字记在删除的这条上：照它练的那几场（少做一个的）靠它认出「已经删了」，不另收（collectAltCombos）
+  if (members.length >= 2) drop(comboSig(members), { members, at, ...(name ? { name } : {}) });
   return out;
 }
 

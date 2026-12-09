@@ -5,22 +5,23 @@
  * 收录的那些一动手（开练 / 排到某天 / 编辑）就存成计划表里的一份（saved），之后的事都落在那一份上。
  *
  * 浏览时卡片上没有改东西的控件（用户定：没有修改意图时不能误触）：改名、调先后（长按拖）、移出、删除在「编辑」面板里，
- * 每一步立即保存；加动作、排逐组目标进训练页的计划模式。删除不问：全局撤销兜底（design-ink-and-paper §12.5）。
+ * 每一步立即保存；加动作、排逐组目标进训练页的计划模式。删组合先确认（规则 1）；名字不能和别的组合重复（规则 18）。
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CalendarPlus, ListPlus, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
 import { Language, ScheduledExercise, ScheduledWorkout } from '../../types';
 import { translations } from '../../translations';
 import { appPrefsNow } from '../../services/appPrefs';
-import { useExercisePrefs, useScheduleContext, useUserSettingsContext } from '../contexts';
+import { useExercisePrefs, useScheduleContext, useUiOverlay, useUserSettingsContext } from '../contexts';
+import { useComboItems } from '../hooks/useAltComboCollector';
 import { useCardReorder } from '../hooks/useCardReorder';
 import { useToday } from '../hooks/useToday';
-import { comboItems, dropAltCombo, hideAltCombosOf, type ComboItem } from '../utils/altCombos';
+import { comboItems, comboNameClash, dropAltCombo, hideAltCombosOf, type ComboItem } from '../utils/altCombos';
 import { monthDay } from '../utils/dateUtils';
 import { haptic, H } from '../utils/haptics';
 import { cleanPlanExercise, linkPlanRow } from '../utils/load';
 import { looseRows, newPlanId, newTemplate, planBodyParts, type PlanEntry } from '../utils/planBench';
-import { Panel, panelBtn } from './ComboFrame';
+import { ComboNameTaken, Panel, panelBtn } from './ComboFrame';
 import { LongPressAffordance } from './LongPressAffordance';
 import { NameEdit } from './NameEdit';
 import PlanRowList from './PlanRowList';
@@ -44,16 +45,18 @@ const ComboEditor: React.FC<{
   label: (row: ScheduledExercise) => string;
   deleted: (row: ScheduledExercise) => boolean;
   onRestore: (row: ScheduledExercise) => void;
+  nameTaken: (name: string) => boolean;
   onRename: (name: string) => void;
   /** 不算热身的成员改成这样（热身的行原样留在前面） */
   onMembers: (rows: ScheduledExercise[]) => void;
   onOpenBench: () => void;
   onDelete: () => void;
   onClose: () => void;
-}> = ({ isCn, combo, label, deleted, onRestore, onRename, onMembers, onOpenBench, onDelete, onClose }) => {
+}> = ({ isCn, combo, label, deleted, onRestore, nameTaken, onRename, onMembers, onOpenBench, onDelete, onClose }) => {
   const members = combo.exercises.filter(r => !r.warm);
   const warm = combo.exercises.length - members.length;
   const [draft, setDraft] = useState(combo.title ?? '');
+  const taken = nameTaken(draft);
   const reorder = useCardReorder({
     count: members.length,
     onReorder: (from, to) => {
@@ -75,13 +78,14 @@ const ComboEditor: React.FC<{
           className="ui-input flex-1 min-w-0 font-semibold"
           value={draft}
           onChange={e => setDraft(e.target.value)}
-          onBlur={() => draft.trim() !== (combo.title ?? '') && onRename(draft.trim())}
+          onBlur={() => !taken && draft.trim() !== (combo.title ?? '') && onRename(draft.trim())}
           placeholder={isCn ? '给这个组合起个名字（可不填）' : 'Name this combo (optional)'}
           maxLength={30}
           enterKeyHint="done"
           data-testid="combo-name-input"
         />
       </NameEdit>
+      {taken && <ComboNameTaken isCn={isCn} name={draft} />}
       <div className="rounded-card border border-divider bg-card divide-y divide-divider overflow-hidden">
         <ReorderStrip strip={reorder.strip} rows={members.map(m => ({ kind: 'item' as const, label: label(m) }))} />
         {members.map((m, i) => (
@@ -149,11 +153,12 @@ const ComboEditor: React.FC<{
 
 const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => {
   const isCn = lang === Language.CN;
-  const { appPrefs, changeAppPrefs } = useUserSettingsContext();
+  const { changeAppPrefs } = useUserSettingsContext();
   const { templates, addSchedule, updateSchedule, deleteSchedule } = useScheduleContext();
   const { resolveName, variantIdOf, variantTag, findExerciseDef, isDeletedName, restoreLibraryExercise } = useExercisePrefs();
+  const { confirmDelete } = useUiOverlay();
   const todayKey = useToday();
-  const items = useMemo(() => comboItems(templates, appPrefs.altCombos, resolveName, variantIdOf), [templates, appPrefs.altCombos, resolveName, variantIdOf]);
+  const items = useComboItems();
 
   const label = (row: ScheduledExercise) => `${variantTag(row) ? `${variantTag(row)} ` : ''}${resolveName(row.name)}`;
   /** 收录的那一条在卡上列出来的行（只有名字和做法） */
@@ -298,6 +303,7 @@ const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => 
             const def = findExerciseDef(resolveName(row.name));
             if (def) restoreLibraryExercise(def.id);
           }}
+          nameTaken={name => comboNameClash(items, name, { key: editing.id, was: editing.title })}
           onRename={name => write(editing, { title: name || undefined })}
           onMembers={members => {
             const exercises = [...editing.exercises.filter(r => r.warm), ...members];
@@ -307,8 +313,13 @@ const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => 
             setEditingId(null);
             onEditPlan(editing, todayKey);
           }}
-          onDelete={() => {
+          onDelete={async () => {
             haptic(H.tap);
+            const ok = await confirmDelete({
+              name: editing.title?.trim() || editing.exercises.filter(r => !r.warm).map(label).join(' + '),
+              impact: isCn ? '只删这个组合，练过的记录不受影响。' : 'Only the combo is removed. Your logged workouts stay.',
+            });
+            if (!ok) return;
             setEditingId(null);
             void deleteSchedule(editing.id);
             const members = comboItems([editing], {}, resolveName, variantIdOf)[0].entry.members;

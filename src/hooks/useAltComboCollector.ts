@@ -5,18 +5,34 @@
  * 清单在存储里的现表上收，state 只当触发：拉取、恢复刚写进存储而界面还没重读的那一会儿，不拿旧 state 把它盖掉。
  *
  * 撤销 / 重做之后（fitlog:local-restored）单独处理：先按历史收一遍，再把和撤销前不一样的条目时刻改成现在（restampAltCombos 说了为什么）。
+ *
+ * 启动读完训练后再查一遍重名（规则 18：组合名字不能重复；旧版本存下的、别的设备和备份带来的同名在这里加后缀）。记成撤销里的一步。
  */
-import { useEffect, useRef } from 'react';
-import { useExercisePrefs, useUserSettingsContext, useWorkoutContext } from '../contexts';
+import { useEffect, useMemo, useRef } from 'react';
+import { Language, type ScheduledWorkout } from '../../types';
+import { useExercisePrefs, useScheduleContext, useUiOverlay, useUserSettingsContext, useWorkoutContext } from '../contexts';
 import { getDataEnv } from '../../services/appEnv';
 import { appPrefsNow, writeAltCombos } from '../../services/appPrefs';
+import { db } from '../../services/db';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
-import { collectAltCombos, restampAltCombos } from '../utils/altCombos';
+import { undoJournal } from '../../services/undoJournal';
+import { collectAltCombos, comboItems, dedupeComboNames, restampAltCombos, type ComboItem } from '../utils/altCombos';
+import { cleanPlanRow } from '../utils/load';
+
+/** 「动作组合」的全部条目（计划页列的、选动作时能连带的、起名时查重的是同一份） */
+export function useComboItems(): ComboItem[] {
+  const { templates } = useScheduleContext();
+  const { resolveName, variantIdOf } = useExercisePrefs();
+  const { appPrefs } = useUserSettingsContext();
+  return useMemo(() => comboItems(templates, appPrefs.altCombos, resolveName, variantIdOf), [templates, appPrefs.altCombos, resolveName, variantIdOf]);
+}
 
 export function useAltComboCollector(): void {
-  const { workouts } = useWorkoutContext();
+  const { workouts, hydration } = useWorkoutContext();
   const { resolveName, variantIdOf } = useExercisePrefs();
-  const { appPrefs, reloadAppPrefs } = useUserSettingsContext();
+  const { appPrefs, reloadAppPrefs, lang } = useUserSettingsContext();
+  const { refreshFromDb: reloadSchedules } = useScheduleContext();
+  const { toast } = useUiOverlay();
 
   // 这份训练列表是在哪个数据环境里读出来的。切环境时存储和首选项先换、列表后换，中间那一拍列表还是旧环境的：
   // 那时收，就把旧环境练过的搭配写进新环境的清单并推上去（开发环境的测试数据进正式环境）
@@ -34,6 +50,31 @@ export function useAltComboCollector(): void {
     scheduleDebouncedFitlogPush();
   }, [appPrefs.altCombos, reloadAppPrefs, resolveName, variantIdOf, workouts]);
 
+  // 放在收录后面：同一次提交里先收再查。行直接从库里读 —— 计划的 state 这时可能还没读回来，拿空的去查会把本该被认领的条目改了名
+  const deduped = useRef(false);
+  useEffect(() => {
+    if (hydration !== 'ready' || deduped.current) return;
+    deduped.current = true;
+    void (async () => {
+      const rows = (await db.getAll<ScheduledWorkout>('scheduledWorkouts')).map(r => cleanPlanRow(r) as ScheduledWorkout);
+      const list = appPrefsNow().altCombos;
+      const next = dedupeComboNames(rows.filter(r => r.status === 'template'), list, resolveName, variantIdOf);
+      if (!next) return;
+      const isCn = lang === Language.CN;
+      undoJournal.beginStep(isCn ? '同名组合加后缀' : 'Rename duplicate combos');
+      if (next.list !== list) writeAltCombos(next.list);
+      await db.saveMany('scheduledWorkouts', next.templates);
+      await reloadSchedules();
+      reloadAppPrefs();
+      scheduleDebouncedFitlogPush();
+      toast(
+        isCn ? `动作组合有重名，已改成「${next.names.join('」「')}」` : `Duplicate combo names renamed: ${next.names.join(', ')}`,
+        'info',
+      );
+    })().catch(err => console.error('[useAltComboCollector] 组合重名处理失败:', err));
+  }, [hydration, lang, reloadAppPrefs, reloadSchedules, resolveName, toast, variantIdOf]);
+
+  // 事件来的那一刻：state 里还是撤销前的清单
   // 事件来的那一刻：state 里还是撤销前的清单，存储里已经是写回后的（useGlobalUndo 先作废缓存再发事件）
   const live = useRef({ list: appPrefs.altCombos, workouts, resolveName, variantIdOf, reloadAppPrefs });
   live.current = { list: appPrefs.altCombos, workouts, resolveName, variantIdOf, reloadAppPrefs };
