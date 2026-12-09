@@ -27,6 +27,7 @@ import { sessionDurationMin } from '../utils/sessionDuration';
 import { mergeableIds } from '../utils/sessionMerge';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useBackClose } from '../hooks/useBackClose';
+import { placeCardMenu } from '../utils/cardMenu';
 
 export type TimelineGranularity = 'day' | 'week' | 'month' | 'year';
 
@@ -269,12 +270,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
   // 安卓返回键先关菜单（审查 D3），不然首页上会直接把 App 收到后台
   useBackClose(menuOpen, () => setMenuOpen(false));
 
-  /**
-   * 菜单默认从卡片右上角往下长；靠近屏幕底部的卡片往下长会钻到底部 tab 栏底下，
-   * 最后一项「删除」点不到。打开时量一次：下方放不下就改成从右下角往上长；
-   * 上方也放不下（卡片矮、菜单高、两头都挤），就仍往下长，把页面滚到露出整份菜单。
-   * 「挡住视线的栏」按 data-chrome="top|bottom" 认（AppHeader / TabNavigation）。
-   */
+  // 打开时量一次开在哪（utils/cardMenu）。「挡住视线的栏」按 data-chrome="top|bottom" 认（AppHeader / TabNavigation）
   const [menuUp, setMenuUp] = useState(false);
   useLayoutEffect(() => {
     if (!menuOpen) {
@@ -285,7 +281,6 @@ const SessionCard: React.FC<SessionCardProps> = ({
     const card = menu?.parentElement;
     if (!menu || !card) return;
     const GAP = 8;
-    const INSET = 12; // top-3 / bottom-3
     const edges = (side: 'top' | 'bottom') =>
       Array.from(document.querySelectorAll<HTMLElement>(`[data-chrome="${side}"]`)).map(el => {
         const r = el.getBoundingClientRect();
@@ -293,15 +288,9 @@ const SessionCard: React.FC<SessionCardProps> = ({
       });
     const bottomLimit = Math.min(window.innerHeight, ...edges('bottom')) - GAP;
     const topLimit = Math.max(0, ...edges('top')) + GAP;
-    const h = menu.offsetHeight;
-    const c = card.getBoundingClientRect();
-    const downBottom = c.top + INSET + h;
-    if (downBottom <= bottomLimit) return;
-    if (c.bottom - INSET - h >= topLimit) {
-      setMenuUp(true);
-      return;
-    }
-    window.scrollBy({ top: downBottom - bottomLimit });
+    const spot = placeCardMenu(card.getBoundingClientRect(), menu.offsetHeight, topLimit, bottomLimit);
+    if (spot.up) setMenuUp(true);
+    if (spot.scrollBy) window.scrollBy({ top: spot.scrollBy });
   }, [menuOpen]);
 
   const exerciseCount = w.exercises?.length || 0;
