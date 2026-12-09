@@ -183,7 +183,7 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
   // PR 标不跟指标走：这一场破了任何一种纪录就标，并写是哪一种（审查 J-06）
   const rowSummary = (s: LiftSummary['sessions'][number]) => {
     const set = sessionMetricSet(s, metric) ?? (l.rule.tracksWeight ? s.top : null);
-    if (set) return formatSet(set, unit, l.signed, isCn);
+    if (set) return formatSet(set, unit, l.signed, isCn, l.rule.tracksWeight);
     const v = sessionMetric(s, metric, dir);
     return v == null ? '—' : `${formatMetric(metric, v, unit)}${metricUnit(metric, unit) && ` ${metricUnit(metric, unit)}`}`;
   };

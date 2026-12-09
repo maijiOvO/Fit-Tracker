@@ -21,7 +21,7 @@ import { LongPressAffordance } from './LongPressAffordance';
 import { plural } from '../utils/format';
 import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
 import { dateFormat, dayOfWeekIndex, localYmd, monthDay } from '../utils/dateUtils';
-import { hasWorkSets } from '../utils/workbench';
+import { hasWorkSets, timelineHeadNames } from '../utils/workbench';
 import { clearTimelineDay, peekTimelineDay, timelineLimitFor } from '../utils/timelineFocus';
 import { appPrefsNow } from '../../services/appPrefs';
 import { realSets } from '../utils/prDetect';
@@ -304,10 +304,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
    * 不是「练了几个」。数字挪到右列，这一行换成真正有信息的内容。
    * 时间不在这行：它和星期、馆名一样是「什么时候在哪」，归三级字（2026-10-22 界面审查）。
    */
-  const preview = (w.exercises ?? [])
-    .slice(0, 3)
-    .map(ex => liftKey(ex))
-    .join(' · ');
+  const preview = timelineHeadNames(w, liftKey).join(' · ');
 
   const menuItem =
     'w-full min-h-[44px] px-4 flex items-center gap-3 text-left text-small text-primary active:bg-card-hover';

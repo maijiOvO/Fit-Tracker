@@ -38,6 +38,16 @@ export function hasDoneSets(w: Pick<WorkoutSession, 'exercises'>): boolean {
   return (w.exercises ?? []).some(ex => (ex.sets ?? []).some(s => !s.ghost));
 }
 
+/**
+ * 时间线卡片副行（「练了啥」）：正式区前三个动作，同一个动作只写一次；整场只有热身才列热身。
+ * keyOf 是动作的显示名（带做法），由调用方给。
+ */
+export function timelineHeadNames(w: Pick<WorkoutSession, 'exercises'>, keyOf: (ex: Exercise) => string): string[] {
+  const cards = w.exercises ?? [];
+  const work = cards.filter(ex => !ex.warm);
+  return [...new Set((work.length ? work : cards).map(keyOf))].slice(0, 3);
+}
+
 /** 一场里有没有做完的正式组：只做了热身卡的那场不算一次训练（频次目标数的是这个，2026-12-07 用户定） */
 export function hasWorkSets(w: Pick<WorkoutSession, 'exercises'>): boolean {
   return (w.exercises ?? []).some(ex => !ex.warm && (ex.sets ?? []).some(s => !s.ghost));

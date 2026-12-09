@@ -6,7 +6,7 @@ import { Language, type SetLog } from '../../types';
 import { translations } from '../../translations';
 import { KG_TO_LBS } from '../constants';
 import { digitsOf, distToDisplay, metricDirOf, metricUnitLabel } from './exerciseConfig';
-import { pad2, unitText } from './format';
+import { pad2, plural, unitText } from './format';
 import { E1RM, type ChartRange, type SetRef } from './liftHistory';
 import type { RecordKind } from './prRecords';
 
@@ -90,8 +90,12 @@ export function formatLoad(kg: number, unit: 'kg' | 'lbs', signed: boolean, isCn
   return kg > 0 ? `+${v}` : `−${v.replace('-', '')}`;
 }
 
-/** 一组：90×3。没有次数就只写重量 */
-export function formatSet(set: SetRef, unit: 'kg' | 'lbs', signed: boolean, isCn: boolean): string {
+/**
+ * 一组：90×3。没有次数就只写重量。
+ * tracksWeight 是这个动作的记录项里开没开「重量」：没开只写次数（「16 次」），不拼 0 和 ×。
+ */
+export function formatSet(set: SetRef, unit: 'kg' | 'lbs', signed: boolean, isCn: boolean, tracksWeight = true): string {
+  if (!tracksWeight) return set.reps > 0 ? `${set.reps} ${isCn ? '次' : plural(set.reps, 'rep')}` : '';
   const load = formatLoad(set.kg, unit, signed, isCn);
   return set.reps > 0 ? `${load}×${set.reps}` : load;
 }
@@ -117,7 +121,7 @@ export function metricsTail(set: Pick<SetLog, 'duration' | 'distance' | 'speed'>
 
 /**
  * 一场里挑出来的那一组（prefillSource.bestSetIn / vsLastSession）：记重量或次数的写「100×5」，有氧接时长、距离（「30:00 5 km」），
- * 负重平板写「30 1:00」，只记时长的平板写「1:30」（审查 C85）。刊末页「比上次」和选动作弹层每行的「上次」共用
+ * 负重平板写「30 1:00」，只记时长的平板写「1:30」（审查 C85），只记次数的写「16 次」。刊末页「比上次」和选动作弹层每行的「上次」共用
  */
 export function bestSetText(
   s: SetRef & Pick<SetLog, 'duration' | 'distance' | 'speed'>,
@@ -127,17 +131,19 @@ export function bestSetText(
   isCn: boolean,
   lang: Language,
 ): string {
-  return [metrics.includes('weight') || metrics.includes('reps') ? formatSet(s, unit, signed, isCn) : '', metricsTail(s, metrics, unit, lang)]
+  return [metrics.includes('weight') || metrics.includes('reps') ? formatSet(s, unit, signed, isCn, metrics.includes('weight')) : '', metricsTail(s, metrics, unit, lang)]
     .filter(Boolean)
     .join(' ');
 }
 
 /**
- * 卡头「上次」的一组：记录项里有重量才写重量（load 是调用方写好的，递减档已用 → 连上），有次数才写 ×次，其余项接 metricsTail。
- * 「100×5」「30:00 5 km」「30 1:00」
+ * 卡头「上次」的一组：记录项里有重量才写重量（load 是调用方写好的，递减档已用 → 连上），有次数才写 ×次（没开重量就只写次数），其余项接 metricsTail。
+ * 「100×5」「16」「30:00 5 km」「30 1:00」
  */
 export function lastSetLine(load: string, set: SetLog, metrics: string[], unit: 'kg' | 'lbs', lang: Language): string {
-  const head = `${metrics.includes('weight') ? load : ''}${metrics.includes('reps') ? `×${Number(set.reps) || 0}` : ''}`;
+  const reps = Number(set.reps) || 0;
+  // 没开重量只写次数：不留孤零零的「×」
+  const head = `${metrics.includes('weight') ? load : ''}${metrics.includes('reps') ? (metrics.includes('weight') ? `×${reps}` : String(reps)) : ''}`;
   return [head, metricsTail(set, metrics, unit, lang)].filter(Boolean).join(' ');
 }
 

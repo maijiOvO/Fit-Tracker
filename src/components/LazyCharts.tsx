@@ -257,7 +257,7 @@ export function LiftTrendChart({ lift, metric, label, range, lang, unit }: LiftT
                     {label} {formatShown(metric, pt.val)}{suffix && ` ${suffix}`}
                   </div>
                   {pt.set && pt.set.reps > 0 && (
-                    <div style={{ color: p.tooltipLabel }}>{formatSet(pt.set, unit, lift.signed, isCn)}</div>
+                    <div style={{ color: p.tooltipLabel }}>{formatSet(pt.set, unit, lift.signed, isCn, lift.rule.tracksWeight)}</div>
                   )}
                   {pt.gym && <div style={{ color: p.tooltipLabel }}>{pt.gym}</div>}
                 </TooltipBox>

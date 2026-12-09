@@ -934,7 +934,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     // 挑哪一组、怎么写同刊末页「比上次」：平板支撑写撑了多久、有氧写「30:00 5 km」，不再一律写最重那组的重量 × 次数
     const metrics = getActiveMetrics(ex.name[lang]);
     const best = bestSetIn(s.cards, s.signed, metrics);
-    const set = best ? bestSetText(best, metrics, unit, s.signed, isCn, lang) : s.top ? formatSet(s.top, unit, s.signed, isCn) : '';
+    const set = best ? bestSetText(best, metrics, unit, s.signed, isCn, lang) : s.top ? formatSet(s.top, unit, s.signed, isCn, metrics.includes('weight')) : '';
     const head = [vName, set].filter(Boolean).join(' ');
     return `${isCn ? '上次' : 'Last'} ${head ? `${head} · ` : ''}${agoLabel(s.ts, isCn)}`;
   };

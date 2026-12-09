@@ -82,7 +82,8 @@ export const WorkoutColophon: React.FC<Props> = ({
   const firedRef = useRef(false);
 
   // 总容量 count-up：这是「因为你刚做完这场而产生」的数字，可以动（§5.4）
-  const volumeText = useCountUp(volume, { durationMs: 700, decimals: volume >= 1000 ? 1 : 0, disabled: !open });
+  // 总容量一律取整：过千也不带小数（1000 以上写一位小数是 formatVolume 除以 1000 之后的写法，这里没除）
+  const volumeText = useCountUp(volume, { durationMs: 700, decimals: 0, disabled: !open });
 
   useEffect(() => {
     if (!open) {
@@ -169,13 +170,16 @@ export const WorkoutColophon: React.FC<Props> = ({
             <span className="text-micro text-tertiary">{isCn ? '分' : 'min'}</span>
           </span>
         )}
-        <span className="text-center">
-          {/* 破纪录那天总容量还是主角；平常的日子降成和组数同级，主角让给下面的「比上次」（D6） */}
-          <span className={`block font-mono font-semibold ${hasPR ? 'text-data-xl' : 'text-data-md'} text-primary tabular-nums`}>{volumeText}</span>
-          <span className="text-micro text-tertiary">
-            {isCn ? '总容量' : 'volume'} {unitText(unitLabel)}
+        {/* 总容量为 0（只练有氧 / 平板）这一格不出：0 不是一项成绩 */}
+        {Math.round(volume) > 0 && (
+          <span className="text-center">
+            {/* 破纪录那天总容量还是主角；平常的日子降成和组数同级，主角让给下面的「比上次」（D6） */}
+            <span className={`block font-mono font-semibold ${hasPR ? 'text-data-xl' : 'text-data-md'} text-primary tabular-nums`}>{volumeText}</span>
+            <span className="text-micro text-tertiary">
+              {isCn ? '总容量' : 'volume'} {unitText(unitLabel)}
+            </span>
           </span>
-        </span>
+        )}
       </div>
 
       {/* 比上次：只陈述这场和上一场同项目的最好一组，不给建议、不落章；器械上一场在别的馆时写明馆名（措辞同卡头眉批） */}
@@ -222,12 +226,14 @@ export const WorkoutColophon: React.FC<Props> = ({
                 <br />
                 {/* 按馆比的器械：写明是在哪个馆破的（别的馆的数不算进来） */}
                 {s.gym !== undefined && (s.gym ? (isCn ? `在 ${s.gym} · ` : `at ${s.gym} · `) : `${gymLabel('', isCn)} · `)}
+                {/* 这个重量上以前没有次数记录（减辅助、加负重后第一次）：没有可比的，不写「0 →」 */}
                 <span className="font-mono text-primary tabular-nums">
-                  {cardioNum(s, s.prev)} → {cardioNum(s, s.next)}
+                  {s.kind === 'reps' && s.prev <= 0 ? cardioNum(s, s.next) : `${cardioNum(s, s.prev)} → ${cardioNum(s, s.next)}`}
                 </span>{' '}
                 {/* 次数纪录接在两个数后面，写量词；别的写种类名 */}
                 {s.kind === 'reps' ? (isCn ? '次' : 'reps') : recordLabel(s.kind, lang)}
                 {s.kind === 'reps' ? atLoad(s, isCn) : isMetricKind(s.kind) ? cardioUnit(s.kind) : s.unitLabel ? ` ${unitText(s.unitLabel)}` : ''}
+                {s.kind === 'reps' && s.prev <= 0 && (isCn ? ' · 新纪录' : ' · new record')}
               </span>
             </div>
           ))}

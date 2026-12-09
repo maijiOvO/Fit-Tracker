@@ -78,7 +78,7 @@ await build({
       "export * as SW from './src/utils/setWrite.ts';",
       "export { metricUnitLabel } from './src/utils/exerciseConfig.ts';",
       "export { formatVolume } from './src/utils/format.ts';",
-      "export { applySetUpdate } from './src/utils/workbench.ts';",
+      "export { applySetUpdate, timelineHeadNames } from './src/utils/workbench.ts';",
       "export { distFromDisplay, roundShown } from './src/utils/exerciseConfig.ts';",
       "export * as MD from './src/utils/metricDefaults.ts';",
       "export { parseTypedNum } from './src/utils/format.ts';",
@@ -1473,6 +1473,32 @@ t('卡头「上次」：只写记录项里有的 —— 有氧写「30:00 5 km�
   assert.equal(line('0', { id: 'a', duration: 1800, distance: 5 }, ['duration', 'distance']), '30:00 5 km');
   assert.equal(line('100', { id: 'b', weight: 100, reps: 5 }, ['weight', 'reps']), '100×5');
   assert.equal(line('30', { id: 'c', weight: 30, duration: 60 }, ['weight', 'duration']), '30 1:00');
+});
+
+// 防 J-10：记录项里没开「重量」、只记次数的动作，刊末页比上次写「0×16」、卡头眉批写「×16」
+t('只记次数的动作（没开重量）：刊末页 / 选动作弹层写「16 次」、卡头眉批写「16、14」，不出「0×」和孤零零的「×」', () => {
+  const set = (id, reps) => ({ id, reps });
+  const only = ['reps'];
+  const b = L.bestSetIn([{ id: 'e', name: '卷腹', sets: [set('a', 16), set('b', 14)] }], false, only);
+  assert.equal(L.LDS.bestSetText(b, only, 'kg', false, true, 'cn'), '16 次');
+  assert.equal(L.LDS.bestSetText(b, only, 'kg', false, false, 'en'), '16 reps');
+  assert.equal(L.LDS.formatSet({ kg: 0, reps: 16 }, 'kg', false, true, false), '16 次');
+  assert.equal(L.LDS.formatSet({ kg: 0, reps: 0 }, 'kg', false, true, false), '', '次数也没记就什么都不写');
+  assert.equal(L.LDS.formatSet({ kg: 0, reps: 16 }, 'kg', true, true, false), '16 次', '带号的自重动作关掉重量：不写「自重×16」');
+  const line = s => L.LDS.lastSetLine('0', s, only, 'kg', 'cn');
+  assert.deepEqual([line(set('a', 16)), line(set('b', 14))], ['16', '14']);
+  assert.equal(L.LDS.lastSetLine('100', { id: 'c', weight: 100, reps: 5 }, ['weight', 'reps'], 'kg', 'cn'), '100×5', '重量 + 次数照旧');
+  assert.equal(L.LDS.formatSet({ kg: 100, reps: 5 }, 'kg', false, true), '100×5', '默认照旧');
+});
+
+// 防 J-14：时间线副行拿热身卡顶掉正式动作 —— 热身区的卡排在前面，「练了啥」全是热身
+t('时间线副行：跳过热身、同名只写一次、取正式区前三个；整场只有热身才列热身', () => {
+  const ex = (name, warm) => ({ id: name + (warm ? 'w' : ''), name, ...(warm ? { warm: true } : {}), sets: [] });
+  const keyOf = e => e.name;
+  const w = (...xs) => ({ exercises: xs });
+  assert.deepEqual(L.timelineHeadNames(w(ex('划船', true), ex('卧推'), ex('深蹲'), ex('卧推'), ex('硬拉'), ex('推举')), keyOf), ['卧推', '深蹲', '硬拉']);
+  assert.deepEqual(L.timelineHeadNames(w(ex('划船', true), ex('开合跳', true), ex('划船', true)), keyOf), ['划船', '开合跳'], '只有热身：列热身并去重');
+  assert.deepEqual(L.timelineHeadNames(w(), keyOf), []);
 });
 
 // 防真机测试：选动作弹层每行的「上次」写最重那组的重量 × 次数，只记时长的平板支撑写成「上次 自重」
