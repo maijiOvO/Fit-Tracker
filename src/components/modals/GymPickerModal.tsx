@@ -23,7 +23,7 @@ import { Language } from '../../../types';
 import { translations } from '../../../translations';
 import { Modal } from '../Modal';
 import { gymNameIssue, normalizeGym } from '../../utils/gyms';
-import { ADDON_EACH_MAX, ADDON_MAX, addonKey, cablePickKey, DEFAULT_FIXED_BAR_INC, DEFAULT_KETTLEBELL_INC, defaultProfile, distinctRigs, INC_CHOICES, RIG_STEPS, rigInUnit, rigsOf, rigsPatch, sameSpec, withPlateUnit, type GymProfile, type IncSpec, type Rig } from '../../utils/loadable';
+import { ADDON_EACH_MAX, ADDON_MAX, addonKey, cablePickKey, DEFAULT_FIXED_BAR_INC, DEFAULT_KETTLEBELL_INC, defaultProfile, distinctRigs, INC_CHOICES, otherRigGroups, RIG_STEPS, rigInUnit, rigsOf, rigsPatch, sameSpec, withPlateUnit, type GymProfile, type IncSpec, type Rig } from '../../utils/loadable';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { useUiOverlay } from '../../contexts/UiOverlayContext';
@@ -323,11 +323,7 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
   const stacks = rigsOf(appPrefs.gymRigs, gym, pin, undefined);
   const stackIds = new Set(stacks.map(r => r.id));
   const pre = `${gym}|`;
-  // 配重片以外的台：馆|器材（没填器材的是 馆|~画法）。旧的配重片键里的台已经折进 stacks，按 id 滤掉
-  const others = Object.entries(appPrefs.gymRigs)
-    .filter(([k]) => k.startsWith(pre) && k !== `${gym}|~stack` && !k.slice(pre.length).includes('|'))
-    .map(([k, list]) => ({ key: k, eq: k.slice(pre.length), list: list.filter(r => !stackIds.has(r.id)) }))
-    .filter(g => g.list.length);
+  const others = otherRigGroups(appPrefs.gymRigs, gym, stackIds);
   if (!stacks.length && !others.length) return null;
   // 「龙门架上次选的」那个键不是一个动作，不算进去
   const usedBy = (id: string) => Object.entries(appPrefs.gymRigPick).filter(([k, v]) => v === id && k.startsWith(pre) && k !== cablePickKey(gym, { kind: 'pin', stack: 'cable' })).length;

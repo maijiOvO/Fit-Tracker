@@ -157,6 +157,15 @@ export function rigsPatch(all: Record<string, Rig[]>, gym: string, info: RigInfo
   return next;
 }
 
+/** 馆档案里配重片以外的几组台：键是 馆|器材（没填器材的是 馆|~画法）。旧配重片键里已经折进配重片形式的台（stackIds）不再列 */
+export function otherRigGroups(all: Record<string, Rig[]>, gym: string, stackIds: Set<string>): { key: string; eq: string; list: Rig[] }[] {
+  const pre = `${gym}|`;
+  return Object.entries(all)
+    .filter(([k]) => k.startsWith(pre) && k !== `${gym}|~stack` && !k.slice(pre.length).includes('|'))
+    .map(([k, list]) => ({ key: k, eq: k.slice(pre.length), list: list.filter(r => !stackIds.has(r.id)) }))
+    .filter(g => g.list.length);
+}
+
 /** 药丸排上显示哪几枚：刻度一样又都没起名的只留一枚（旧键折进来时各动作各建过一份同样的），选中的那枚优先留 */
 export function distinctRigs(list: Rig[], sel: string): Rig[] {
   const out: Rig[] = [];
