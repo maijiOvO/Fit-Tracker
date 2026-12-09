@@ -366,12 +366,13 @@ export function putAltCombo(list: List, sig: string | null, members: AltMember[]
 export function recollectAfterUndo(
   before: List,
   written: List,
-  workouts: { atUndo: WorkoutSession[] },
+  /** 写回之后库里的训练（撤销「结束训练」时界面上那份还当它结束了） */
+  workouts: { written: WorkoutSession[] },
   resolveName: (n: string) => string,
   variantIdOf: (ex: Card) => string | undefined,
   at: number,
 ): List {
-  const collected = collectAltCombos(written, workouts.atUndo, resolveName, variantIdOf) ?? written;
+  const collected = collectAltCombos(written, workouts.written, resolveName, variantIdOf) ?? written;
   return restampAltCombos(before, collected, at) ?? collected;
 }
 

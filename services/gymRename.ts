@@ -100,25 +100,29 @@ let chain: Promise<unknown> = Promise.resolve();
  * skipId：工作台上进行中的那一场，由 switchGym 改名、随落盘写（审查 A3：不能拿库里的旧副本顶掉它）。
  */
 export function renameGymRows(from: string, to: string, skipId?: string): Promise<number> {
-  const run = chain.then(async () => {
-    const marks = readMarks();
-    const { names, drop } = lineage(marks, { from, to });
-    const done = marks.filter((_, i) => drop.has(i) && marks[i].at);
-    const kept = (await readDbMarks()).filter(k => !done.some(m => m.at === k.at));
-    const stamp = new Date().toISOString();
-    const rows = (await db.getAll<WorkoutSession>('workouts'))
-      .filter(w => !!w.gym && names.has(w.gym) && w.id !== skipId)
-      .map(w => ({ ...w, gym: to, updatedAt: stamp }));
-    const plans = (await db.getAll<ScheduledWorkout>('scheduledWorkouts'))
-      .filter(p => !!p.gym && names.has(p.gym))
-      .map(p => ({ store: 'scheduledWorkouts', id: p.id, row: { ...p, gym: to, updatedAt: stamp } }));
-    // 一场都没改也要写标记：首选项那半一样会丢
-    const all = [...kept, ...done];
-    await db.saveMany('workouts', rows, [...plans, ...(all.length ? [{ store: 'backups', id: GYM_RENAME_ROW_ID, row: { id: GYM_RENAME_ROW_ID, marks: all } }] : [])]);
-    return rows.length;
+  // 要读两次库才写得到行：记进发起改名的那一步（上架审查 K-04：中途点别处或按撤销只退得回一半）
+  return undoJournal.deferred(inStep => {
+    const run = chain.then(async () => {
+      const marks = readMarks();
+      const { names, drop } = lineage(marks, { from, to });
+      const done = marks.filter((_, i) => drop.has(i) && marks[i].at);
+      const kept = (await readDbMarks()).filter(k => !done.some(m => m.at === k.at));
+      const stamp = new Date().toISOString();
+      const rows = (await db.getAll<WorkoutSession>('workouts'))
+        .filter(w => !!w.gym && names.has(w.gym) && w.id !== skipId)
+        .map(w => ({ ...w, gym: to, updatedAt: stamp }));
+      const plans = (await db.getAll<ScheduledWorkout>('scheduledWorkouts'))
+        .filter(p => !!p.gym && names.has(p.gym))
+        .map(p => ({ store: 'scheduledWorkouts', id: p.id, row: { ...p, gym: to, updatedAt: stamp } }));
+      // 一场都没改也要写标记：首选项那半一样会丢
+      const all = [...kept, ...done];
+      const also = [...plans, ...(all.length ? [{ store: 'backups', id: GYM_RENAME_ROW_ID, row: { id: GYM_RENAME_ROW_ID, marks: all } }] : [])];
+      await inStep(() => db.saveMany('workouts', rows, also));
+      return rows.length;
+    });
+    chain = run.catch(() => {});
+    return run;
   });
-  chain = run.catch(() => {});
-  return run;
 }
 
 /**

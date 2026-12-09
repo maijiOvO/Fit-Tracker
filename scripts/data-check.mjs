@@ -236,6 +236,7 @@ const R = await bundle(
     "export * as WP from './services/workbenchPersist.ts';",
     "export { storage } from './services/appStorage.ts';",
     "export { deleteMetric } from './services/metricDelete.ts';",
+    "export { renameGymRows } from './services/gymRename.ts';",
     "export { collectLocalSnapshot, mergeLocalWithRemote } from './services/fitlogRemote.ts';",
   ].join('\n'),
 );
@@ -2333,6 +2334,35 @@ await t('设置写不进去是常驻状态：下一次写成时补上；后来�
   assert.equal(D.storage.getItem('a_key'), '1');
   assert.equal(D.storage.getItem('b_key'), null);
   assert.equal(D.storage.writeFailing(), false);
+});
+
+// ── 馆改名的历史训练归到发起它的那一步（上架审查 K-04）──────────────
+/** 照改名的手势：开一步、改首选项、发起整批改训练（它要先读两次库，行晚一步才落） */
+const startRename = async () => {
+  R.storage.setItem('fitlog_app_prefs', '{"gym":"旧馆"}');
+  await R.db.save('workouts', { ...SEED[0], gym: '旧馆' });
+  R.undoJournal.beginStep('改名');
+  R.storage.setItem('fitlog_app_prefs', '{"gym":"新馆"}');
+  return { rows: R.renameGymRows('旧馆', '新馆') };
+};
+const renamed = async () => [R.storage.getItem('fitlog_app_prefs'), (await R.db.getAll('workouts'))[0].gym];
+
+await t('撤销馆改名：训练行落地前又点了别处，撤销那一步时档案和历史训练一起回去', async () => {
+  const { rows } = await startRename();
+  R.undoJournal.beginStep('别处');
+  await rows;
+  await R.undoJournal.undo();
+  assert.deepEqual(await renamed(), ['{"gym":"旧馆"}', '旧馆']);
+  await R.undoJournal.redo();
+  assert.deepEqual(await renamed(), ['{"gym":"新馆"}', '新馆']);
+});
+
+await t('撤销馆改名：训练行落地前就按撤销，等它落下再整步撤回', async () => {
+  const { rows } = await startRename();
+  const undone = R.undoJournal.undo();
+  await rows;
+  await undone;
+  assert.deepEqual(await renamed(), ['{"gym":"旧馆"}', '旧馆']);
 });
 
 console.log(`\ndata-check: ${n} passed`);

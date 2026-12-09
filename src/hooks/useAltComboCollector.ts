@@ -4,12 +4,14 @@
  * 没有新搭配时什么都不写（收录是幂等的），所以不会和自己的写入打转；写了没落地（存储写不进）就不重读，同样不转。
  * 清单在存储里的现表上收，state 只当触发：拉取、恢复刚写进存储而界面还没重读的那一会儿，不拿旧 state 把它盖掉。
  *
- * 撤销 / 重做之后（fitlog:local-restored）单独处理：先按历史收一遍，再把和撤销前不一样的条目时刻改成现在（restampAltCombos 说了为什么）。
+ * 撤销 / 重做之后（fitlog:local-restored）单独处理：按**写回后**库里的训练收一遍，再把和撤销前不一样的条目时刻改成现在
+ * （recollectAfterUndo / restampAltCombos 说了为什么）。界面上的训练列表这时还是撤销前的，照它收会把刚撤掉的那场里起名的组合写回去，
+ * 所以这一小会儿上面那条自动收录也停着。
  *
  * 启动读完训练后再查一遍重名（规则 18：组合名字不能重复；旧版本存下的、别的设备和备份带来的同名在这里加后缀）。记成撤销里的一步。
  */
 import { useEffect, useMemo, useRef } from 'react';
-import { Language, type ScheduledWorkout } from '../../types';
+import { Language, type ScheduledWorkout, type WorkoutSession } from '../../types';
 import { useExercisePrefs, useScheduleContext, useUiOverlay, useUserSettingsContext, useWorkoutContext } from '../contexts';
 import { getDataEnv } from '../../services/appEnv';
 import { appPrefsNow, writeAltCombos } from '../../services/appPrefs';
@@ -39,8 +41,11 @@ export function useAltComboCollector(): void {
   const from = useRef({ workouts, env: getDataEnv() });
   if (from.current.workouts !== workouts) from.current = { workouts, env: getDataEnv() };
 
+  /** 撤销 / 重做之后的重收还没做完（第几次）；0＝没有 */
+  const restoring = useRef(0);
+
   useEffect(() => {
-    if (from.current.env !== getDataEnv()) return;
+    if (restoring.current || from.current.env !== getDataEnv()) return;
     const next = collectAltCombos(appPrefsNow().altCombos, workouts, resolveName, variantIdOf);
     if (!next) return;
     writeAltCombos(next);
@@ -74,19 +79,31 @@ export function useAltComboCollector(): void {
     })().catch(err => console.error('[useAltComboCollector] 组合重名处理失败:', err));
   }, [hydration, lang, reloadAppPrefs, reloadSchedules, resolveName, toast, variantIdOf]);
 
-  // 事件来的那一刻：state 里还是撤销前的清单
   // 事件来的那一刻：state 里还是撤销前的清单，存储里已经是写回后的（useGlobalUndo 先作废缓存再发事件）
-  const live = useRef({ list: appPrefs.altCombos, workouts, resolveName, variantIdOf, reloadAppPrefs });
-  live.current = { list: appPrefs.altCombos, workouts, resolveName, variantIdOf, reloadAppPrefs };
+  const live = useRef({ list: appPrefs.altCombos, resolveName, variantIdOf, reloadAppPrefs });
+  live.current = { list: appPrefs.altCombos, resolveName, variantIdOf, reloadAppPrefs };
   useEffect(() => {
+    let latest = 0;
     const onRestored = () => {
-      const { list: before, workouts, resolveName, variantIdOf, reloadAppPrefs } = live.current;
+      const { list: before, resolveName, variantIdOf, reloadAppPrefs } = live.current;
       const written = appPrefsNow().altCombos;
-      const next = recollectAfterUndo(before, written, { atUndo: workouts }, resolveName, variantIdOf, Date.now());
-      if (next === written) return;
-      writeAltCombos(next);
-      reloadAppPrefs();
-      scheduleDebouncedFitlogPush();
+      const turn = (restoring.current = ++latest);
+      void db.getAll<WorkoutSession>('workouts').then(
+        rows => {
+          if (turn !== latest) return;
+          restoring.current = 0;
+          const next = recollectAfterUndo(before, written, { written: rows }, resolveName, variantIdOf, Date.now());
+          if (next === written) return;
+          // 系统写入，不记进读库期间可能新开的那一步
+          void undoJournal.withoutJournal(async () => writeAltCombos(next));
+          reloadAppPrefs();
+          scheduleDebouncedFitlogPush();
+        },
+        err => {
+          if (turn === latest) restoring.current = 0;
+          console.error('[useAltComboCollector] 撤销后读训练失败:', err);
+        },
+      );
     };
     window.addEventListener('fitlog:local-restored', onRestored);
     return () => window.removeEventListener('fitlog:local-restored', onRestored);

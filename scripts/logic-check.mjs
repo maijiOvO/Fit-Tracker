@@ -4780,6 +4780,19 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
     assert.deepEqual(back[sig], { members: [S('飞鸟'), S('卧推')], at: ms('2026-11-04T10:00:00Z'), name: '推胸' }, '起着名字又练了一次：回来，先后按这一次');
   });
 
+  // 防 K-10：撤销「保存并结束训练」后拿撤销前的训练列表重收，刚起名的组合又被写回
+  t('动作组合清单 · 撤销结束训练：按写回后的训练重收，刚起名的组合不回来；再结束一次照收', () => {
+    const N = { altName: '推拉' };
+    const cards = [card('卧推', 'g', N), card('划船', 'g', N)];
+    const finished = done('w', '2026-11-01T10:00:00Z', cards);
+    const open = { id: 'w', date: '2026-11-01T10:00:00Z', exercises: cards };
+    const before = L.AC.collectAltCombos({}, [finished], id, vid);
+    const next = L.AC.recollectAfterUndo(before, {}, { atUndo: [finished], written: [open] }, id, vid, ms('2026-11-01T10:01:00Z'));
+    assert.deepEqual(L.AC.liveAltCombos(next, id, vid), []);
+    const again = L.AC.collectAltCombos(next, [done('w', '2026-11-01T10:05:00Z', cards)], id, vid);
+    assert.equal(L.AC.liveAltCombos(again, id, vid).length, 1);
+  });
+
   t('动作组合清单 · 成员带做法：换了做法是另一种搭配；同名的（左右分记）铺给选动作的样子接得上点行连带搭档', () => {
     // 防的错：「宽握卧推 ⇄ 飞鸟」和「卧推 ⇄ 飞鸟」并成一条（2026-12-08 用户定：同一练法才算同一个组合）；
     // 「左 ⇄ 右」存下来塌成一个成员、连带进来变成「左 ⇄ 左」

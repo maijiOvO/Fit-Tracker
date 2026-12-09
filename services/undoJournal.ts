@@ -10,6 +10,7 @@
  *   - 打字：同一个输入框里连续打字是一步，换输入框（focusin）才是下一步。
  *   - 没有打开的步时（启动、撤销 / 重做之后、后台定时）发生的写入不记 —— 它们不是用户动作，
  *     撤销之后界面重读、工作台重新落盘那一串回声也就自然不会被记成新的一步。
+ *   - 一个手势发起、要等几次读库才落下的写（馆改名整批改历史训练）归到发起它的那一步，不看落地时开着哪一步（deferred）。
  *   - 步开着时系统替换了工作台（接回进行中的那场，rebaseSource）：这一步还没动过工作台就挪基线、不记；
  *     动过（「保存修改」/ 返回退出编辑把草稿换成了空场）就算这一步的结果。
  *
@@ -351,6 +352,25 @@ export const undoJournal = {
     const s = current;
     if (!s || suppressed) return;
     for (const m of marks) s.marks.set(`${m.store}|${m.id}`, m);
+  },
+
+  /**
+   * 跨好几个 await 才写的活：发起时取住现在这一步，job 里用 inStep 包住写（只包同步发起写的那一下），
+   * 写的东西记进这一步；整条 promise 落下之前撤销会等着。发起时这一步里得已经有别的改动（空步收尾时直接丢掉）。
+   */
+  deferred<T>(job: (inStep: <R>(write: () => R) => R) => Promise<T>): Promise<T> {
+    const step = suppressed ? null : current;
+    const inStep = <R>(write: () => R): R => {
+      if (!step) return write();
+      const open = current;
+      current = step;
+      try {
+        return write();
+      } finally {
+        current = open;
+      }
+    };
+    return undoJournal.track(job(inStep));
   },
 
   /** db.ts 把每次写入的 promise 交进来：撤销要等还在路上的写入落下 */
