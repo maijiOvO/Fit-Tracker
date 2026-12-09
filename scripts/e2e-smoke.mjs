@@ -861,15 +861,56 @@ const SEEDED = {
 
     // 退出编辑同步放回进行中的那场（上架审查 gap-r3-1#1）：编辑页消失的那一次提交里，首页「进行中」就该在。
     // 原来那一次提交里工作台是空场、接回要等一次整表读，空档里点开练会把它顶掉。判的是同一次提交的 DOM，不靠等
-    await menuOn(W_HEAT.id, /复制为今天的训练|Copy to today/);
+    // 复制出来的是和下面要编辑的同一个动作：编辑页里关记录项、改馆名，放在一边的这场也得跟着改（D-01 / D-02）。
+    // 错在 App 接线（改的是工作台、没改换下来的那份），下层测不到
+    await menuOn(W_DATE.id, /复制为今天的训练|Copy to today/);
     await pickStartGym(page);
+    await page.getByRole('button', { name: /^\+?\s*添加组$|Add set/ }).first().click();
+    await page.locator('.ledger-row').nth(1).waitFor({ timeout: 3_000 });
     const row0 = page.locator('.ledger-row').first();
     await row0.locator('.set-num').click();
     await row0.and(page.locator('.is-inked')).waitFor({ timeout: 3_000 });
+    const gymBtn = page.locator('[data-testid="gym-button"]');
+    const gymWas = (await gymBtn.innerText()).trim();
+    const gymNew = `${gymWas} 改`;
+    const liveRow = async () =>
+      page.evaluate(
+        name =>
+          new Promise((resolve, reject) => {
+            const req = indexedDB.open(name);
+            req.onerror = () => reject(req.error);
+            req.onsuccess = () => {
+              const r = req.result.transaction('workouts').objectStore('workouts').getAll();
+              r.onsuccess = () => { resolve(r.result.find(w => w.status !== 'completed' && !w.finishedAt) ?? null); req.result.close(); };
+              r.onerror = () => reject(r.error);
+            };
+          }),
+        await page.evaluate(() => window.__fitlog.env().db),
+      );
+    await until(async () => (await liveRow())?.exercises?.[0]?.sets?.length === 2, 'the workout in progress to be saved with two sets');
+    if (!((await liveRow()).exercises[0].sets[1].weight > 0)) throw new Error('fixture drift: the pending set should carry a weight');
     await page.getByRole('button', { name: /^返回$|^Back$/ }).click();
     await openEdit();
     await reps0().fill('13');
     await dirty.waitFor({ state: 'visible', timeout: 3_000 });
+    const editCard = page.locator('.ui-card').filter({ has: page.locator('[data-testid="ledger-field-weight"]') }).first();
+    await editCard.getByRole('button', { name: /动作菜单|Exercise menu/ }).click();
+    await page.getByRole('menuitem', { name: /动作设置|Exercise settings/ }).click();
+    await page.locator('[data-testid="settings-metrics"] button', { hasText: /^(重量|Weight)$/ }).click();
+    await page.locator('[data-testid="metric-modal-done"]').click();
+    await page.locator('[data-testid="settings-metrics"]').waitFor({ state: 'hidden', timeout: 3_000 });
+    await gymBtn.click();
+    const options = page.locator('[data-testid="gym-picker"] [data-testid^="gym-option-"]');
+    await options.first().waitFor({ timeout: 3_000 });
+    const gymIdx = await options.evaluateAll((els, nm) => els.findIndex(e => e.textContent.includes(nm)), gymWas);
+    await page.locator(`[data-testid="gym-edit-${gymIdx}"]`).click();
+    await page.locator('[data-testid="gym-profile-name"]').fill(gymNew);
+    await page.locator('[data-testid="gym-profile-save"]').click();
+    await page.locator('[data-testid="gym-review-confirm"]').click();
+    await page.locator('[data-testid="gym-profile-form"]').waitFor({ state: 'detached', timeout: 3_000 });
+    const picker = page.locator('[data-testid="gym-picker"]');
+    if (await picker.isVisible().catch(() => false)) await page.keyboard.press('Escape');
+    await picker.waitFor({ state: 'detached', timeout: 3_000 }).catch(() => {});
     await page.evaluate(() => {
       window.__e2eExit = null;
       const editing = () => [...document.querySelectorAll('span')].some(el => /^(编辑训练|Edit workout)$/.test(el.textContent || ''));
@@ -883,6 +924,17 @@ const SEEDED = {
     await save.click();
     await editPage.first().waitFor({ state: 'detached', timeout: 5_000 });
     if ((await page.evaluate(() => window.__e2eExit)) !== true) throw new Error('leaving edit mode left the bench empty for a moment (the workout in progress was not put back in the same commit)');
+    await dismissToasts();
+    await page.getByRole('button', { name: /开始训练|回到训练|Start Workout|Resume workout/ }).first().click();
+    await until(async () => (await gymBtn.innerText()).trim() === gymNew, `the workout page to show the new gym name (D-01)`, 3_000);
+    // 动一下让它落盘：库里那行不能被旧副本盖回旧馆名
+    await page.getByRole('button', { name: /^\+?\s*添加组$|Add set/ }).first().click();
+    await until(async () => (await liveRow())?.exercises?.[0]?.sets?.length === 3, 'the added set to reach the db');
+    const aside = await liveRow();
+    if (aside.gym !== gymNew) throw new Error(`the put-back workout wrote the old gym name back: ${aside.gym} (D-01)`);
+    const left = aside.exercises[0].sets[1].weight;
+    if (left !== 0) throw new Error(`weight was turned off while editing, yet the pending set of the workout in progress kept ${left} (D-02)`);
+    await page.getByRole('button', { name: /^返回$|^Back$/ }).click();
 
     // 启动接回还没落定就点开练（上架审查 C06）：不能弹选馆去顶掉进行中的那场，要回到它；加载中不闪新用户的空状态
     await page.evaluate(() => sessionStorage.setItem('e2e_slow_workouts', '1'));
@@ -897,7 +949,7 @@ const SEEDED = {
     await page.locator('html[data-fitlog-boot="done"]').waitFor({ state: 'attached', timeout: 15_000 });
     if (seen.empty) throw new Error('the dashboard flashed the new-user empty state while loading');
     await backAndDiscard(page);
-    return 'set nums 1,2,3 · untouched picker clean · draft not persisted · killed edit comes back dirty · discard drops (slot too) · save writes reps only · emptied edit explains, writes nothing · exit puts the live workout back · start waits for restore';
+    return 'set nums 1,2,3 · untouched picker clean · draft not persisted · killed edit comes back dirty · discard drops (slot too) · save writes reps only · emptied edit explains, writes nothing · exit puts the live workout back (gym rename and metric off reach it) · start waits for restore';
   },
 
   // 同步契约：

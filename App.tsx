@@ -340,6 +340,7 @@ const AppWithAuthShell: React.FC = () => {
     handleStartScheduledSession: prepareScheduledSession,
     enterPlanEditing,
     replanAtGym,
+    mapStashedBench,
     discardPlanEditing,
     comboDraftOf,
     saveAsTemplate,
@@ -860,13 +861,15 @@ const AppWithAuthShell: React.FC = () => {
   const handleMetricsNarrowed = useCallback(
     (name: string, keep: string[]) => {
       const target = prefs.resolveName(name);
-      setCurrentWorkout(w => {
+      const prune = (w: WorkoutSession): WorkoutSession => {
         const exs = w.exercises ?? [];
         const next = pruneDraftToMetrics(exs, e => prefs.resolveName(e.name) === target, keep);
         return next === exs ? w : { ...w, exercises: next };
-      });
+      };
+      setCurrentWorkout(prune);
+      mapStashedBench(prune);
     },
-    [prefs, setCurrentWorkout],
+    [mapStashedBench, prefs, setCurrentWorkout],
   );
 
   // ============== Time picker（单组时长） ==============
@@ -1625,14 +1628,20 @@ const AppWithAuthShell: React.FC = () => {
           const stay = settingsCtx.appPrefs.gyms;
           if (into) markGymRename({ from: name, to: into, profile: stay[into] ?? defaultProfile(unit === 'lbs' ? 'lbs' : 'kg'), merge: true });
           settingsCtx.changeAppPrefs(gymDropPatch(name));
-          const liveId = !editingWorkoutId ? currentWorkout.id : undefined;
+          // 在这个馆的那场换到目标馆（没有目标＝清掉馆），没做完的组按那边的档案重新取整；不在这个馆就原样返回
+          const leave = (w: WorkoutSession, move: typeof moveBenchGym): WorkoutSession => {
+            const exs = w.exercises ?? [];
+            if (w.gym !== name && !exs.some(e => e.prefillGym === name)) return w;
+            const next = { ...w, exercises: exs.map(e => (e.prefillGym === name ? { ...e, prefillGym: into } : e)) };
+            return w.gym === name ? move(next, into) : next;
+          };
+          const stashId = mapStashedBench(w => leave(w, switchGym));
+          const liveId = editingWorkoutId ? stashId : currentWorkout.id;
           if (into) moveGymRows(name, into, liveId, isCn ? `「${name}」已并入「${into}」` : `"${name}" merged into "${into}"`);
           else toast(isCn ? `已删除「${name}」` : `Deleted "${name}"`, 'success');
-          // 工作台上那场在这个馆：换到目标馆（没有目标＝清掉馆），没做完的组按那边的档案重新取整
-          const exs = currentWorkout.exercises ?? [];
-          if (currentWorkout.gym === name || exs.some(e => e.prefillGym === name)) {
-            const w = { ...currentWorkout, exercises: exs.map(e => (e.prefillGym === name ? { ...e, prefillGym: into } : e)) };
-            setCurrentWorkout(currentWorkout.gym === name ? moveBenchGym(w, into) : w);
+          const benched = leave(currentWorkout, moveBenchGym);
+          if (benched !== currentWorkout) {
+            setCurrentWorkout(benched);
             window.setTimeout(() => workoutCtx.persistCurrentWorkout(), 0);
           }
         }}
@@ -1643,6 +1652,16 @@ const AppWithAuthShell: React.FC = () => {
           settingsCtx.changeAppPrefs(gymSavePatch(name, profile, renamedFrom));
           // 给 switchGym 用的洗过的馆表（context 还没刷新）
           const gyms = { ...settingsCtx.appPrefs.gyms, [name]: profile };
+          // 放在一边的那场（编辑 / 排计划时）和训练中同样处理：换新名字，在这个馆的话按新档案重新取整
+          const stashId = mapStashedBench(w => {
+            const here = w.gym === (renamedFrom ?? name);
+            const exs = w.exercises ?? [];
+            if (!here && !exs.some(e => !!renamedFrom && e.prefillGym === renamedFrom)) return w;
+            const next = renamedFrom
+              ? { ...w, gym: here ? name : w.gym, exercises: exs.map(e => (e.prefillGym === renamedFrom ? { ...e, prefillGym: name } : e)) }
+              : w;
+            return here ? switchGym(next, name, gyms) : next;
+          });
           if (renamedFrom) {
             delete gyms[renamedFrom];
             // 历史训练上的馆名一起改：按馆找底稿、按馆比纪录都认馆名，不改就和新名字对不上。
@@ -1650,7 +1669,7 @@ const AppWithAuthShell: React.FC = () => {
             // 直接写库、不走 updateWorkout：那个会拿库里的旧副本顶掉工作台上进行中的那场（审查 A3）。
             // 工作台上那场（进行中的或编辑草稿）由下面 switchGym 换名字，进行中的那场随它落盘
             const from = renamedFrom;
-            const liveId = !editingWorkoutId ? currentWorkout.id : undefined;
+            const liveId = editingWorkoutId ? stashId : currentWorkout.id;
             moveGymRows(from, name, liveId, isCn ? `已改名为「${name}」` : `Renamed to "${name}"`);
             // 底稿眉批「在 X」记的也是馆名
             const renamePrefill = (w: WorkoutSession): WorkoutSession => ({

@@ -131,6 +131,8 @@ export interface UseWorkoutMutationsResult {
   /** 排计划：训练页以计划模式打开。新建传 null 和日程页选中的那天（'YYYY-MM-DD'） */
   enterPlanEditing: (schedule: ScheduledWorkout | null, date: string, entry: PlanEntry, at: { gym: string; draftGym?: string; gyms?: Record<string, GymProfile> }) => void;
   replanAtGym: (w: WorkoutSession, gym: string | undefined, gyms?: Record<string, GymProfile>) => WorkoutSession;
+  /** 全局改动落到放在一边的那场进行中训练上（见实现处） */
+  mapStashedBench: (fn: (w: WorkoutSession) => WorkoutSession) => string | undefined;
   /** 放弃这次没保存的计划改动，回计划页 */
   discardPlanEditing: () => void;
   /** 一份计划或一场练过的训练能存成动作组合的样子（确认面板列的就是它）；里面没有动作返回 null（已提示） */
@@ -382,6 +384,25 @@ export function useWorkoutMutations({
       }
     })();
   }, []);
+
+  /**
+   * 全局改动（馆改名 / 并馆 / 删馆、关记录项）落到放在一边的那场进行中训练上：App 对工作台上那份做的事，
+   * 对它也得做一遍，不然退出编辑时旧副本原样放回、一改动就写回库（D-01 / D-02）。以后的全局改动一律走这里。
+   * fn 没改就返回原对象。返回写进库的那场的 id（馆改名整批改库时要跳过它），没写返回 undefined。
+   * editModeRef 换成新对象：撤销日志按引用认变化，一步撤销能把这边一起退回
+   */
+  const mapStashedBench = useCallback(
+    (fn: (w: WorkoutSession) => WorkoutSession): string | undefined => {
+      const stash = benchStashRef.current;
+      if (!stash) return undefined;
+      const next = fn(stash);
+      if (next === stash) return undefined;
+      benchStashRef.current = next;
+      editModeRef.current = { ...editModeRef.current, stash: next };
+      return workoutCtx.persistAside(next) ? next.id : undefined;
+    },
+    [workoutCtx],
+  );
 
   /** 离开编辑态（保存完 / 放弃）：进来前在练的那场同步放回工作台，回到进来前的页面 */
   const exitEditing = useCallback(() => {
@@ -1704,6 +1725,7 @@ export function useWorkoutMutations({
     handleStartScheduledSession,
     enterPlanEditing,
     replanAtGym,
+    mapStashedBench,
     discardPlanEditing,
     comboDraftOf,
     saveAsTemplate,

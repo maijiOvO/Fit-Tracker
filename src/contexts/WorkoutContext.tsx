@@ -63,6 +63,7 @@ interface WorkoutContextType {
    * 每次修改 exercises / sets 后调用，无 debounce；内容没变（同一个对象）不重写、不刷新 updatedAt。
    */
   persistCurrentWorkout: () => void;
+  persistAside: (w: WorkoutSession) => boolean;
 
   /**
    * 结束当前训练：标记 finishedAt + status='completed'，写入 DB，刷新列表。
@@ -396,6 +397,16 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   /** 立即持久化 currentWorkout 到 IndexedDB（无 debounce；内容没变不写） */
   const persistCurrentWorkout = useCallback(() => autoPersist(), []);
 
+  /**
+   * 编辑 / 排计划时放在一边的那场进行中训练被全局改动改过：当场写库（等退出才写的话，中途被杀就丢了这次改动）。
+   * 已经闲置过期的不写（库里那份可能已被收尾，写了又变回进行中），返回 false
+   */
+  const persistAside = useCallback((w: WorkoutSession): boolean => {
+    if (envRef.current !== getDataEnv() || isStale(saverRef.current!.lastChange(w.id) ?? lastChangeMs(w))) return false;
+    saverRef.current!.save(w);
+    return true;
+  }, []);
+
   const finishWorkout = useCallback(async (workout: WorkoutSession) => {
     const at = new Date().toISOString();
     const completed: WorkoutSession = {
@@ -500,6 +511,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
       setCurrentWorkout: setLiveWorkout,
       createNewWorkout,
       persistCurrentWorkout,
+      persistAside,
       finishWorkout,
       setDraftWorkoutId,
       saveEditedWorkout,
@@ -514,7 +526,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
       settleStale,
       hydration,
     }),
-    [workouts, currentWorkout, deleteWorkout, setLiveWorkout, createNewWorkout, persistCurrentWorkout, finishWorkout, setDraftWorkoutId, saveEditedWorkout, refreshFromDb, restoreInProgress, liveWorkbench, replaceWorkbench, whenHydrated, discardWorkbenchWith, keepWorkbenchWith, settleWorkbench, settleStale, hydration],
+    [workouts, currentWorkout, deleteWorkout, setLiveWorkout, createNewWorkout, persistCurrentWorkout, persistAside, finishWorkout, setDraftWorkoutId, saveEditedWorkout, refreshFromDb, restoreInProgress, liveWorkbench, replaceWorkbench, whenHydrated, discardWorkbenchWith, keepWorkbenchWith, settleWorkbench, settleStale, hydration],
   );
 
   return <WorkoutContext.Provider value={value}>{children}</WorkoutContext.Provider>;
