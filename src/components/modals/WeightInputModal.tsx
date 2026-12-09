@@ -1,11 +1,12 @@
 import React from 'react';
-import { Scale } from 'lucide-react';
+import { Scale, Trash2 } from 'lucide-react';
 import { Language } from '../../../types';
 import { translations } from '../../../translations';
 import { Modal, ModalFooter } from '../Modal';
 import { ScrubNumber } from '../ScrubNumber';
 import { bodyweightRangeD } from '../../utils/load';
 import { unitText } from '../../utils/format';
+import { localYmd } from '../../utils/dateUtils';
 
 interface WeightInputModalProps {
   open: boolean;
@@ -13,9 +14,12 @@ interface WeightInputModalProps {
   unit: 'kg' | 'lbs';
   weightInputValue: string;
   setWeightInputValue: (v: string) => void;
+  date: string;
+  setDate: (v: string) => void;
   editingWeightId: string | null;
   onClose: () => void;
   onSubmit: () => void;
+  onDelete: () => void;
 }
 
 export const WeightInputModal: React.FC<WeightInputModalProps> = ({
@@ -24,9 +28,12 @@ export const WeightInputModal: React.FC<WeightInputModalProps> = ({
   unit,
   weightInputValue,
   setWeightInputValue,
+  date,
+  setDate,
   editingWeightId,
   onClose,
   onSubmit,
+  onDelete,
 }) => {
   const isCn = lang === Language.CN;
   return (
@@ -42,7 +49,7 @@ export const WeightInputModal: React.FC<WeightInputModalProps> = ({
           confirmLabel={translations.save[lang]}
           onCancel={onClose}
           onConfirm={onSubmit}
-          confirmDisabled={!weightInputValue.trim()}
+          confirmDisabled={!weightInputValue.trim() || !date}
         />
       }
     >
@@ -67,6 +74,28 @@ export const WeightInputModal: React.FC<WeightInputModalProps> = ({
         />
         <span className="ledger-unit self-center">{unitText(unit)}</span>
       </label>
+      <label className="block mt-3">
+        <span className="ui-section-label block mb-1">{isCn ? '日期' : 'Date'}</span>
+        <input
+          type="date"
+          className="ui-input font-mono"
+          value={date}
+          max={localYmd(new Date())}
+          onChange={e => setDate(e.target.value)}
+          data-testid="weight-date"
+        />
+      </label>
+      {/* 删除只在这里：历史列表的行上不放删除键，点偏一下就没了 */}
+      {editingWeightId && (
+        <button
+          type="button"
+          onClick={onDelete}
+          className="tap-44 mt-3 flex items-center gap-1.5 text-small font-medium text-secondary"
+          data-testid="weight-delete"
+        >
+          <Trash2 size={14} /> {isCn ? '删除这条' : 'Delete entry'}
+        </button>
+      )}
     </Modal>
   );
 };

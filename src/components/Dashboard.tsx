@@ -2,7 +2,7 @@ import React, { lazy, Suspense, useState, useEffect, useMemo, useCallback, useRe
 import { DateTimePicker } from './DateTimePicker';
 import { SetCapsule } from './SetCapsule';
 import {
-  Trophy, PlusCircle, Plus, Trash2, Edit2,
+  Trophy, PlusCircle, Plus,
   Scale, TrendingUp, History, ChevronDown, ChevronUp,
   Clock, CalendarCheck
 } from 'lucide-react';
@@ -58,7 +58,6 @@ export interface DashboardActions {
   /** 刚结束 10 分钟内的那场接回工作台（时间线长按菜单） */
   onResumeFinishedWorkout: (workoutId: string) => void;
   onDeleteExerciseRecord: (e: React.MouseEvent, workoutId: string, exerciseIds: string[]) => void;
-  onDeleteWeightEntry: (e: React.MouseEvent, id: string) => void;
   onLogWeight: () => void;
   onEditWeight: (entry: WeightEntry) => void;
 }
@@ -368,7 +367,6 @@ const Dashboard: React.FC<DashboardProps> = ({
             <WeightHistoryList
               entries={weightEntries}
               onEdit={actions.onEditWeight}
-              onDelete={actions.onDeleteWeightEntry}
             />
           </div>
         )}
@@ -517,11 +515,9 @@ const PAGE_WEIGHTS = 30;
 function WeightHistoryList({
   entries,
   onEdit,
-  onDelete,
 }: {
   entries: WeightEntry[];
   onEdit: DashboardActions['onEditWeight'];
-  onDelete: DashboardActions['onDeleteWeightEntry'];
 }) {
   const { lang, unit } = useUserSettingsContext();
   const isCn = lang === Language.CN;
@@ -555,37 +551,21 @@ function WeightHistoryList({
         <History size={12} strokeWidth={1.75} />
         {isCn ? '体重记录' : 'Weight history'} ({entries.length})
       </h4>
+      {/* 整行点开编辑弹窗：改数、改日期、删除都在里面（删除要确认） */}
       {entries.slice(0, limit).map(entry => (
-        <div
+        <button
           key={entry.id}
-          className="bg-inset p-3 rounded-control flex justify-between items-center"
+          type="button"
+          onClick={() => onEdit(entry)}
+          className="tap-44 w-full bg-inset p-3 rounded-control flex justify-between items-center text-left active:opacity-70"
+          data-testid="weight-row"
         >
-          {/* 热区补到 44（tap-44）且两颗间隔 16px，补出来的热区才不互相盖住（审查 D13）；删错了用顶栏全局撤销 */}
-          <div className="flex items-center gap-4">
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onEdit(entry);
-              }}
-              className="tap-44 p-2 text-accent bg-accent-soft rounded-chip hover:opacity-80 transition-opacity"
-              aria-label={isCn ? '编辑' : 'Edit'}
-            >
-              <Edit2 size={12} strokeWidth={1.75} />
-            </button>
-            <button
-              onClick={(e) => onDelete(e, entry.id)}
-              className="tap-44 p-2 text-secondary bg-inset rounded-chip hover:opacity-80 transition-opacity"
-              aria-label={isCn ? '删除' : 'Delete'}
-            >
-              <Trash2 size={12} strokeWidth={1.75} />
-            </button>
-            <span className="font-mono font-medium text-small text-primary tabular-nums ml-1">
-              {formatBodyWeight(entry.weight, unit)}
-              <span className="text-tertiary text-xs ml-1">{unitText(unit)}</span>
-            </span>
-          </div>
+          <span className="font-mono font-medium text-small text-primary tabular-nums">
+            {formatBodyWeight(entry.weight, unit)}
+            <span className="text-tertiary text-xs ml-1">{unitText(unit)}</span>
+          </span>
           <span className="text-xs text-tertiary">{stamp(entry.date)}</span>
-        </div>
+        </button>
       ))}
       {hasMore && <div ref={sentinelRef} aria-hidden className="h-px" />}
     </div>

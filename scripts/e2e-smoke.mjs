@@ -120,7 +120,7 @@ async function acceptAppConfirm(page) {
   await dlg.waitFor({ state: 'visible', timeout: 5_000 });
   await dlg
     .locator('button')
-    .filter({ hasText: /^(确定|OK|保存|Save|Delete|删除|结束训练|End workout|并入|Merge|放弃这场|Discard workout)$/ })
+    .filter({ hasText: /^(确定|OK|保存|Save|Delete|删除|结束训练|End workout|并入|Merge|放弃这场|Discard workout|移除|Remove)$/ })
     .last()
     .click();
   await dlg.waitFor({ state: 'detached', timeout: 5_000 });
@@ -1038,6 +1038,8 @@ const SEEDED = {
     await page.getByRole('button', { name: '记录体重', exact: true }).click();
     const dlg = page.getByRole('dialog');
     await dlg.locator('.scrub-num input').fill('176.4');
+    // 补记昨天的体重（日期栏）：存下的是昨天那天，不是今天
+    await dlg.locator('[data-testid="weight-date"]').fill(torontoYmd(1));
     await dlg.getByRole('button', { name: '保存' }).click();
     await dlg.waitFor({ state: 'hidden', timeout: 3_000 });
     const logged = ((await remoteSnap())?.weightLogs || []).filter(w => w.id !== 'seed_w1');
@@ -1048,6 +1050,8 @@ const SEEDED = {
     await page.locator(`button[aria-label^="${torontoYmd(1)}"]`).click();
     await page.locator(`[data-testid="timeline-session-${W_HEAT.id}"]`).waitFor({ state: 'visible', timeout: 5_000 });
     if (await page.locator(`button[aria-label^="${torontoYmd(3)}"]`).count()) throw new Error('空白格不该是按钮');
+    const loggedDay = new Date(logged[0].date).toLocaleDateString('en-CA', { timeZone: TZ });
+    if (loggedDay !== torontoYmd(1)) throw new Error(`weight back-dated to yesterday should be stored on ${torontoYmd(1)}, got ${loggedDay}`);
     // 新上传：先清掉存的那份，好看出这次上传写了什么
     await page.locator('nav button', { hasText: /^我的$|^Profile$/ }).click();
     await page.evaluate(() => localStorage.removeItem(lsKey('fitlog_avatar_data_url')));
@@ -1059,6 +1063,12 @@ const SEEDED = {
     if (!up.jpeg || up.len > 80_000) throw new Error(`uploaded avatar not shrunk: ${JSON.stringify(up)}`);
     if (up.userHasAvatar) throw new Error('upload wrote a second avatar copy into fitlog_current_user');
     if (!(await page.locator('img[alt="Avatar"]').getAttribute('src'))?.startsWith('data:image/jpeg')) throw new Error('profile does not show the shrunk avatar');
+    // 有头像时点头像：先问换一张还是移除；移除要确认，存的是空串墓碑（同步时不被远端的旧头像盖回来）
+    await page.locator('[data-testid="avatar-button"]').click();
+    await page.locator('[data-testid="avatar-remove"]').click();
+    await acceptAppConfirm(page);
+    await until(async () => (await avatarState()).len === 0, 'the avatar tombstone');
+    if (await page.locator('img[alt="Avatar"]').count()) throw new Error('avatar still shown after removing');
     // 首选项弹层（useSheetSwipeClose，Modal 底部弹层同一份）：拖到一半落下第二指
     await page.locator('[data-testid="prefs-entry"]').click();
     const prefsSheet = page.locator('[data-testid="prefs-sheet"]');

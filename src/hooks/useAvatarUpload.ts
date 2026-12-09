@@ -14,13 +14,15 @@ import { shrinkAvatar } from '../utils/avatarImage';
 export interface UseAvatarUploadResult {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   handleAvatarUpload: (event: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
+  /** 移除头像（先确认）：写空串当墓碑，同步合并时不会被远端的旧头像盖回来 */
+  handleAvatarRemove: () => Promise<void>;
 }
 
 export function useAvatarUpload(): UseAvatarUploadResult {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { setAvatarUrl } = useAvatar();
   const { lang } = useUserSettingsContext();
-  const { toast } = useUiOverlay();
+  const { toast, confirm } = useUiOverlay();
   const isCn = lang === Language.CN;
 
   const handleAvatarUpload = useCallback(
@@ -47,5 +49,19 @@ export function useAvatarUpload(): UseAvatarUploadResult {
     [setAvatarUrl, isCn, toast],
   );
 
-  return { fileInputRef, handleAvatarUpload };
+  const handleAvatarRemove = useCallback(async () => {
+    const ok = await confirm({
+      title: isCn ? '移除头像？' : 'Remove avatar?',
+      message: isCn ? '头像换回首字母。之后想要可以再选一张。' : 'Your avatar goes back to your initial. You can pick another one anytime.',
+      confirmLabel: isCn ? '移除' : 'Remove',
+      danger: true,
+    });
+    if (!ok) return;
+    storage.setItem('fitlog_avatar_data_url', '');
+    setAvatarUrl(undefined);
+    markPrefsUpdated();
+    scheduleDebouncedFitlogPush();
+  }, [confirm, isCn, setAvatarUrl]);
+
+  return { fileInputRef, handleAvatarUpload, handleAvatarRemove };
 }

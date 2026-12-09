@@ -17,6 +17,7 @@ import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 import { localYmd } from '../utils/dateUtils';
 import { shortDate } from '../utils/liftDisplay';
 import { RenameModal } from './modals/RenameModal';
+import { Modal } from './Modal';
 
 // 懒加载 MetricChart（包含 recharts）
 const MetricChart = lazy(() => import('./LazyCharts').then(m => ({ default: m.MetricChart })));
@@ -33,6 +34,8 @@ interface ProfileTabProps {
   latestMetrics: MetricGlance[];
   expandedMetric: string | null;
   onAvatarUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  /** 移除头像（带确认）；只在有头像时出现 */
+  onAvatarRemove: () => void;
   onShowMeasureModal: () => void;
   onToggleMetric: (metricName: string | null) => void;
   onEditMeasurement: (measurement: Measurement) => void;
@@ -70,6 +73,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   latestMetrics,
   expandedMetric,
   onAvatarUpload,
+  onAvatarRemove,
   onShowMeasureModal,
   onToggleMetric,
   onEditMeasurement,
@@ -93,6 +97,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   const isCn = lang === Language.CN;
   const { unit, appPrefs } = useUserSettingsContext();
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [avatarMenu, setAvatarMenu] = useState(false);
   /** 改名弹窗：from 是原名，value 是输入框里的。关时只收 open，退场动画里名字不清空 */
   const [renaming, setRenaming] = useState({ open: false, from: '', value: '' });
 
@@ -109,7 +114,8 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
     <div className="space-y-6 anim-tab-enter">
       {/* 身份只是页头，一行就够；累计训练跟它同行，不再单占一张卡 */}
       <div className="flex items-center gap-4">
-        <div className="relative flex-shrink-0 cursor-pointer" onClick={() => fileInputRef.current?.click()}>
+        {/* 没头像：点了直接选图；有头像：先问换一张还是移除 */}
+        <div className="relative flex-shrink-0 cursor-pointer" onClick={() => (avatarUrl ? setAvatarMenu(true) : fileInputRef.current?.click())} data-testid="avatar-button">
           <input type="file" ref={fileInputRef} onChange={onAvatarUpload} className="hidden" accept="image/*" />
           <div className="w-14 h-14 bg-accent rounded-full flex items-center justify-center overflow-hidden">
             {avatarUrl ? (
@@ -304,6 +310,33 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           </button>
         </div>
       </div>
+
+      <Modal isOpen={avatarMenu} onClose={() => setAvatarMenu(false)} title={lang === Language.CN ? '头像' : 'Avatar'} size="sm">
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            className="ui-btn-secondary w-full py-3"
+            data-testid="avatar-change"
+            onClick={() => {
+              setAvatarMenu(false);
+              fileInputRef.current?.click();
+            }}
+          >
+            {lang === Language.CN ? '换一张' : 'Choose another'}
+          </button>
+          <button
+            type="button"
+            className="ui-btn-secondary w-full py-3"
+            data-testid="avatar-remove"
+            onClick={() => {
+              setAvatarMenu(false);
+              onAvatarRemove();
+            }}
+          >
+            {lang === Language.CN ? '移除头像' : 'Remove avatar'}
+          </button>
+        </div>
+      </Modal>
 
       {/* 备份状态留在一级页面上：数据在哪、上次备份是什么时候，一眼能看到（docs/positioning.md） */}
       <RenameModal

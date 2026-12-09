@@ -491,13 +491,15 @@ const AppWithAuthShell: React.FC = () => {
 
   const {
     showWeightInput,
-    setShowWeightInput,
     weightInputValue,
     setWeightInputValue,
+    weightInputDate,
+    setWeightInputDate,
     editingWeightId,
-    setEditingWeightId,
+    openNewWeight,
+    closeWeightInput,
     handleLogWeight,
-    handleDeleteWeightEntry,
+    handleDeleteEditingWeight,
     triggerEditWeight,
   } = useWeightLog(() => setSelectedPRProject('__WEIGHT__'));
 
@@ -519,7 +521,7 @@ const AppWithAuthShell: React.FC = () => {
     closeMeasureModal,
   } = useMeasurementLog();
 
-  const { fileInputRef, handleAvatarUpload } = useAvatarUpload();
+  const { fileInputRef, handleAvatarUpload, handleAvatarRemove } = useAvatarUpload();
   const handleExportData = useExportData(setDataBusy);
   const handleImportData = useImportData(setDataBusy);
 
@@ -741,12 +743,7 @@ const AppWithAuthShell: React.FC = () => {
       onCopyWorkoutToToday: handleCopyWorkoutToToday,
       onSaveWorkoutAsTemplate: (workoutId: string) => setComboDraft(comboDraftOf({ workoutId })),
       onDeleteExerciseRecord: handleDeleteExerciseRecord,
-      onDeleteWeightEntry: handleDeleteWeightEntry,
-      onLogWeight: () => {
-        setEditingWeightId(null);
-        setWeightInputValue('');
-        setShowWeightInput(true);
-      },
+      onLogWeight: openNewWeight,
       onEditWeight: triggerEditWeight,
     }),
     [
@@ -757,7 +754,7 @@ const AppWithAuthShell: React.FC = () => {
       comboDraftOf,
       handleStartScheduledSession,
       handleDeleteExerciseRecord,
-      handleDeleteWeightEntry,
+      openNewWeight,
       triggerEditWeight,
       handleExportData,
       handleImportData,
@@ -773,9 +770,6 @@ const AppWithAuthShell: React.FC = () => {
       resumeOrStart,
       handleFinish,
       handleDiscardWorkout,
-      setEditingWeightId,
-      setWeightInputValue,
-      setShowWeightInput,
     ],
   );
 
@@ -1102,13 +1096,12 @@ const AppWithAuthShell: React.FC = () => {
         unit={unit}
         weightInputValue={weightInputValue}
         setWeightInputValue={setWeightInputValue}
+        date={weightInputDate}
+        setDate={setWeightInputDate}
         editingWeightId={editingWeightId}
-        onClose={() => {
-          setShowWeightInput(false);
-          setEditingWeightId(null);
-          setWeightInputValue('');
-        }}
+        onClose={closeWeightInput}
         onSubmit={handleLogWeight}
+        onDelete={handleDeleteEditingWeight}
       />
 
       <MeasurementModal
@@ -1414,6 +1407,7 @@ const AppWithAuthShell: React.FC = () => {
               expandedMetric={expandedMetric}
               fileInputRef={fileInputRef}
               onAvatarUpload={handleAvatarUpload}
+              onAvatarRemove={handleAvatarRemove}
               onToggleLanguage={handleToggleLanguage}
               onShowMeasureModal={() => openAddMeasurementEntry()}
               onToggleMetric={name => setExpandedMetric(name)}
