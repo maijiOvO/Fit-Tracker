@@ -12,6 +12,7 @@ import { plural } from '../utils/format';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { db } from '../../services/db';
 import { recordTombstone } from '../../services/fitlogTombstones';
+import { writeAbsorbed } from '../../services/sessionWrite';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { useScheduleContext } from '../contexts/ScheduleContext';
@@ -769,10 +770,9 @@ export function useWorkoutMutations({
       if (!ok) return;
       try {
         // 先写合并后的那行，再换工作台：换上之后的自动落盘写的也是合并后的样子
-        await db.save('workouts', plan.merged);
-        if (plan.live) workoutCtx.replaceWorkbench(plan.merged);
-        await db.delete('workouts', workoutId);
-        recordTombstone('workouts', workoutId);
+        await writeAbsorbed(plan.merged, workoutId, () => {
+          if (plan.live) workoutCtx.replaceWorkbench(plan.merged);
+        });
         unlinkPlanOf(workoutId, plan.into.id);
         await refreshFromDb();
         scheduleDebouncedFitlogPush();
@@ -1360,14 +1360,14 @@ export function useWorkoutMutations({
       if (live && !absorbed) await workoutCtx.settleWorkbench();
       const { finishedAt: _fa, status: _st, ...rest } = w;
       const resumed: WorkoutSession = absorbed || { ...rest, updatedAt: new Date().toISOString() };
-      await db.save('workouts', resumed);
       resumedWorkoutIdsRef.current.add(resumed.id);
       // 先换工作台再删被并的那场：换下之后它不再自动落盘，删掉的行不会被写回
-      workoutCtx.replaceWorkbench(resumed);
       if (live && absorbed) {
-        await db.delete('workouts', live.id);
-        recordTombstone('workouts', live.id);
+        await writeAbsorbed(resumed, live.id, () => workoutCtx.replaceWorkbench(resumed));
         unlinkPlanOf(live.id, resumed.id);
+      } else {
+        await db.save('workouts', resumed);
+        workoutCtx.replaceWorkbench(resumed);
       }
       await refreshFromDb();
       setEditingWorkoutId(null);
