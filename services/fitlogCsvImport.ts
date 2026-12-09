@@ -15,6 +15,12 @@
  *   set_index, set_type, weight_kg | weight_lbs, reps, distance_km | distance_miles, duration_seconds, rpe
  *   单位看表头，整份文件一个单位。start_time 形如「18 Oct 2025, 08:47」。superset_id 相同的动作记成动作组合。
  *
+ * fitlog：自己导出的 CSV（fitlogCsvExport）也认，中 / 英表头、逗号 / 分号、小数逗号都行，旧版固定 19 列的也行。一行一组：
+ *   日期 / 开始时间 / 训练时长(分) / 训练 / 场地 / 动作 / 做法 / 部位 / 细分 / 组序 / 类型 / 重量 / 单位 / 重量(kg) / 次数 / 时长(秒) / 距离 / 距离单位 / 〔速度、自建记录项…〕 / 训练备注
+ *   按日期 + 开始时间 + 训练名分场；重量用「重量 + 单位」两列还原（lb 组回到原来的 kg 和片子单位）；
+ *   类型写着热身 / 递减的按热身组 / 递减档还原；「距离单位」和「训练备注」之间的列都是记录项，表头「名字(单位)」。
+ *   部位、细分、组序、重量(kg) 不读（部位由动作定、组序按行序、kg 由重量和单位定）。
+ *
  * 解析从严（审查 csv#6 / csv#7 / csv#8）：日期只认白名单格式、数字只认纯数字和千分位，读不懂的行和数不兜底成别的值，
  * 计数进 ImportPlan.skipped 给确认页报账。
  *
@@ -31,10 +37,11 @@ import { mergeNamesOf } from '../src/utils/exerciseMerge';
 import { fnv1a } from '../src/utils/hash';
 import { pad2 } from '../src/utils/format';
 import { loadCapD } from '../src/utils/load';
+import type { MetricDef } from './appPrefs';
 import { normalizeGroups } from '../src/utils/workbench';
 import { EQ_BAND, EQ_BARBELL, EQ_BODYWEIGHT, EQ_CABLE, EQ_DUMBBELL, EQ_KETTLEBELL, EQ_MACHINE, variantAttrs } from '../src/utils/exerciseAttrs';
 
-export type ImportSource = 'strong' | 'hevy';
+export type ImportSource = 'strong' | 'hevy' | 'fitlog';
 export type WeightUnit = 'kg' | 'lbs';
 
 export class CsvImportError extends Error {
@@ -316,10 +323,14 @@ export interface DraftSet {
   distanceKm: number | null;
   rpe: number | null;
   note: string;
+  /** fitlog 自家 CSV：速度和自建记录项的值（键 speed / custom_…） */
+  extra?: Record<string, number>;
 }
 
 export interface DraftExercise {
   srcName: string;
+  /** fitlog 自家 CSV：做法名；没写＝默认做法 */
+  variantName?: string;
   notes: string[];
   sets: DraftSet[];
   /** Hevy 的 superset_id；同名动作几块的 superset_id 不一致时记 'mixed'，不成组 */
@@ -337,6 +348,8 @@ export interface DraftWorkout {
   start: Date;
   end: Date | null;
   notes: string;
+  /** fitlog 自家 CSV：场地 */
+  gym?: string;
   exercises: DraftExercise[];
 }
 
@@ -379,6 +392,8 @@ export interface ImportPlan {
   dateOrderGuessed: DateOrder | null;
   /** 文件里没有能说明小数符号的数，「1,000」这类按分隔符猜着读的个数 */
   ambiguousNumbers: number;
+  /** fitlog 自家 CSV 带的记录项列：键（speed / custom_…）和表头括号里的单位文字 */
+  extraMetrics: { key: string; unit: string }[];
 }
 
 // ============ 识别与解析 ============
@@ -392,6 +407,7 @@ interface Parsed {
   ignoredColumns: string[];
   dateOrderGuessed: DateOrder | null;
   ambiguousNumbers: number;
+  extraMetrics?: { key: string; unit: string }[];
 }
 
 /**
@@ -412,6 +428,8 @@ export function parseImportCsv(text: string): ImportPlan {
   const has = (h: string) => header.includes(h);
   if (has('exercise_title') && has('set_type') && has('start_time')) return finish('hevy', parseHevy(rows[0], rows.slice(1), delimiter));
   if (has('exercise name') && has('set order') && has('date')) return finish('strong', parseStrong(rows[0], rows.slice(1), delimiter));
+  if ((has('日期') && has('开始时间') && has('动作') && has('训练备注')) || (has('date') && has('start time') && has('exercise') && has('workout notes')))
+    return finish('fitlog', parseFitlog(rows[0], rows.slice(1), delimiter));
   throw new CsvImportError('unknown-format');
 }
 
@@ -475,6 +493,7 @@ function finish(source: ImportSource, d: Parsed): ImportPlan {
     ignoredColumns: d.ignoredColumns,
     dateOrderGuessed: d.dateOrderGuessed,
     ambiguousNumbers: d.ambiguousNumbers,
+    extraMetrics: d.extraMetrics ?? [],
   };
 }
 
@@ -716,6 +735,133 @@ function parseHevy(raw: string[], rows: string[][], delimiter: string): Parsed {
     ignoredColumns: unclaimed(raw, header, [iW, iKm, iMi, iSec]),
     dateOrderGuessed: guessed ? dateOrder : null,
     ambiguousNumbers: ctx.ambiguous,
+  };
+}
+
+/** 表头「名字(单位)」拆开；括号可以是全角 */
+function splitHeader(h: string): { name: string; unit: string } {
+  const m = /^(.*?)\s*[(（]([^)）]*)[)）]\s*$/.exec(h.trim());
+  return m ? { name: m[1].trim(), unit: m[2].trim() } : { name: h.trim(), unit: '' };
+}
+
+/** fitlog 自己导出的 CSV：列的含义见文件头注释；一行一组，类型列分正式 / 热身 / 递减 */
+function parseFitlog(raw: string[], rows: string[][], delimiter: string): Parsed {
+  const header = raw.map(norm);
+  const col = (cn: string, en: string) => {
+    const i = header.indexOf(cn);
+    return i >= 0 ? i : header.indexOf(en);
+  };
+  const iDate = col('日期', 'date');
+  const iStart = col('开始时间', 'start time');
+  const iDur = col('训练时长(分)', 'workout duration (min)');
+  const iTitle = col('训练', 'workout');
+  const iGym = col('场地', 'gym');
+  const iEx = col('动作', 'exercise');
+  const iVariant = col('做法', 'variant');
+  const iType = col('类型', 'type');
+  const iW = col('重量', 'weight');
+  const iWUnit = col('单位', 'unit');
+  const iReps = col('次数', 'reps');
+  const iSec = col('时长(秒)', 'duration (s)');
+  const iDist = col('距离', 'distance');
+  const iDistUnit = col('距离单位', 'distance unit');
+  const iNotes = col('训练备注', 'workout notes');
+  // 「距离单位」和「训练备注」之间的列是速度和自建记录项
+  const extras: { i: number; key: string; unit: string }[] = [];
+  if (iDistUnit >= 0 && iNotes > iDistUnit) {
+    for (let i = iDistUnit + 1; i < iNotes; i++) {
+      const { name, unit } = splitHeader(raw[i]);
+      const speed = /^(速度|speed)$/i.test(name);
+      if (name) extras.push({ i, key: speed ? 'speed' : `custom_${name}`, unit: speed ? '' : unit });
+    }
+  }
+
+  const numCols = [iDur, iW, iReps, iSec, iDist, ...extras.map(e => e.i)].filter(i => i >= 0);
+  const ctx: NumCtx = { ...decimalOf(rows.flatMap(r => numCols.map(i => r[i] ?? '')), delimiter), bad: 0, ambiguous: 0 };
+  const { order: dateOrder, guessed } = dateOrderOf(rows.map(r => r[iDate] ?? ''));
+  const skipped = emptySkipped();
+
+  const byKey = new Map<string, DraftWorkout>();
+  for (const r of rows) {
+    if (tooWide(r, raw.length)) {
+      skipped.malformed++;
+      continue;
+    }
+    const dateRaw = (r[iDate] ?? '').trim();
+    const timeRaw = (r[iStart] ?? '').trim();
+    const exName = (r[iEx] ?? '').trim();
+    if (!dateRaw || !exName) {
+      skipped.malformed++;
+      continue;
+    }
+    const start = parseDateCell(timeRaw ? `${dateRaw} ${timeRaw}` : dateRaw, dateOrder);
+    if (!start) {
+      skipped.date++;
+      continue;
+    }
+    const title = (r[iTitle] ?? '').trim();
+    const key = `${dateRaw}|${timeRaw}|${title}`;
+    let w = byKey.get(key);
+    if (!w) {
+      const dur = readNum(r[iDur], ctx);
+      const gym = (r[iGym] ?? '').trim();
+      w = {
+        key,
+        id: '',
+        wall: start.wall,
+        title,
+        start: start.date,
+        end: dur ? new Date(start.date.getTime() + dur * 60000) : null,
+        notes: (r[iNotes] ?? '').trim(),
+        ...(gym ? { gym } : {}),
+        exercises: [],
+      };
+      byKey.set(key, w);
+    }
+    // 同名同做法的块并在一起；同一个动作换了做法是另一块
+    const variantName = (r[iVariant] ?? '').trim();
+    let ex = w.exercises.find(e => e.srcName === exName && (e.variantName ?? '') === variantName);
+    if (!ex) {
+      ex = { srcName: exName, notes: [], sets: [], supersetId: null, ...(variantName ? { variantName } : {}) };
+      w.exercises.push(ex);
+    }
+    const typeWord = (r[iType] ?? '').trim();
+    const type: DraftSetType = /^(热身|warm)/i.test(typeWord) ? 'warmup' : /^(递减|drop)/i.test(typeWord) ? 'drop' : 'normal';
+    let distKm = readNum(r[iDist], ctx);
+    if (distKm != null) {
+      const du = (r[iDistUnit] ?? '').trim();
+      const u = du ? distUnitWord(du) : 'km';
+      if (u) distKm *= KM_PER[u];
+      else {
+        skipped.numbers++;
+        distKm = null;
+      }
+    }
+    const extra: Record<string, number> = {};
+    for (const e of extras) {
+      const v = readNum(r[e.i], ctx);
+      if (v != null) extra[e.key] = v;
+    }
+    ex.sets.push({
+      type,
+      weight: readNum(r[iW], ctx),
+      unit: unitWord(r[iWUnit]),
+      reps: readNum(r[iReps], ctx),
+      seconds: readNum(r[iSec], ctx),
+      distanceKm: distKm,
+      rpe: null,
+      note: '',
+      ...(Object.keys(extra).length ? { extra } : {}),
+    });
+  }
+  return {
+    workouts: [...byKey.values()],
+    fileUnit: null,
+    skipped: { ...skipped, numbers: skipped.numbers + ctx.bad },
+    ignoredColumns: [],
+    dateOrderGuessed: guessed ? dateOrder : null,
+    ambiguousNumbers: ctx.ambiguous,
+    extraMetrics: extras.map(e => ({ key: e.key, unit: e.unit })),
   };
 }
 
@@ -966,6 +1112,8 @@ export interface MaterializeResult {
   sets: number;
   /** 超上限的组数（overCap 为 'skip' 时就是没导的那些） */
   overCapSets: number;
+  /** fitlog 自家 CSV 带进来的自建记录项的定义（名字加单位；方向没法从文件里知道，按「只记录不比」）。写进本机时已有的不动 */
+  metricDefs: Record<string, MetricDef>;
 }
 
 /** 确认页用：每个外来动作会落到哪（内置名 / 新建）；按热身开关只数能导入的组，0 组的动作不列（审查 C69） */
@@ -981,7 +1129,8 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
   const newDefs = new Map<string, ExerciseDefinition>();
   // 没有原型：外来动作名是 constructor / __proto__ 也只是普通的键（上架审查 C09）
   const metricSeeds: Record<string, string[]> = Object.create(null);
-  type Resolved = { name: string; category: string; variantId?: string; variantName?: string };
+  type Resolved = { name: string; category: string; variantId?: string; variantName?: string; variants?: ExerciseVariant[] };
+  const usedExtra = new Set<string>();
   const nameFor = new Map<string, Resolved>();
   let setCount = 0;
   let overCapSets = 0;
@@ -1004,11 +1153,12 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
   const kept = (why: 'warmup' | 'cap' | null) => !why || (why === 'cap' && o.overCap === 'keep');
 
   // 每个外来动作在整份文件里出现过哪些字段（只看会写进去的组）：新动作的类型和种子都按它，不只看第一场
-  type Fields = { weight: boolean; reps: boolean; distance: boolean; duration: boolean };
+  type Fields = { weight: boolean; reps: boolean; distance: boolean; duration: boolean; extra: Set<string> };
+  const noFields = (): Fields => ({ weight: false, reps: false, distance: false, duration: false, extra: new Set() });
   const fieldsOf = new Map<string, Fields>();
   for (const w of plan.workouts) {
     for (const e of w.exercises) {
-      const f = fieldsOf.get(e.srcName) ?? { weight: false, reps: false, distance: false, duration: false };
+      const f = fieldsOf.get(e.srcName) ?? noFields();
       const why = verdicts(e);
       for (const [si, s] of e.sets.entries()) {
         if (!kept(why[si])) continue;
@@ -1016,23 +1166,24 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
         f.reps ||= !!s.reps;
         f.distance ||= !!s.distanceKm;
         f.duration ||= !!s.seconds;
+        for (const k of Object.keys(s.extra ?? {})) f.extra.add(k);
       }
       fieldsOf.set(e.srcName, f);
     }
   }
-  const metricsIn = (f: Fields) => (['weight', 'reps', 'distance', 'duration'] as const).filter(k => f[k]);
+  const metricsIn = (f: Fields) => [...(['weight', 'reps', 'distance', 'duration'] as const).filter(k => f[k]), ...f.extra];
   /** 记录上的动作名 → 字段（几个外来名对上同一个动作时取并集）和类型 */
   const seedFor = new Map<string, { metrics: Set<string>; category: string }>();
 
   const resolve = (src: string) => {
     const hit = nameFor.get(src);
     if (hit) return hit;
-    const fields = fieldsOf.get(src) ?? { weight: false, reps: false, distance: false, duration: false };
+    const fields = fieldsOf.get(src) ?? noFields();
     const m = matchExercise(src, o.defs, o.findByName);
     let r: Resolved;
     if (m) {
       const { def, variant } = m;
-      r = { name: def.name[o.isCn ? 'cn' : 'en'] || def.name.en, category: def.category ?? 'STRENGTH' };
+      r = { name: def.name[o.isCn ? 'cn' : 'en'] || def.name.en, category: def.category ?? 'STRENGTH', variants: def.variants };
       if (variant) {
         r.variantId = variant.id;
         if (variant.name) r.variantName = variant.name;
@@ -1110,6 +1261,11 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
           set.distance = Math.round(s.distanceKm * 1000) / 1000;
           set.distanceUnit = 'km';
         }
+        // fitlog 自家 CSV 的速度和自建记录项
+        if (s.extra) {
+          Object.assign(set, s.extra);
+          for (const k of Object.keys(s.extra)) usedExtra.add(k);
+        }
         into.push(set);
         parent = set;
         parentIn = into;
@@ -1117,7 +1273,14 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
       });
       if (!sets.length && !warmSets.length) return;
       // 只给真正有组入库的动作建定义、种记录项（审查 C69：原来只有热身组的动作也新建了一个空动作）
-      const { name, category, variantId, variantName } = resolve(e.srcName);
+      const res = resolve(e.srcName);
+      const { name, category } = res;
+      let { variantId, variantName } = res;
+      // fitlog 自家 CSV 写着做法名：对上这个动作已有的做法；没有就让记录自己带名字（id 按名字定，再导一次不变）
+      if (e.variantName && !variantId) {
+        variantId = res.variants?.find(v => v.name === e.variantName)?.id ?? `imp_v_${fnv1a(e.variantName)}`;
+        variantName = e.variantName;
+      }
       const ss = e.supersetId && e.supersetId !== 'mixed' ? e.supersetId : null;
       const card = {
         name,
@@ -1147,6 +1310,7 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
       userId: o.userId,
       date: startIso,
       title: w.title || (o.isCn ? '导入的训练' : 'Imported workout'),
+      ...(w.gym ? { gym: w.gym } : {}),
       // 动作组合成员挪到相邻；只剩一个成员的组（另一个的组全被跳过）拆掉；热身卡排到最前
       exercises: normalizeGroups(exercises),
       ...(notes ? { notes } : {}),
@@ -1161,7 +1325,8 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
   });
 
   for (const [name, { metrics, category }] of seedFor) {
-    const m = ['weight', 'reps', 'distance', 'duration'].filter(k => metrics.has(k));
+    const core = ['weight', 'reps', 'distance', 'duration'];
+    const m = [...core.filter(k => metrics.has(k)), ...[...metrics].filter(k => !core.includes(k))];
     // 非有氧正好记重量 × 次数＝回落值，不写；有氧的回落值跟首选项，带什么都写
     if (m.length && (category === 'CARDIO' || !(m.length === 2 && m[0] === 'weight' && m[1] === 'reps'))) metricSeeds[name] = m;
   }
@@ -1173,6 +1338,9 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
     metricSeeds,
     sets: setCount,
     overCapSets,
+    metricDefs: Object.fromEntries(
+      plan.extraMetrics.filter(m => m.key.startsWith('custom_') && usedExtra.has(m.key)).map(m => [m.key, { dir: 'none' as const, ...(m.unit ? { unit: m.unit } : {}) }]),
+    ),
   };
 }
 

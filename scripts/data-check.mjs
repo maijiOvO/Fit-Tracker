@@ -1321,7 +1321,7 @@ await t('单机：导入写下的记录项种子记成自动的，之后合并�
     snapshot: snapP(PREFS(old, { exerciseMetricConfigs: { 平板支撑: ['weight', 'duration'], 卧推: ['weight', 'reps', 'custom_x'] } })),
   });
   S.writePrefsToLocalStorage(PREFS(old + DAY, { exerciseMetricConfigs: { 卧推: ['weight', 'reps'] } }));
-  await S.addImportedRecords({ source: 'hevy', workouts: [W('imp_auto', 20)], newDefs: [], metricSeeds: { 平板支撑: ['duration'], 卧推: ['reps'] } }, 'skip');
+  await S.addImportedRecords({ source: 'hevy', workouts: [W('imp_auto', 20)], newDefs: [], metricSeeds: { 平板支撑: ['duration'], 卧推: ['reps'] }, metricDefs: {} }, 'skip');
   let p = S.readPrefsFromLocalStorage();
   assert.deepEqual(p.metricAutoKeys, ['平板支撑']);
   assert.deepEqual(p.exerciseMetricConfigs.卧推, ['weight', 'reps']);
@@ -1410,7 +1410,7 @@ await t('合并时两边各一条同名自建动作：归成 id 较老的那条�
 await t('撤销导入：之后补记的旧日期训练算进「会丢」，进行中那场不算、撤销后保留这期间记的组、回滚槽清掉（C62）', async () => {
   const live1 = W('w_live', 0, [[100, 5]]);
   await putAll(S, [live1]);
-  await S.addImportedRecords({ source: 'strong', workouts: [W('imp', 20)], newDefs: [], metricSeeds: {} }, 'skip');
+  await S.addImportedRecords({ source: 'strong', workouts: [W('imp', 20)], newDefs: [], metricSeeds: {}, metricDefs: {} }, 'skip');
   const live3 = { ...live1, exercises: [{ ...live1.exercises[0], sets: [[100, 5], [100, 5], [100, 5]].map(([weight, reps], i) => ({ id: `l${i}`, weight, reps })) }] };
   await putAll(S, [live3]);
   await putAll(S, [{ ...W('w_back', 3), id: `w_back_${Date.now()}`, createdAt: iso(0), updatedAt: iso(0) }]);
@@ -2019,6 +2019,91 @@ await t('CSV 导入重叠：默认保留 fitlog 里改过的、不翻倍、删�
   S.writeTombstones({ workouts: [rows[3].id] });
   await write(A2, 'skip');
   assert.equal((await all()).length, 3);
+});
+
+// 防 L-09：fitlog 自己导出的 CSV 一律 unknown-format，导出当不了备份
+const LB = 0.45359237;
+const rtWorkout = () => ({
+  id: 'rt1', userId: 'u_solo', title: '往返 推', gym: '铁馆', notes: '备注 "引号", 逗号',
+  date: new Date(2026, 10, 20, 18, 5).toISOString(), startTime: new Date(2026, 10, 20, 18, 5, 40).toISOString(),
+  finishedAt: new Date(2026, 10, 20, 19, 7, 40).toISOString(), createdAt: iso(1), updatedAt: iso(1), status: 'completed',
+  exercises: [
+    { id: 'e1', name: '自家卧推', category: 'STRENGTH', variantId: 'v_wide', variantName: '宽握', warm: true, sets: [{ id: 's0', weight: 40, reps: 10, plateUnit: 'kg' }] },
+    {
+      id: 'e2', name: '自家卧推', category: 'STRENGTH', variantId: 'v_wide', variantName: '宽握',
+      sets: [
+        { id: 's1', weight: 100, reps: 5, plateUnit: 'kg' },
+        { id: 's2', weight: 135 * LB, reps: 5, plateUnit: 'lbs', subSets: [{ id: 's2a', weight: 115 * LB, reps: 6, plateUnit: 'lbs' }] },
+      ],
+    },
+    { id: 'e3', name: '新自建深蹲', category: 'STRENGTH', variantId: 'v_new', variantName: '新做法', sets: [{ id: 's3', weight: 60, reps: 8, plateUnit: 'kg' }] },
+    { id: 'e4', name: '跑步机', category: 'CARDIO', sets: [{ id: 's4', weight: 0, reps: 0, duration: 1800, distance: 5.123, distanceUnit: 'km', speed: 10, custom_RPE: 7 }] },
+    { id: 'e5', name: '辅助引体向上', category: 'STRENGTH', sets: [{ id: 's5', weight: 20, reps: 8, bodyweightMode: 'assisted' }] },
+  ],
+});
+const rtHelpers = (isCn, decimalComma) => ({
+  isCn, decimalComma, resolveName: x => x, variantOf: ex => ex.variantName ?? '', bodyPartOf: () => '', regionsOf: () => '', fallbackUnit: 'kg',
+  metricHeader: k => (k === 'speed' ? (isCn ? '速度(km/h)' : 'Speed (km/h)') : isCn ? `${k.slice(7)}(分)` : `${k.slice(7)} (pts)`),
+});
+for (const [isCn, dc] of [[true, false], [true, true], [false, false], [false, true]]) {
+  await t(`fitlog CSV 往返（${isCn ? '中文' : '英文'}表头、${dc ? '分号 + 小数逗号' : '逗号'}）：重量（lb 组还原）、片子单位、热身、递减挂母组、做法、馆、备注、时长、距离、速度、自建项逐项一致，再导一次 0 场新增（L-09）`, () => {
+    const w0 = rtWorkout();
+    const csv = D.buildWorkoutsCsv([w0], rtHelpers(isCn, dc)).text;
+    const plan = D.parseImportCsv(csv);
+    assert.equal(plan.source, 'fitlog');
+    const custom = { id: 'ex_home_bench', name: { en: 'Home Bench', cn: '自家卧推' }, bodyPart: '', tags: [], category: 'STRENGTH', variants: [{ id: 'v_wide', name: '宽握' }] };
+    const r = D.materialize(plan, { ...importOpts(plan, [custom]), includeWarmups: true });
+    assert.equal(r.workouts.length, 1);
+    const w = r.workouts[0];
+    assert.deepEqual([w.title, w.gym, w.notes, w.date, w.duration], [w0.title, w0.gym, w0.notes, new Date(2026, 10, 20, 18, 5).toISOString(), 62 * 60]);
+    assert.deepEqual(w.exercises.map(e => [e.name, !!e.warm]), [['自家卧推', true], ['自家卧推', false], ['新自建深蹲', false], ['跑步机', false], ['辅助引体向上', false]]);
+    assert.deepEqual(w.exercises.slice(0, 2).map(e => [e.variantId, e.variantName]), [['v_wide', '宽握'], ['v_wide', '宽握']], '做法对上自建动作已有的那个');
+    assert.equal(w.exercises[2].variantName, '新做法', '没有的做法：记录自己带名字');
+    const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-3, `${a} vs ${b}`);
+    const [warm, work, sq, run, pull] = w.exercises;
+    assert.deepEqual([warm.sets[0].weight, warm.sets[0].reps, warm.sets[0].plateUnit], [40, 10, 'kg']);
+    assert.deepEqual([work.sets[0].weight, work.sets[0].reps, work.sets[0].plateUnit], [100, 5, 'kg']);
+    near(work.sets[1].weight, 135 * LB);
+    assert.equal(work.sets[1].plateUnit, 'lbs');
+    near(work.sets[1].subSets[0].weight, 115 * LB);
+    assert.deepEqual([work.sets[1].subSets[0].reps, work.sets[1].subSets[0].plateUnit], [6, 'lbs']);
+    assert.equal(work.sets.length, 2, '递减档不另成一组');
+    assert.deepEqual([sq.sets[0].weight, sq.sets[0].reps], [60, 8]);
+    assert.deepEqual([run.sets[0].duration, run.sets[0].distance, run.sets[0].distanceUnit, run.sets[0].speed, run.sets[0].custom_RPE, run.sets[0].reps], [1800, 5.123, 'km', 10, 7, 0]);
+    assert.deepEqual([pull.sets[0].weight, pull.sets[0].bodyweightMode], [20, 'assisted']);
+    assert.deepEqual(r.metricDefs, { custom_RPE: { dir: 'none', unit: isCn ? '分' : 'pts' } });
+    assert.ok(r.metricSeeds['跑步机'].includes('speed') && r.metricSeeds['跑步机'].includes('custom_RPE'), '记录项种子带上速度和自建项');
+    // 再导一次：同一场（id 同）不新增
+    assert.equal(D.planImportWrite(r.workouts, { workouts: r.workouts, tombstonedIds: [] }, 'fitlog', 'skip').write.length, 0);
+  });
+}
+
+await t('fitlog CSV 旧版导出（固定 19 列、距离十几位小数、有氧次数写 0）照样读得进来；认不出表头的仍是 unknown-format', () => {
+  const old =
+    '﻿日期,开始时间,训练时长(分),训练,场地,动作,做法,部位,细分,组序,类型,重量,单位,重量(kg),次数,时长(秒),距离,距离单位,训练备注\r\n' +
+    '2026-11-20,18:05,62,推,铁馆,跑步机,,,,1,正式,,,,0,1800,4.988967300000001,km,\r\n' +
+    '2026-11-20,18:05,62,推,铁馆,杠铃深蹲,,,,1,正式,100,kg,100,5,,,,\r\n';
+  const plan = D.parseImportCsv(old);
+  const r = D.materialize(plan, importOpts(plan));
+  assert.equal(r.workouts.length, 1);
+  assert.deepEqual(r.workouts[0].exercises.map(e => e.name), ['跑步机', '杠铃深蹲']);
+  assert.equal(r.workouts[0].exercises[0].sets[0].distance, 4.989);
+  assert.throws(() => D.parseImportCsv('日期,开始时间,别的\r\n1,2,3\r\n'), e => e.code === 'unknown-format');
+});
+
+// 防 L-09：CSV 里的自建记录项导进来没有定义（没名字没单位），或把本机已有的单位盖掉
+await t('fitlog CSV 导入写库：自建记录项的定义（名字加单位）进 appPrefs，本机已有的定义不被盖掉，记录和记录项种子都在', async () => {
+  const csv = D.buildWorkoutsCsv([rtWorkout()], rtHelpers(true, false)).text;
+  const plan = D.parseImportCsv(csv);
+  await S.addImportedRecords(mat(plan, { includeWarmups: true }), 'skip');
+  assert.deepEqual(S.readPrefsFromLocalStorage().appPrefs.metricDefs, { custom_RPE: { dir: 'none', unit: '分' } });
+  assert.equal((await S.db.getAll('workouts')).length, 1);
+  assert.ok(S.readPrefsFromLocalStorage().exerciseMetricConfigs['跑步机'].includes('custom_RPE'));
+  await S.db.clear('workouts');
+  const prefs = S.readPrefsFromLocalStorage();
+  S.writePrefsToLocalStorage({ ...prefs, appPrefs: { ...prefs.appPrefs, metricDefs: { custom_RPE: { dir: 'down', unit: 'RPE' } } } });
+  await S.addImportedRecords(mat(plan, { includeWarmups: true }), 'skip');
+  assert.deepEqual(S.readPrefsFromLocalStorage().appPrefs.metricDefs, { custom_RPE: { dir: 'down', unit: 'RPE' } });
 });
 
 // 防 L-02：单机版重置只清数据不清墓碑，重置后再导入同一份文件，删过、并过的场被墓碑挡着回不来

@@ -41,7 +41,7 @@ import { planImportWrite, type ImportSource } from './fitlogCsvImport';
 import { db } from './db';
 import { findInProgress, readActiveId } from './workbenchPersist';
 import { undoJournal } from './undoJournal';
-import { langOf, unitOf, type AppPrefs } from './appPrefs';
+import { langOf, unitOf, type AppPrefs, type MetricDef } from './appPrefs';
 import { isOffline } from './appEnv';
 import { storage } from './appStorage';
 import { clearLocalLoss, recordLocalWorkouts } from './localCensus';
@@ -723,6 +723,8 @@ export async function addImportedRecords(
     workouts: WorkoutSession[];
     newDefs: ExerciseDefinition[];
     metricSeeds: Record<string, string[]>;
+    /** fitlog 自家 CSV 带进来的自建记录项定义：本机已有的不动 */
+    metricDefs: Record<string, MetricDef>;
   },
   mode: 'skip' | 'replace',
 ): Promise<'pushed' | 'not-configured' | 'failed'> {
@@ -738,12 +740,15 @@ export async function addImportedRecords(
   // 真写进去的种子记成自动写的：之后从备份合并时让位给备份里配过的（mergeFitlogPrefs）
   const seeded = Object.keys(input.metricSeeds).filter(k => !Object.prototype.hasOwnProperty.call(current.prefs.exerciseMetricConfigs, k));
   const now = Date.now();
+  const app = current.prefs.appPrefs;
+  const newMetricDefs = Object.entries(input.metricDefs).filter(([k]) => !Object.prototype.hasOwnProperty.call(app?.metricDefs ?? {}, k));
 
   const next: FitlogRemoteSnapshot = {
     ...current,
     workouts: [...current.workouts.filter(w => !gone.has(w.id)), ...write],
     prefs: {
       ...current.prefs,
+      ...(newMetricDefs.length ? { appPrefs: { ...app, metricDefs: { ...app?.metricDefs, ...Object.fromEntries(newMetricDefs) } }, appPrefsUpdatedMs: now } : {}),
       customExercises: [...input.newDefs.filter(d => !knownDefs.has(d.id)), ...current.prefs.customExercises],
       exerciseMetricConfigs: metrics,
       metricAutoKeys: [...new Set([...(current.prefs.metricAutoKeys ?? []), ...seeded])],

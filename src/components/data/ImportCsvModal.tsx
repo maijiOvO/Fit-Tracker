@@ -35,6 +35,7 @@ import { blockBack } from '../../hooks/useBackClose';
 import { plural, unitText } from '../../utils/format';
 import { loadWord, signedLoadText } from '../../utils/setWrite';
 
+const SOURCE_NAME = { strong: 'Strong', hevy: 'Hevy', fitlog: 'fitlog' } as const;
 const BAD_ENCODING: [string, string] = ['文件编码不是 UTF-8，请另存为 CSV UTF-8 再导入', "This file isn't UTF-8. Save it as CSV UTF-8, then import again"];
 
 export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
@@ -80,7 +81,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
           code === 'encoding'
             ? t(...BAD_ENCODING)
             : code === 'unknown-format'
-              ? t('认不出这个文件：只支持 Strong / Hevy 用英文界面导出的 CSV', 'Unrecognised file: only English-language Strong / Hevy CSV exports are supported')
+              ? t('认不出这个文件：只支持 Strong / Hevy 用英文界面导出的 CSV，和 fitlog 自己导出的 CSV', 'Unrecognised file: only English-language Strong / Hevy CSV exports and fitlog\'s own CSV exports are supported')
               : code === 'bad-dates'
                 ? t('日期格式认不出：文件里的日期一行都没读懂', "Couldn't read the dates in that file")
                 : t('文件里没有能导入的训练', 'No workouts found in that file'),
@@ -101,7 +102,9 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
     () => lookup.defs.map(d => (d.variants ? { ...d, variants: withVariantNames(d.variants) } : d)),
     [lookup, withVariantNames],
   );
-  const rows = useMemo(() => (plan ? previewMatches(plan, defs, lookup.findByName, warmups) : []), [plan, defs, lookup, warmups]);
+  // fitlog 自己的 CSV：热身组本来就是这台手机上记的，一律导回，不问
+  const withWarmups = plan?.source === 'fitlog' || warmups;
+  const rows = useMemo(() => (plan ? previewMatches(plan, defs, lookup.findByName, withWarmups) : []), [plan, defs, lookup, withWarmups]);
   const asking = rows.some(r => r.needsUnit);
   // 确认页的场数、日期范围和真正写入的是同一份结果（审查 C69：原来取解析的原始汇总，含热身组）
   const res = useMemo(
@@ -109,7 +112,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
       plan
         ? materialize(plan, {
             unitByExercise: units,
-            includeWarmups: warmups,
+            includeWarmups: withWarmups,
             overCap: keepOverCap ? 'keep' : 'skip',
             isCn,
             userId: FITLOG_SOLO_USER_ID,
@@ -117,7 +120,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
             findByName: lookup.findByName,
           })
         : null,
-    [plan, units, warmups, keepOverCap, isCn, defs, lookup],
+    [plan, units, withWarmups, keepOverCap, isCn, defs, lookup],
   );
   const tombstonedIds = useMemo(() => (plan ? (readTombstones().workouts ?? []) : []), [plan]);
   const local = { workouts, tombstonedIds };
@@ -156,7 +159,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
       ? null
       : res.workouts.length
         ? t(`这 ${overlap} 场都导入过了`, overlap === 1 ? 'This workout was imported before' : `All ${overlap} workouts were imported before`)
-        : !warmups && plan.warmupSets
+        : !withWarmups && plan.warmupSets
           ? t('文件里只有热身组：勾选「热身组也导入」再导', 'Only warm-up sets in this file: tick "Also import warm-up sets" first')
           : t('文件里的组都超出重量上限：勾选「也导入超上限的组」再导', 'Every set is over the weight cap: tick "Also import sets over the cap" first');
 
@@ -208,7 +211,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
       variant="sheet"
       size="md"
       dismissOnScrim={false}
-      title={plan ? t(`从 ${plan.source === 'strong' ? 'Strong' : 'Hevy'} 导入`, `Import from ${plan.source === 'strong' ? 'Strong' : 'Hevy'}`) : ''}
+      title={plan ? t(`从 ${SOURCE_NAME[plan.source]} 导入`, `Import from ${SOURCE_NAME[plan.source]}`) : ''}
       subtitle={
         res && first && last
           ? t(`${res.workouts.length} 场训练 · ${fmtDay(first.date)} 至 ${fmtDay(last.date)}`, `${res.workouts.length} ${plural(res.workouts.length, 'workout')} · ${fmtDay(first.date)} – ${fmtDay(last.date)}`)
@@ -268,7 +271,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
             ))}
           </ul>
 
-          {plan.warmupSets > 0 && (
+          {plan.warmupSets > 0 && plan.source !== 'fitlog' && (
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={warmups} onChange={e => setWarmups(e.target.checked)} />
               {t(`热身组也导入（${plan.warmupSets} 组）`, `Also import warm-up sets (${plan.warmupSets})`)}
