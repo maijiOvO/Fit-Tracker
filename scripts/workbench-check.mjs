@@ -1391,4 +1391,53 @@ t('点组号（B38 B-05）：待做的卡被拖到练过的卡上面，点它的
   assert.equal(read(r.exs), 'B1[D] B2[D] A1[D] | A2[p] A3[p]');
 });
 
+/** 编辑旧训练：记录里的组按线上第几个记成 seq（1…n），不是时间戳；组都是做完的 */
+const doneSets = (id, seqs) => seqs.map((q, i) => ({ id: `${id}${i + 1}`, weight: 1, reps: 1, ...(q ? { seq: q } : {}) }));
+const recorded = (id, seqs) => ({ id, name: id, category: 'STRENGTH', sets: doneSets(id, seqs) });
+
+t('拆开组合按线上先后排，补过组（没有 seq）的动作不排到最前（B41 C-07）', () => {
+  // 防的错：splitGroup 按 seq ?? 0，补记的组没号就被当成最早，B 排到 A 前面
+  const exs = W.groupExercises([recorded('B', [2, 4, 0]), recorded('A', [1, 3])], ['B', 'A']);
+  const gid = exs[0].altGroup;
+  assert.equal(W.flatRows(exs).map(r => r.setId).join(' '), 'A1 B1 A2 B2 B3', '前提：线上 A 在 B 前');
+  assert.deepEqual(W.splitGroup(exs, gid).map(e => e.id), ['A', 'B']);
+});
+
+t('编辑态移出组合 / 拖出组合再并进别的组合：seq 一起剥掉，接在线尾；进行中那场（时间戳 seq）照旧带着（B41 C-08）', () => {
+  // 防的错：移出只剥 ord 不剥 seq，A 的局部号 1、2 和别的组合的 1…3 比，并进去排在最前
+  const mk = () => {
+    let e = W.groupExercises([recorded('A', [1, 3]), recorded('B', [2])], ['A', 'B']);
+    return W.groupExercises([...e, recorded('C', [1, 2]), recorded('D', [3])], ['C', 'D']);
+  };
+  const lineOfG = (exs, id) => W.flatRows(exs).filter(r => r.cardKey === `g:${exs.find(e => e.id === id).altGroup}`).map(r => r.setId).join(' ');
+  const left = W.removeFromGroup(mk(), 'A', true);
+  assert.ok(left.find(e => e.id === 'A').sets.every(s => s.seq === undefined && s.ord === undefined));
+  assert.equal(lineOfG(W.groupExercises(left, ['C', 'D', 'A']), 'C'), 'C1 C2 D1 A1 A2', '并进别的组合排在线尾');
+  // 拖出：从位置条上把 A 拖到最底下＝单独一张卡
+  const base = mk();
+  const rows = W.reorderRows(base);
+  const out = W.moveRow(base, rows.findIndex(r => r.kind === 'ex' && r.exId === 'A'), rows.length - 1, true);
+  assert.ok(out.find(e => e.id === 'A').sets.every(s => s.seq === undefined));
+  // 拖进另一个组合的末位
+  const toD = W.moveRow(base, rows.findIndex(r => r.kind === 'ex' && r.exId === 'A'), rows.findIndex(r => r.kind === 'tail' && r.gid === base[2].altGroup) - 1, true);
+  assert.equal(toD.find(e => e.id === 'A').altGroup, base[2].altGroup, '前提：A 进了另一个组合');
+  assert.ok(toD.find(e => e.id === 'A').sets.every(s => s.seq === undefined));
+  assert.equal(lineOfG(toD, 'C'), 'C1 C2 D1 A1 A2', '落在末位、接在线尾');
+  // 进行中那场的 seq 是时间戳，跨组合可比：照旧带着
+  assert.deepEqual(W.removeFromGroup(mk(), 'A').find(e => e.id === 'A').sets.map(s => s.seq), [1, 3]);
+});
+
+t('编辑态加进组合的成员记成做过的：不是底稿行、没有 seq 接在线尾、参与轮换，也拖得动（B41 C-06）', () => {
+  // 防的错：新成员是底稿行（ghost），编辑态只排练过的那截，它进不了轮换也没有把手
+  let exs = W.groupExercises([recorded('A', [1, 3]), recorded('B', [2, 4])], ['A', 'B']);
+  const gid = exs[0].altGroup;
+  const fresh = W.logAsDone({ ...ex('N', [[5, 5], [5, 5]]), altGroup: gid });
+  assert.ok(fresh.sets.every(s => !s.ghost && s.seq === undefined));
+  exs = [...exs, fresh];
+  assert.equal(W.flatRows(exs).map(r => r.setId).join(' '), 'A1 B1 A2 B2 N1 N2', '接在线尾');
+  const alt = W.arrangeGroup(exs, gid, true, true);
+  assert.equal(W.flatRows(alt).map(r => r.setId).join(' '), 'A1 B1 N1 A2 B2 N2', '进轮换');
+  assert.equal(W.moveLineRow(exs, gid, 4, 0, true).find(e => e.id === 'N').sets[0].seq, 1, '拖得动');
+});
+
 console.log(`== ${n} passed ==`);

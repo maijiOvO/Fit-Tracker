@@ -27,7 +27,7 @@ import { ExerciseCategory } from '../constants/exercises';
 import { detectPRs, sessionSummary, stampsInUnit, PRHit } from '../utils/prDetect';
 import { prRuleFor, prSetsOf } from '../utils/prRecords';
 import { KG_TO_LBS } from '../constants';
-import { COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, isDefaultTitle, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, toRecorded } from '../utils/workbench';
+import { COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, isDefaultTitle, logAsDone, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, toRecorded } from '../utils/workbench';
 import { setIsDraft, toGhostSets } from '../utils/setValues';
 import { useLoadRounder, roundPrefill, snapForNewVariant, useCardUnit } from './useLoadRounder';
 import { plateUnitOf } from '../utils/plates';
@@ -1526,7 +1526,9 @@ export function useWorkoutMutations({
       const altName = ordered.length ? altHit?.ex.altName : undefined;
       // 编辑一个动作组合时整张工作台就是这个组合：连带进来的成员照样加，不另成组
       const inCombo = planDraftKey !== null && planIsTemplate(planDraftKey);
-      const fresh = (ordered.length ? ordered : [newEx]).map(e => (gid && !inCombo ? { ...e, altGroup: gid, ...(altName ? { altName } : {}) } : e));
+      // 编辑旧训练时加进组合的成员是补记做过的（和编辑态 addSetTo 一样）：不是底稿行，否则进不了轮换、没有把手
+      const asDone = !!editingWorkoutId && planDraftKey === null;
+      const fresh = (ordered.length ? ordered : [newEx]).map(e => (gid && !inCombo ? { ...(asDone ? logAsDone(e) : e), altGroup: gid, ...(altName ? { altName } : {}) } : e));
       // 模板工作台的成员不带 altGroup（整台非热身的卡就是这个组合），上限在这里数
       if (inCombo && !opts.warm && (currentWorkout.exercises ?? []).filter(e => !e.warm).length + fresh.length > COMBO_MAX) {
         toast(comboFullMsg, 'info');
@@ -1567,7 +1569,7 @@ export function useWorkoutMutations({
         const list = p.exercises ?? [];
         const was = new Map(list.map(e => [e.id, !!e.warm]));
         const before = pastOnly(p) ? p.date : undefined;
-        const exercises = (byRow ? moveRow : moveCardIn)(list, from, to).map(e => {
+        const exercises = (byRow ? moveRow(list, from, to, !!editingWorkoutId && planDraftKey === null) : moveCardIn(list, from, to)).map(e => {
           if (was.get(e.id) === !!e.warm || !isPristineDraftCard(e.sets)) return e;
           const vid = variantIdOf(e);
           const hit = findLast(e.name, vid ?? '', p.id, preferGymFor(e.name, vid, p.gym), before, !!e.warm);
@@ -1585,7 +1587,7 @@ export function useWorkoutMutations({
       });
       onPersist?.();
     },
-    [buildExercise, comboFullMsg, currentWorkout.exercises, editingWorkoutId, findLast, onPersist, preferGymFor, setCurrentWorkout, toast, variantIdOf],
+    [buildExercise, comboFullMsg, currentWorkout.exercises, editingWorkoutId, findLast, onPersist, planDraftKey, preferGymFor, setCurrentWorkout, toast, variantIdOf],
   );
 
   /**

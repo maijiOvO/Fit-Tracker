@@ -609,7 +609,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     onReorder: (from, to) => {
       const row = exRows[from];
       if (row.kind !== 'ex') return;
-      const after = moveRow(exs, from, to).find(e => e.id === row.exId);
+      const after = moveRow(exs, from, to, lineDone).find(e => e.id === row.exId);
       onMoveCard(from, to, true);
       if (after) revealCard(after.altGroup ? `g:${after.altGroup}` : after.id);
     },
@@ -1097,7 +1097,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                     at('joinAbove'),
                     prev?.group && mates.some(c => c.key === prev.key) ? () => setExs(list => groupExercises(list, [...prev.exIds, ex.id])) : undefined,
                   )}
-                  onLeaveGroup={cardFn(at('leave'), ex.altGroup ? () => setExs(list => removeFromGroup(list, ex.id)) : undefined)}
+                  onLeaveGroup={cardFn(at('leave'), ex.altGroup ? () => setExs(list => removeFromGroup(list, ex.id, lineDone)) : undefined)}
                   onUpdateExercise={cardFn('updateExercise', (idx: number, updates: Partial<Exercise>) => {
                     setCurrentWorkout(w => {
                       const list = [...(w.exercises ?? [])];
@@ -1174,7 +1174,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                     }
                     onRename={name => setExs(list => renameGroup(list, card.group!, name))}
                     onAddMember={() => onPickerOpenChange(true, null, card.group)}
-                    onSplit={() => setExs(list => splitGroup(list, card.group!))}
+                    onSplit={() => setExs(list => splitGroup(list, card.group!, lineDone))}
                     alternating={isAlternating(exs, card.group, lineDone)}
                     onArrange={canArrange ? alt => setExs(list => arrangeGroup(list, card.group!, alt, lineDone)) : undefined}
                     dragHandle={handleOf(card.key, reorder, slotOf(ci))}

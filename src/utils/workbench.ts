@@ -94,6 +94,14 @@ function dropSeq(e: Exercise): Exercise {
   return { ...e, sets: e.sets.map(({ seq: _q, ...s }) => s as SetLog) };
 }
 
+/**
+ * 编辑旧训练时补进来的卡（加进组合的新成员）：待做的行记成做过的，和编辑态加一组（addSetTo）一样。
+ * 不发 seq：没号的接在线尾，之后能排轮换、拖先后（编辑态改的是练过的那截）。
+ */
+export function logAsDone(e: Exercise): Exercise {
+  return { ...e, sets: e.sets.map(s => (s.ghost ? (({ fromGhost: _fg, skipped: _sk, ...r }) => ({ ...r, ghost: false }))(s) : s)) };
+}
+
 export function normalizeGroups(exs: Exercise[]): Exercise[] {
   const count = new Map<string, number>();
   for (const e of exs) if (e.altGroup) count.set(e.altGroup, (count.get(e.altGroup) ?? 0) + 1);
@@ -186,7 +194,7 @@ export function rowDropFull(exs: Exercise[], from: number, to: number): boolean 
   return !!gid && exs.find(e => e.id === moved.exId)?.altGroup !== gid && comboFull(exs, gid);
 }
 
-export function moveRow(exs: Exercise[], from: number, to: number): Exercise[] {
+export function moveRow(exs: Exercise[], from: number, to: number, editing = false): Exercise[] {
   const rows = reorderRows(exs);
   const moved = rows[from];
   if (moved?.kind !== 'ex' || to === from || to < 0 || to >= rows.length || rowDropFull(exs, from, to)) return exs;
@@ -205,8 +213,8 @@ export function moveRow(exs: Exercise[], from: number, to: number): Exercise[] {
       if (r !== moved || e.altGroup === gid) out.push(e);
       else {
         // 换了组：旧组名不带走（排在新组第一个时会被 normalizeGroups 当成新组的名字），新组的名字由它补；
-        // 旧组合里的先后号也不带走，按落点重排（下面）
-        const { altGroup: _g, altName: _n, ...rest } = dropOrd(e);
+        // 旧组合里的先后号也不带走，按落点重排（下面）。编辑旧训练时 seq 是记录里的局部号（1…n），跨组合不能比：一起剥掉
+        const { altGroup: _g, altName: _n, ...rest } = editing ? dropSeq(dropOrd(e)) : dropOrd(e);
         out.push((gid ? { ...rest, altGroup: gid } : rest) as Exercise);
         joined = gid;
       }
@@ -214,7 +222,7 @@ export function moveRow(exs: Exercise[], from: number, to: number): Exercise[] {
   }
   const res = normalizeGroups(out);
   // 拖进的组合本来就是轮换着做的：新成员排在落点上，一起轮；逐个做的不用动（没有先后号的接在线尾）
-  return joined && isAlternating(exs, joined) ? arrangeGroup(res, joined, true) : res;
+  return joined && isAlternating(exs, joined, editing) ? arrangeGroup(res, joined, true, editing) : res;
 }
 
 export function buildCards(exs: Exercise[]): WorkbenchCard[] {
@@ -980,29 +988,37 @@ export function renameGroup(exs: Exercise[], gid: string, name: string): Exercis
   });
 }
 
-/** 移出组合：这个动作的组带着状态变回一张单独的卡，放在动作组合下面 */
-export function removeFromGroup(exs: Exercise[], exId: string): Exercise[] {
+/**
+ * 移出组合：这个动作的组带着状态变回一张单独的卡，放在动作组合下面。
+ * editing＝编辑旧训练：seq 是记录里的局部号，出了组合再并进别的组合没法和人家比，一起剥掉（进行中的 seq 是时间戳，带着）。
+ */
+export function removeFromGroup(exs: Exercise[], exId: string, editing = false): Exercise[] {
   const ex = exs.find(e => e.id === exId);
   if (!ex?.altGroup) return exs;
   const gid = ex.altGroup;
-  const { altGroup: _g, altName: _n, ...single } = ex;
+  const { altGroup: _g, altName: _n, ...bare } = ex;
+  const single = editing ? dropSeq(bare as Exercise) : bare;
   const rest = exs.filter(e => e.id !== exId);
   const lastIdx = rest.map(e => e.altGroup).lastIndexOf(gid);
   rest.splice(lastIdx + 1, 0, single as Exercise);
   return normalizeGroups(rest);
 }
 
-/** 拆开：每个成员还原成单独的卡，按各自第一组做完的先后排（都没做的排后面） */
-export function splitGroup(exs: Exercise[], gid: string): Exercise[] {
+/** 拆开：每个成员还原成单独的卡，按各自第一次出现在这张卡的线（cardRows）上的先后排；editing 同 removeFromGroup */
+export function splitGroup(exs: Exercise[], gid: string, editing = false): Exercise[] {
   const members = exs.filter(e => e.altGroup === gid);
   if (!members.length) return exs;
-  const first = (e: Exercise) =>
-    Math.min(...e.sets.filter(s => !isPending(s)).map(s => s.seq ?? 0), Number.POSITIVE_INFINITY);
+  const card = groupCard(exs, gid);
+  const line = card ? cardRows(card, exs) : [];
+  const first = (e: Exercise) => {
+    const at = line.findIndex(r => r.exId === e.id);
+    return at < 0 ? Number.POSITIVE_INFINITY : at;
+  };
   const ordered = [...members]
     .sort((a, b) => first(a) - first(b))
     .map(e => {
       const { altGroup: _g, altName: _n, ...rest } = e;
-      return rest as Exercise;
+      return (editing ? dropSeq(rest as Exercise) : rest) as Exercise;
     });
   const at = exs.findIndex(e => e.altGroup === gid);
   const rest = exs.filter(e => e.altGroup !== gid);
