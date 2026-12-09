@@ -1736,10 +1736,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                       <button
                         key={a}
                         type="button"
-                        onClick={() => {
-                          close();
-                          mergeEquipment(id, a);
-                        }}
+                        onClick={() => void mergeEquipment(id, a).then(ok => ok && close())}
                         className="min-h-[40px] px-2 rounded-control text-xs font-bold bg-card text-primary border border-divider active:bg-card-hover truncate"
                       >
                         {getTagName(a)}
@@ -1751,10 +1748,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             {id && (
               <button
                 type="button"
-                onClick={() => {
-                  close();
-                  void deleteTag(id);
-                }}
+                onClick={() => void deleteTag(id).then(ok => ok && close())}
                 className={removeBtn}
               >
                 <Trash2 size={16} className="text-tertiary" />
@@ -1884,10 +1878,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                       <button
                         key={e}
                         type="button"
-                        onClick={() => {
-                          close();
-                          equipmentToAttachment(id, e);
-                        }}
+                        onClick={() => void equipmentToAttachment(id, e).then(ok => ok && close())}
                         className="min-h-[40px] px-2 rounded-control text-xs font-bold bg-card text-primary border border-divider active:bg-card-hover truncate"
                       >
                         {getTagName(e)}
@@ -1914,10 +1905,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                       <button
                         key={e}
                         type="button"
-                        onClick={() => {
-                          close();
-                          mergeEquipment(id, e);
-                        }}
+                        onClick={() => void mergeEquipment(id, e).then(ok => ok && close())}
                         className="min-h-[40px] px-2 rounded-control text-xs font-bold bg-card text-primary border border-divider active:bg-card-hover truncate"
                       >
                         {getTagName(e)}
@@ -1929,10 +1917,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             {custom && (
               <button
                 type="button"
-                onClick={() => {
-                  close();
-                  void deleteTag(id);
-                }}
+                onClick={() => void deleteTag(id).then(ok => ok && close())}
                 className={removeBtn}
               >
                 <Trash2 size={16} className="text-tertiary" />

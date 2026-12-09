@@ -23,6 +23,7 @@ import { mergeOverride, mergedName, mergedVariants } from '../utils/exerciseOver
 import {
   BUILTIN_EQUIPMENT,
   attrsPatch,
+  defaultResistance,
   effectiveResistance,
   movePrimary,
   regionList,
@@ -63,9 +64,31 @@ import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler'
 import type { FitlogSyncedPrefs } from '../../services/fitlogSnapshotTypes';
 import { useUiOverlay } from './UiOverlayContext';
 import { useUserSettingsContext } from './UserSettingsContext';
-import { mergeEquipmentRigs, namedVariantUses, planBakeEquipmentName, planEquipmentToAttachment, planMergeEquipment, planVariantsToAttachment, type NamedVariantUse } from '../utils/equipmentLib';
+import { mergeEquipmentRigs, namedVariantUses, planBakeEquipmentName, planEquipmentToAttachment, planMergeEquipment, planVariantsToAttachment, resistancesUsing, tagImpact, type NamedVariantUse, type TagImpact } from '../utils/equipmentLib';
 import { storage } from '../../services/appStorage';
 import { appPrefsNow, copyMachineKeysIn, readAppPrefs } from '../../services/appPrefs';
+
+/** 删得掉的几类标签：删之前的确认和删之后的提示按它说牵连到什么 */
+type DeletableTag = 'bodyPart' | 'region' | 'equipment' | 'attachment';
+const TAG_DELETE_TEXT: Record<DeletableTag, { noun: [string, string]; then: [string, string] }> = {
+  bodyPart: { noun: ['部位', 'Part'], then: ['回到未分部位', 'move to no part'] },
+  region: { noun: ['细分', 'Region'], then: ['回到未细分', 'go back to unassigned'] },
+  equipment: { noun: ['器材', 'Gear'], then: ['改为无器材', 'lose their gear'] },
+  attachment: { noun: ['配件', 'Attachment'], then: ['改为不用配件', 'lose the attachment'] },
+};
+
+/** 「N 个动作、M 个做法」，为零的不写；都是零返回 '' */
+function usedText(impact: TagImpact, cn: boolean): string {
+  return [
+    impact.exercises ? (cn ? `${impact.exercises} 个动作` : `${impact.exercises} exercise(s)`) : '',
+    impact.variants ? (cn ? `${impact.variants} 个做法` : `${impact.variants} variant(s)`) : '',
+  ]
+    .filter(Boolean)
+    .join(cn ? '、' : ' and ');
+}
+
+/** 确认框那一段：几句话拼成一行 */
+const sentence = (parts: string[], cn: boolean) => parts.filter(Boolean).join(cn ? '；' : '; ') + (cn ? '。' : '.');
 
 export interface CustomTag {
   id: string;
@@ -235,7 +258,8 @@ interface ExercisePrefsContextValue {
   setPartGroup: (id: string, broadPart: string) => void;
   /** 改自建器材的默认阻力 */
   setEquipmentResistance: (id: string, resistance: Resistance) => void;
-  deleteTag: (id: string) => Promise<void>;
+  /** 删自建标签：先确认；返回删没删 */
+  deleteTag: (id: string) => Promise<boolean>;
   /** 返回 false = 没改成（重名 / 空名），调用方别关弹窗 */
   renameExercise: (exerciseId: string, newName: string) => boolean;
   /** 从动作库删除＝隐藏（内置 / 自建一样），不弹确认；可在整理的「已删除」里恢复，或用全局撤销 */
@@ -259,14 +283,14 @@ interface ExercisePrefsContextValue {
   addVariantByNewEquipment: (exerciseName: string, name: string) => string | null;
   /** 按配件建做法（不起名字，名字跟配件走；器材跟动作走）。库里没有叫这个名字的配件就先建 */
   addVariantByAttachment: (exerciseName: string, name: string) => string | null;
-  /** 器材 / 配件 from（自建）并入同类的 to：用它的动作、做法（器材还有馆里按它存的那几台）都改指 to，from 从库里消失 */
-  mergeEquipment: (from: string, to: string) => void;
+  /** 器材 / 配件 from（自建）并入同类的 to：先确认；用它的动作、做法（器材还有馆里按它存的那几台）都改指 to，from 从库里消失。返回并没并 */
+  mergeEquipment: (from: string, to: string) => Promise<boolean>;
   /** 库里用户起了名字的做法，按名字归拢（器材库「做法名转成器材」的候选） */
   namedVariants: NamedVariantUse[];
   /** 把叫这个名字的做法都转成按配件建的：同名配件已有就指过去，没有就新建；器材不动 */
   variantNameToAttachment: (name: string) => void;
-  /** 自建器材 id 转成配件，用它的动作 / 做法的器材改成 host（它其实挂在哪件器材上），馆里按它存的台并到 host */
-  equipmentToAttachment: (id: string, host: string) => void;
+  /** 自建器材 id 转成配件：先确认；用它的动作 / 做法的器材改成 host（它其实挂在哪件器材上），馆里按它存的台并到 host。返回转没转 */
+  equipmentToAttachment: (id: string, host: string) => Promise<boolean>;
   /** 叫 from 的做法都改叫 to；哪个动作里已经有叫 to 的就在那个动作里合成一个（utils/exerciseMerge.planRenameVariantsNamed） */
   renameVariantName: (from: string, to: string) => boolean;
   renameVariant: (exerciseName: string, id: string, name: string) => boolean;
@@ -282,7 +306,7 @@ interface ExercisePrefsContextValue {
   reorderParts: (ids: string[], from: number, to: number) => void;
   /** 热身用途：出现在哪几个部位的热身里、是不是只当热身（warmParts 空＝不当热身） */
   setWarmUse: (exerciseId: string, warmParts: string[], warmOnly: boolean) => void;
-  /** 整理里删细分：系统细分＝隐藏、自建细分＝删标签；不确认，提示里说几个动作回未细分 */
+  /** 整理里删细分：系统细分＝隐藏、自建细分＝删标签；都先确认，说几个动作回未细分 */
   removeRegion: (part: string, id: string) => void;
   restoreRegion: (part: string, id: string) => void;
 
@@ -388,7 +412,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 }) => {
   migrateLocalCableTagsOnce();
   const { lang, appPrefs, changeAppPrefs } = useUserSettingsContext();
-  const { toast } = useUiOverlay();
+  const { toast, confirm, confirmDelete } = useUiOverlay();
 
   const [customTags, setCustomTags] = useState<CustomTag[]>(() =>
     readJSON<CustomTag[]>(LS_KEYS.customTags, []),
@@ -1324,50 +1348,55 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     scheduleDebouncedFitlogPush();
   }, []);
 
+  /** 在用的动作（合并覆盖层、没隐藏、没并走） */
+  const liveDefs = useMemo(
+    () =>
+      [...DEFAULT_EXERCISES, ...customExercises]
+        .filter(d => !exerciseOverrides[d.id]?.hidden && !exerciseOverrides[d.id]?.mergedInto)
+        .map(d => mergeOverride(d, exerciseOverrides[d.id])),
+    [customExercises, exerciseOverrides],
+  );
+
   const deleteTag = useCallback(
     async (id: string) => {
       const tag = customTags.find(ct => ct.id === id);
-      if (!tag) return;
-      // 一律先执行 + 撤销（§12.5 通则 3），不弹确认。动作上的引用原样留着 ——
+      if (!tag) return false;
+      // 先确认（2026-12-08 规则 1：撤销只在内存里，过期后同名重建接不回原来的 id）。动作上的引用原样留着 ——
       // 细分：effectiveRegion 认不到被删的 id，动作自然回到「未细分」；
-      // 部位：effectivePart 认不到，动作落到「未分部位」；器材：getTagName 返回空，不显示。
-      // 撤销把标签放回原位置，动作也就回去了。
-      const live = [...DEFAULT_EXERCISES, ...customExercises]
-        .filter(d => !exerciseOverrides[d.id]?.hidden)
-        .map(d => mergeOverride(d, exerciseOverrides[d.id]));
-      const affected =
-        tag.category === 'region'
-          ? live.filter(d => d.region === id).length
-          : tag.category === 'bodyPart'
-            ? live.filter(d => (d.bodyPart || '').toLowerCase() === id.toLowerCase()).length
-            : live.filter(d => ((tag.category === 'attachment' ? d.attachment : d.equipment) || '').toLowerCase() === id.toLowerCase()).length;
+      // 部位：effectivePart 认不到，动作落到「未分部位」；器材：getTagName 返回空，不显示，按它存的台馆档案里不再列。
+      // 撤销把标签放回原位置，动作和台也就回去了。
+      const category = tag.category as DeletableTag;
+      const cn = lang === Language.CN;
       const name = getTagName(id);
+      const { noun, then } = TAG_DELETE_TEXT[category];
+      const impact = tagImpact(liveDefs, appPrefsNow().gymRigs, id, category);
+      const used = usedText(impact, cn);
+      const ok = await confirmDelete({
+        name,
+        impact: sentence(
+          [
+            used ? (cn ? `${used}会${then[0]}` : `${used} will ${then[1]}`) : cn ? '没有动作在用它' : 'No exercise uses it',
+            impact.rigs ? (cn ? `各馆给它存的 ${impact.rigs} 台不再列出` : `${impact.rigs} saved rig(s) will no longer be listed`) : '',
+          ],
+          cn,
+        ),
+      });
+      if (!ok) return false;
       // 按这件器材 / 配件建的做法（无名）先把名字落下来，不然删完就没名字了
-      if (tag.category === 'equipment' || tag.category === 'attachment') commitLib(planBakeEquipmentName(libState, id, tag.category, getTagName));
+      if (category === 'equipment' || category === 'attachment') commitLib(planBakeEquipmentName(libState, id, category, getTagName));
 
       dropTag(id);
 
-      const cn = lang === Language.CN;
-      const msg =
-        tag.category === 'region'
-          ? cn
-            ? `已删除细分「${name}」${affected ? `，${affected} 个动作回到未细分` : ''}`
-            : `Region "${name}" deleted${affected ? ` — ${affected} back to unassigned` : ''}`
-          : tag.category === 'bodyPart'
-            ? cn
-              ? `已删除部位「${name}」${affected ? `，${affected} 个动作回到未分部位` : ''}`
-              : `Part "${name}" deleted${affected ? ` — ${affected} now without a part` : ''}`
-            : tag.category === 'attachment'
-              ? cn
-                ? `已删除配件「${name}」${affected ? `，${affected} 个动作改为不用配件` : ''}`
-                : `Attachment "${name}" deleted${affected ? ` — ${affected} now without it` : ''}`
-              : cn
-                ? `已删除器材「${name}」${affected ? `，${affected} 个动作改为无器材` : ''}`
-                : `Gear "${name}" deleted${affected ? ` — ${affected} now without gear` : ''}`;
       // 有几个动作跟着变了在当前页面看不全：说一声（点错了用顶栏的全局撤销，2026-10-25 拆掉撤销条）
-      toast(msg, 'info');
+      toast(
+        cn
+          ? `已删除${noun[0]}「${name}」${used ? `，${used}${then[0]}` : ''}`
+          : `${noun[1]} "${name}" deleted${used ? ` — ${used} affected` : ''}`,
+        'info',
+      );
+      return true;
     },
-    [commitLib, customExercises, customTags, dropTag, exerciseOverrides, getTagName, lang, libState, toast],
+    [commitLib, confirmDelete, customTags, dropTag, getTagName, lang, libState, liveDefs, toast],
   );
 
   const addVariant = useCallback(
@@ -1453,29 +1482,43 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   );
 
   const mergeEquipment = useCallback(
-    (from: string, to: string) => {
+    async (from: string, to: string) => {
       const kind = customTags.find(t => t.id === from)?.category;
-      if ((kind !== 'equipment' && kind !== 'attachment') || from.toLowerCase() === to.toLowerCase()) return;
+      if ((kind !== 'equipment' && kind !== 'attachment') || from.toLowerCase() === to.toLowerCase()) return false;
+      const cn = lang === Language.CN;
       const [fromName, toName] = [getTagName(from), getTagName(to)];
-      const { state, moves } = planMergeEquipment(DEFAULT_EXERCISES, libState, from, to, kind, getTagName);
+      const impact = tagImpact(liveDefs, appPrefsNow().gymRigs, from, kind);
+      const used = usedText(impact, cn);
+      const resistances = kind === 'equipment' ? resistancesUsing(liveDefs, from, customTags) : [];
+      const misfit = resistances.some(r => effectiveResistance(to, r, customTags) !== r);
+      const ok = await confirm({
+        title: cn ? `把「${fromName}」并入「${toName}」？` : `Merge "${fromName}" into "${toName}"?`,
+        message: sentence(
+          [
+            used ? (cn ? `${used}改用「${toName}」` : `${used} will use "${toName}"`) : cn ? '没有动作在用它' : 'No exercise uses it',
+            misfit ? (cn ? `原来的阻力在「${toName}」上用不了，改按它的阻力算重量` : `Their load type does not exist on "${toName}"; its own applies`) : '',
+            impact.rigs ? (cn ? `各馆给它存的 ${impact.rigs} 台${misfit ? '里用得上的' : ''}一起过去` : `Saved rigs move along (${impact.rigs})`) : '',
+          ],
+          cn,
+        ),
+        confirmLabel: cn ? '并入' : 'Merge',
+        danger: true,
+      });
+      if (!ok) return false;
+      const { state, moves } = planMergeEquipment(DEFAULT_EXERCISES, libState, from, to, kind, getTagName, customTags);
       commitLib(state);
       const machine = copyMachineKeysIn(readAppPrefs().appPrefs, moves);
       // 馆里按器材存的台跟着并过去；配件不影响重量，没有台
-      if (kind === 'equipment') changeAppPrefs({ ...machine, gymRigs: mergeEquipmentRigs(appPrefsNow().gymRigs, from, to) });
-      else if (Object.keys(machine).length) changeAppPrefs(machine);
+      if (kind === 'equipment') {
+        changeAppPrefs({ ...machine, gymRigs: mergeEquipmentRigs(appPrefsNow().gymRigs, from, to, [...resistances, defaultResistance(from, customTags)], customTags) });
+      } else if (Object.keys(machine).length) changeAppPrefs(machine);
       dropTag(from);
-      toast(lang === Language.CN ? `「${fromName}」已并入「${toName}」` : `"${fromName}" merged into "${toName}"`, 'info');
+      toast(cn ? `「${fromName}」已并入「${toName}」` : `"${fromName}" merged into "${toName}"`, 'info');
+      return true;
     },
-    [changeAppPrefs, commitLib, customTags, dropTag, getTagName, lang, libState, toast],
+    [changeAppPrefs, commitLib, confirm, customTags, dropTag, getTagName, lang, libState, liveDefs, toast],
   );
 
-  const liveDefs = useMemo(
-    () =>
-      [...DEFAULT_EXERCISES, ...customExercises]
-        .filter(d => !exerciseOverrides[d.id]?.hidden && !exerciseOverrides[d.id]?.mergedInto)
-        .map(d => mergeOverride(d, exerciseOverrides[d.id])),
-    [customExercises, exerciseOverrides],
-  );
   const namedVariants = useMemo(() => namedVariantUses(liveDefs), [liveDefs]);
 
   const variantNameToAttachment = useCallback(
@@ -1494,15 +1537,36 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   );
 
   const equipmentToAttachment = useCallback(
-    (id: string, host: string) => {
-      if (!customTags.some(t => t.category === 'equipment' && t.id === id) || id.toLowerCase() === host.toLowerCase()) return;
+    async (id: string, host: string) => {
+      if (!customTags.some(t => t.category === 'equipment' && t.id === id) || id.toLowerCase() === host.toLowerCase()) return false;
+      const cn = lang === Language.CN;
+      const [name, hostName] = [getTagName(id), getTagName(host)];
+      const impact = tagImpact(liveDefs, appPrefsNow().gymRigs, id, 'equipment');
+      const used = usedText(impact, cn);
+      const resistances = resistancesUsing(liveDefs, id, customTags);
+      const misfit = resistances.some(r => effectiveResistance(host, r, customTags) !== r);
+      const ok = await confirm({
+        title: cn ? `把「${name}」转成配件？` : `Turn "${name}" into an attachment?`,
+        message: sentence(
+          [
+            used ? (cn ? `${used}改用「${hostName}」、配件写「${name}」` : `${used} will use "${hostName}" with "${name}" attached`) : cn ? '没有动作在用它' : 'No exercise uses it',
+            misfit ? (cn ? `原来的阻力在「${hostName}」上用不了，改按它的阻力算重量` : `Their load type does not exist on "${hostName}"; its own applies`) : '',
+            impact.rigs ? (cn ? `各馆给它存的 ${impact.rigs} 台${misfit ? '里用得上的' : ''}归到「${hostName}」` : `Saved rigs move to "${hostName}" (${impact.rigs})`) : '',
+          ],
+          cn,
+        ),
+        confirmLabel: cn ? '转成配件' : 'Convert',
+        danger: true,
+      });
+      if (!ok) return false;
       const all = [...DEFAULT_EXERCISES, ...customExercises];
-      const exerciseEquip = (defId: string) => {
+      const exerciseOf = (defId: string) => {
         const d = all.find(x => x.id === defId);
-        return d ? mergeOverride(d, exerciseOverrides[defId]).equipment ?? '' : '';
+        const merged = d && mergeOverride(d, exerciseOverrides[defId]);
+        return { equipment: merged?.equipment ?? '', resistance: merged?.resistance };
       };
-      commitLib(planEquipmentToAttachment(libState, id, host, exerciseEquip));
-      changeAppPrefs({ gymRigs: mergeEquipmentRigs(appPrefsNow().gymRigs, id, host) });
+      commitLib(planEquipmentToAttachment(libState, id, host, exerciseOf, customTags));
+      changeAppPrefs({ gymRigs: mergeEquipmentRigs(appPrefsNow().gymRigs, id, host, [...resistances, defaultResistance(id, customTags)], customTags) });
       setCustomTags(prev => {
         const next = prev.map(t => (t.id === id ? (({ resistance: _r, ...rest }) => ({ ...rest, category: 'attachment' as const }))(t) : t));
         writeJSON(LS_KEYS.customTags, next);
@@ -1510,12 +1574,10 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       });
       markPrefsUpdated();
       scheduleDebouncedFitlogPush();
-      toast(
-        lang === Language.CN ? `「${getTagName(id)}」已转成挂在「${getTagName(host)}」上的配件` : `"${getTagName(id)}" is now an attachment on "${getTagName(host)}"`,
-        'info',
-      );
+      toast(cn ? `「${name}」已转成挂在「${hostName}」上的配件` : `"${name}" is now an attachment on "${hostName}"`, 'info');
+      return true;
     },
-    [changeAppPrefs, commitLib, customExercises, customTags, exerciseOverrides, getTagName, lang, libState, toast],
+    [changeAppPrefs, commitLib, confirm, customExercises, customTags, exerciseOverrides, getTagName, lang, libState, liveDefs, toast],
   );
 
   const renameVariantName = useCallback(
@@ -1815,13 +1877,19 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   );
 
   const removeRegion = useCallback(
-    (part: string, id: string) => {
+    async (part: string, id: string) => {
       if (!(BODY_REGIONS[part] ?? []).includes(id)) {
-        void deleteTag(id); // 自建细分：删标签（不弹确认）
+        void deleteTag(id); // 自建细分：删标签（确认在 deleteTag 里）
         return;
       }
       const n = countInRegion(id);
       const name = getTagName(id);
+      const cn = lang === Language.CN;
+      const ok = await confirmDelete({
+        name,
+        impact: sentence([n ? (cn ? `${n} 个动作会回到未细分` : `${n} exercise(s) will go back to unassigned`) : '', cn ? '系统细分删了能在下面恢复' : 'Built-in regions can be restored below'], cn),
+      });
+      if (!ok) return;
       writeLayout(part, { hidden: [...new Set([...(layoutOf(part)?.hidden ?? []), id])] });
       toast(
         lang === Language.CN
@@ -1830,7 +1898,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         'info',
       );
     },
-    [countInRegion, deleteTag, getTagName, lang, layoutOf, toast, writeLayout],
+    [confirmDelete, countInRegion, deleteTag, getTagName, lang, layoutOf, toast, writeLayout],
   );
 
   // 内容没变就留住原来的对象：撤销 / 重做、同步重放没碰到首选项时，prefs 里各函数的身份不变，「按动作」的汇总不重算（审查 C36）

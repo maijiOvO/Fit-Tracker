@@ -12,8 +12,9 @@
 import type { ExerciseDefinition, ExerciseVariant } from '../../types';
 import { planFoldVariant, planFoldVariantInto, type LibState } from './exerciseMerge';
 import { mergeOverride } from './exerciseOverride';
-import type { Rig } from './loadable';
-import { attrsPatch, variantAttrs } from './exerciseAttrs';
+import type { LoadKind } from '../hooks/useLoadKind';
+import { rigListKey, type Rig } from './loadable';
+import { attrsPatch, effectiveResistance, variantAttrs, type EquipmentDefs, type Resistance } from './exerciseAttrs';
 
 const same = (a: string | undefined, b: string) => !!a && a.toLowerCase() === b.toLowerCase();
 
@@ -55,11 +56,12 @@ function freeName(name: string, taken: Set<string>): string {
 
 /**
  * 把器材（field＝'equipment'）或配件（'attachment'）from 并入 to：动作和做法（含墓碑）上指着 from 的全改指 to，
- * 器材的旧版 APK 读的 tags 镜像一起改。动作 / 做法自己写的阻力不动。按 from 建的做法（无名）名字跟着变成 to 的。
- * 改完之后器材和配件两样都和默认、或和另一个按 to 建的做法一样的，合成一个（并回默认 / 并进那个做法，
+ * 器材的旧版 APK 读的 tags 镜像一起改。器材并入时原来生效的阻力带到动作 / 做法自己身上（目标的默认阻力不同才写；
+ * 目标是锁定阻力的器材就按它的）。按 from 建的做法（无名）名字跟着变成 to 的。
+ * 改完之后器材、配件、阻力三样都和默认、或和另一个按 to 建的做法一样的，合成一个（并回默认 / 并进那个做法，
  * exerciseMerge.planFoldVariant / planFoldVariantInto）；动作本身是 from 时，早就按 to 建的那个也并回默认，两个方向结果一样。
- * 只有一样相同的各自保留；改指向后和别的做法撞名的落下 from 的名字。墓碑里撞上的同样落名（墓碑只管显示）。
- * moves：被并做法的馆设置键段，交给 copyMachineKeysIn。
+ * 只有几样相同的各自保留；改指向后和别的做法撞名、或和默认只差阻力的落下 from 的名字。墓碑里撞上的同样落名（墓碑只管显示）。
+ * defs：自建器材的定义（默认阻力要查它）。moves：被并做法的馆设置键段，交给 copyMachineKeysIn。
  */
 export function planMergeEquipment(
   builtins: ExerciseDefinition[],
@@ -68,41 +70,64 @@ export function planMergeEquipment(
   to: string,
   field: Field,
   tagName: TagName,
+  defs: EquipmentDefs,
 ): { state: LibState; moves: [string, string][] } {
   const equipOf = (v: ExerciseVariant, d: ExerciseDefinition) => variantAttrs(v)?.equipment || d.equipment || '';
   const attachOf = (v: ExerciseVariant, d: ExerciseDefinition) => v.attachment ?? d.attachment ?? '';
-  /** 另一维的生效值：做法的、动作自己的 */
+  /** 并完之后的阻力：器材并入时，原来的阻力带到目标上（目标装得下就保留，装不下按目标自己的） */
+  const resAfter = (equipment: string, resistance: Resistance | undefined) =>
+    field === 'equipment' && same(equipment, from)
+      ? effectiveResistance(to, effectiveResistance(from, resistance, defs), defs)
+      : effectiveResistance(equipment, resistance, defs);
+  /** 做法（undefined＝动作自己）并完之后的阻力 */
+  const resOf = (v: ExerciseVariant | undefined, d: ExerciseDefinition) => {
+    const own = variantAttrs(v);
+    return own ? resAfter(own.equipment, own.resistance) : resAfter(d.equipment || '', d.resistance);
+  };
+  /** 另一维的生效值（并器材时是配件，并配件时是器材） */
   const other = (v: ExerciseVariant, d: ExerciseDefinition) => (field === 'equipment' ? attachOf(v, d) : equipOf(v, d)).toLowerCase();
   const otherOfDefault = (d: ExerciseDefinition) => ((field === 'equipment' ? d.attachment : d.equipment) ?? '').toLowerCase();
+  /** 和默认 / 另一个做法比：另一维加并完之后的阻力也都一样才算同一个 */
+  const shape = (v: ExerciseVariant, d: ExerciseDefinition) => `${other(v, d)}|${resOf(v, d)}`;
+  const shapeOfDefault = (d: ExerciseDefinition) => `${otherOfDefault(d)}|${resOf(undefined, d)}`;
 
   // 按改之前的样子定下谁并进谁（into ''＝默认），再记下哪些做法的显示名会跟着变
   const folds: { defId: string; variantId: string; into: string }[] = [];
-  const renamed: { defId: string; variantId: string }[] = [];
+  const renamed: { defId: string; variantId: string; apart: boolean }[] = [];
+  /** 动作自己（合并后）要带的阻力：动作本身用 from 的才有 */
+  const exResistance = new Map<string, Resistance | undefined>();
   for (const raw of [...builtins, ...st.customs]) {
     const d = mergeOverride(raw, st.overrides[raw.id]);
     const wasFrom = same(d[field], from);
+    if (wasFrom) exResistance.set(raw.id, d.resistance);
     for (const v of d.variants ?? []) {
       const isFrom = same(v[field], from);
       if (v.name || !(isFrom || (wasFrom && same(v[field], to)))) continue;
-      if ((wasFrom || same(d[field], to)) && other(v, d) === otherOfDefault(d)) {
+      const withDefault = wasFrom || same(d[field], to);
+      if (withDefault && shape(v, d) === shapeOfDefault(d)) {
         folds.push({ defId: raw.id, variantId: v.id, into: '' });
         continue;
       }
       if (!isFrom) continue;
-      const twin = d.variants!.find(x => !x.name && same(x[field], to) && other(x, d) === other(v, d));
+      const twin = d.variants!.find(x => !x.name && same(x[field], to) && shape(x, d) === shape(v, d));
       if (twin) folds.push({ defId: raw.id, variantId: v.id, into: twin.id });
-      else if (shownName(v, tagName) === tagName(from)) renamed.push({ defId: raw.id, variantId: v.id });
+      // 器材和配件都和默认一样、只有阻力不同而留下来的：落下原来的名字，不然列表上它和默认一个名字
+      else if (shownName(v, tagName) === tagName(from)) renamed.push({ defId: raw.id, variantId: v.id, apart: withDefault && other(v, d) === otherOfDefault(d) });
     }
   }
 
-  const point = <T extends Layer | ExerciseVariant>(x: T): T => (field === 'equipment' ? { ...x, equipment: to, tags: [to] } : { ...x, attachment: to });
-  let state = mapLayers(st, layer => {
+  const point = <T extends Layer | ExerciseVariant>(x: T, resistance: Resistance | undefined): T => {
+    if (field !== 'equipment') return { ...x, attachment: to };
+    const keep = effectiveResistance(to, effectiveResistance(from, resistance, defs), defs);
+    return { ...x, equipment: to, tags: [to], ...(keep !== effectiveResistance(to, x.resistance, defs) ? { resistance: keep } : {}) };
+  };
+  let state = mapLayers(st, (layer, defId) => {
     const next = mapVariants(layer, (v, list) => {
       if (!same(v[field], from)) return v;
       const buried = !v.name && list === layer.deletedVariants && (same(layer[field], to) || list.some(x => x !== v && !x.name && same(x[field], to)));
-      return { ...point(v), ...(buried ? { name: tagName(from) } : {}) };
+      return { ...point(v, v.resistance), ...(buried ? { name: tagName(from) } : {}) };
     });
-    return same(next[field], from) ? point(next) : next;
+    return same(next[field], from) ? point(next, exResistance.has(defId) ? exResistance.get(defId) : next.resistance) : next;
   });
 
   const moves: [string, string][] = [];
@@ -113,13 +138,13 @@ export function planMergeEquipment(
     moves.push([`|${defId}|${variantId}`, `|${defId}|${into}`]);
   }
 
-  // 改指向后跟别的做法撞名（带配件的和带器材的同名、起过同样的名字）：落下原来的名字区分
-  for (const { defId, variantId } of renamed) {
+  // 改指向后跟别的做法撞名（带配件的和带器材的同名、起过同样的名字），或和默认只差阻力：落下原来的名字区分
+  for (const { defId, variantId, apart } of renamed) {
     const raw = builtins.find(d => d.id === defId) ?? state.customs.find(d => d.id === defId)!;
     const list = mergeOverride(raw, state.overrides[defId]).variants ?? [];
     const v = list.find(x => x.id === variantId)!;
     const taken = new Set(list.filter(x => x !== v).map(x => shownName(x, tagName)));
-    if (!taken.has(shownName(v, tagName))) continue;
+    if (!apart && !taken.has(shownName(v, tagName))) continue;
     const name = freeName(tagName(from), taken);
     state = mapLayers(state, (layer, id) => (id === defId ? mapVariants(layer, x => (x.id === variantId ? { ...x, name } : x)) : layer));
   }
@@ -144,22 +169,86 @@ export function planBakeEquipmentName(st: LibState, id: string, field: Field, ta
   });
 }
 
-/** 馆里按器材存的那几台（gymRigs 键「馆|器材」「馆|器材~画法」）跟着并过去；id 相同的不重复收 */
-export function mergeEquipmentRigs(gymRigs: Record<string, Rig[]>, from: string, to: string): Record<string, Rig[]> {
+/** 能存成「台」的几种阻力和它们的画法（配重片的形式全馆一份，不在这里） */
+const RIG_KINDS: [Resistance, LoadKind][] = [
+  ['fixedBar', 'fixed'],
+  ['dumbbell', 'pair'],
+  ['kettlebell', 'bell'],
+];
+
+/**
+ * 馆里按器材存的那几台（gymRigs 键「馆|器材」「馆|器材~画法」）跟着并到 to：新键按台所属的画法用 rigListKey 算
+ * （固定器械上挂哑铃 / 壶铃 / 固定杠铃的存在「馆|tagMachine~画法」，直接拼「馆|tagMachine」会被当成旧的配重片键折进配重片）；
+ * id 相同的不重复收。used：用着 from 的动作 / 做法生效的阻力加 from 自己的默认，台属于哪种画法看它。
+ * 用的是配重片的（11-18 前的旧配重片键）照旧并到「馆|to」。目标装不下用到的画法（阻力是锁定的别的）、
+ * 或认不出是哪种台的（现在按挂片 / 不计重用着）留在原键：器材没了就不再列，撤销能放回。
+ */
+export function mergeEquipmentRigs(gymRigs: Record<string, Rig[]>, from: string, to: string, used: Resistance[], defs: EquipmentDefs): Record<string, Rig[]> {
+  const fits = (r: Resistance) => effectiveResistance(to, r, defs) === r;
+  const kindsUsed = RIG_KINDS.filter(([r]) => used.includes(r));
   const out: Record<string, Rig[]> = {};
   const moved: [string, Rig[]][] = [];
   for (const [key, list] of Object.entries(gymRigs)) {
     const i = key.indexOf('|');
-    const rest = key.slice(i + 1);
-    const [eq, kind] = rest.split('~');
-    if (i < 0 || !same(eq, from)) out[key] = list;
-    else moved.push([`${key.slice(0, i)}|${to}${kind === undefined ? '' : `~${kind}`}`, list]);
+    const [eq, kind] = key.slice(i + 1).split('~');
+    if (i < 0 || !same(eq, from)) {
+      out[key] = list;
+      continue;
+    }
+    const gym = key.slice(0, i);
+    const kinds = (kind === undefined ? kindsUsed : RIG_KINDS.filter(([, k]) => k === kind)).filter(([r]) => fits(r)).map(([, k]) => k);
+    if (kind === undefined && !kindsUsed.length && used.includes('stack')) moved.push([`${gym}|${to}`, list]);
+    else if (!kinds.length) out[key] = list;
+    else for (const k of kinds) moved.push([rigListKey(gym, { kind: k, equipment: to }) ?? key, list]);
   }
   for (const [key, list] of moved) {
     const have = out[key] ?? [];
     out[key] = [...have, ...list.filter(r => !have.some(h => h.id === r.id))];
   }
   return out;
+}
+
+/** 用着这件器材的动作 / 做法生效的阻力（去重）。defs：已合并覆盖层的动作 */
+export function resistancesUsing(defs: ExerciseDefinition[], id: string, tags: EquipmentDefs): Resistance[] {
+  const out = new Set<Resistance>();
+  for (const d of defs) {
+    if (same(d.equipment, id)) out.add(effectiveResistance(id, d.resistance, tags));
+    for (const v of d.variants ?? []) {
+      const own = variantAttrs(v);
+      if (own && same(own.equipment, id)) out.add(effectiveResistance(id, own.resistance, tags));
+    }
+  }
+  return [...out];
+}
+
+/** 删 / 并入一个标签会牵连多少：用它的动作数、做法数（做法自己写了它的，器材看 variant.equipment、配件看 variant.attachment）、各馆按它存的台数 */
+export interface TagImpact {
+  exercises: number;
+  variants: number;
+  rigs: number;
+}
+
+/** defs：在用的动作（已合并覆盖层、没隐藏、没并走）；gymRigs 只对器材算 */
+export function tagImpact(
+  defs: ExerciseDefinition[],
+  gymRigs: Record<string, Rig[]>,
+  id: string,
+  category: 'bodyPart' | 'region' | 'equipment' | 'attachment',
+): TagImpact {
+  const ownOf = (d: ExerciseDefinition) => ({ bodyPart: d.bodyPart, region: d.region, equipment: d.equipment, attachment: d.attachment })[category];
+  const ofVariant = (v: ExerciseVariant) => (category === 'equipment' ? variantAttrs(v)?.equipment : category === 'attachment' ? v.attachment : undefined);
+  let rigs = 0;
+  if (category === 'equipment') {
+    for (const [key, list] of Object.entries(gymRigs)) {
+      const rest = key.slice(key.indexOf('|') + 1);
+      if (key.includes('|') && !rest.includes('|') && same(rest.split('~')[0], id)) rigs += list.length;
+    }
+  }
+  return {
+    exercises: defs.filter(d => same(ownOf(d), id)).length,
+    variants: defs.reduce((n, d) => n + (d.variants ?? []).filter(v => same(ofVariant(v), id)).length, 0),
+    rigs,
+  };
 }
 
 /** 一个起了名字的做法名在库里的分布：哪些动作的哪个做法叫这个名字 */
@@ -202,19 +291,31 @@ export function planVariantsToAttachment(st: LibState, uses: NamedVariantUse['us
 
 /**
  * 把一件自建器材转成配件（早先把曲杆这类建成了和龙门架平级的器材）：host＝它其实挂在哪件器材上。
- * 动作上的器材是它 → 器材改成 host、配件写它；做法上的器材是它 → 配件写它，器材和动作（转完的）一样就清掉跟动作走，
- * 不一样写 host。阻力按 host 重新取（attrsPatch：锁定的器材不存）。墓碑一样改；无名的做法名字跟配件走，还是这个名字。
- * exerciseEquip：这个动作转之前生效的器材（内置动作覆盖层没写器材时要它）。馆里按它存的台由调用方用 mergeEquipmentRigs 并到 host。
+ * 动作上的器材是它 → 器材改成 host、配件写它；做法上的器材是它 → 配件写它，器材和阻力都和动作（转完的）一样就清掉跟动作走，
+ * 不一样写 host。阻力：它原来生效的带到 host 上（attrsPatch：host 是锁定阻力的器材就不存，按 host 自己的）。
+ * 墓碑一样改；无名的做法名字跟配件走，还是这个名字。
+ * exerciseOf：这个动作转之前（合并覆盖层后）的器材和阻力（内置动作覆盖层没写器材时要它）。
+ * 馆里按它存的台由调用方用 mergeEquipmentRigs 并到 host。
  */
-export function planEquipmentToAttachment(st: LibState, id: string, host: string, exerciseEquip: (defId: string) => string): LibState {
+export function planEquipmentToAttachment(
+  st: LibState,
+  id: string,
+  host: string,
+  exerciseOf: (defId: string) => { equipment: string; resistance?: Resistance },
+  defs: EquipmentDefs,
+): LibState {
+  const carried = (r: Resistance | undefined) => effectiveResistance(id, r, defs);
   return mapLayers(st, (layer, defId) => {
-    const before = layer.equipment ?? exerciseEquip(defId);
+    const ex = exerciseOf(defId);
+    const before = layer.equipment ?? ex.equipment;
     const exAfter = same(before, id) ? host : before;
+    const exResistance = same(before, id) ? effectiveResistance(host, carried(ex.resistance), defs) : effectiveResistance(before, ex.resistance, defs);
     const next = mapVariants(layer, v => {
       if (!same(v.equipment, id)) return v;
       const { equipment: _e, resistance: _r, tags: _t, ...rest } = v;
-      return same(exAfter, host) ? { ...rest, attachment: id } : { ...rest, ...attrsPatch(host, v.resistance), attachment: id };
+      const keepsExercise = same(exAfter, host) && effectiveResistance(host, carried(v.resistance), defs) === exResistance;
+      return keepsExercise ? { ...rest, attachment: id } : { ...rest, ...attrsPatch(host, carried(v.resistance)), attachment: id };
     });
-    return same(next.equipment, id) ? { ...next, ...attrsPatch(host, next.resistance), attachment: id } : next;
+    return same(next.equipment, id) ? { ...next, ...attrsPatch(host, carried(ex.resistance)), attachment: id } : next;
   });
 }

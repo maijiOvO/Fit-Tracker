@@ -316,14 +316,14 @@ const GymAddon: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> =
 
 const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> = ({ gym, isCn, plateUnit }) => {
   const { appPrefs, changeAppPrefs } = useUserSettingsContext();
-  const { getTagName } = useExercisePrefs();
+  const { getTagName, equipmentIds } = useExercisePrefs();
   const { confirm } = useUiOverlay();
   const [open, setOpen] = useState<string | null>(null);
   const pin = { kind: 'pin' as const };
   const stacks = rigsOf(appPrefs.gymRigs, gym, pin, undefined);
   const stackIds = new Set(stacks.map(r => r.id));
   const pre = `${gym}|`;
-  const others = otherRigGroups(appPrefs.gymRigs, gym, stackIds);
+  const others = otherRigGroups(appPrefs.gymRigs, gym, stackIds, eq => equipmentIds.some(id => id.toLowerCase() === eq.toLowerCase()));
   if (!stacks.length && !others.length) return null;
   // 「龙门架上次选的」那个键不是一个动作，不算进去
   const usedBy = (id: string) => Object.entries(appPrefs.gymRigPick).filter(([k, v]) => v === id && k.startsWith(pre) && k !== cablePickKey(gym, { kind: 'pin', stack: 'cable' })).length;
@@ -440,7 +440,7 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
         // 键是「器材」「~画法」，或固定器械上的「tagMachine~画法」（rigListKey）：后者写成「固定器械 · 哑铃」
         const kindName = (k: string) => (KIND_NAME[k] ? (isCn ? KIND_NAME[k].cn : KIND_NAME[k].en) : '');
         const [eqPart, kindPart] = g.eq.startsWith('~') ? ['', g.eq] : [g.eq.split('~')[0], g.eq.includes('~') ? '~' + g.eq.split('~')[1] : ''];
-        const title = [eqPart && (getTagName(eqPart) || eqPart), kindPart && (kindName(kindPart) || kindPart)].filter(Boolean).join(' · ');
+        const title = [eqPart && getTagName(eqPart), kindPart && (kindName(kindPart) || kindPart)].filter(Boolean).join(' · ');
         return (
           <div key={g.key} className="gym-field" data-testid="gym-other-rigs">
             <span className="text-label text-secondary">{isCn ? `存的「${title}」` : `Saved: ${title}`}</span>

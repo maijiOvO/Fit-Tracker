@@ -3829,7 +3829,7 @@ t('器材库 · 合并：动作、做法、墓碑都改指目标，tags 镜像�
     overrides: { sq: { variants: [{ id: 'v3', name: '', equipment: 'CT_B' }], deletedVariants: [{ id: 'v4', name: '旧', equipment: 'ct_b' }] } },
   };
   const nameOf = x => ({ ct_a: '史密斯架', ct_b: '史密斯机' })[x] ?? '';
-  const { state: out, moves } = L.EQ.planMergeEquipment(L.DEFAULT_EXERCISES, st, 'ct_b', 'ct_a', 'equipment', nameOf);
+  const { state: out, moves } = L.EQ.planMergeEquipment(L.DEFAULT_EXERCISES, st, 'ct_b', 'ct_a', 'equipment', nameOf, []);
   assert.equal(out.customs[0], untouched);
   assert.deepEqual([out.customs[1].equipment, out.customs[1].tags, out.customs[1].resistance], ['ct_a', ['ct_a'], 'plates']);
   // 同一个动作里按 ct_a 建的已经有了：按 ct_b 建的那个就是它，合成一个，记录跟过去
@@ -3839,7 +3839,7 @@ t('器材库 · 合并：动作、做法、墓碑都改指目标，tags 镜像�
   assert.deepEqual([out.overrides.sq.variants[0].equipment, out.overrides.sq.variants[0].name, out.overrides.sq.deletedVariants[0].equipment], ['ct_a', '', 'ct_a']);
   assert.ok(!JSON.stringify(out).toLowerCase().includes('ct_b'));
   const own = { customs: [{ id: 'c3', name: { cn: '下压', en: '' }, bodyPart: '', equipment: 'ct_a', variants: [{ id: 'v5', name: '', equipment: 'ct_b' }] }], overrides: {} };
-  const r = L.EQ.planMergeEquipment(L.DEFAULT_EXERCISES, own, 'ct_b', 'ct_a', 'equipment', nameOf);
+  const r = L.EQ.planMergeEquipment(L.DEFAULT_EXERCISES, own, 'ct_b', 'ct_a', 'equipment', nameOf, []);
   assert.deepEqual([r.state.customs[0].variants, r.state.customs[0].foldedVariants, r.moves], [[], ['v5'], [['|c3|v5', '|c3|']]]);
 });
 
@@ -3854,11 +3854,10 @@ t('器材库 · 合并时馆里的台跟着走：「馆|器材」「馆|器材~�
   const r = (id, v) => ({ id, v, u: 'kg' });
   const out = L.EQ.mergeEquipmentRigs(
     { 'A|ct_b': [r('1', 2), r('2', 4)], 'A|ct_a': [r('2', 4), r('3', 5)], 'A|ct_b~pair': [r('4', 1)], 'A|~stack': [r('5', 5)], 'B|tagDumbbell': [r('6', 2)] },
-    'ct_b', 'ct_a',
+    'ct_b', 'ct_a', ['dumbbell'], [{ id: 'ct_a', category: 'equipment', resistance: 'dumbbell' }],
   );
-  assert.deepEqual(Object.keys(out).sort(), ['A|ct_a', 'A|ct_a~pair', 'A|~stack', 'B|tagDumbbell']);
-  assert.deepEqual(out['A|ct_a'].map(x => x.id), ['2', '3', '1']);
-  assert.deepEqual(out['A|ct_a~pair'].map(x => x.id), ['4']);
+  assert.deepEqual(Object.keys(out).sort(), ['A|ct_a', 'A|~stack', 'B|tagDumbbell']);
+  assert.deepEqual(out['A|ct_a'].map(x => x.id), ['2', '3', '1', '4']);
 });
 
 // 防：做法名转配件后器材 / 阻力被改（重量的取整、选台变了）；同名以外的做法、墓碑被改；并入生成的做法（用户自己起的名）没列进候选
@@ -3887,7 +3886,7 @@ t('器材库 · 器材转配件：动作上是它 → 器材改宿主、配件�
     ],
     overrides: { cable_curl: { variants: [{ id: 'v3', name: '', equipment: 'ct_ez' }] } },
   };
-  const out = L.EQ.planEquipmentToAttachment(st, 'ct_ez', 'tagCable', id => (id === 'cable_curl' ? 'tagCable' : ''));
+  const out = L.EQ.planEquipmentToAttachment(st, 'ct_ez', 'tagCable', id => ({ equipment: id === 'cable_curl' ? 'tagCable' : '' }), []);
   assert.deepEqual(out.customs[0], { ...st.customs[0], equipment: 'tagCable', tags: ['tagCable'], resistance: undefined, attachment: 'ct_ez' });
   assert.deepEqual(out.customs[1].variants, [{ id: 'v1', name: '', attachment: 'ct_ez' }]);
   assert.deepEqual(out.customs[1].deletedVariants, [{ id: 'v9', name: '旧', attachment: 'ct_ez' }]);
@@ -3902,12 +3901,12 @@ t('器材库 · 器材转配件：动作上是它 → 器材改宿主、配件�
 t('器材库 · 配件合并：做法和动作改指目标配件；同动作已有按目标建的做法时合成一个；器材和 tags 不动', () => {
   const st = { customs: [{ id: 'c', name: { cn: 'x', en: '' }, bodyPart: '', equipment: 'tagCable', tags: ['tagCable'], attachment: 'ct_a', variants: [{ id: 'v1', name: '', attachment: 'ct_b' }, { id: 'v2', name: '', attachment: 'ct_c' }, { id: 'v3', name: '窄握', attachment: 'ct_b' }] }], overrides: {} };
   const nameOf = x => ({ ct_a: '直杆', ct_b: '90°曲杆', ct_c: '曲杆' })[x] ?? '';
-  const r = L.EQ.planMergeEquipment(L.DEFAULT_EXERCISES, st, 'ct_b', 'ct_c', 'attachment', nameOf);
+  const r = L.EQ.planMergeEquipment(L.DEFAULT_EXERCISES, st, 'ct_b', 'ct_c', 'attachment', nameOf, []);
   const c = r.state.customs[0];
   assert.deepEqual(c.variants, [{ id: 'v2', name: '', attachment: 'ct_c' }, { id: 'v3', name: '窄握', attachment: 'ct_c' }]);
   assert.deepEqual([c.variantRedirects, c.equipment, c.tags, c.attachment], [{ v1: 'v2' }, 'tagCable', ['tagCable'], 'ct_a']);
   // 动作本身就是目标配件 → 并回默认
-  const r2 = L.EQ.planMergeEquipment(L.DEFAULT_EXERCISES, st, 'ct_b', 'ct_a', 'attachment', nameOf);
+  const r2 = L.EQ.planMergeEquipment(L.DEFAULT_EXERCISES, st, 'ct_b', 'ct_a', 'attachment', nameOf, []);
   assert.deepEqual(r2.state.customs[0].foldedVariants, ['v1']);
 });
 
@@ -3916,7 +3915,7 @@ t('器材库 · 配件合并：做法和动作改指目标配件；同动作已�
   const tags = { ct_g2: '龙门架2', ct_ga: '龙门架A', ct_s2: '史密斯2', ct_bar: '直杆', ct_v: 'V把', ct_grip: '直把', ct_curl: '曲杆', ct_ez: 'EZ 杆', ct_x: '奥杆', tagCable: '龙门架', tagBarbell: '杠铃' };
   const tagName = x => tags[x] ?? '';
   const def = (id, eq, variants, extra = {}) => ({ id, name: { cn: id, en: '' }, bodyPart: '', equipment: eq, tags: [eq], ...extra, variants });
-  const merge = (st, from, to, field) => L.EQ.planMergeEquipment(L.DEFAULT_EXERCISES, st, from, to, field, tagName);
+  const merge = (st, from, to, field) => L.EQ.planMergeEquipment(L.DEFAULT_EXERCISES, st, from, to, field, tagName, []);
   const bake = (st, id, field) => L.EQ.planBakeEquipmentName(st, id, field, tagName);
   const shown = d => (d.variants ?? []).map(v => [v.id, v.name || tagName(v.attachment || v.equipment || '')]);
 
@@ -3963,6 +3962,81 @@ t('器材库 · 配件合并：做法和动作改指目标配件；同动作已�
     assert.deepEqual(merge(st, 'ct_x', 'tagBarbell', 'equipment').state.overrides.cu_barbell.foldedVariants, ['x']);
   });
 }
+
+// 防：并入时原来的阻力被目标默认悄悄盖掉（挂片的史密斯并进固定器械后变成配重片，F-04）；
+// 阻力不同的做法被并回默认丢了区别；目标是锁定阻力的器材时误写一个装不下的值
+t('器材库 · 并入器材带走阻力：和目标默认不同的写到动作 / 做法上；阻力不同的做法不并回默认，落原名区分；目标阻力锁定的不写', () => {
+  const defs = [{ id: 'ct_s', category: 'equipment', resistance: 'plates' }];
+  const nameOf = x => ({ ct_s: '史密斯机', tagMachine: '固定器械', tagCable: '龙门架' })[x] ?? '';
+  const mk = () => ({
+    customs: [
+      { id: 'c1', name: { cn: '史密斯卧推', en: '' }, bodyPart: '', equipment: 'ct_s', tags: ['ct_s'] },
+      { id: 'c2', name: { cn: '器械推', en: '' }, bodyPart: '', equipment: 'tagMachine', variants: [
+        { id: 'v1', name: '', equipment: 'ct_s', tags: ['ct_s'] },
+        { id: 'v2', name: '', equipment: 'ct_s', resistance: 'stack', tags: ['ct_s'] },
+      ] },
+    ],
+    overrides: {},
+  });
+  const m = L.EQ.planMergeEquipment(L.DEFAULT_EXERCISES, mk(), 'ct_s', 'tagMachine', 'equipment', nameOf, defs).state;
+  assert.deepEqual([m.customs[0].equipment, m.customs[0].resistance], ['tagMachine', 'plates']);
+  assert.deepEqual(m.customs[1].variants.map(v => [v.id, v.equipment, v.resistance, v.name]), [['v1', 'tagMachine', 'plates', '史密斯机']]);
+  assert.deepEqual(m.customs[1].foldedVariants, ['v2']);
+  const c = L.EQ.planMergeEquipment(L.DEFAULT_EXERCISES, mk(), 'ct_s', 'tagCable', 'equipment', nameOf, defs).state;
+  assert.equal(c.customs[0].resistance, undefined);
+});
+
+// 防：并入后台落在固定器械的旧配重片键里被当成配重片形式、存一次就清掉（F-04）；装不下的画法的台被误挪
+t('器材库 · 并入后馆里的台按画法换键：固定器械上的非配重片台落「馆|tagMachine~画法」；目标装不下这种画法的留在原键', () => {
+  const r = id => ({ id, v: 10, u: 'kg' });
+  const defs = [{ id: 'ct_ez', category: 'equipment', resistance: 'fixedBar' }];
+  const gym = () => ({ 'A|ct_ez': [r('1')], 'A|~stack': [r('5')] });
+  const to = target => L.EQ.mergeEquipmentRigs(gym(), 'ct_ez', target, ['fixedBar'], defs);
+  assert.deepEqual(Object.keys(to('tagMachine')).sort(), ['A|tagMachine~fixed', 'A|~stack']);
+  assert.deepEqual(Object.keys(to('tagBarbell')).sort(), ['A|tagBarbell', 'A|~stack']);
+  assert.deepEqual(Object.keys(to('tagCable')).sort(), ['A|ct_ez', 'A|~stack']);
+  // 用的是配重片：旧的配重片键照旧并到目标键；认不出是哪种台的不往固定器械的旧配重片键里塞
+  assert.deepEqual(Object.keys(L.EQ.mergeEquipmentRigs(gym(), 'ct_ez', 'tagMachine', ['stack'], defs)).sort(), ['A|tagMachine', 'A|~stack']);
+  assert.deepEqual(Object.keys(L.EQ.mergeEquipmentRigs(gym(), 'ct_ez', 'tagMachine', ['plates'], defs)).sort(), ['A|ct_ez', 'A|~stack']);
+});
+
+// 防：器材转配件后阻力被丢（带来的阻力和宿主默认不同要写上）；做法阻力和动作不同时误并回「跟动作走」
+t('器材库 · 器材转配件带走阻力：宿主可选阻力时写上原来的；做法阻力和动作不同的不改成跟动作走', () => {
+  const defs = [{ id: 'ct_x', category: 'equipment', resistance: 'plates' }];
+  const st = {
+    customs: [
+      { id: 'c1', name: { cn: '甲', en: '' }, bodyPart: '', equipment: 'ct_x', tags: ['ct_x'] },
+      { id: 'c2', name: { cn: '乙', en: '' }, bodyPart: '', equipment: 'tagMachine', variants: [{ id: 'v1', name: '', equipment: 'ct_x', tags: ['ct_x'] }] },
+      { id: 'c3', name: { cn: '丙', en: '' }, bodyPart: '', equipment: 'ct_x', tags: ['ct_x'], variants: [{ id: 'v2', name: '', equipment: 'ct_x', tags: ['ct_x'] }] },
+    ],
+    overrides: {},
+  };
+  const out = L.EQ.planEquipmentToAttachment(st, 'ct_x', 'tagMachine', () => ({ equipment: '' }), defs);
+  assert.deepEqual([out.customs[0].equipment, out.customs[0].resistance, out.customs[0].attachment], ['tagMachine', 'plates', 'ct_x']);
+  assert.deepEqual(out.customs[1].variants.map(v => [v.equipment, v.resistance, v.attachment]), [['tagMachine', 'plates', 'ct_x']]);
+  assert.deepEqual(out.customs[2].variants.map(v => [v.equipment, v.attachment]), [[undefined, 'ct_x']]);
+});
+
+// 防：删 / 并入确认框里的数不全（只数动作不数做法、不数台）
+t('器材库 · tagImpact：动作、做法（器材看 equipment、配件看 attachment）、各馆按它存的台都数到；旧的「馆|器材|动作」键不算', () => {
+  const r = id => ({ id, v: 10, u: 'kg' });
+  const defs = [
+    { id: 'd1', equipment: 'ct_a', variants: [{ id: 'v1', name: '', equipment: 'ct_a' }, { id: 'v2', name: '', attachment: 'ct_t' }] },
+    { id: 'd2', equipment: 'tagMachine', attachment: 'ct_t', variants: [{ id: 'v3', name: '', equipment: 'ct_a' }, { id: 'v4', name: 'x', equipment: 'CT_A' }] },
+    { id: 'd3', equipment: 'tagMachine' },
+  ];
+  const rigs = { 'A|ct_a': [r('1'), r('2')], 'B|ct_a~pair': [r('3')], 'A|ct_a|d1': [r('4')], 'A|~stack': [r('5')] };
+  assert.deepEqual(L.EQ.tagImpact(defs, rigs, 'ct_a', 'equipment'), { exercises: 1, variants: 3, rigs: 3 });
+  assert.deepEqual(L.EQ.tagImpact(defs, rigs, 'ct_t', 'attachment'), { exercises: 1, variants: 1, rigs: 0 });
+});
+
+// 防：删掉的器材存的台在馆档案里显示成原始 id（F-08）
+t('馆档案 · 「存的台」只列器材还在的键：已删器材的键（含「~画法」键）不列，数据不删', () => {
+  const r = id => ({ id, v: 10, u: 'kg' });
+  const all = { 'A|ct_gone': [r('1')], 'A|ct_gone~pair': [r('2')], 'A|ct_live': [r('3')], 'A|tagMachine~fixed': [r('4')], 'A|~pair': [r('5')] };
+  const live = eq => eq !== 'ct_gone';
+  assert.deepEqual(L.LB.otherRigGroups(all, 'A', new Set(), live).map(g => g.key).sort(), ['A|ct_live', 'A|tagMachine~fixed', 'A|~pair']);
+});
 
 // 防：没练过的新做法铺成空行（换做法要从头试重量）；借来的那条把自己的做法带到新卡上
 t('新卡的来源（cardSourceFor）：指定的做法没练过 → 借这个动作最近一次的并标 borrowed，做法不跟它走；练过就抄自己的', () => {
