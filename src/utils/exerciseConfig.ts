@@ -15,10 +15,11 @@ export function distToDisplay(metric: string, v: number): number {
   return v;
 }
 
-/** 输入框里打的数（当前距离单位）→ 存储用的 km / km/h */
+/** 输入框里打的数（当前距离单位）→ 存储用的 km / km/h；距离和速度没有负数。别的记录项原样过 */
 export function distFromDisplay(metric: string, v: number): number {
-  if ((metric === 'distance' || metric === 'speed') && appPrefsNow().distUnit === 'mi') return v / KM_TO_MI;
-  return v;
+  if (metric !== 'distance' && metric !== 'speed') return v;
+  const n = Math.max(0, v);
+  return appPrefsNow().distUnit === 'mi' ? n / KM_TO_MI : n;
 }
 
 const DEFAULT_INSTANCE_CONFIG: NonNullable<Exercise['instanceConfig']> = { bodyweightMode: 'none' };

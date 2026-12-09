@@ -59,11 +59,13 @@ export const SetActionStrip: React.FC<Props> = ({ exercise, set, setNo, name, ac
 
   const rowSign = signOf(set);
   const shown = toDisplay(set.weight, rowSign);
-  const stepDown = stepShown(shown, -1, rounder, weightStep);
-  const stepUp = stepShown(shown, 1, rounder, weightStep);
+  // 0＝这个方向走不动：键变灰，上面照写这件器材的一档
+  const stepDown = stepShown(shown, -1, rounder, weightStep, signed, unit);
+  const stepUp = stepShown(shown, 1, rounder, weightStep, signed, unit);
+  const idleStep = rounder?.stepD(shown) || weightStep;
   const bump = (dir: 1 | -1) => {
     haptic(H.tap);
-    update(fromDisplay(bumpShown(shown, dir, rounder, weightStep, signed)));
+    update(weightFromShown(bumpShown(shown, dir, rounder, weightStep, signed, unit), unit, rounder, signed, shown));
   };
   const bumpReps = (dir: 1 | -1) => {
     haptic(H.tap);
@@ -103,11 +105,11 @@ export const SetActionStrip: React.FC<Props> = ({ exercise, set, setNo, name, ac
       <div className="ledger-step">
         {hasWeight && (
           <>
-            <button type="button" onClick={() => bump(-1)} aria-label={isCn ? `重量减 ${stepDown} ${unit}` : `Weight −${stepDown} ${unit}`}>
-              −{stepDown} <span className="ledger-unit">{unit}</span>
+            <button type="button" disabled={!stepDown} onClick={() => bump(-1)} aria-label={isCn ? `重量减 ${stepDown || idleStep} ${unit}` : `Weight −${stepDown || idleStep} ${unit}`}>
+              −{stepDown || idleStep} <span className="ledger-unit">{unit}</span>
             </button>
-            <button type="button" onClick={() => bump(1)} aria-label={isCn ? `重量加 ${stepUp} ${unit}` : `Weight +${stepUp} ${unit}`}>
-              +{stepUp} <span className="ledger-unit">{unit}</span>
+            <button type="button" disabled={!stepUp} onClick={() => bump(1)} aria-label={isCn ? `重量加 ${stepUp || idleStep} ${unit}` : `Weight +${stepUp || idleStep} ${unit}`}>
+              +{stepUp || idleStep} <span className="ledger-unit">{unit}</span>
             </button>
           </>
         )}

@@ -9,6 +9,7 @@ import { parseTypedNum, parseWeight } from './format';
 import { trimNum } from './liftDisplay';
 import { clampLoadD, fromSignedKg } from './load';
 import { isTouchKey } from './setValues';
+import { DURATION_MAX } from './setStep';
 import { applySetUpdate, type RowRef, type SetUpdate } from './workbench';
 
 /** 一组的重量按显示单位写：两位小数、去尾零（体重用的是 format.formatBodyWeight，一位小数） */
@@ -34,15 +35,17 @@ export const shownWeight = (kg: number, sign: -1 | 1, unit: string): number =>
  * 显示单位下的带符号数 → 写回一组的字段。写入前按显示单位夹在重量上限内（多按一个 0 就是一条假纪录）；
  * 有取整器的存格子的精确 kg（显示的两位小数换回去会差一点，见 ExRounder.kgOfD）。
  * 同时记下这一组挂的是哪种片：有馆档案的器材按这个馆的片子（审查 A8），纯数字的动作按显示单位。
+ * from：横拖、± 这类在原数上改的传改之前的显示值（clampLoadD）。
  */
 export function weightFromShown(
   raw: number,
   unit: string,
   rounder: ExRounder | null | undefined,
   signed: boolean,
+  from?: number,
 ): Pick<SetLog, 'weight' | 'plateUnit' | 'bodyweightMode'> {
   const du = unit === 'lbs' ? 'lbs' : 'kg';
-  const v = clampLoadD(raw, du, signed);
+  const v = clampLoadD(raw, du, signed, from);
   const weight = rounder ? Math.abs(rounder.kgOfD(v)) : parseWeight(Math.abs(v), du);
   const plateUnit: SetLog['plateUnit'] = rounder ? rounder.unit : du;
   // 不带正负的卡写的是普通重量：清掉从底稿抄来的旧辅助号，不然纪录一直按 0 比（审查 gap-2#5）
@@ -91,11 +94,15 @@ export function typedWeight(
   return weightFromShown(signed ? v : Math.max(0, v), unit, rounder, signed);
 }
 
-/** 时长弹窗按「确认」：把总秒数写进这一组。改值只改值，待做行只记 touched、不描实 */
-export function writeDuration(exs: Exercise[], r: RowRef, seconds: number): Exercise[] {
+/**
+ * 时长弹窗按「确认」：把总秒数写进这一组，和组行横拖同一口径 —— 一天以内、带不带后面的组看首选项（follow）；
+ * 改值只改值，待做行只记 touched、不描实。没改动原样返回（不记撤销步，上架审查 A-02）。
+ */
+export function writeDuration(exs: Exercise[], r: RowRef, seconds: number, follow: ReadonlySet<string>): Exercise[] {
   const set = exs.find(e => e.id === r.exId)?.sets.find(s => String(s.id) === r.setId);
-  if (!set) return exs;
-  return applySetUpdate(exs, r, { duration: seconds, ...(set.ghost ? { touched: { ...(set.touched ?? {}), duration: true } } : {}) });
+  const duration = Math.min(DURATION_MAX, Math.max(0, seconds));
+  if (!set || duration === (Number(set.duration) || 0)) return exs;
+  return applySetUpdate(exs, r, markTouched(set, { duration }), undefined, follow);
 }
 
 /**
@@ -115,7 +122,7 @@ export function snapOthers(
     const v = shownOf(s);
     if (idx === focusIdx || !s.ghost || Math.abs(v) < 1e-9 || rounder.loadableD(v)) return [];
     const to = Math.round((v + d) * 100) / 100;
-    return rounder.loadableD(to) ? [{ idx, patch: { ...markTouched(s, weightFromShown(to, unit, rounder, signed)), holdFollow: true } }] : [];
+    return rounder.loadableD(to) ? [{ idx, patch: { ...markTouched(s, weightFromShown(to, unit, rounder, signed)), noCarry: true } }] : [];
   });
 }
 

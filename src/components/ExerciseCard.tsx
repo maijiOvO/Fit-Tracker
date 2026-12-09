@@ -261,11 +261,11 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   /** 大图拖动 / 点「改成能挂的」：写回选中的（或待做的）那一组 */
   const writeHero = (raw: number, opts?: { holdFollow?: boolean }) => {
     if (!focusSet) return;
-    onSetUpdate(exIdx, focusIdx, { ...markTouched(focusSet, weightFromShown(raw, unit, rounder, signed)), ...opts } as Partial<SetLog>);
+    onSetUpdate(exIdx, focusIdx, { ...markTouched(focusSet, weightFromShown(raw, unit, rounder, signed, focusValue)), ...opts } as Partial<SetLog>);
   };
   /**
    * 点「改成能挂的」：换了刻度以后几组都挂不整时，点一次就够，不用一组一组点（setWrite.snapOthers）。
-   * 别的组先写、带 holdFollow（不再带动后面）；选中那组最后写，照常带自己的递减档。
+   * 别的组先写、各自的递减档跟着挪但不带后面的组；选中那组最后写，照常按改值的规矩带。
    */
   const snapHero = (next: number) => {
     if (!focusSet || !rounder) return;
@@ -283,8 +283,8 @@ export const ExerciseCard = React.memo(function ExerciseCard({
     // 配重片刻度轨每过一片：咔哒 + 短振（其余大图照旧一下点击感）
     ...(heroFeel.axis === 'y' ? { onDetent: tick } : {}),
     disabled: !heroLive,
-    max: loadCapD(du, signed),
-    ...(signed ? { min: -loadCapD(du, signed) } : {}),
+    max: Math.max(loadCapD(du, signed), Math.abs(focusValue)),
+    ...(signed ? { min: -Math.max(loadCapD(du, signed), Math.abs(focusValue)) } : {}),
   });
   // 底稿行不计入「M组」——它还不是数据（§12.6）
   const realSetCount = exercise.sets.filter(s => !s.ghost).length;

@@ -867,12 +867,10 @@ const AppWithAuthShell: React.FC = () => {
       setShowTimePicker(null);
       return;
     }
-    // 走和重量 / 次数同一条改值路径（审查 A5）
+    // 走和重量 / 次数同一条改值路径（审查 A5）；没改动就只关弹窗
     const set = targetExercise.sets[setIdx];
-    setCurrentWorkout({
-      ...currentWorkout,
-      exercises: writeDuration(currentWorkout.exercises, { exId: targetExercise.id, setId: String(set.id) }, totalSeconds),
-    });
+    const exercises = writeDuration(currentWorkout.exercises, { exId: targetExercise.id, setId: String(set.id) }, totalSeconds, new Set(appPrefsNow().followMetrics));
+    if (exercises !== currentWorkout.exercises) setCurrentWorkout({ ...currentWorkout, exercises });
     setShowTimePicker(null);
   };
 

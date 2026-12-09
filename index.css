@@ -1553,6 +1553,11 @@ button {
 .ledger-step button:active {
   background: var(--bg-inset);
 }
+/* 这个方向走不动（空杠、0、上限） */
+.ledger-step button:disabled {
+  opacity: 0.35;
+  background: none;
+}
 /* 「递减」：窄一档、用正文字体（它不是数字），和 ±5 同高 */
 .ledger-step button.ledger-step-drop {
   flex: 0 0 auto;

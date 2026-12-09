@@ -283,7 +283,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   // 按满长按的时长归长按（加递减档），这里不再算点击
   const numTap = useTap(() => onNumTap?.(), LONGPRESS_TOTAL_MS);
 
-  /** 显示单位下的带符号重量 ⇄ 存储（kg，非负 + 号）；打字、横拖、加递减档都走这里，口径在 utils/setWrite */
+  /** 显示单位下的带符号重量 ⇄ 存储（kg，非负 + 号）；打字、横拖、加递减档的换算口径都在 utils/setWrite */
   const toDisplay = (kg: number, sign: -1 | 1) => shownWeight(kg, sign, unit);
   const fromDisplay = (raw: number) => weightFromShown(raw, unit, rounder, !!signed);
   const du = unit === 'lbs' ? 'lbs' : 'kg';
@@ -298,15 +298,15 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   const weightScrub = useValueScrub({
     value: weightDisplay,
     // 走 update：待做行上横拖只改值、记 touched，不描实
-    onChange: next => update(fromDisplay(next)),
+    onChange: next => update(weightFromShown(next, unit, rounder, !!signed, weightDisplay)),
     steps: weightFeel.steps,
     // 组行格子一律横拖（见 weightScrubFor 注释），竖拖只给配重片的大图
     axis: 'x',
     stepFn: weightFeel.stepFn,
     disabled: readOnly,
-    max: loadCapD(du, !!signed),
+    max: Math.max(loadCapD(du, !!signed), Math.abs(weightDisplay)),
     // 带正负的负荷可以拖过 0（辅助 → 自重 → 负重）
-    ...(signed ? { min: -loadCapD(du, true) } : {}),
+    ...(signed ? { min: -Math.max(loadCapD(du, true), Math.abs(weightDisplay)) } : {}),
   });
   // 次数格同一套手势（§12.3）
   const repsScrub = useValueScrub({
@@ -732,10 +732,8 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
             signed={!!signed}
             rounder={rounder}
             edited={isGhost ? sub.touched : undefined}
-            onWeight={v => {
-              const vv = signed && v >= 0 ? v * sign : v;
-              handleSubSetUpdate(ssi, fromDisplay(signed ? vv : Math.max(0, vv)));
-            }}
+            // 横拖给的数自带号（和母组一样），不能再按这一档的号乘一次：辅助的档会拖不过 0（上架审查 A-06）
+            onWeight={v => handleSubSetUpdate(ssi, weightFromShown(v, unit, rounder, !!signed, toDisplay(sub.weight, sign)))}
             onTypeWeight={text => {
               // 按聚焦时的号写（C37，同母组）
               const w = typedWeight(text, subTypeBaseRef.current?.sign ?? sign, unit, rounder, !!signed);
@@ -859,8 +857,8 @@ const SubSetRow: React.FC<SubSetRowProps> = ({
     steps: subFeel.steps,
     stepFn: subFeel.stepFn,
     disabled: readOnly,
-    max: loadCapD(du, signed),
-    ...(signed ? { min: -loadCapD(du, true) } : {}),
+    max: Math.max(loadCapD(du, signed), Math.abs(weightDisplay)),
+    ...(signed ? { min: -Math.max(loadCapD(du, true), Math.abs(weightDisplay)) } : {}),
   });
   const repsScrub = useValueScrub({
     value: Number(sub.reps) || 0,

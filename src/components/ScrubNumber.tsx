@@ -122,7 +122,7 @@ export function ScrubNumber({
     disabled,
   });
 
-  /** rejectInvalid：这串字是不是一个范围内的完整数 */
+  /** 这串字是不是一个范围内的完整数 */
   const validTyped = (s: string) => {
     const n = parseTypedNum(s);
     return n !== null && n >= min && n <= max ? n : null;
@@ -132,14 +132,14 @@ export function ScrubNumber({
     editing.current = false;
     // 不夹、不提交、留原文：确定键已经因为 live 提交的 null 灰着，用户看得到自己打了什么（上架审查 gap-3#4）
     if (rejectInvalid && text.trim() !== '' && validTyped(text) === null) return;
-    const t = text.trim().replace(',', '.');
-    if (t === '') {
+    if (text.trim() === '') {
       if (allowEmpty) onCommit(null);
       else setText(shown);
       return;
     }
-    const n = Number.parseFloat(t);
-    if (!Number.isFinite(n)) {
+    // 认全角数字（上架审查 A-07：有的输入法数字键盘打出来是全角）
+    const n = parseTypedNum(text);
+    if (n === null) {
       setText(shown);
       return;
     }
@@ -167,8 +167,7 @@ export function ScrubNumber({
           editing.current = true;
           setText(e.target.value);
           if (!live) return;
-          const t = e.target.value.trim().replace(',', '.');
-          if (t === '') {
+          if (e.target.value.trim() === '') {
             if (allowEmpty) onCommit(null);
             return;
           }
@@ -176,8 +175,8 @@ export function ScrubNumber({
             onCommit(validTyped(e.target.value));
             return;
           }
-          const n = Number.parseFloat(t);
-          if (Number.isFinite(n) && n >= min && n <= max) onCommit(n);
+          const n = validTyped(e.target.value);
+          if (n !== null) onCommit(n);
         }}
         onFocus={e => {
           editing.current = true;

@@ -74,6 +74,8 @@ await build({
       "export { planMergeIntoPrevious, mergeableIds, absorbIntoResumed } from './src/utils/sessionMerge.ts';",
       "export * as SS from './src/utils/setStep.ts';",
       "export * as SW from './src/utils/setWrite.ts';",
+      "export { applySetUpdate } from './src/utils/workbench.ts';",
+      "export { distFromDisplay } from './src/utils/exerciseConfig.ts';",
       "export * as MD from './src/utils/metricDefaults.ts';",
       "export { parseTypedNum } from './src/utils/format.ts';",
       "export * as LD from './src/utils/load.ts';",
@@ -553,16 +555,16 @@ t('递减档保持方向：最轻 12.5 · 每格 5 —— 从原值铺 22 / 16.6
 });
 // ── 选中组操作条的 ± / 递减一档（固定在底栏上方，和组行上原来那一行同一套算法）────────
 t('± 一档：纯数字走首选项步长、换算残留不取整、普通重量下限 0、带正负的跨过 0；有馆档案先吸到那个方向最近能挂的', () => {
-  assert.equal(L.SS.bumpShown(61.24, 1, null, 5, false), 66.24);
-  assert.equal(L.SS.bumpShown(3, -1, null, 5, false), 0);
-  assert.equal(L.SS.bumpShown(3, -1, null, 5, true), -2);
+  assert.equal(L.SS.bumpShown(61.24, 1, null, 5, false, 'kg'), 66.24);
+  assert.equal(L.SS.bumpShown(3, -1, null, 5, false, 'kg'), 0);
+  assert.equal(L.SS.bumpShown(3, -1, null, 5, true, 'kg'), -2);
   const r = L.makeRounder(pinInfo, 'lbs', lbCtx(10), false);
-  assert.equal(L.SS.bumpShown(22, 1, r, 5, false), 30);
-  assert.equal(L.SS.bumpShown(22, -1, r, 5, false), 20);
+  assert.equal(L.SS.bumpShown(22, 1, r, 5, false, 'lbs'), 30);
+  assert.equal(L.SS.bumpShown(22, -1, r, 5, false, 'lbs'), 20);
   // 键上的数：在格子上写一档；不在格子上（换算残留）也写一档，不写「离格子还差多少」
-  assert.equal(L.SS.stepShown(20, 1, r, 5), 10);
-  assert.equal(L.SS.stepShown(22, 1, r, 5), 10);
-  assert.equal(L.SS.stepShown(61.24, 1, null, 5), 5);
+  assert.equal(L.SS.stepShown(20, 1, r, 5, false, 'lbs'), 10);
+  assert.equal(L.SS.stepShown(22, 1, r, 5, false, 'lbs'), 10);
+  assert.equal(L.SS.stepShown(61.24, 1, null, 5, false, 'kg'), 5);
 });
 t('递减一档：纯数字 ∓ 递减步长（残留先取整）、下限 0、带正负可降进辅助；有馆档案 ∓ 一格，吸回原处按能挂的下一个走，最轻一格不动', () => {
   assert.equal(L.SS.nextDropShown(61.24, -1, null, 5, false), 56);
@@ -1710,8 +1712,8 @@ t('卡面单位（规则 8）：器械自己的 → 这个馆的片子 → 没�
   const r = L.makeRounder(cable, 'lbs', lbCtx(5, 10), false, L.cardUnitOf(cable, kgGym, { v: 5, u: 'lbs' }, [], 'kg'));
   let d = 110;
   for (let i = 0; i < 4; i++) {
-    assert.equal(L.SS.stepShown(d, 1, r, 5), 5, `${d} lb 上键写 5`);
-    d = L.SS.bumpShown(d, 1, r, 5, false);
+    assert.equal(L.SS.stepShown(d, 1, r, 5, false, 'lbs'), 5, `${d} lb 上键写 5`);
+    d = L.SS.bumpShown(d, 1, r, 5, false, 'lbs');
   }
   assert.equal(d, 130);
   assert.equal(r.kgOfD(130), 130 / K, '存的仍是精确 kg');
@@ -5280,6 +5282,58 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
     }
     const mid = place({ top: -729, bottom: 599 }, 234, 569);
     assert.equal(viewTop(mid.card, mid.h, mid.s) + mid.h, 569, '放得下就从锚点往上长');
+  });
+}
+
+// ── 改值入口收口（上架审查 A-02 / A-07 / A-08 / B-03）─────────────
+{
+  const card = sets => [{ id: 'e', name: '卧推', category: 'STRENGTH', sets }];
+  const ref = id => ({ exId: 'e', setId: id });
+
+  // 防 A-02：时长弹窗不带动后面的组、能存超过一天、没改也记一笔
+  t('时长弹窗确认：跟横拖同一个带动开关、夹在一天以内、同值原样返回', () => {
+    const exs = card(['a', 'b', 'c'].map(id => ({ id, weight: 0, reps: 0, duration: 60, ghost: true })));
+    const on = new Set(['duration']);
+    const durations = x => x[0].sets.map(s => s.duration);
+    assert.deepEqual(durations(L.SW.writeDuration(exs, ref('a'), 90, on)), [90, 90, 90]);
+    assert.deepEqual(durations(L.SW.writeDuration(exs, ref('a'), 90, new Set())), [90, 60, 60]);
+    assert.equal(L.SW.writeDuration(exs, ref('a'), 99999, new Set())[0].sets[0].duration, 86399);
+    assert.equal(L.SW.writeDuration(exs, ref('b'), 60, on), exs);
+  });
+
+  // 防 A-08：走不动的键照样亮着（按了记一笔空改动）；超过上限的旧值按「+」反而变轻
+  t('± 一档：走不动时步长是 0；超过上限的旧值只拦上行', () => {
+    const bar = L.makeRounder({ kind: 'plates' }, 'kg', { unit: 'kg', plates: [20, 10, 5, 2.5, 1.25], bar: 20, inc: 2.5 }, false);
+    assert.equal(L.SS.stepShown(20, -1, bar, 5, false, 'kg'), 0, '空杠往下走不动');
+    assert.ok(L.SS.stepShown(20, 1, bar, 5, false, 'kg') > 0);
+    assert.equal(L.SS.stepShown(0, -1, null, 5, false, 'kg'), 0, '0 往下走不动');
+    assert.equal(L.SS.stepShown(0, -1, null, 5, true, 'kg'), 5, '带正负的能走到辅助');
+    const shown = L.SW.shownWeight(500, 1, 'lbs');
+    assert.equal(L.SS.bumpShown(shown, 1, null, 5, false, 'lbs'), shown);
+    assert.equal(L.SS.stepShown(shown, 1, null, 5, false, 'lbs'), 0);
+    assert.equal(L.SS.bumpShown(shown, -1, null, 5, false, 'lbs'), Math.round((shown - 5) * 100) / 100);
+    assert.ok(L.SW.weightFromShown(shown - 1, 'lbs', null, false, shown).weight > 499, '往下改一点不能被夹回上限');
+    assert.equal(L.SW.weightFromShown(shown + 50, 'lbs', null, false, shown).weight, L.SW.weightFromShown(shown, 'lbs', null, false, shown).weight, '上行拦在原值');
+    assert.equal(L.SW.shownWeight(L.SW.weightFromShown(1200, 'lbs', null, false).weight, 1, 'lbs'), 1100, '没超过的照旧夹在上限');
+  });
+
+  // 防 A-07：距离 / 速度能存负数
+  t('距离、速度不写负数', () => {
+    assert.equal(L.distFromDisplay('distance', -3), 0);
+    assert.equal(L.distFromDisplay('speed', -1), 0);
+    assert.equal(L.distFromDisplay('custom_x', -2), -2);
+  });
+
+  // 防 B-03：点「改成能挂的」时别的组自己的递减档被冻住，和母组的差值变了
+  t('改成能挂的：别的组的递减档跟着母组平移、差值不变且能挂，后面的组不被再带一次', () => {
+    const r = L.makeRounder({ kind: 'plates' }, 'kg', { unit: 'kg', plates: [20, 10, 5, 2.5], bar: 20, inc: 5 }, false);
+    const set = id => ({ id, weight: 61.25, reps: 5, ghost: true, subSets: [{ id: `${id}d`, weight: 51.25, reps: 5 }] });
+    let exs = card([set('a'), set('b'), set('c')]);
+    const writes = L.SW.snapOthers(exs[0].sets, 0, 60 - 61.25, s => L.SW.shownWeight(s.weight, 1, 'kg'), 'kg', r, false);
+    assert.equal(writes.length, 2);
+    exs = L.applySetUpdate(exs, ref('b'), writes[0].patch, () => r.snapKg, new Set(['weight']));
+    assert.deepEqual([exs[0].sets[1].weight, exs[0].sets[1].subSets[0].weight], [60, 50]);
+    assert.equal(exs[0].sets[2].weight, 61.25, '后面的组由它自己那一笔写');
   });
 }
 

@@ -160,9 +160,12 @@ export function loadCapD(unit: Unit, signed: boolean): number {
   return (signed ? SIGNED_CAP : LOAD_CAP)[unit];
 }
 
-/** 写入一组重量前按显示单位夹：普通 [0, 上限]，带正负 [−上限, 上限] */
-export function clampLoadD(v: number, unit: Unit, signed: boolean): number {
-  const cap = loadCapD(unit, signed);
+/**
+ * 写入一组重量前按显示单位夹：普通 [0, 上限]，带正负 [−上限, 上限]。
+ * from＝改之前的数：它本来就超过上限（500 kg 换成磅是 1102）时只拦往上走，不能一改就被夹轻（上架审查 A-08）。
+ */
+export function clampLoadD(v: number, unit: Unit, signed: boolean, from = 0): number {
+  const cap = Math.max(loadCapD(unit, signed), Math.abs(from));
   return Math.min(cap, Math.max(signed ? -cap : 0, v));
 }
 

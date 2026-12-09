@@ -555,7 +555,7 @@ export function tapSetNumEditing(exs: Exercise[], r: RowRef): TapResult {
 }
 
 /**
- * 改值时随 updates 一起传的两个标记（不落进组里）：
+ * 改值时随 updates 一起传的标记（不落进组里）：
  *   - holdFollow：打字中途。只改这一格，这组自己的递减档先不动 —— 打 150 会先经过 1、15，
  *     逐键平移会让下面的档一路跳，减到 0 以下还会被截掉，差值就丢了。
  *   - followFrom：打完（离开输入框 / 回车）。按「聚焦时的值 → 现在的值」的总差值平移一次。
@@ -567,6 +567,8 @@ export type SetUpdate = Partial<SetLog> & {
   holdFollow?: boolean;
   followFrom?: { kg: number; sub?: number };
   followVal?: { key: string; from: number };
+  /** 只管这一组：自己的递减链照常保持差值，后面的组不带（「改成能挂的」逐组各写一笔，setWrite.snapOthers） */
+  noCarry?: boolean;
 };
 
 /**
@@ -591,7 +593,7 @@ export type SetUpdate = Partial<SetLog> & {
 export type SnapFor = (ex: Exercise) => ((kgSigned: number) => number) | null;
 
 export function applySetUpdate(exs: Exercise[], r: RowRef, raw: SetUpdate, snapFor?: SnapFor, follow?: ReadonlySet<string>): Exercise[] {
-  const { holdFollow, followFrom, followVal, ...updates } = raw;
+  const { holdFollow, followFrom, followVal, noCarry, ...updates } = raw;
   return exs.map(e => {
     if (e.id !== r.exId) return e;
     const snap = snapFor?.(e) ?? undefined;
@@ -621,7 +623,7 @@ export function applySetUpdate(exs: Exercise[], r: RowRef, raw: SetUpdate, snapF
 
     // 带动后面的组（见上）：只动在指针下面、这一格没手改过的
     const frozen = !before.ghost && e.sets.slice(i + 1).some(x => !x.ghost);
-    const carries = (key: string) => !!follow?.has(key) && !frozen;
+    const carries = (key: string) => !!follow?.has(key) && !frozen && !noCarry;
     const carryWeight = (shift: number, signed: boolean, snapF?: (kg: number) => number) => {
       if (!shift || !carries('weight')) return;
       for (let k = i + 1; k < sets.length; k++) {
