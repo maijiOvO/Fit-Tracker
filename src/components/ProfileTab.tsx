@@ -62,6 +62,8 @@ interface ProfileTabProps {
   onImportData: () => void;
   /** 首选项「动作库与标签 ›」：打开只管动作库的弹层（整理态） */
   onOpenLibrary: () => void;
+  /** 首选项「馆 ›」：App 打开馆档案的管理态 */
+  onOpenGyms: () => void;
 }
 
 export const ProfileTab: React.FC<ProfileTabProps> = ({
@@ -93,6 +95,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   onExportData,
   onImportData,
   onOpenLibrary,
+  onOpenGyms,
 }) => {
   const isCn = lang === Language.CN;
   // 单机只有一个人：名字随语言（存的 username 只是占位）
@@ -390,6 +393,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           setPrefsOpen(false);
           onOpenLibrary();
         }}
+        onOpenGyms={onOpenGyms}
         onToggleLanguage={onToggleLanguage}
         onResetAccount={() => setShowResetAccountModal(true)}
         devMode={devMode}

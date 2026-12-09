@@ -57,6 +57,8 @@ interface PrefsSheetProps {
   onExportData: (how: SaveHow) => void;
   onImportData: () => void;
   onOpenLibrary: () => void;
+  /** 首选项「馆 ›」：打开馆档案的管理态（不选馆、不开练） */
+  onOpenGyms: () => void;
   /** 切语言走 App 的 handleToggleLanguage：它顺手把选中的纪录项目换成另一语言的名字 */
   onToggleLanguage: () => void;
   onResetAccount: () => void;
@@ -126,6 +128,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
   onExportData,
   onImportData,
   onOpenLibrary,
+  onOpenGyms,
   onToggleLanguage,
   onResetAccount,
   devMode,
@@ -370,7 +373,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
                 <Line name={t('距离单位', 'Distance unit')}>
                   <Seg inline num opts={[{ v: 'km', label: 'km' }, { v: 'mi', label: 'mi' }]} value={appPrefs.distUnit} onPick={v => changeAppPrefs({ distUnit: v as 'km' | 'mi' })} testId="prefs-dist-unit" />
                 </Line>
-                {/* 有器材的动作按馆档案走（选馆弹层里「编辑」）；这两项只管没标器材的动作 */}
+                {/* 有器材的动作按馆档案走（下面「馆」里改）；这两项只管没标器材的动作 */}
                 <Stack
                   name={
                     <span className="text-small font-medium text-primary">
@@ -420,6 +423,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
                   testId="prefs-open-follow"
                 />
                 <Go name={t('动作库与标签', 'Library & tags')} onClick={onOpenLibrary} testId="prefs-open-library" />
+                <Go name={t('馆', 'Gyms')} onClick={onOpenGyms} testId="prefs-open-gyms" />
               </Group>
 
               <Group title={t('手感', 'Feel')}>

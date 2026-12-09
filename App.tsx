@@ -294,6 +294,8 @@ const AppWithAuthShell: React.FC = () => {
   const [showWorkoutDatePicker, setShowWorkoutDatePicker] = useState(false);
   /** §12.11 场地选择器。候选从历史训练现算（最近用过的排最前），不落 prefs。 */
   const [showGymPicker, setShowGymPicker] = useState(false);
+  /** 首选项「馆」：只管档案的管理态。和 showGymPicker / gymStart 分开，关掉不会换馆也不会开练 */
+  const [gymManageOpen, setGymManageOpen] = useState(false);
   /**
    * 历史训练上的馆名整批从 from 改成 to（改名、并入另一个馆共用）：一个事务写完才摘标记、报改了几场；
    * 失败标记留着，下次打开续完（services/gymRename）。done 是成功那句的开头。
@@ -1441,6 +1443,7 @@ const AppWithAuthShell: React.FC = () => {
               onExportData={handleExportData}
               onImportData={handleImportData}
               onOpenLibrary={() => setLibrarySheetOpen(true)}
+              onOpenGyms={() => setGymManageOpen(true)}
             />
           </Suspense>
         )}
@@ -1586,14 +1589,16 @@ const AppWithAuthShell: React.FC = () => {
 
       {/* ============== 场地选择器（§12.11）============== */}
       <GymPickerModal
-        open={showGymPicker || !!gymStart}
+        open={showGymPicker || !!gymStart || gymManageOpen}
         startMode={!!gymStart}
+        manage={gymManageOpen}
         ask={gymStart ? gymAsk.ask : planMode ? (templateMode ? 'combo' : 'plan') : undefined}
         pinned={gymStart ? gymAsk.pinned : undefined}
         lang={lang}
         options={gymOptions}
-        current={gymStart ? undefined : currentWorkout.gym}
+        current={gymStart || gymManageOpen ? undefined : currentWorkout.gym}
         onClose={() => {
+          setGymManageOpen(false);
           setShowGymPicker(false);
           setGymStart(null);
         }}
@@ -1673,7 +1678,7 @@ const AppWithAuthShell: React.FC = () => {
             return;
           }
           // 新的馆＝这场就用它；改的是今天这个馆＝没做完的组按新档案重新取整。别的馆只存档案，不动今天这场
-          const today = isNew || currentWorkout.gym === name || (!!renamedFrom && currentWorkout.gym === renamedFrom);
+          const today = (isNew && !gymManageOpen) || currentWorkout.gym === name || (!!renamedFrom && currentWorkout.gym === renamedFrom);
           if (today) {
             // 今天这场在被改名的馆：先换成新名字再交给 switchGym（同一个馆，不按「换馆」重挑底稿，只按新档案重新取整）
             // 排计划按行重铺，传原样的工作台（旧名的档案还在 context 里）
@@ -1685,7 +1690,7 @@ const AppWithAuthShell: React.FC = () => {
             window.setTimeout(() => workoutCtx.persistCurrentWorkout(), 0);
           }
           if (renamedFrom) return;
-          if (planMode) {
+          if (planMode || (isNew && gymManageOpen)) {
             toast(isCn ? `已存「${name}」` : `Saved "${name}"`, 'success');
             return;
           }

@@ -66,6 +66,8 @@ interface GymPickerModalProps {
   ask?: PlanKind;
   /** 这份计划 / 组合记着的馆：排第一、标出来 */
   pinned?: { gym: string; kind: PlanKind };
+  /** 首选项里的「馆」：只管档案。点一行进编辑，不选馆、不动在练的那场；存完回列表 */
+  manage?: boolean;
 }
 
 const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
@@ -86,6 +88,7 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
   startMode = false,
   ask,
   pinned,
+  manage = false,
 }) => {
   const isCn = lang === Language.CN;
   /** 正在编辑的馆：null＝列表；''＝新的馆 */
@@ -150,7 +153,8 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
           first={noGyms}
           onSave={(name, p) => {
             onSaveProfile(name, p, !editing, editing && name !== editing ? editing : undefined);
-            onClose();
+            if (manage) setEditing(null);
+            else onClose();
           }}
         />
       </Modal>
@@ -166,7 +170,7 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
           ? isCn ? '这份计划在哪个馆练？' : 'Which gym is this plan for?'
           : ask === 'combo'
             ? isCn ? '这个组合在哪个馆练？' : 'Which gym is this combo for?'
-            : startMode ? (isCn ? '这场在哪个馆练？' : 'Where are you training?') : (translations.gymPickTitle[lang] as string)
+            : startMode ? (isCn ? '这场在哪个馆练？' : 'Where are you training?') : manage ? (isCn ? '馆' : 'Gyms') : (translations.gymPickTitle[lang] as string)
       }
       size="sm"
       variant="sheet"
@@ -180,11 +184,11 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
             <button
               type="button"
               className={`${row} text-primary flex-1 min-w-0`}
-              onClick={() => commit(g)}
+              onClick={() => (manage ? setEditing(g) : commit(g))}
               data-testid={`gym-option-${i}`}
             >
               <span className="w-4 flex-shrink-0 text-accent">
-                {g === current ? <Check size={14} strokeWidth={2.5} /> : null}
+                {!manage && g === current ? <Check size={14} strokeWidth={2.5} /> : null}
               </span>
               <MapPin size={13} className="flex-shrink-0 text-tertiary" strokeWidth={1.75} />
               <span className="min-w-0 flex-1 flex flex-col gap-0.5">
@@ -216,19 +220,21 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
                 </span>
               </span>
             </button>
-            <button
-              type="button"
-              className="min-h-[48px] px-4 flex-shrink-0 text-label text-secondary underline underline-offset-2"
-              onClick={() => setEditing(g)}
-              data-testid={`gym-edit-${i}`}
-            >
-              {isCn ? '编辑' : 'Edit'}
-            </button>
+            {!manage && (
+              <button
+                type="button"
+                className="min-h-[48px] px-4 flex-shrink-0 text-label text-secondary underline underline-offset-2"
+                onClick={() => setEditing(g)}
+                data-testid={`gym-edit-${i}`}
+              >
+                {isCn ? '编辑' : 'Edit'}
+              </button>
+            )}
           </div>
         ))}
 
         {/* 清掉场地。历史记录本来就没标，这条让「标错了」有退路。 */}
-        {current && !ask && (
+        {current && !ask && !manage && (
           <button type="button" className={`${row} text-tertiary`} onClick={() => commit(undefined)}>
             <span className="w-4 flex-shrink-0" />
             <span>{translations.gymClear[lang] as string}</span>
