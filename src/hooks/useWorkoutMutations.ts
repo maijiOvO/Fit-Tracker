@@ -36,7 +36,7 @@ import { cleanPlanExercise, linkPlanRow, signedSetsOf, usesSignedLoad } from '..
 import { altPartners, altSelfVariant, findLastIn, isPristineDraftCard, planRowPicks, sourceCards, vsLastSession, type LastHit, type VsSet } from '../utils/prefillSource';
 import { sessionDurationMin } from '../utils/sessionDuration';
 import { cardSourceFor, switchedCardIdentity } from '../utils/liftIdentity';
-import { isBackdated, redateEdited, redateLiveSession, sessionsBefore } from '../utils/sessionDate';
+import { canResumeFinished, FINISH_BENCH_PREFIX, isBackdated, redateEdited, redateLiveSession, resumeSource, sessionsBefore, type FinishBenchRow } from '../utils/sessionDate';
 import { ENV_SWITCHED_EVENT } from '../../services/fitlogRemoteSync';
 import { undoJournal } from '../../services/undoJournal';
 import type { GymProfile } from '../utils/loadable';
@@ -572,7 +572,7 @@ export function useWorkoutMutations({
       // ctxFinishWorkout 才写 finishedAt；刊末页要的就是「到现在为止」，口径和时间线一致（补录的场没有 startTime，不显示）
       const durationMin = sessionDurationMin({ ...finalWorkout, finishedAt: new Date().toISOString() });
 
-      await ctxFinishWorkout(finalWorkout);
+      await ctxFinishWorkout(finalWorkout, bench.exercises ?? []);
 
       setColophon({
         // 期号＝这场之前有几场真正练过的训练 + 1（空场不算；补录的场按日期排进去）
@@ -1338,7 +1338,14 @@ export function useWorkoutMutations({
    * 都不弹确认（§12.5.3），点错了用顶栏撤销，这些写入在同一步里。
    */
   const resumeWorkout = useCallback(
-    async (w: WorkoutSession) => {
+    async (record: WorkoutSession) => {
+      // 菜单开着的这会儿可能已经过了 10 分钟：入口再按此刻复查一次
+      if (!canResumeFinished(record, readFinishMarks(), Date.now())) {
+        toast(isCn ? '这场结束超过 10 分钟了，不能继续' : 'Finished over 10 minutes ago, it can no longer be resumed', 'info');
+        return;
+      }
+      // 结束前的工作台快照（底稿、指针、空卡原样）；没有或对不上就接入册的记录
+      const w = resumeSource(record, await db.get<FinishBenchRow>('backups', FINISH_BENCH_PREFIX + record.id), Date.now());
       // 读工作台此刻的样子，不读渲染闭包：点按之后接回 / 撤销可能才落定
       const bench = workoutCtx.getLiveWorkbench();
       const live = bench && bench.id !== w.id ? bench : null;

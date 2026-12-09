@@ -1,4 +1,4 @@
-import type { WorkoutSession } from '../../types';
+import type { Exercise, WorkoutSession } from '../../types';
 import { localYmd } from './dateUtils';
 import { MAX_MIN } from './sessionDuration';
 import { retitleForDate } from './workbench';
@@ -137,3 +137,26 @@ export interface FinishMark {
  */
 export const canResumeFinished = (w: Pick<WorkoutSession, 'id' | 'finishedAt'>, marks: FinishMark[], now: number): boolean =>
   !!w.finishedAt && now - Date.parse(w.finishedAt) < RESUME_WINDOW_MS && marks.some(m => m.id === w.id && m.finishedAt === w.finishedAt);
+
+/**
+ * 点结束那一刻的工作台快照（本机 backups 表，id＝FINISH_BENCH_PREFIX + 场 id，不进同步、不进撤销日志）：
+ * 入册会把底稿记成已做、剥掉没填数的空卡，「继续这场」要原样接回结束前的样子，就靠它。寿命同 RESUME_WINDOW_MS。
+ */
+export const FINISH_BENCH_PREFIX = 'finish-bench:';
+export interface FinishBenchRow {
+  id: string;
+  finishedAt: string;
+  exercises: Exercise[];
+}
+
+/** 快照过期了没有（写新快照时顺手清掉过期的） */
+export const finishBenchExpired = (row: Pick<FinishBenchRow, 'finishedAt'>, now: number): boolean => !(now - Date.parse(row.finishedAt) < RESUME_WINDOW_MS);
+
+/**
+ * 「继续这场」接回哪一份：快照的场 id 和 finishedAt 都和这条记录对得上、还没过期，动作接结束前的工作台，
+ * 其余字段仍用记录的；对不上（结束后又改过、旧版本结束的、本机没留）就接入册的记录。
+ */
+export function resumeSource(w: WorkoutSession, row: FinishBenchRow | null | undefined, now: number): WorkoutSession {
+  const ok = !!row && !!w.finishedAt && row.id === FINISH_BENCH_PREFIX + w.id && row.finishedAt === w.finishedAt && !finishBenchExpired(row, now);
+  return ok ? { ...w, exercises: row.exercises } : w;
+}

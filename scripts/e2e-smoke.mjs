@@ -1339,6 +1339,9 @@ const SEEDED = {
     await row0.locator('[data-testid="ledger-field-weight"] input').fill('200');
     await row0.locator('.set-num').click();
     await row0.and(page.locator('.is-inked')).waitFor({ timeout: 3_000 });
+    // 结束前的样子：第 1 组做完，其余还是底稿（结束会把有数的底稿记成已做；继续这场要原样接回，B40）
+    const ghostsBefore = await page.locator('.ledger-row.is-ghost').count();
+    if (ghostsBefore < 1) throw new Error('fixture drift: the copied workout has no draft rows left');
     await endWorkout(page);
     await dismissColophon(page);
     const done = ((await remoteSnap())?.workouts || []).filter(w => w.finishedAt);
@@ -1348,6 +1351,7 @@ const SEEDED = {
 
     await menuOn(latest.id, /继续这场|Resume/);
     await page.locator('[data-testid="finish-button"]').first().waitFor({ timeout: 5_000 });
+    await until(async () => (await page.locator('.ledger-row.is-ghost').count()) === ghostsBefore, `${ghostsBefore} draft rows back after resume`);
     const t0 = await workoutTombstones();
     const cards = page.locator('.ui-card').filter({ has: page.locator('[data-testid="ledger-field-weight"]') });
     for (let n = await cards.count(); n > 0; n--) {

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, ReactNode } from 'react';
-import { WorkoutSession } from '../../types';
+import { Exercise, WorkoutSession } from '../../types';
 import { db, dbWriteFailing } from '../../services/db';
 import { clearLocalLoss, readLocalLoss, recordLocalWorkouts } from '../../services/localCensus';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
@@ -12,7 +12,7 @@ import { getDataEnv } from '../../services/appEnv';
 import { ENV_SWITCHED_EVENT } from '../../services/fitlogRemoteSync';
 import { createWorkbenchSaver, dropActiveId, EDIT_DRAFT_ID, findInProgress, isStale, lastChangeMs, readActiveId, staleRows, writeBench } from '../../services/workbenchPersist';
 import { removeSession, writeFinished } from '../../services/sessionWrite';
-import { markFinished } from '../../services/finishMarks';
+import { finishBenchOps, markFinished } from '../../services/finishMarks';
 import { settledSession } from '../utils/workbench';
 import { PLAN_DRAFTS_KEY } from '../utils/planDrafts';
 import { restampStaleStart, settleStart } from '../utils/sessionDate';
@@ -54,7 +54,7 @@ interface WorkoutContextType {
   /**
    * 结束当前训练：标记 finishedAt + status='completed'，写入 DB，刷新列表。
    */
-  finishWorkout: (workout: WorkoutSession) => Promise<void>;
+  finishWorkout: (workout: WorkoutSession, bench: Exercise[]) => Promise<void>;
 
   /**
    * 编辑旧训练时，工作台上那份是草稿（edit-history-cannot-discard）：
@@ -383,7 +383,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
     return true;
   }, []);
 
-  const finishWorkout = useCallback(async (workout: WorkoutSession) => {
+  const finishWorkout = useCallback(async (workout: WorkoutSession, bench: Exercise[]) => {
     const at = new Date().toISOString();
     const completed: WorkoutSession = {
       ...workout,
@@ -393,7 +393,8 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
     };
     finishingIdRef.current = workout.id;
     try {
-      await writeFinished(completed, false);
+      // 结束前的工作台连同入册的记录一起写：「继续这场」原样接回它（sessionDate.resumeSource）
+      await writeFinished(completed, false, finishBenchOps(workout.id, at, bench));
       // 刷新列表之前记下：时间线随刷新重画时就要认得这场是刚点结束的（「继续这场」）
       markFinished(workout.id, at);
       // 刷新列表，确保 Timeline 立即反映

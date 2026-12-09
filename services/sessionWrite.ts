@@ -40,8 +40,8 @@ async function commitWithPlans(ops: RowOp[], plans: ScheduledWorkout[]): Promise
 }
 
 /** 写一场结束了的训练 */
-export async function writeFinished(w: WorkoutSession, bySystem: boolean): Promise<void> {
-  await commitWithPlans([sessionOp(w)], await donePlans(w, bySystem));
+export async function writeFinished(w: WorkoutSession, bySystem: boolean, extra: RowOp[] = []): Promise<void> {
+  await commitWithPlans([sessionOp(w), ...extra], await donePlans(w, bySystem));
 }
 
 export async function removeSession(workoutId: string): Promise<void> {

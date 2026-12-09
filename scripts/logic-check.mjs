@@ -67,7 +67,7 @@ await build({
       "export { rowLastSession, browseRank, liveEquips } from './src/hooks/useExercisePickerData.ts';",
       "export { translations } from './translations.ts';",
       "export { sessionDurationMin } from './src/utils/sessionDuration.ts';",
-      "export { sessionsBefore, redateLiveSession, redateEdited, isBackdated, undoLogExpired, canResumeFinished, restampStaleStart, settleStart, STALE_START_MS } from './src/utils/sessionDate.ts';",
+      "export { sessionsBefore, redateLiveSession, redateEdited, isBackdated, undoLogExpired, canResumeFinished, resumeSource, restampStaleStart, settleStart, STALE_START_MS } from './src/utils/sessionDate.ts';",
       "export { resolvePickedDate, stepMinute, msToNextLocalMidnight, monthDay } from './src/utils/dateUtils.ts';",
       "export { nextKeyboardGuess } from './src/utils/keyboardGuess.ts';",
       "export { isDefaultTitle, retitleForDate, recordedTitle } from './src/utils/workbench.ts';",
@@ -769,6 +769,21 @@ t('继续这场：只给这台设备上刚点结束、结束时刻没再改过�
   assert.equal(L.canResumeFinished(edited, [], now), false, '本机没记过');
   assert.equal(L.canResumeFinished(a, [a, b], now), true, '结束 A 之后又结束了 B，A 照样能接回');
   assert.equal(L.canResumeFinished(b, [a, b], at('2026-11-25T04:50:01Z')), false, '过了 10 分钟');
+});
+
+t('继续这场接回哪一份（B40 D-03）：快照的 id 和 finishedAt 都对得上、没过 10 分钟就接结束前的工作台，否则接入册的记录', () => {
+  // 防的错：接回的是入册后的记录，底稿全成了已做、指针到底、空卡没了
+  const at = iso => Date.parse(iso);
+  const rec = { id: 'w1', date: '2026-12-08T10:00:00Z', title: 'T', finishedAt: '2026-12-08T11:00:00.000Z', exercises: [{ id: 'recorded' }] };
+  const bench = [{ id: 'bench1' }, { id: 'bench2' }];
+  const row = { id: 'finish-bench:w1', finishedAt: rec.finishedAt, exercises: bench };
+  const now = at('2026-12-08T11:05:00Z');
+  assert.deepEqual(L.resumeSource(rec, row, now).exercises, bench);
+  assert.equal(L.resumeSource(rec, row, now).title, 'T', '记录上的别的字段照用记录的');
+  assert.equal(L.resumeSource(rec, { ...row, finishedAt: '2026-12-08T10:59:00.000Z' }, now), rec, '结束时刻对不上（后来改过 / 又结束过一次）');
+  assert.equal(L.resumeSource(rec, { ...row, id: 'finish-bench:w2' }, now), rec, '不是这一场的');
+  assert.equal(L.resumeSource(rec, row, at('2026-12-08T11:10:01Z')), rec, '过了 10 分钟');
+  assert.equal(L.resumeSource(rec, undefined, now), rec, '没有快照（旧版本结束的、本机没留）');
 });
 
 // ── 撞名动作的解析（name-index-order-dependent）────────────────────────

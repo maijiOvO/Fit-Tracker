@@ -149,8 +149,8 @@ interface SessionCardProps {
   onCopy: () => void;
   onTemplate: () => void;
   onResume: () => void;
-  /** 刚结束 10 分钟内才给「继续这场」 */
-  canResume: boolean;
+  /** 刚结束 10 分钟内才给「继续这场」：打开菜单那一刻现算（不跟列表渲染时的时钟走，不重画也不会超时还给） */
+  canResume: (now: number) => boolean;
   /** 前一场离得够近（12 小时内）、没跨馆时才给这一项：误结束拆开的两场才需要并 */
   canMerge: boolean;
   /**
@@ -194,6 +194,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
   // 动作名带练法（第 8 条）：「高位下拉（宽握）」
   const { liftKey, variantTag, resolveName } = useExercisePrefs();
   const [menuOpen, setMenuOpen] = useState(false);
+  const resumable = useMemo(() => menuOpen && canResume(Date.now()), [menuOpen]);
   const menuRef = useRef<HTMLDivElement>(null);
   /**
    * 长按松手会带出一次 click，它有两个去处，两个都得挡：
@@ -432,7 +433,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
           className={`anim-reveal absolute right-3 ${menuSpot.up ? 'bottom-3' : 'top-3'} z-20 w-48 py-1 bg-card border border-divider rounded-card shadow-overlay`}
           style={menuSpot.top === undefined ? undefined : { top: menuSpot.top }}
         >
-          {canResume && (
+          {resumable && (
             <button
               type="button"
               role="menuitem"
@@ -589,8 +590,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   /** 给「并入上一场」的场：前一场离得够近、没跨馆（utils/sessionMerge.mergeableIds） */
   const mergeable = useMemo(() => mergeableIds(workouts), [workouts]);
   // 长按菜单的「继续这场」：只给刚在这台设备上点了结束的场（utils/sessionDate.canResumeFinished）
-  const finishMarks = readFinishMarks();
-  const now = Date.now();
   const [expandedWorkoutId, setExpandedWorkoutId] = useState<string | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
 
@@ -732,7 +731,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   onCopy={() => onCopyToToday(w.id)}
                   onTemplate={() => onSaveAsTemplate(w.id)}
                   onResume={() => onResumeFinished(w.id)}
-                  canResume={canResumeFinished(w, finishMarks, now)}
+                  canResume={now => canResumeFinished(w, readFinishMarks(), now)}
                   canMerge={mergeable.has(w.id)}
                 />
               ))}
@@ -796,7 +795,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   onCopy={() => onCopyToToday(w.id)}
                   onTemplate={() => onSaveAsTemplate(w.id)}
                   onResume={() => onResumeFinished(w.id)}
-                  canResume={canResumeFinished(w, finishMarks, now)}
+                  canResume={now => canResumeFinished(w, readFinishMarks(), now)}
                   canMerge={mergeable.has(w.id)}
                   merged={false}
                 />
