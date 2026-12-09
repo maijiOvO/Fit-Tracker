@@ -40,7 +40,7 @@ import {
   renameClashIn,
   stableIdIn,
   variantEntryIn,
-  variantIdIn,
+  variantIdOfDef,
   variantLabelIn,
 } from '../utils/liftIdentity';
 import {
@@ -542,11 +542,9 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   const variantIdOf = useCallback(
     (ex: { name: string; variantId?: string }) => {
       const def = findExerciseDef(ex.name);
-      if (!def) return ex.variantId || undefined;
-      const m = mergeOverride(def, exerciseOverrides[def.id]);
-      return variantIdIn(ex, variantAliasesOf(def), [...rawVariantsOf(ex.name), ...deletedVariantsOf(def)], { folded: m.foldedVariants, redirects: m.variantRedirects });
+      return def ? variantIdOfDef(ex, def, exerciseOverrides[def.id]) : ex.variantId || undefined;
     },
-    [deletedVariantsOf, exerciseOverrides, findExerciseDef, rawVariantsOf, variantAliasesOf],
+    [exerciseOverrides, findExerciseDef],
   );
 
   const variantLabel = useCallback(

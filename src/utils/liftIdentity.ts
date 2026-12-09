@@ -6,7 +6,8 @@
  * 所以纪录、liftKey、stableId、馆设置键、底稿、目标和特别关注都从这里取口径。
  * 全是纯函数，ExercisePrefsContext 只负责把当前的动作库绑进来。
  */
-import type { Exercise, ExerciseVariant } from '../../types';
+import type { Exercise, ExerciseDefinition, ExerciseVariant } from '../../types';
+import { mergedVariants, mergeOverride } from './exerciseOverride';
 import { ownValue } from './nameIndex';
 import type { LastHit } from './prefillSource';
 
@@ -38,6 +39,21 @@ export function variantIdIn(
   const alias = (aliases && ownValue(aliases, (ex.name || '').trim())) || undefined;
   const id = !ex.variantId ? alias : alias && !known.some(v => v.id === ex.variantId) ? `${alias}${NS}${ex.variantId}` : ex.variantId;
   return id && foldedIdIn(id, fold);
+}
+
+/** 一条记录在动作库里算哪个做法。def：按记录名查到的动作，override：它的覆盖层 */
+export function variantIdOfDef(
+  ex: { name: string; variantId?: string },
+  def: ExerciseDefinition,
+  override: Partial<ExerciseDefinition> | undefined,
+): string | undefined {
+  const m = mergeOverride(def, override);
+  return variantIdIn(
+    ex,
+    override?.variantAliases ?? def.variantAliases ?? {},
+    [...(mergedVariants(def, override) ?? []), ...(m.deletedVariants ?? [])],
+    { folded: m.foldedVariants, redirects: m.variantRedirects },
+  );
 }
 
 /** 一个动作并掉的做法：folded 并回了默认，redirects 并进了另一个做法（ExerciseDefinition 上同名字段） */

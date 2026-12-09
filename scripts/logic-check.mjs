@@ -3575,7 +3575,7 @@ function identity(st, builtins = []) {
   };
   const vid = ex => {
     const d = def(ex.name);
-    return d ? L.LI.variantIdIn(ex, aliases(d), [...(m(d).variants ?? []), ...(m(d).deletedVariants ?? [])], { folded: m(d).foldedVariants, redirects: m(d).variantRedirects }) : ex.variantId || undefined;
+    return d ? L.LI.variantIdOfDef(ex, d, st.overrides[d.id]) : ex.variantId || undefined;
   };
   const label = ex => {
     const d = def(ex.name);
