@@ -28,6 +28,7 @@ import {
   type Resistance,
 } from '../utils/exerciseAttrs';
 import { RegionChooser, hasRegionSection } from './RegionChooser';
+import { useHintOnce } from './OnboardingTip';
 
 export interface AttrValue {
   category: ExerciseCategory;
@@ -63,6 +64,7 @@ export type AttrRow = 'category' | RowKey;
 export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, variant, testId, rows, flat }) => {
   const { getTagName, customTags, equipmentIds, attachmentIds, addTag, regionsOf } = useExercisePrefs();
   const [open, setOpen] = useState<RowKey | null>(null);
+  const hintNewInPlace = useHintOnce('newInPlace');
   /** 就地新建器材（新动作用的器材库里还没有时，不用先退出去建）：名字 + 默认阻力 */
   const [newEquip, setNewEquip] = useState<{ name: string; res: Resistance } | null>(null);
   /** 就地新建配件：只要名字 */
@@ -80,6 +82,7 @@ export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, var
     const id = addTag('equipment', newEquip.name, { resistance: newEquip.res });
     if (!id) return; // 重名：addTag 已 toast，表单留着改
     set({ equipment: id, resistance: undefined });
+    hintNewInPlace();
     setNewEquip(null);
     setOpen(null);
   };
@@ -88,6 +91,7 @@ export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, var
     const id = newAtt && addTag('attachment', newAtt);
     if (!id) return; // 重名：addTag 已 toast，表单留着改
     set({ attachment: id });
+    hintNewInPlace();
     setNewAtt(null);
     setOpen(null);
   };

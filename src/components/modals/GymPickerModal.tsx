@@ -820,7 +820,7 @@ function GymProfileForm({
       {(!first || more) && (
       <>
       <div className="gym-field">
-        <span className="text-label text-secondary">{isCn ? '这个馆有哪些片（点掉没有的）' : 'Plates this gym has (tap to remove)'}</span>
+        <span className="text-label text-secondary">{isCn ? '点亮这个馆有的片（划掉的没有）' : 'Light up the plates this gym has (crossed out = none)'}</span>
         <div className="gym-chips">
           {PLATE_SPECS[p.plateUnit].map(s => (
             <button

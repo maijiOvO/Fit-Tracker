@@ -69,6 +69,7 @@ import { isToday, localYmd, monthDay } from '../utils/dateUtils';
 import { planDateIso } from '../utils/planBench';
 import { isTypingTarget, nextKeyboardGuess } from '../utils/keyboardGuess';
 import { BodyPartPicker, isPartTitle, partTitleFor } from './BodyPartPicker';
+import { OnboardingTip, useTips, type TipId } from './OnboardingTip';
 import { useCardReorder } from '../hooks/useCardReorder';
 import { ReorderStrip, type StripRow } from './ReorderStrip';
 import { NAME_MAX, plural, unitText } from '../utils/format';
@@ -648,6 +649,20 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     },
   });
   const pressingLine = setReorder.pressingIdx === null ? undefined : lineRows[setReorder.pressingIdx];
+  // 新手指引（规则 10）：一屏只出一条，排在要说的那张卡上面（不盖组行）；馆的那条排在卡列表最上面
+  const { unseen: tipUnseen } = useTips();
+  const liveRun = !planMode && !editingWorkoutId;
+  const draggable = (e: Exercise) => e.sets.filter(st => !!st.ghost !== lineDone).length >= 2;
+  const tipCard = {
+    setNumber: liveRun ? exs.find(e => e.sets.some(st => st.ghost))?.id : undefined,
+    dragSet: !planMode ? exs.find(draggable)?.id : undefined,
+  };
+  const tipId: TipId | undefined =
+    liveRun && currentWorkout.gym && tipUnseen('gymIntro') ? 'gymIntro'
+    : tipCard.setNumber && tipUnseen('setNumber') ? 'setNumber'
+    : tipCard.dragSet && tipUnseen('dragSet') ? 'dragSet'
+    : undefined;
+  const tipExId = tipId === 'gymIntro' ? undefined : tipId ? tipCard[tipId as 'setNumber' | 'dragSet'] : undefined;
   const setDragRest = setReorder.handleProps(0);
   const setDragFor = (ex: Exercise) => ({
     onPointerDown: (e: React.PointerEvent) => {
@@ -1024,6 +1039,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
 
       {/* 动作卡列表；底部为常驻添加栏（操作条露出时再高一截）预留空间 */}
       <div className={`space-y-6 ${stripRow ? 'pb-48' : 'pb-32'}`}>
+        {tipId === 'gymIntro' && <OnboardingTip id="gymIntro" />}
         {cards.map((card, ci) => {
           // 有热身卡时两个区各带一行小标题；卡号各从 1 数
           const zone = warmN > 0 && (ci === 0 || ci === warmN) ? (ci < warmN ? (isCn ? '热身' : 'Warm-up') : isCn ? '正式组' : 'Working sets') : null;
@@ -1070,6 +1086,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                 className={`relative rounded-card bg-base scroll-mt-28${rowReorder.draggingIdx === rowIdx ? ' reorder-lifted' : ''}`}
                 {...setDragFor(ex)}
               >
+                {tipId && tipExId === ex.id && <OnboardingTip id={tipId} className="mb-2" />}
                 <ExerciseCard
                   exercise={ex}
                   exIdx={exIdx}

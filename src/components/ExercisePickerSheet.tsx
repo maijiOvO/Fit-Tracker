@@ -47,6 +47,7 @@ import { LongPressAffordance } from './LongPressAffordance';
 import { ExerciseActionPanel } from './ExerciseActionPanel';
 import { EditPartsPanel } from './EditPartsPanel';
 import { VariantModal } from './modals/VariantModal';
+import { OnboardingTip } from './OnboardingTip';
 import { useBackClose } from '../hooks/useBackClose';
 import { NAME_MAX } from '../utils/format';
 import { useScrollLock } from '../hooks/useScrollLock';
@@ -821,6 +822,11 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     const nq = normalizeSearch(q);
     return pickOne.loose.filter(l => !nq || normalizeSearch(l.name).includes(nq)).sort((a, b) => b.lastTs - a.lastTs);
   }, [pickOne, axis, equips, q]);
+  // 从「动作库与标签」进来（整理态）落在「全部」：新装时三组待整理都是空的，像动作库是空的。落到第一个部位
+  const emptyArrange = arranging && !axis && !q && visible.length === 0;
+  useEffect(() => {
+    if (emptyArrange && libraryOnly) setAxis({ kind: 'part', v: axisChips[0].v });
+  }, [emptyArrange, libraryOnly]);
   const showRail = !q && (arranging || visible.length > 1);
   const totalCount = visible.reduce((n, g) => n + g.items.length, 0) + loose.length;
 
@@ -1551,6 +1557,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           </button>}
         </div>
         {/* 整理态：部位 / 器材的增改删入口常驻在搜索行下面。原来在竖栏最底下，部位多了要滚到底，搜索框有字时竖栏一藏就没了 */}
+        {arranging && <OnboardingTip id="arrangeIntro" className="mx-4 mb-2.5 flex-shrink-0" />}
         {arranging && (
           <div className="flex gap-2 px-4 pb-2.5 flex-shrink-0">
             <button

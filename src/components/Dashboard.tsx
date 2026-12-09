@@ -32,6 +32,7 @@ import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { DASHBOARD_VIEW_KEY } from '../utils/timelineFocus';
 import { useLocalDataHealth } from '../hooks/useLocalDataHealth';
 import { LocalLossCard, LocalReadErrorCard } from './data/LocalDataCards';
+import { OnboardingTip, useTips } from './OnboardingTip';
 
 const WeightTrendChart = lazy(() => import('./LazyCharts').then(m => ({ default: m.WeightTrendChart })));
 
@@ -174,6 +175,10 @@ const Dashboard: React.FC<DashboardProps> = ({
     };
   }, [weightEntries, unit]);
 
+  // 新手指引：体重卡上一条；练过一场以后再提醒「按住 ＋」。一屏一条
+  const { unseen: tipUnseen } = useTips();
+  const homeTip = tipUnseen('weightCard') ? 'weightCard' : workouts.length > 0 && tipUnseen('plusHold') ? 'plusHold' : null;
+
   // 本机数据读不出：数据还在库里，不能显示成全新用户的空状态（上架审查 C14）
   if (health.readFailing || hydration === 'error') {
     return (
@@ -297,6 +302,7 @@ const Dashboard: React.FC<DashboardProps> = ({
         </button>
       ))}
 
+      {homeTip && <OnboardingTip id={homeTip} />}
       {/* 体重：单行摘要，点击展开趋势 */}
       <div className="ui-card px-4 py-3">
         <div

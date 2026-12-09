@@ -61,6 +61,17 @@ export const FirstRunNotice: React.FC = () => {
               {isCn ? '以前用过 fitlog？从备份恢复' : 'Used fitlog before? Restore from backup'}
             </button>
           )}
+          {/* 从 Strong / Hevy 换过来的人第一眼要看到导入的入口（审查 N-04），不然以为不支持 */}
+          <button
+            onClick={() => {
+              dismiss();
+              openDataFlow('import-csv');
+            }}
+            className="w-full py-2 text-secondary text-small"
+            data-testid="first-run-import"
+          >
+            {isCn ? '从 Strong / Hevy 换过来？导入记录' : 'Coming from Strong or Hevy? Import your workouts'}
+          </button>
         </div>
       }
     >

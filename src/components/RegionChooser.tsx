@@ -16,6 +16,7 @@ import { BODY_PARTS, BODY_REGIONS } from '../constants/exercises';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { movePrimary, toggleRegion } from '../utils/exerciseAttrs';
 import { ChevronRight, PlusCircle } from 'lucide-react';
+import { useHintOnce } from './OnboardingTip';
 
 interface RegionChooserProps {
   part: string;
@@ -59,10 +60,12 @@ export const RegionChooser: React.FC<RegionChooserProps> = ({ part, category, va
   const mineCount = current.filter(id => own.includes(id)).length;
   const othersOpen = showOthers ?? current.some(id => !own.includes(id));
 
+  const hintNewInPlace = useHintOnce('newInPlace');
   const commit = () => {
     const id = addRegionTag(part, draft);
     if (!id) return; // 重名：addRegionTag 已 toast，输入框留着改
     onChange(current.includes(id) ? current : toggleRegion(current, id, [...own, id]));
+    hintNewInPlace();
     setAdding(false);
     setDraft('');
   };

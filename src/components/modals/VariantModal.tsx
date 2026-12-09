@@ -26,6 +26,7 @@ import { Modal } from '../Modal';
 import { NAME_MAX } from '../../utils/format';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useUiOverlay } from '../../contexts/UiOverlayContext';
+import { useHintOnce } from '../OnboardingTip';
 
 interface VariantModalProps {
   open: boolean;
@@ -111,8 +112,11 @@ export const VariantModal: React.FC<VariantModalProps> = ({
     onSelect(id, name);
     onClose();
   };
-  const created = (id: string | null, name: string) => {
+  const hintNewInPlace = useHintOnce('newInPlace');
+  /** newGear：这一下顺手建了器材 / 配件（改名、删除要去整理里，说一次） */
+  const created = (id: string | null, name: string, newGear = false) => {
     if (!id) return; // 重名：已 toast，留着改
+    if (newGear) hintNewInPlace();
     setDraft('');
     if (!manage) pick(id, name);
   };
@@ -386,7 +390,7 @@ export const VariantModal: React.FC<VariantModalProps> = ({
             {draft.trim() && !attNamed(draft.trim()) && !gearNamed(draft.trim()) && (
               <button
                 type="button"
-                onClick={() => created(addVariantByAttachment(exerciseName, draft), draft.trim())}
+                onClick={() => created(addVariantByAttachment(exerciseName, draft), draft.trim(), true)}
                 className="min-h-[36px] px-3 rounded-control text-xs font-bold text-accent border border-dashed border-accent/40 active:bg-accent/10"
                 data-testid="variant-attachment-new"
               >
@@ -412,7 +416,7 @@ export const VariantModal: React.FC<VariantModalProps> = ({
           {!takesAttachment && draft.trim() && !gearNamed(draft.trim()) && !attNamed(draft.trim()) && (
             <button
               type="button"
-              onClick={() => created(addVariantByNewEquipment(exerciseName, draft), draft.trim())}
+              onClick={() => created(addVariantByNewEquipment(exerciseName, draft), draft.trim(), true)}
               className="min-h-[36px] px-3 rounded-control text-xs font-bold text-accent border border-dashed border-accent/40 active:bg-accent/10"
               data-testid="variant-gear-new"
             >

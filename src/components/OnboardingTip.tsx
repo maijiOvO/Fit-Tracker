@@ -9,6 +9,7 @@ import React, { useCallback } from 'react';
 import { keyedPatch } from '../../services/appPrefs';
 import { Language } from '../../types';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
+import { useUiOverlay } from '../contexts/UiOverlayContext';
 
 export const TIPS = {
   /** A-11：做完一组没有单独的键，点组号就是 */
@@ -24,6 +25,8 @@ export const TIPS = {
     cn: '馆记着这里有哪些片和器械，± 一档加多少、取整都按它来。步长不对就到「我的 → 首选项 → 馆」里点亮缺的片（比如 1.25）。',
     en: 'A gym remembers its plates and machines; ± steps and rounding follow it. If the step is off, light up the missing plates (like 1.25) in Profile → Preferences → Gyms.',
   },
+  /** F-12：就地新建器材 / 配件 / 细分之后（toast 一次，不进行流） */
+  newInPlace: { cn: '改名、删除在：添加动作 → 整理 → 编辑器材 / 编辑部位。', en: 'Rename or delete it under Add exercise → Arrange → Edit gear / Edit parts.' },
   /** E-09：第一次进整理 */
   arrangeIntro: { cn: '改名、删除、并入、做法都在这里。', en: 'Rename, delete, merge and variants all live here.' },
 } as const;
@@ -36,6 +39,18 @@ export function useTips() {
   const unseen = useCallback((id: TipId) => !appPrefs.seenTips[id], [appPrefs.seenTips]);
   const mark = useCallback((id: TipId) => changeAppPrefs(keyedPatch('seenTips', id, Date.now())), [changeAppPrefs]);
   return { unseen, mark };
+}
+
+/** 在动作发生之后说一次（toast），不占行流：返回的函数每次调用，没看过才说，说完记下 */
+export function useHintOnce(id: TipId): () => void {
+  const { lang } = useUserSettingsContext();
+  const { toast } = useUiOverlay();
+  const { unseen, mark } = useTips();
+  return useCallback(() => {
+    if (!unseen(id)) return;
+    mark(id);
+    toast(lang === Language.CN ? TIPS[id].cn : TIPS[id].en, 'info');
+  }, [id, lang, mark, toast, unseen]);
 }
 
 /** 一条气泡：看过了就什么都不画。class 只管外边距（位置由调用处定） */

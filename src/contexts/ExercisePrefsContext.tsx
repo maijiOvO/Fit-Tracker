@@ -1945,8 +1945,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       if (Object.keys(machine).length) changeAppPrefs(machine);
       toast(
         cn
-          ? `「${plan.srcName}」已并入「${plan.tgtName}」，成为做法「${plan.variantName}」`
-          : `"${plan.srcName}" merged into "${plan.tgtName}" as variant "${plan.variantName}"`,
+          ? `「${plan.srcName}」已并入「${plan.tgtName}」，成为做法「${plan.variantName}」。之后可在「${plan.tgtName}」的做法里拆回`
+          : `"${plan.srcName}" merged into "${plan.tgtName}" as variant "${plan.variantName}". You can split it back under the variants of "${plan.tgtName}"`,
         'info',
       );
       return true;
