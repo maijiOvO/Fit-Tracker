@@ -1,8 +1,11 @@
 /**
  * 一场训练的落盘，连同它带动的计划状态：结束 / 自动收尾置完成，删掉退回计划中，并进别的场改指过去。
+ * 训练行和计划行一个事务：分两笔的话中间崩溃，计划永远停在「计划中」（或指着一场不存在的训练）。
  */
 import type { ScheduledWorkout, WorkoutSession } from '../types';
 import { db } from './db';
+import type { RowOp } from './undoJournal';
+import { activeOp } from './workbenchPersist';
 
 /** 这里写过计划表：ScheduleContext 据此重读 */
 export const PLANS_WRITTEN_EVENT = 'fitlog:plans-written';
@@ -29,31 +32,29 @@ async function linkedPlans(workoutId: string, relinkTo?: string): Promise<Schedu
     .map(p => (relinkTo ? { ...p, linkedWorkoutId: relinkTo, updatedAt } : { ...p, status: 'planned' as const, linkedWorkoutId: undefined, updatedAt }));
 }
 
-async function writePlans(plans: ScheduledWorkout[]): Promise<void> {
-  if (!plans.length) return;
-  for (const p of plans) await db.save('scheduledWorkouts', p);
-  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(PLANS_WRITTEN_EVENT));
+const sessionOp = (w: WorkoutSession): RowOp => ({ store: 'workouts', id: w.id, row: w as WorkoutSession & Record<string, unknown> });
+
+async function commitWithPlans(ops: RowOp[], plans: ScheduledWorkout[]): Promise<void> {
+  await db.commit([...ops, ...plans.map(p => ({ store: 'scheduledWorkouts', id: p.id, row: p as ScheduledWorkout & Record<string, unknown> }))]);
+  if (plans.length && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(PLANS_WRITTEN_EVENT));
 }
 
 /** 写一场结束了的训练 */
 export async function writeFinished(w: WorkoutSession, bySystem: boolean): Promise<void> {
-  const plans = await donePlans(w, bySystem);
-  await db.save('workouts', w);
-  await writePlans(plans);
+  await commitWithPlans([sessionOp(w)], await donePlans(w, bySystem));
 }
 
 export async function removeSession(workoutId: string): Promise<void> {
-  const plans = await linkedPlans(workoutId);
-  await db.delete('workouts', workoutId);
-  await writePlans(plans);
+  await commitWithPlans([{ store: 'workouts', id: workoutId, row: undefined }], await linkedPlans(workoutId));
 }
 
-/** 合并后那场写入、被并那场删掉（连墓碑）是一个事务：分两笔的话中途被杀两场并存、同一批组记两遍 */
-export async function writeAbsorbed(merged: WorkoutSession, goneId: string): Promise<void> {
-  const plans = await linkedPlans(goneId, merged.id);
-  await db.commit([
-    { store: 'workouts', id: merged.id, row: merged as WorkoutSession & Record<string, unknown> },
-    { store: 'workouts', id: goneId, row: undefined },
-  ]);
-  await writePlans(plans);
+/**
+ * 合并后那场写入、被并那场删掉（连墓碑）是一个事务：分两笔的话中途被杀两场并存、同一批组记两遍。
+ * onBench：合并后那场接着在工作台上练。
+ */
+export async function writeAbsorbed(merged: WorkoutSession, goneId: string, onBench: boolean): Promise<void> {
+  await commitWithPlans(
+    [sessionOp(merged), { store: 'workouts', id: goneId, row: undefined }, ...(onBench ? [activeOp(merged.id)] : [])],
+    await linkedPlans(goneId, merged.id),
+  );
 }

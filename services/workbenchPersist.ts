@@ -2,31 +2,35 @@ import type { WorkoutSession } from '../types';
 import { editKey } from '../src/utils/workbench';
 import { db } from './db';
 import { storage } from './appStorage';
+import type { RowOp } from './undoJournal';
 
-/** 工作台上那一场的 id（每次自动落盘时记下）：接回进行中的训练只认它，或者真是刚开的（见 findInProgress） */
+/*
+ * 工作台上那一场的 id：接回进行中的训练只认它，或者真是刚开的（见 findInProgress）。
+ * 记在 backups 表、和那场的行同一个事务：localStorage 晚落盘，开练几秒内被杀重开就接不回。
+ */
+const ACTIVE_ROW_ID = 'active-workout';
+/** 旧版本只记在 localStorage，库里还没有那一行时读它 */
 const ACTIVE_WORKOUT_KEY = 'fitlog_active_workout';
 
 export async function readActiveId(): Promise<string | null> {
-  return storage.getItem(ACTIVE_WORKOUT_KEY);
+  const row = await db.get<{ workoutId?: unknown }>('backups', ACTIVE_ROW_ID);
+  return typeof row?.workoutId === 'string' ? row.workoutId : storage.getItem(ACTIVE_WORKOUT_KEY);
 }
 
-export function markActive(id: string): void {
-  if (storage.getItem(ACTIVE_WORKOUT_KEY) !== id) storage.setItem(ACTIVE_WORKOUT_KEY, id);
-}
+/** 「工作台是这一场」的那一行写入，和它的训练行放进同一次 db.commit */
+export const activeOp = (workoutId: string): RowOp => ({ store: 'backups', id: ACTIVE_ROW_ID, row: { id: ACTIVE_ROW_ID, workoutId } });
 
 /** 工作台这场落盘 */
 export function writeBench(w: WorkoutSession): Promise<void> {
-  markActive(w.id);
-  return db.save('workouts', w);
+  return db.commit([{ store: 'workouts', id: w.id, row: w as WorkoutSession & Record<string, unknown> }, activeOp(w.id)]);
 }
 
 /** 摘掉「工作台上那一场」的记号（整份改写前）。返回放回去用的函数 */
 export async function dropActiveId(): Promise<() => Promise<void>> {
   const id = await readActiveId();
   storage.removeItem(ACTIVE_WORKOUT_KEY);
-  return async () => {
-    if (id) markActive(id);
-  };
+  await db.delete('backups', ACTIVE_ROW_ID);
+  return () => (id ? db.commit([activeOp(id)]) : Promise.resolve());
 }
 
 /** 「进行中」能接回来的时限：超过这么久没动过的未结束训练不再接回，按入册口径收尾（见 staleRows） */

@@ -230,7 +230,9 @@ const R = await bundle(
     "export { undoJournal } from './services/undoJournal.ts';",
     "export * as T from './services/fitlogTombstones.ts';",
     "export * as FB from './services/fitlogBackup.ts';",
-    "export { writeAbsorbed } from './services/sessionWrite.ts';",
+    "export { writeAbsorbed, writeFinished, removeSession } from './services/sessionWrite.ts';",
+    "export * as WP from './services/workbenchPersist.ts';",
+    "export { storage } from './services/appStorage.ts';",
     "export { deleteMetric } from './services/metricDelete.ts';",
     "export { collectLocalSnapshot, mergeLocalWithRemote } from './services/fitlogRemote.ts';",
   ].join('\n'),
@@ -2137,11 +2139,72 @@ await t('并入 / 吸收：合并后那行和被并那行的删除是一个事�
   for (const w of SEED) await R.db.save('workouts', w);
   const merged = { ...SEED[0], exercises: [...SEED[0].exercises, ...SEED[1].exercises] };
   idb.ctl.failDelete = 'seed_b';
-  await assert.rejects(R.writeAbsorbed(merged, 'seed_b'));
+  await assert.rejects(R.writeAbsorbed(merged, 'seed_b', false));
   const rows = await R.db.getAll('workouts');
   assert.equal(rows.find(w => w.id === 'seed_a').exercises.length, 1, '合并后那行先写进去了');
   assert.ok(rows.some(w => w.id === 'seed_b'));
   assert.deepEqual(tombs(), []);
+});
+
+// ── 工作台指针、计划状态和训练行同一个事务（B16：K-19 / K-11） ──────────────────────
+const openSession = (id, extra = {}) => ({
+  id, userId: 'u_solo', date: iso(0), startTime: iso(0), updatedAt: new Date().toISOString(),
+  exercises: [{ id: `${id}_ex`, name: '杠铃深蹲', sets: [{ id: `${id}_s`, weight: 60, reps: 5 }] }], ...extra,
+});
+const inProgress = async () => R.WP.findInProgress(await R.db.getAll('workouts'), await R.WP.readActiveId())?.id ?? null;
+
+await t('工作台指针：开练写第一组后 localStorage 没落盘就被杀 → 重开照样接回这场（K-19）', async () => {
+  await R.WP.writeBench(openSession('prev', { finishedAt: iso(0), status: 'completed' }));
+  const onDisk = disk(); // 盘上记的还是上一场
+  await R.WP.writeBench(openSession('now'));
+  killTo(onDisk);
+  assert.equal(await inProgress(), 'now');
+});
+
+await t('工作台指针：旧版本只记在 localStorage 的照样认；整份改写摘掉后失败能放回', async () => {
+  await R.db.save('workouts', openSession('old'));
+  await R.db.save('workouts', openSession('other'));
+  R.storage.setItem('fitlog_active_workout', 'old');
+  assert.equal(await R.WP.readActiveId(), 'old');
+  await R.WP.writeBench(openSession('now'));
+  const restore = await R.WP.dropActiveId();
+  assert.equal(await R.WP.readActiveId(), null);
+  await restore();
+  assert.equal(await R.WP.readActiveId(), 'now');
+});
+
+const PLAN = { id: 'plan1', date: '2026-12-01', status: 'planned', title: '腿', exercises: [], createdAt: iso(1), updatedAt: iso(1) };
+const planNow = async () => (await R.db.getAll('scheduledWorkouts'))[0];
+
+await t('结束带计划的训练：训练和计划是一个事务，计划写不进去时两边都没变（K-11）', async () => {
+  await R.db.save('scheduledWorkouts', PLAN);
+  await R.db.save('workouts', openSession('w1', { fromSchedule: { scheduleId: 'plan1' } }));
+  const done = openSession('w1', { fromSchedule: { scheduleId: 'plan1' }, finishedAt: iso(0), status: 'completed' });
+  idb.ctl.failPut = 'plan1';
+  await assert.rejects(R.writeFinished(done, false));
+  assert.equal((await R.db.getAll('workouts'))[0].finishedAt, undefined, '训练先记成结束了');
+  idb.ctl.failPut = null;
+  await R.writeFinished(done, false);
+  assert.deepEqual([(await planNow()).status, (await planNow()).linkedWorkoutId], ['completed', 'w1']);
+  // 自动收尾不改指已经完成的计划；手动结束按最新的这场记
+  await R.writeFinished({ ...done, id: 'w2' }, true);
+  assert.equal((await planNow()).linkedWorkoutId, 'w1');
+});
+
+await t('删掉完成过计划的训练：删除和计划退回是一个事务；撤销两边一起回来（K-11）', async () => {
+  await R.db.save('scheduledWorkouts', { ...PLAN, status: 'completed', linkedWorkoutId: 'w1' });
+  await R.db.save('workouts', openSession('w1', { finishedAt: iso(0), status: 'completed' }));
+  idb.ctl.failPut = 'plan1';
+  await assert.rejects(R.removeSession('w1'));
+  assert.equal((await R.db.getAll('workouts')).length, 1, '训练先删掉了');
+  assert.deepEqual(tombs(), []);
+  idb.ctl.failPut = null;
+  R.undoJournal.beginStep('删训练');
+  await R.removeSession('w1');
+  R.undoJournal.beginStep('');
+  assert.deepEqual([(await planNow()).status, (await planNow()).linkedWorkoutId], ['planned', undefined]);
+  await R.undoJournal.undo();
+  assert.deepEqual([(await planNow()).status, (await R.db.getAll('workouts')).length, tombs()], ['completed', 1, []]);
 });
 
 console.log(`\ndata-check: ${n} passed`);

@@ -12,6 +12,7 @@ import { plural } from '../utils/format';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { db } from '../../services/db';
 import { removeSession, writeAbsorbed } from '../../services/sessionWrite';
+import { writeBench } from '../../services/workbenchPersist';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { useScheduleContext } from '../contexts/ScheduleContext';
@@ -731,7 +732,7 @@ export function useWorkoutMutations({
       if (!ok) return;
       try {
         // 先写库再换工作台：换上之后的自动落盘写的也是合并后的样子
-        await writeAbsorbed(plan.merged, workoutId);
+        await writeAbsorbed(plan.merged, workoutId, plan.live);
         if (plan.live) workoutCtx.replaceWorkbench(plan.merged);
         await refreshFromDb();
         scheduleDebouncedFitlogPush();
@@ -1321,8 +1322,8 @@ export function useWorkoutMutations({
       const resumed: WorkoutSession = absorbed || { ...rest, updatedAt: new Date().toISOString() };
       resumedWorkoutIdsRef.current.add(resumed.id);
       // 先写库再换工作台。被并那场内容没变，工作台这时不会再把它落盘写回来（createWorkbenchSaver）
-      if (live && absorbed) await writeAbsorbed(resumed, live.id);
-      else await db.save('workouts', resumed);
+      if (live && absorbed) await writeAbsorbed(resumed, live.id, true);
+      else await writeBench(resumed);
       workoutCtx.replaceWorkbench(resumed);
       await refreshFromDb();
       setEditingWorkoutId(null);

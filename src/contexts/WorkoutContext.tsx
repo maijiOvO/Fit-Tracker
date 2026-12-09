@@ -10,7 +10,7 @@ import { storage } from '../../services/appStorage';
 import { undoJournal } from '../../services/undoJournal';
 import { getDataEnv } from '../../services/appEnv';
 import { ENV_SWITCHED_EVENT } from '../../services/fitlogRemoteSync';
-import { createWorkbenchSaver, dropActiveId, EDIT_DRAFT_ID, findInProgress, isStale, lastChangeMs, markActive, readActiveId, staleRows, writeBench } from '../../services/workbenchPersist';
+import { createWorkbenchSaver, dropActiveId, EDIT_DRAFT_ID, findInProgress, isStale, lastChangeMs, readActiveId, staleRows, writeBench } from '../../services/workbenchPersist';
 import { removeSession, writeFinished } from '../../services/sessionWrite';
 import { markFinished } from '../../services/finishMarks';
 import { settledSession } from '../utils/workbench';
@@ -182,7 +182,6 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   const autoPersist = () => {
     const w = currentWorkoutRef.current;
     if (!shouldAutoPersist(w)) return;
-    markActive(w.id);
     saverRef.current!.save(w);
   };
 
@@ -246,7 +245,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   const settleOne = async (w: WorkoutSession, lastChange: number): Promise<WorkoutSession | null> => {
     const rec = settledSession(w, lastChange, { isCn: isCnRef.current });
     if (rec) await writeFinished(rec, true);
-    else await db.delete('workouts', w.id);
+    else await removeSession(w.id);
     return rec;
   };
 
@@ -434,7 +433,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
       result = await overwrite();
     } catch (err) {
       frozenRef.current = false;
-      await restore();
+      await restore().catch(() => {});
       throw err;
     }
     // 成功后不解冻：三个调用方紧接着都整页重载，重载前 pagehide 那次落盘也不该写

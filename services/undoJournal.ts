@@ -48,7 +48,6 @@ const JOURNALED_KEYS = new Set([
   'fitlog_avatar_data_url',
   'fitlog_current_user',
   'fitlog_app_prefs',
-  'fitlog_active_workout',
 ]);
 
 /** 撤销之后改成「现在」的时间戳：同步合并按它们判谁新，撤销回来的那份得赢 */
