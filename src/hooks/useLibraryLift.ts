@@ -2,6 +2,9 @@ import { useCallback } from 'react';
 import { DEFAULT_EXERCISES } from '../constants/exercises';
 import { useUserSettingsContext } from '../contexts';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
+import { mergeOverride } from '../utils/exerciseOverride';
+import { seedMetricsOf } from '../utils/metricDefaults';
+import { useDoneWorkouts } from './useLiftSummaries';
 
 /** 动作库里的一个动作（带做法），从定义看得出的那几样 */
 export interface LibraryLift {
@@ -9,7 +12,7 @@ export interface LibraryLift {
   label: string;
   /** 带正负的负荷（自重类） */
   signed: boolean;
-  /** 眼下的记录项 */
+  /** 记哪几项：记过或配置过的是眼下那组，否则是开练会种下的那组 */
   metrics: string[];
 }
 
@@ -18,8 +21,9 @@ export interface LibraryLift {
  * 库里没有（手填名、键认不出）返回 undefined。
  */
 export function useLibraryLift(): (key: string) => LibraryLift | undefined {
-  const { customExercises, findExerciseDef, resolveName, canonicalLiftId, liftKey, signedLoadOf, getActiveMetrics } = useExercisePrefs();
-  const { lang } = useUserSettingsContext();
+  const { customExercises, findExerciseDef, resolveName, canonicalLiftId, liftKey, signedLoadOf, getActiveMetrics, exerciseOverrides, exerciseMetricConfigs } = useExercisePrefs();
+  const { lang, appPrefs } = useUserSettingsContext();
+  const { workouts } = useDoneWorkouts();
   return useCallback(
     key => {
       const k = canonicalLiftId(key);
@@ -30,8 +34,10 @@ export function useLibraryLift(): (key: string) => LibraryLift | undefined {
       // 改过名的拿原名也找得到；找到的不是它自己＝已经并进别的动作，这个键不算数
       if (!raw || findExerciseDef(raw.name[lang] || raw.name.cn)?.id !== id) return undefined;
       const ex = { name: resolveName(raw.name[lang] || raw.name.cn), variantId: k.slice(i + 1) || undefined };
-      return { label: liftKey(ex), signed: signedLoadOf(ex), metrics: getActiveMetrics(ex.name) };
+      // 没记过、没配置过的按开练会种下的那组：平板支撑回落值是重量 × 次数，开练却只记时长
+      const seed = seedMetricsOf(mergeOverride(raw, exerciseOverrides[id]), ex.name, workouts, resolveName, exerciseMetricConfigs, appPrefs.cardioMetrics);
+      return { label: liftKey(ex), signed: signedLoadOf(ex), metrics: seed ?? getActiveMetrics(ex.name) };
     },
-    [customExercises, findExerciseDef, resolveName, canonicalLiftId, liftKey, signedLoadOf, getActiveMetrics, lang],
+    [customExercises, findExerciseDef, resolveName, canonicalLiftId, liftKey, signedLoadOf, getActiveMetrics, exerciseOverrides, exerciseMetricConfigs, appPrefs.cardioMetrics, workouts, lang],
   );
 }

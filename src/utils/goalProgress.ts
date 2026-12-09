@@ -93,6 +93,8 @@ export interface GoalData {
   inLibrary: (key: string) => boolean;
   /** 绑的动作还没练过时它带不带正负 */
   signedUnlogged: (key: string) => boolean;
+  /** 绑的动作现在记哪几项：练过的传 lift，没练过的按开练会种下的那组 */
+  metricsOf: (key: string, lift?: LiftSummary) => string[];
   workouts: Pick<WorkoutSession, 'date' | 'exercises'>[];
   weightEntries: WeightEntry[];
   measurements: Measurement[];
@@ -113,6 +115,8 @@ export interface GoalView {
   missing?: true;
   /** 要重设：目标值是带正负的写法（≤ 0），绑的动作现在不分辅助 / 负重了 */
   resign?: true;
+  /** 力量：比的那一项这个动作不记、以前也没记过，这里是它记的几项（卡上写原因，不写「还没有记录」） */
+  only?: string[];
   /** 力量：卡上的数来自这个视图（分馆的器械是最近那个馆的），显示单位、带号从它取；绑的动作还没练过就没有 */
   lift?: LiftSummary;
   /** 分馆的器械且练过不止一个馆：这些数是哪个馆的 */
@@ -142,15 +146,17 @@ function seriesView(points: Point[], startTs: number, target: number): GoalView 
   return { current: sorted[sorted.length - 1].v, start, achievedAt: hit?.ts ?? null, done: !!hit };
 }
 
-function strengthView(g: Goal, { lifts, canonical, inLibrary, signedUnlogged }: GoalData): GoalView {
+function strengthView(g: Goal, { lifts, canonical, inLibrary, signedUnlogged, metricsOf }: GoalData): GoalView {
   const id = g.lift;
   if (!id) return MISSING;
   const whole = lifts.find(l => l.ids.includes(canonical(id)) || l.ids.includes(id));
   if (!whole && !inLibrary(canonical(id))) return MISSING;
   // 不带正负时辅助的组按 0 算，拿它去比 −10 的目标会判成已达成
   if (g.targetValue <= 0 && !(whole ? whole.signed : signedUnlogged(canonical(id)))) return { ...NO_RECORD, resign: true };
-  if (!whole) return NO_RECORD;
   const metric = g.metric ?? 'weight';
+  const records = metricsOf(canonical(id), whole);
+  const only = (metric === 'e1rm' ? ['weight', 'reps'] : [metric]).every(m => records.includes(m)) ? undefined : records;
+  if (!whole) return { ...NO_RECORD, only };
   const startTs = new Date(g.startDate).getTime();
   const view = latestGymView(whole);
   // 这个馆在建目标之前没练过（建完才换的馆）：起点取它之后最早的一场，不然起点是 0、进度一下跳到大半
@@ -159,6 +165,7 @@ function strengthView(g: Goal, { lifts, canonical, inLibrary, signedUnlogged }: 
   const hit = whole.sessions.find(s => s.ts > startTs && (sessionMetric(s, metric) ?? -Infinity) >= g.targetValue - EPS);
   return {
     current: view.best[metric]?.value ?? null,
+    only: view.best[metric] ? undefined : only,
     start,
     achievedAt: hit?.ts ?? null,
     done: !!hit,

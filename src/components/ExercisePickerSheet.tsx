@@ -411,10 +411,11 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   const { searching, results: found, blocked: foundBlocked, activeEquips: equips, equipCounts, axisAvailable, equipIds, customPartIds, merged, byId, deleted, noPart } =
     useExercisePickerData({ query, axis, equips: arranging ? NO_EQUIPS : pickedEquips });
   // 只选一个：选不了的（allow 说了算）和只用来热身的不列
-  const { results, blocked } = useMemo(() => {
-    if (!pickOne) return { results: found, blocked: foundBlocked };
+  // barred＝搜得到、但定不了目标的第一个（搜空时说明原因）
+  const { results, blocked, barred } = useMemo(() => {
+    if (!pickOne) return { results: found, blocked: foundBlocked, barred: undefined };
     const ok = (r: { ex: ExerciseDefinition }) => pickOne.allow(r.ex) && !isWarmOnly(r.ex);
-    return { results: found.filter(ok), blocked: foundBlocked.filter(ok) };
+    return { results: found.filter(ok), blocked: foundBlocked.filter(ok), barred: [...found, ...foundBlocked].find(r => !pickOne.allow(r.ex))?.ex };
   }, [found, foundBlocked, pickOne]);
 
   // 行的小灰字「上次 宽握 80 kg×5 · 3 天前」：点这一行铺的底稿是哪一场，就写哪一场（rowLastSession）
@@ -1658,7 +1659,11 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             {totalCount === 0 && (!arranging || q) && !(q && blocked.length > 0) && (
               <div className="text-center pt-9 pb-2 text-small font-semibold text-secondary">
                 <Search size={32} className="mx-auto mb-2.5 text-tertiary" strokeWidth={1.5} />
-                {q ? (isCn ? '没有匹配的动作' : 'No matching exercises') : isCn ? '当前筛选下没有动作' : 'No exercises match the filters'}
+                {q && barred
+                  ? isCn
+                    ? `「${barred.name[lang]}」是有氧 / 只计时的动作，暂时不能定目标`
+                    : `"${barred.name[lang]}" is cardio or timed only, so it can't have a goal yet`
+                  : q ? (isCn ? '没有匹配的动作' : 'No matching exercises') : isCn ? '当前筛选下没有动作' : 'No exercises match the filters'}
               </div>
             )}
 

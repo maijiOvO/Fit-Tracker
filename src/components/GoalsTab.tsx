@@ -10,7 +10,8 @@ import { useLibraryLift } from '../hooks/useLibraryLift';
 import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 import { useToday } from '../hooks/useToday';
 import { goalMetricsFor, goalMetricsForUnlogged, goalProgress, goalView, liftKeyForPick, orderGoals, progressBase, type GoalView } from '../utils/goalProgress';
-import { formatLoad, gymLabel, shortDate, toDisplay, trimNum } from '../utils/liftDisplay';
+import type { LiftSummary } from '../utils/liftHistory';
+import { formatLoad, gymLabel, metricLabel, shortDate, toDisplay, trimNum } from '../utils/liftDisplay';
 import { LongPressAffordance } from './LongPressAffordance';
 import { GoalFormModal, goalMetricLabel, goalTypeLabel } from './modals/GoalFormModal';
 import { ReorderStrip } from './ReorderStrip';
@@ -30,7 +31,7 @@ export function GoalsTab({ lang }: { lang: Language }) {
   const { unit, weightEntries, measurements, appPrefs, changeAppPrefs } = useUserSettingsContext();
   const { workouts } = useDoneWorkouts();
   const lifts = useLiftSummaries(workouts);
-  const { canonicalLiftId, getActiveMetrics, signedLoadOf, resolveName } = useExercisePrefs();
+  const { canonicalLiftId, getActiveMetrics, resolveName } = useExercisePrefs();
   const libraryLiftOf = useLibraryLift();
   // 跨过零点（周一那次尤其）重算「本周练了几场」
   const today = useToday();
@@ -50,24 +51,24 @@ export function GoalsTab({ lang }: { lang: Language }) {
     () => ({
       title: String(translations.goalPickLiftTitle[lang]),
       current: picker.current,
-      // 能比重量或次数的才定得了力量目标（有氧、只计时的不列）
+      // 能比重量或次数的才定得了力量目标（有氧、只计时的不列）；按开练种下的记录项判（useLibraryLift）
       allow: (ex: ExerciseDefinition) => {
-        const name = resolveName(ex.name[lang]);
-        return goalMetricsForUnlogged(getActiveMetrics(name), signedLoadOf(name)).length > 0;
+        const metrics = libraryLiftOf(`${ex.id}|`)?.metrics ?? getActiveMetrics(resolveName(ex.name[lang]));
+        return goalMetricsForUnlogged(metrics, false).length > 0;
       },
       loose: lifts
         .filter(l => l.stableId.startsWith('name:') && goalMetricsFor(l, getActiveMetrics(l.baseName)).length > 0)
         .map(l => ({ id: l.stableId, name: l.key, lastTs: l.lastTs })),
       onPickLoose: picked,
     }),
-    [lang, picker.current, lifts, getActiveMetrics, signedLoadOf, resolveName],
+    [lang, picker.current, lifts, getActiveMetrics, libraryLiftOf, resolveName],
   );
 
   const views = useMemo(() => {
-    const data = { lifts, workouts, weightEntries, measurements, canonical: canonicalLiftId, inLibrary: (k: string) => !!libraryLiftOf(k), signedUnlogged: (k: string) => !!libraryLiftOf(k)?.signed, now: new Date() };
+    const data = { lifts, workouts, weightEntries, measurements, canonical: canonicalLiftId, inLibrary: (k: string) => !!libraryLiftOf(k), signedUnlogged: (k: string) => !!libraryLiftOf(k)?.signed, metricsOf: (k: string, lift?: LiftSummary) => (lift ? getActiveMetrics(lift.baseName) : (libraryLiftOf(k)?.metrics ?? [])), now: new Date() };
     return new Map(goals.map(g => [g.id, goalView(g, data)]));
     // today：日期变了要重算
-  }, [goals, lifts, workouts, weightEntries, measurements, canonicalLiftId, libraryLiftOf, today]);
+  }, [goals, lifts, workouts, weightEntries, measurements, canonicalLiftId, libraryLiftOf, getActiveMetrics, today]);
   const { active, achieved } = orderGoals(goals, appPrefs.goalOrder, g => views.get(g.id)!.achievedAt);
 
   const reorder = useCardReorder({
@@ -152,8 +153,14 @@ export function GoalsTab({ lang }: { lang: Language }) {
           <p className="text-small text-secondary" data-testid="goal-sign-changed">
             {translations.goalSignChanged[lang]}
           </p>
+        ) : v.only ? (
+          <p className="text-small text-secondary" data-testid="goal-uncomparable">
+            {isCn
+              ? `这个动作只记${v.only.map(m => metricLabel(m, lang)).join('、')}，比不了${goalMetricLabel(g.metric ?? 'weight', lang)}`
+              : `This exercise only records ${v.only.map(m => metricLabel(m, lang)).join(', ')}, so “${goalMetricLabel(g.metric ?? 'weight', lang)}” can't be compared`}
+          </p>
         ) : (
-          v.current == null && <p className="text-small text-secondary">{translations.goalNoRecord[lang]}</p>
+          v.current == null && <p className="text-small text-secondary">{translations[g.type === 'weight' ? 'goalNoWeight' : 'goalNoRecord'][lang]}</p>
         )}
         <div className="flex items-center gap-2">
           <span className="flex-1 min-w-0 truncate font-mono text-label text-tertiary tabular-nums">{meta.join(' · ')}</span>

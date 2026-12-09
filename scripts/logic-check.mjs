@@ -1527,7 +1527,7 @@ const goalLift = (rows, over = {}) => {
   };
 };
 const goalOf = over => ({ id: 'g', userId: 'u', type: 'strength', title: 'x', targetValue: 100, unit: 'kg', startDate: ago(10), createdAt: ago(10), updatedAt: ago(10), lift: 'S|', metric: 'weight', ...over });
-const viewOf = (g, data = {}) => L.G.goalView(g, { lifts: [], workouts: [], weightEntries: [], measurements: [], canonical: k => k, inLibrary: () => false, signedUnlogged: () => false, now: new Date(NOW), ...data });
+const viewOf = (g, data = {}) => L.G.goalView(g, { lifts: [], workouts: [], weightEntries: [], measurements: [], canonical: k => k, inLibrary: () => false, signedUnlogged: () => false, metricsOf: () => ['weight', 'reps'], now: new Date(NOW), ...data });
 
 t('力量目标：最重一组 / 估算 1RM / 最多次数各取各的；起点是建目标那一刻之前的最好', () => {
   const lifts = [goalLift([[20, 80, 5], [5, 90, 3], [2, 85, 8]])];
@@ -3810,7 +3810,7 @@ t('整体并入：源动作早先并过的做法照样算一个（并回默认�
     const lifts = summariesOf(I, ws);
     assert.equal(lifts.length, 2);
     const goal = { id: 'g', type: 'strength', unit: 'kg', startDate: ago(30), targetValue: 78, lift: 'S|v_w', metric: 'weight' };
-    const view = L.G.goalView(goal, { lifts, workouts: [], weightEntries: [], measurements: [], canonical: I.canonical, inLibrary: () => false, now: new Date(NOW) });
+    const view = L.G.goalView(goal, { lifts, workouts: [], weightEntries: [], measurements: [], canonical: I.canonical, inLibrary: () => false, metricsOf: () => ['weight', 'reps'], now: new Date(NOW) });
     assert.deepEqual([view.current, view.done], [80, true]);
     assert.equal(I.canonical('S|v_s'), `${into}|${tail}`);
   };
@@ -3867,7 +3867,7 @@ t('旧稳定键规范化：并入源「S|」「S|v_a」、连环并入、手填�
   // 目标进度：绑「S|」= 那一组（源的标准）的最好成绩；绑一个已经不存在的键 → missing，不是 0
   const lifts = summariesOf(I, benchWs);
   const goal = lift => ({ id: 'g', type: 'strength', unit: 'kg', startDate: ago(30), targetValue: 120, lift, metric: 'weight' });
-  const data = { lifts, workouts: [], weightEntries: [], measurements: [], canonical: I.canonical, inLibrary: () => false, now: new Date(NOW) };
+  const data = { lifts, workouts: [], weightEntries: [], measurements: [], canonical: I.canonical, inLibrary: () => false, metricsOf: () => ['weight', 'reps'], now: new Date(NOW) };
   const hit = L.G.goalView(goal('S|'), data);
   assert.equal(hit.current, 100);
   assert.equal(hit.missing, undefined);
@@ -5594,6 +5594,21 @@ t('练过的馆：正在练的这场的馆也算；空工作台、已结束的�
   assert.deepEqual(L.GY.usedGyms(done, live({ exercises: [] })), ['乙']);
   assert.deepEqual(L.GY.usedGyms(done, live({ finishedAt: 'x' })), ['乙']);
   assert.deepEqual(L.GY.usedGyms(done, undefined), ['乙']);
+});
+
+t('力量目标比的那一项这个动作不记：报它只记什么，不当成「还没有记录」', () => {
+  // 防的错：M-03 平板支撑绑了次数目标、开练只记时长，卡上一直写「还没有记录」
+  const only = { metricsOf: () => ['duration'] };
+  const g = goalOf({ metric: 'reps', targetValue: 10, unit: 'reps' });
+  assert.deepEqual(viewOf(g, { inLibrary: () => true, ...only }).only, ['duration'], '没练过');
+  const timed = goalLift([[3, 0, 0]]);
+  timed.best = {};
+  assert.deepEqual(viewOf(g, { lifts: [timed], ...only }).only, ['duration'], '练过，只记了时长');
+  assert.equal(viewOf(g, { inLibrary: () => true }).only, undefined, '记次数的没练过就是没记录');
+  assert.deepEqual(viewOf(goalOf({ metric: 'e1rm' }), { inLibrary: () => true, metricsOf: () => ['weight'] }).only, ['weight'], '估算 1RM 要重量和次数都记');
+  const old = viewOf(g, { lifts: [goalLift([[3, 40, 8]])], ...only });
+  assert.equal(old.current, 8, '以前记过次数的照常显示');
+  assert.equal(old.only, undefined);
 });
 
 console.log(`\nlogic-check: ${n} passed`);
