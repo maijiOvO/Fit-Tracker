@@ -63,6 +63,7 @@ import { UnsavedCombosPanel } from './src/components/UnsavedCombosPanel';
 import { knownGym, planBenchId, planDraftKeyOf, planScheduleIdOf, type ComboDraft, type PlanEntry } from './src/utils/planBench';
 import { readPlanDraft } from './src/utils/planDrafts';
 import type { PlanKind } from './src/components/modals/GymPickerModal';
+import { Panel, panelBtn } from './src/components/ComboFrame';
 import { AppHeader } from './src/components/AppHeader';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { undoLabelOf, useUndoGestures } from './src/hooks/useUndoGestures';
@@ -329,6 +330,8 @@ const AppWithAuthShell: React.FC = () => {
     changeWorkoutDate,
     handleEditWorkout,
     handleNewWorkoutBack,
+    planLeaveAsk,
+    answerPlanLeave,
     handleDeleteWorkout,
     handleMergeIntoPrevious,
     handleCopyWorkoutToToday: prepareCopyToToday,
@@ -570,7 +573,7 @@ const AppWithAuthShell: React.FC = () => {
 
   /**
    * 安卓返回键（审查 B11）：先关最上面那一层（useBackClose 登记的弹窗 / 弹层 / 确认框）；
-   * 没有了：在训练页＝和页头「返回」同一下（进行中的训练原样留在工作台，编辑旧训练有改动先问）；
+   * 没有了：在训练页＝和页头「返回」同一下（进行中的训练原样留在工作台，排计划有改动先问留不留草稿）；
    * 在别的页＝回首页；已经在首页＝收到后台（不退出，进行中的训练不丢）。恢复 / 导入正在写数据时不理。
    */
   const backRef = useRef<() => void>(() => {});
@@ -818,6 +821,9 @@ const AppWithAuthShell: React.FC = () => {
   // 手动切单位 / 换馆：工作台上没做完的组按新单位 / 新馆的片子重新取整（同步回来的单位不走这里）
   const { switchUnit, switchGym } = useGymSwitch();
   switchGymRef.current = switchGym;
+
+  /** 排的是还没存过的一份：页底和返回框里写「丢弃」而不是「放弃修改」 */
+  const planNew = planMode && !!editingWorkoutId && planScheduleIdOf(planDraftKeyOf(editingWorkoutId)!) === null;
 
   /** 工作台换馆（顶栏选馆、改这个馆的档案 / 名字、并馆）：排计划时按计划行重铺，训练里重新取整 */
   const moveBenchGym = (w: WorkoutSession, gym: string | undefined, gyms?: Record<string, GymProfile>): WorkoutSession => {
@@ -1374,7 +1380,7 @@ const AppWithAuthShell: React.FC = () => {
             metricSlot={showMetricModal?.exIdx != null ? { exIdx: showMetricModal.exIdx, el: metricGymSlot } : null}
             onChangeDate={() => setShowWorkoutDatePicker(true)}
             onChangeGym={() => setShowGymPicker(true)}
-            planNew={planMode && !!editingWorkoutId && planScheduleIdOf(planDraftKeyOf(editingWorkoutId)!) === null}
+            planNew={planNew}
             onDiscardPlan={planMode ? discardPlanEditing : undefined}
             template={templateMode}
             onDeleteExerciseFromSession={exIdx => {
@@ -1460,6 +1466,22 @@ const AppWithAuthShell: React.FC = () => {
         )}
         </ErrorBoundary>
       </main>
+
+      {planMode && planLeaveAsk && (
+        <Panel
+          title={templateMode ? (isCn ? '这个组合还没保存' : 'This combo isn’t saved') : isCn ? '这份计划还没保存' : 'This plan isn’t saved'}
+          onClose={() => answerPlanLeave('stay')}
+          cancel={isCn ? '接着排' : 'Keep editing'}
+          testId="plan-leave-panel"
+        >
+          <button type="button" className={panelBtn} onClick={() => answerPlanLeave('keep')}>
+            {isCn ? '保留草稿' : 'Keep draft'}
+          </button>
+          <button type="button" className={panelBtn} onClick={() => answerPlanLeave('discard')}>
+            {planNew ? (isCn ? '丢弃' : 'Discard') : isCn ? '丢弃修改' : 'Discard changes'}
+          </button>
+        </Panel>
+      )}
 
       {comboDraft && (
         <SaveComboPanel

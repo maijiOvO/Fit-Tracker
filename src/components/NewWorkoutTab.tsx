@@ -527,13 +527,13 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   /**
    * 是否先问「今天练哪里」。四个条件缺一不可：
    *  - 还没有动作：一旦开始记就不该再打断
-   *  - 不是在编辑旧训练：那是在改历史，问部位没有意义
+   *  - 不是在编辑旧训练：那是在改历史，问部位没有意义（排计划照样问，动作组合不问——部位名当组合名会撞车）
    *  - 标题为空：从计划开始的训练已经带着名字（useWorkoutMutations.ts:381）
    *  - 本次训练还没选过：含选了「其他」的情况（那时标题仍为空）
    */
   const needsBodyPart =
     exerciseCount === 0 &&
-    !editingWorkoutId &&
+    (!editingWorkoutId || (planMode && !template)) &&
     !currentWorkout.title &&
     partChosenFor !== currentWorkout.id &&
     partPrechosenId !== currentWorkout.id;

@@ -21,6 +21,8 @@ export interface PlanDraft {
   notes: string;
   /** 草稿里选着的馆 */
   gym?: string;
+  /** 开头选的部位：添加动作弹层默认停的那一栏 */
+  focusPart?: string;
 }
 
 const isPlanDraft = (d: unknown): d is PlanDraft => {

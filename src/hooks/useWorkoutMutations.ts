@@ -112,6 +112,8 @@ export interface UseWorkoutMutationsResult {
 
   handleEditWorkout: (workoutId: string, focusExerciseId?: string) => void;
   handleNewWorkoutBack: () => Promise<void>;
+  planLeaveAsk: boolean;
+  answerPlanLeave: (answer: 'keep' | 'discard' | 'stay') => void;
   handleDeleteWorkout: (workoutId: string) => Promise<void>;
   /** §12.8 菜单项「并入上一场」：把这场的动作追加到紧邻的前一场，本场删除，可撤销 */
   handleMergeIntoPrevious: (workoutId: string) => Promise<void>;
@@ -329,7 +331,7 @@ export function useWorkoutMutations({
         writePlanDraft(
           planDraftKey,
           hasUnsavedChanges
-            ? { v: 3, rev: orig.rev ?? '', title: currentWorkout.title ?? '', date: localYmd(new Date(currentWorkout.date)), notes: currentWorkout.notes ?? '', exercises: currentWorkout.exercises ?? [], ...(currentWorkout.gym ? { gym: currentWorkout.gym } : {}) }
+            ? { v: 3, rev: orig.rev ?? '', title: currentWorkout.title ?? '', date: localYmd(new Date(currentWorkout.date)), notes: currentWorkout.notes ?? '', exercises: currentWorkout.exercises ?? [], ...(currentWorkout.gym ? { gym: currentWorkout.gym } : {}), ...(currentWorkout.focusPart ? { focusPart: currentWorkout.focusPart } : {}) }
             : null,
         );
       return;
@@ -654,6 +656,9 @@ export function useWorkoutMutations({
     [currentWorkout, editingWorkoutId, enterEditing, isCn, onEnterEditWorkout, toast, workoutCtx, workouts],
   );
 
+  /** 返回时正在问「保留草稿还是丢弃」 */
+  const [planLeaveAsk, setPlanLeaveAsk] = useState(false);
+
   const handleNewWorkoutBack = useCallback(async () => {
     // 进行中的训练按返回＝只离开页面，工作台原样留着（workbench-not-restored）：
     // 想翻一眼时间线 / PR 是常事，回来点「回到训练」接着练。不再问「确定要返回吗」。
@@ -663,9 +668,14 @@ export function useWorkoutMutations({
       void workoutCtx.refreshFromDb();
       return;
     }
-    // 编辑旧训练：草稿从没写过库，返回＝放弃，不问。排计划：草稿留在 planDrafts，下次打开这份计划接着排
+    // 排计划有没保存的改动：问保留草稿还是丢弃（2026-12-08 用户定，answerPlanLeave）
+    if (planDraftKey !== null && hasUnsavedChanges) {
+      setPlanLeaveAsk(true);
+      return;
+    }
+    // 编辑旧训练：草稿从没写过库，返回＝放弃，不问
     exitEditing();
-  }, [editingWorkoutId, exitEditing, getPreviousTab, setActiveTab, workoutCtx]);
+  }, [editingWorkoutId, exitEditing, getPreviousTab, hasUnsavedChanges, planDraftKey, setActiveTab, workoutCtx]);
 
   const handleDeleteWorkout = useCallback(
     async (workoutId: string) => {
@@ -1119,7 +1129,7 @@ export function useWorkoutMutations({
       const draftDay = schedule || from ? draft?.date : date;
       // 从模板排到某天：比较键仍是空的新计划（一进来就是「已修改」、能直接保存），工作台上是照模板铺的卡
       const start: WorkoutSession = draft
-        ? { ...base, gym: at.draftGym ?? at.gym, title: draft.title, date: day ? base.date : planDateIso(draftDay ?? draft.date), notes: draft.notes, exercises: draft.exercises }
+        ? { ...base, gym: at.draftGym ?? at.gym, ...(draft.focusPart ? { focusPart: draft.focusPart } : {}), title: draft.title, date: day ? base.date : planDateIso(draftDay ?? draft.date), notes: draft.notes, exercises: draft.exercises }
         : from
           ? { ...base, title: from.title ?? '', notes: from.notes ?? '', exercises: planCards(comboRows(from), at.gym, at.gyms, false) }
           : base;
@@ -1127,16 +1137,31 @@ export function useWorkoutMutations({
       if (!editingWorkoutId && hasDoneSets(currentWorkout)) {
         toast(isCn ? '进行中的训练已暂存，排完计划后接回' : 'Your workout in progress is saved; it comes back after planning', 'info');
       }
+      // 新建到一半的那份冒出来要说一声，别让人以为是这次点出来的
+      if (draft && !schedule && !from) {
+        const combo = planIsTemplate(key);
+        toast(isCn ? `接着上次没保存的${combo ? '组合' : '计划'}` : `Picking up your unsaved ${combo ? 'combo' : 'plan'}`, 'info');
+      }
       enterEditing(id, planBenchKey(base), start, undefined, rev);
     },
     [currentWorkout, editingWorkoutId, enterEditing, isCn, planCards, toast, workoutCtx],
   );
 
-  /** 放弃这次没保存的改动：草稿删掉，回计划页（返回键留着草稿，见 handleNewWorkoutBack） */
+  /** 放弃这次没保存的改动：草稿删掉，回计划页。页底那行和返回框里的「丢弃」都走这里 */
   const discardPlanEditing = useCallback(() => {
     if (planDraftKey !== null) writePlanDraft(planDraftKey, null);
     exitEditing();
   }, [exitEditing, planDraftKey]);
+
+  /** 返回框的三个答案：保留草稿（下次接着排）/ 丢弃 / 接着排（点遮罩、再按返回也是它） */
+  const answerPlanLeave = useCallback(
+    (answer: 'keep' | 'discard' | 'stay') => {
+      setPlanLeaveAsk(false);
+      if (answer === 'keep') exitEditing();
+      if (answer === 'discard') discardPlanEditing();
+    },
+    [discardPlanEditing, exitEditing],
+  );
 
   /** 按 id 找存着的那一份，计划和模板都算 */
   const planById = useCallback(
@@ -1643,6 +1668,8 @@ export function useWorkoutMutations({
     changeWorkoutDate,
     handleEditWorkout,
     handleNewWorkoutBack,
+    planLeaveAsk,
+    answerPlanLeave,
     handleDeleteWorkout,
     handleMergeIntoPrevious,
     handleCopyWorkoutToToday,

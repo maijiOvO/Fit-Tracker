@@ -1357,6 +1357,14 @@ const SEEDED = {
     await card(newName).waitFor({ timeout: 5_000 });
     await page.locator('[data-testid="picker-done"]').click();
     await card(BENCH).locator('.ledger-row').first().locator('[data-testid="ledger-field-weight"] input').fill('137');
+    // 有改动按返回要问：保留草稿再进来接着排。返回键和安卓返回走同一个函数，问不问、清不清草稿是 hook 接线，下层测不到
+    await page.getByLabel(/^返回$|^Back$/).first().click();
+    const leave = page.locator('[data-testid="plan-leave-panel"]');
+    await leave.waitFor({ state: 'visible', timeout: 3_000 });
+    await leave.getByRole('button', { name: /^保留草稿$|^Keep draft$/ }).click();
+    await editor.waitFor({ state: 'detached', timeout: 3_000 });
+    await page.locator('[data-testid="schedule-add-btn"]').click();
+    await editor.waitFor({ state: 'visible' });
     // 排到一半进程被杀（收不到 pagehide / visibilitychange）：重开后在练的那场还在首页「进行中」，
     // 再点「安排训练」接回没保存的草稿（名字、动作、改过的数）。草稿改动即存、换下来的那场不被草稿顶掉，跨工作台和计划两个模块，下层测不到
     await page.evaluate(() => (window.__simulateKill = true));
@@ -2130,6 +2138,8 @@ async function mainFlow(browser, escapedRemoteCalls) {
       // 排计划就是训练页的计划模式：标题、选动作弹层、保存键都是训练页那一套
       const editor = page.locator('[data-testid="plan-editor"]');
       await editor.waitFor({ state: 'visible' });
+      // 新建计划和开练一样先问部位；这里要自己起名，点「其他」
+      await page.locator('[data-testid="body-part-other"]').click({ timeout: 3_000 });
       await page.locator('[data-testid="workout-title-input"]').fill(title);
       await page.locator('[data-testid="schedule-date-input"]').fill(new Date().toLocaleDateString('en-CA'));
       await page.locator('[data-testid="open-picker-sheet"]').click();
