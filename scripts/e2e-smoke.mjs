@@ -1043,6 +1043,11 @@ const SEEDED = {
     const logged = ((await remoteSnap())?.weightLogs || []).filter(w => w.id !== 'seed_w1');
     if (logged.length !== 1 || Math.abs(logged[0].weight - 80) > 0.05) throw new Error(`176.4 lbs should reach the remote as one ~80 kg entry, got ${JSON.stringify(logged)}`);
 
+    // 点活跃度里有训练的格子：回首页并落到那一天的卡；空白格不是按钮
+    await page.locator('nav button', { hasText: /^我的$|^Profile$/ }).click();
+    await page.locator(`button[aria-label^="${torontoYmd(1)}"]`).click();
+    await page.locator(`[data-testid="timeline-session-${W_HEAT.id}"]`).waitFor({ state: 'visible', timeout: 5_000 });
+    if (await page.locator(`button[aria-label^="${torontoYmd(3)}"]`).count()) throw new Error('空白格不该是按钮');
     // 新上传：先清掉存的那份，好看出这次上传写了什么
     await page.locator('nav button', { hasText: /^我的$|^Profile$/ }).click();
     await page.evaluate(() => localStorage.removeItem(lsKey('fitlog_avatar_data_url')));

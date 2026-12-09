@@ -20,7 +20,9 @@ import { useLongPress } from '../hooks/useLongPress';
 import { LongPressAffordance } from './LongPressAffordance';
 import { plural } from '../utils/format';
 import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
-import { dateFormat, dayOfWeekIndex, monthDay } from '../utils/dateUtils';
+import { dateFormat, dayOfWeekIndex, localYmd, monthDay } from '../utils/dateUtils';
+import { hasWorkSets } from '../utils/workbench';
+import { clearTimelineDay, peekTimelineDay, timelineLimitFor } from '../utils/timelineFocus';
 import { appPrefsNow } from '../../services/appPrefs';
 import { realSets } from '../utils/prDetect';
 import { sessionDurationMin } from '../utils/sessionDuration';
@@ -313,7 +315,8 @@ const SessionCard: React.FC<SessionCardProps> = ({
   return (
     <div
       data-testid={`timeline-session-${w.id}`}
-      className={`ui-card-interactive relative px-3 py-2.5 transition-ui touch-pan-y ${
+      data-day={localYmd(new Date(w.date))}
+      className={`ui-card-interactive relative scroll-mt-24 px-3 py-2.5 transition-ui touch-pan-y ${
         isExpanded ? 'ring-2 ring-accent/60' : ''
       }${menuOpen ? ' z-30 shadow-overlay' : ''}`}
       {...pressHandlers}
@@ -617,7 +620,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   }, [workouts, granularity, lang, weekStart]);
 
   // 分段渲染：组头的场数 / 组数照旧按整组算，只是卡片先挂前 limit 场；哨兵进视口（提前 800px）就续一段
-  const [limit, setLimit] = useState(keptLimit);
+  const [limit, setLimit] = useState(() => {
+    const day = peekTimelineDay();
+    return Math.max(keptLimit, day ? timelineLimitFor(workouts.map(w => w.date), day) : 0);
+  });
   const hasMore = workouts.length > limit;
   const sentinelRef = useRef<HTMLDivElement>(null);
   // 用 layout effect：换页那次提交里就摘掉监听，新页面把滚动条夹短触发的 scroll 不会记到这里来
@@ -629,6 +635,22 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     window.addEventListener('scroll', keep, { passive: true });
     return () => window.removeEventListener('scroll', keep);
   }, [limit]);
+  // 从「我的」页点格子过来：展开到包含那天，卡挂上之后滚到那天第一张卡（一场都没有就放弃）
+  useEffect(() => {
+    const day = peekTimelineDay();
+    if (!day) return;
+    const need = timelineLimitFor(workouts.map(w => w.date), day);
+    if (need > limit) {
+      setLimit(need);
+      return;
+    }
+    clearTimelineDay();
+    if (!need) return;
+    // 不在清理里取消：开发模式的严格模式会把这个 effect 跑两遍，第一遍已经把「想看的那天」清了
+    requestAnimationFrame(() => {
+      document.querySelector(`[data-day="${day}"]`)?.scrollIntoView({ block: 'start' });
+    });
+  }, [workouts, limit]);
   useEffect(() => {
     const el = sentinelRef.current;
     if (!hasMore || !el) return;
@@ -760,7 +782,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               {/* 统计不许折行：被挤时让标题截断，不让「16 动作」拆成两行 */}
               <div className="flex-none whitespace-nowrap flex items-center gap-2.5 text-micro text-tertiary font-medium">
                 <span>
-                  {group.workouts.length} {isCN ? '场' : 'sess.'}
+                  {group.workouts.filter(hasWorkSets).length} {isCN ? '场' : 'sess.'}
                 </span>
                 <span className="text-divider">·</span>
                 <span>

@@ -29,13 +29,13 @@ import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 import { useScheduleContext } from '../contexts/ScheduleContext';
 import { dateFormat } from '../utils/dateUtils';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
+import { DASHBOARD_VIEW_KEY } from '../utils/timelineFocus';
 import { useLocalDataHealth } from '../hooks/useLocalDataHealth';
 import { LocalLossCard, LocalReadErrorCard } from './data/LocalDataCards';
 
 const WeightTrendChart = lazy(() => import('./LazyCharts').then(m => ({ default: m.WeightTrendChart })));
 
 type DashboardView = 'timeline' | 'pr';
-const VIEW_STORAGE_KEY = 'fitlog_dashboard_view';
 const GRANULARITY_STORAGE_KEY = 'fitlog_timeline_granularity';
 const WEIGHT_RANGE_STORAGE_KEY = 'fitlog_weight_chart_range';
 
@@ -89,7 +89,7 @@ const Dashboard: React.FC<DashboardProps> = ({
   const { hydration } = useWorkoutContext();
   const health = useLocalDataHealth();
   // 视图模式：默认按时间线
-  const [view, setView] = useState<DashboardView>(() => (storage.getItem(VIEW_STORAGE_KEY) === 'pr' ? 'pr' : 'timeline'));
+  const [view, setView] = useState<DashboardView>(() => (storage.getItem(DASHBOARD_VIEW_KEY) === 'pr' ? 'pr' : 'timeline'));
   // 「按动作」的逐场数据：列表、详情、趋势图共用一份口径（见 utils/liftHistory；「我的」页也用同一个钩子）。
   // 「按时间」视图里只有开着的动作详情要它：没开就不算
   const lifts = useLiftSummaries(workouts, view === 'pr' || (!!selectedPRProject && selectedPRProject !== '__WEIGHT__'));
@@ -152,7 +152,7 @@ const Dashboard: React.FC<DashboardProps> = ({
     return saved === 'day' || saved === 'week' || saved === 'month' || saved === 'year' ? saved : 'day';
   });
   useEffect(() => {
-    storage.setItem(VIEW_STORAGE_KEY, view);
+    storage.setItem(DASHBOARD_VIEW_KEY, view);
   }, [view]);
   useEffect(() => {
     storage.setItem(GRANULARITY_STORAGE_KEY, granularity);

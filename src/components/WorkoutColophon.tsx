@@ -24,8 +24,8 @@ import { useBackClose } from '../hooks/useBackClose';
 interface Props {
   open: boolean;
   lang: Language;
-  /** 期号：历史训练总数 + 1 */
-  issueNo: number;
+  /** 期号：之前的训练总数 + 1；这场只热身（不算一次训练）时没有 */
+  issueNo: number | null;
   title: string;
   dateISO: string;
   exerciseCount: number;
@@ -131,9 +131,11 @@ export const WorkoutColophon: React.FC<Props> = ({
       data-testid="workout-colophon"
     >
       {/* 刊头：期号 */}
-      <p className="anim-stagger font-mono text-label text-tertiary tabular-nums" style={{ ['--i' as string]: 0 }}>
-        Vol.{issueNo}
-      </p>
+      {issueNo !== null && (
+        <p className="anim-stagger font-mono text-label text-tertiary tabular-nums" style={{ ['--i' as string]: 0 }}>
+          Vol.{issueNo}
+        </p>
+      )}
 
       <h1
         className="anim-stagger font-display text-headline text-primary text-center mt-2 break-words"

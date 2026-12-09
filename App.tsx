@@ -130,6 +130,7 @@ import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { handleHardwareBack } from './src/hooks/useBackClose';
 import { plural } from './src/utils/format';
+import { wantTimelineDay } from './src/utils/timelineFocus';
 
 const NO_ADDED_COUNTS: Record<string, number> = Object.create(null);
 const LibrarySheet = lazy(() =>
@@ -1402,10 +1403,13 @@ const AppWithAuthShell: React.FC = () => {
           <Suspense fallback={<TabSuspenseFallback />}>
             <ProfileTab
               avatarUrl={avatarUrl}
-              workouts={workouts}
               measurements={measurements}
               lang={lang}
               heatmapData={heatmapData}
+              onPickDay={ymd => {
+                wantTimelineDay(ymd);
+                setActiveTab('dashboard');
+              }}
               latestMetrics={latestMetrics}
               expandedMetric={expandedMetric}
               fileInputRef={fileInputRef}

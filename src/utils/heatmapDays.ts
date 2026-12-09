@@ -8,6 +8,7 @@
 import type { WorkoutSession } from '../../types';
 import type { HeatmapDay } from '../components/ActivityHeatmap';
 import { dayOfWeekIndex, localYmd } from './dateUtils';
+import { hasWorkSets } from './workbench';
 
 /** 往回看多少天 */
 const SPAN = 91;
@@ -78,11 +79,14 @@ export function buildHeatmapDays(workouts: WorkoutSession[], currentWorkoutId?: 
       // 一组都没做完的空场（放弃的、还在进行中的）不算一场
       if (sets === 0) return;
       const prev = map.get(dayString) || { sets: 0, sessions: 0 };
-      map.set(dayString, { sets: prev.sets + sets, sessions: prev.sessions + 1 });
+      // 只做了热身的那场不算一次训练（规则 13）：组数照旧含热身，场数不加；这天没有别的正式训练就不画（下面滤掉）
+      map.set(dayString, { sets: prev.sets + sets, sessions: prev.sessions + (hasWorkSets(w) ? 1 : 0) });
     } catch (e) {
       console.warn(`Error processing workout at index ${index}:`, e, w);
     }
   });
 
-  return Array.from(map.entries()).map(([date, v]) => ({ date, sets: v.sets, sessions: v.sessions }));
+  return Array.from(map.entries())
+    .filter(([, v]) => v.sessions > 0)
+    .map(([date, v]) => ({ date, sets: v.sets, sessions: v.sessions }));
 }

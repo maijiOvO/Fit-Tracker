@@ -8,12 +8,11 @@ import { PrefsSheet } from './PrefsSheet';
 import { BackupGlance } from './data/DataSafetySection';
 import type { SyncStatus } from '../hooks/useFitlogSync';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
-import { WorkoutSession, Measurement, Language } from '../../types';
+import { Measurement, Language } from '../../types';
 import type { MetricGlance } from '../utils/measurementLog';
 import { FITLOG_SOLO_USER } from '../../services/fitlogSolo';
-import { hasDoneSets } from '../utils/workbench';
-import { useUiOverlay } from '../contexts/UiOverlayContext';
-import { plural, unitText } from '../utils/format';
+import { hasWorkSets } from '../utils/workbench';
+import { unitText } from '../utils/format';
 import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 import { localYmd } from '../utils/dateUtils';
 import { shortDate } from '../utils/liftDisplay';
@@ -26,10 +25,11 @@ type HeatmapValue = HeatmapDay;
 
 interface ProfileTabProps {
   avatarUrl: string | undefined;
-  workouts: WorkoutSession[];
   measurements: Measurement[];
   lang: Language;
   heatmapData: HeatmapValue[];
+  /** 点活跃度里有训练的格子：回首页按时间定位到那一天 */
+  onPickDay: (ymd: string) => void;
   latestMetrics: MetricGlance[];
   expandedMetric: string | null;
   onAvatarUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -63,10 +63,10 @@ interface ProfileTabProps {
 
 export const ProfileTab: React.FC<ProfileTabProps> = ({
   avatarUrl,
-  workouts,
   measurements,
   lang,
   heatmapData,
+  onPickDay,
   latestMetrics,
   expandedMetric,
   onAvatarUpload,
@@ -90,7 +90,6 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   onImportData,
   onOpenLibrary,
 }) => {
-  const { toast } = useUiOverlay();
   const isCn = lang === Language.CN;
   const { unit, appPrefs } = useUserSettingsContext();
   const [prefsOpen, setPrefsOpen] = useState(false);
@@ -129,8 +128,8 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           <h2 className="font-display text-display-sm text-primary truncate">{FITLOG_SOLO_USER.username}</h2>
         </div>
         <div className="flex-shrink-0 text-right">
-          {/* 一组都没做完的空场不算一场 */}
-          <div className="font-mono text-data-md text-primary tabular-nums">{workouts.filter(hasDoneSets).length}</div>
+          {/* 空场和只做了热身的场不算一次训练（规则 13） */}
+          <div className="font-mono text-data-md text-primary tabular-nums">{doneWorkouts.filter(hasWorkSets).length}</div>
           <div className="text-micro text-tertiary">{lang === Language.CN ? '累计训练' : 'Workouts'}</div>
         </div>
       </div>
@@ -150,17 +149,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           days={heatmapData}
           lang={lang}
           prDays={prDays}
-          onPickDay={day =>
-            toast(
-              lang === Language.CN
-                ? `${day.date}：${day.sets} 组 · ${day.sessions} 场`
-                : `${day.date}: ${day.sets} ${plural(day.sets, 'set')} · ${day.sessions} ${plural(
-                    day.sessions,
-                    'session',
-                  )}`,
-              'info',
-            )
-          }
+          onPickDay={day => onPickDay(day.date)}
         />
       </div>
 

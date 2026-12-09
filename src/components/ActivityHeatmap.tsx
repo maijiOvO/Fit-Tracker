@@ -125,24 +125,21 @@ export const ActivityHeatmap: React.FC<Props> = ({
           const title = `${c.date} · ${c.sets} ${isCn ? '组' : plural(c.sets, 'set')}${
             c.sessions > 1 ? ` · ${c.sessions} ${isCn ? '场' : plural(c.sessions, 'session')}` : ''
           }${isPr ? (isCn ? ' · 破纪录' : ' · PR') : ''}`;
-          return (
-            <button
-              key={c.date}
-              type="button"
-              title={title}
-              aria-label={title}
-              onClick={onPickDay ? () => onPickDay(c) : undefined}
-              className={`relative aspect-square rounded-chip${isPr ? ' heat-pr' : ''} ${
-                c.isToday ? 'ring-1 ring-accent ring-offset-1 ring-offset-card' : ''
-              }`}
-              style={{
-                ['--lvl' as string]: c.level,
-                background:
-                  c.level === 0
-                    ? 'var(--bg-inset)'
-                    : 'color-mix(in srgb, var(--accent) calc(var(--lvl) * 22%), var(--bg-inset))',
-              }}
-            />
+          const cls = `relative aspect-square rounded-chip${isPr ? ' heat-pr' : ''} ${
+            c.isToday ? 'ring-1 ring-accent ring-offset-1 ring-offset-card' : ''
+          }`;
+          const style = {
+            ['--lvl' as string]: c.level,
+            background:
+              c.level === 0
+                ? 'var(--bg-inset)'
+                : 'color-mix(in srgb, var(--accent) calc(var(--lvl) * 22%), var(--bg-inset))',
+          };
+          // 只有有训练的格子能点（跳到时间线那天）；空白格不是按钮，没有反应也没有按压态
+          return onPickDay && c.sessions > 0 ? (
+            <button key={c.date} type="button" title={title} aria-label={title} onClick={() => onPickDay(c)} className={cls} style={style} />
+          ) : (
+            <span key={c.date} title={title} className={cls} style={style} />
           );
         })}
       </div>

@@ -28,7 +28,7 @@ import { ExerciseCategory } from '../constants/exercises';
 import { detectPRs, sessionSummary, stampsInUnit, PRHit } from '../utils/prDetect';
 import { prRuleFor, prSetsOf } from '../utils/prRecords';
 import { KG_TO_LBS } from '../constants';
-import { COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, isDefaultTitle, logAsDone, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, templateDropFull, toRecorded, userTitle } from '../utils/workbench';
+import { COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, hasWorkSets, isDefaultTitle, logAsDone, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, templateDropFull, toRecorded, userTitle } from '../utils/workbench';
 import { setIsDraft, toGhostSets } from '../utils/setValues';
 import { useLoadRounder, roundPrefill, snapForNewVariant, useCardUnit } from './useLoadRounder';
 import { plateUnitOf } from '../utils/plates';
@@ -68,7 +68,7 @@ export interface UseWorkoutMutationsParams {
 
 /** 刊末页要显示的东西。结束训练时一次算好，避免组件里再摸一遍数据。 */
 export interface ColophonState {
-  issueNo: number;
+  issueNo: number | null;
   title: string;
   dateISO: string;
   exerciseCount: number;
@@ -576,8 +576,9 @@ export function useWorkoutMutations({
       await ctxFinishWorkout(finalWorkout, bench.exercises ?? []);
 
       setColophon({
-        // 期号＝这场之前有几场真正练过的训练 + 1（空场不算；补录的场按日期排进去）
-        issueNo: earlier.filter(hasDoneSets).length + 1,
+        // 期号＝这场之前有几场真正练过的训练 + 1（空场、只热身的场不算；补录的场按日期排进去）。
+        // 这场本身只热身就不算一期，不写期号：写了会和下一场撞号（规则 13）
+        issueNo: hasWorkSets(finalWorkout) ? earlier.filter(hasWorkSets).length + 1 : null,
         title: finalWorkout.title,
         dateISO: finalWorkout.date,
         exerciseCount: summary.exerciseCount,

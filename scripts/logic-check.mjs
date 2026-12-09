@@ -59,6 +59,7 @@ await build({
       "export * as S from './src/utils/exerciseSearch.ts';",
       "export { trackScrub, scrubGate, ENGAGE_PX } from './src/utils/scrubFeel.ts';",
       "export { buildHeatmapDays, heatmapCells } from './src/utils/heatmapDays.ts';",
+      "export { timelineLimitFor } from './src/utils/timelineFocus.ts';",
       "export { buildNameIndex, byDisplayName, findNameClash, ownValue, rawKeysIn, warmPartsFor } from './src/utils/nameIndex.ts';",
       "export * as LI from './src/utils/liftIdentity.ts';",
       "export * as EM from './src/utils/exerciseMerge.ts';",
@@ -736,6 +737,31 @@ t('热力图：多伦多昨晚 21:15 练的归在昨天（UTC 已经是今天）
     if (tz === undefined) delete process.env.TZ;
     else process.env.TZ = tz;
   }
+});
+
+// 防：规则 13（只热身的那场不算一次训练）只落在频次目标 —— 活跃度里这天着色、连续周数涨、点了跳到一张只有热身的卡
+t('热力图：只做了热身的日子不画；同一天正式 + 只热身，场数 1、组数含两场的热身', () => {
+  const w = (id, iso, ex) => ({ id, date: iso, finishedAt: iso, exercises: ex });
+  const set = { weight: 20, reps: 10 };
+  const warmOnly = [{ name: '卧推', warm: true, sets: [set, set] }];
+  const workAndWarm = [{ name: '卧推', warm: true, sets: [set, set, set] }, { name: '卧推', sets: [set, set] }];
+  const days = L.buildHeatmapDays([
+    w('a', '2026-10-20T12:00:00', warmOnly),
+    w('b', '2026-10-21T08:00:00', warmOnly),
+    w('c', '2026-10-21T18:00:00', workAndWarm),
+  ]);
+  assert.deepEqual(days, [{ date: '2026-10-21', sets: 7, sessions: 1 }]);
+});
+
+// 防：点格子跳到时间线那天，那天在第 60 场之后（时间线先只挂 60 场）→ 卡没挂上、滚不到
+t('时间线定位：要展开到包含那天最老一场的位置；那天没训练得 0；不要求输入有序', () => {
+  const dates = Array.from({ length: 100 }, (_, i) => new Date(2026, 5, 1, 12 + 0, 0).getTime() - i * 86_400_000).map(ms => new Date(ms).toISOString());
+  const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  assert.equal(L.timelineLimitFor(dates, day(new Date(dates[69]))), 70, '第 70 场那天要展开到 70');
+  assert.equal(L.timelineLimitFor([...dates].reverse(), day(new Date(dates[0]))), 1, '输入倒序也一样');
+  assert.equal(L.timelineLimitFor(dates, '2020-01-01'), 0);
+  // 同一天两场：展开到更老的那场
+  assert.equal(L.timelineLimitFor([dates[0], new Date(new Date(dates[0]).getTime() - 3600_000).toISOString(), dates[1]], day(new Date(dates[0]))), 2);
 });
 
 // ── 撤销日志的寿命（上架审查 C97）：切后台再回来，离开超过 10 分钟或跨了本地日期就清空 ────────
