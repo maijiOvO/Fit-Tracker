@@ -15,7 +15,7 @@ import { LongPressAffordance } from './LongPressAffordance';
 import { revealMenu } from './ExerciseCard';
 import { COMBO_MAX } from '../utils/workbench';
 import { haptic, H } from '../utils/haptics';
-import { plural } from '../utils/format';
+import { NAME_MAX, plural } from '../utils/format';
 
 export const panelBtn =
   'w-full min-h-[48px] px-4 rounded-card bg-card border border-divider text-small font-bold text-primary flex items-center gap-2.5 active:bg-card-hover transition-colors disabled:opacity-40';
@@ -90,7 +90,7 @@ const GroupNamePanel: React.FC<{ isCn: boolean; name: string; nameTaken: (name: 
           autoFocus
           value={draft}
           onChange={e => setDraft(e.target.value)}
-          maxLength={30}
+          maxLength={NAME_MAX}
           enterKeyHint="done"
           className="w-full min-h-[48px] px-4 rounded-card bg-card border border-divider text-body text-primary outline-none focus:border-accent"
           aria-label={isCn ? '组合的名字' : 'Combo name'}
@@ -189,7 +189,7 @@ export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, is
             <div role="menu" ref={revealMenu} className="card-menu anim-reveal absolute right-0 top-full z-20 mt-1 w-48 py-1 bg-card border border-divider rounded-card shadow-overlay">
               <button type="button" role="menuitem" className={`${menuItem} disabled:opacity-40`} disabled={count >= COMBO_MAX} onClick={pick(onAddMember)} data-testid="combo-add-member">
                 <Plus size={16} strokeWidth={1.75} className="text-tertiary" />
-                {isCn ? '添加动作' : 'Add exercise'}
+                {count >= COMBO_MAX ? (isCn ? `已满 ${COMBO_MAX} 个` : `Full (${COMBO_MAX})`) : isCn ? '添加动作' : 'Add exercise'}
               </button>
               {onArrange && (
                 <button type="button" role="menuitem" className={menuItem} onClick={pick(() => onArrange(!alternating))} data-testid="combo-arrange">

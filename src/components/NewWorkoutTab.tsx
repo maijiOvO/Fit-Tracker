@@ -71,7 +71,7 @@ import { isTypingTarget, nextKeyboardGuess } from '../utils/keyboardGuess';
 import { BodyPartPicker, isPartTitle, partTitleFor } from './BodyPartPicker';
 import { useCardReorder } from '../hooks/useCardReorder';
 import { ReorderStrip, type StripRow } from './ReorderStrip';
-import { plural, unitText } from '../utils/format';
+import { NAME_MAX, plural, unitText } from '../utils/format';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { UndoRedoButtons } from './UndoRedoButtons';
 import { LocalDataAlert } from './LocalDataAlert';
@@ -771,6 +771,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
               ref={titleInputRef}
               className="flex-1 min-w-0 h-11 bg-transparent text-base font-bold text-primary outline-none placeholder:text-tertiary"
               value={currentWorkout.title}
+              maxLength={template ? NAME_MAX : undefined}
               onChange={e =>
                 setCurrentWorkout({ ...currentWorkout, title: e.target.value })
               }

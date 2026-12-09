@@ -3,7 +3,8 @@
  * 名字＝要留：填了名字的那几个带着名字入册，收录把它们带进动作组合清单（utils/altCombos）；没填的只记在这一场里。
  * 关掉（取消、点遮罩、返回键）＝回到训练，不结束。哪些组合要问由 unsavedCombos 定。
  */
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { NAME_MAX } from '../utils/format';
 import type { AltMember } from '../../services/appPrefs';
 import { ComboNameTaken, Panel, panelBtn } from './ComboFrame';
 
@@ -15,10 +16,13 @@ interface Props {
   /** 结束训练。names：组 id → 起的名字，只有填了的；空的＝一个都不存 */
   onFinish: (names: Record<string, string>) => void;
   onClose: () => void;
+  /** 在训练页点的结束：取消键叫「回到训练」；从首页结束进行中的训练时它只是取消 */
+  fromWorkout: boolean;
 }
 
-export const UnsavedCombosPanel: React.FC<Props> = ({ isCn, combos, nameTaken, onFinish, onClose }) => {
+export const UnsavedCombosPanel: React.FC<Props> = ({ isCn, combos, nameTaken, onFinish, onClose, fromWorkout }) => {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const inputs = useRef<(HTMLInputElement | null)[]>([]);
   const names: Record<string, string> = {};
   /** 撞名的那几格：撞已有的，或者撞上面某一格填的 */
   const taken = new Set<string>();
@@ -39,7 +43,7 @@ export const UnsavedCombosPanel: React.FC<Props> = ({ isCn, combos, nameTaken, o
           : `Named combos go to your Combos list so you can add them as a set later${many ? '; unnamed ones stay in this workout only' : ''}`
       }
       onClose={onClose}
-      cancel={isCn ? '回到训练' : 'Back to workout'}
+      cancel={fromWorkout ? (isCn ? '回到训练' : 'Back to workout') : isCn ? '取消' : 'Cancel'}
       testId="unsaved-combos-panel"
     >
       <form
@@ -55,11 +59,20 @@ export const UnsavedCombosPanel: React.FC<Props> = ({ isCn, combos, nameTaken, o
               {members.map(m => (m.variantName ? `${m.name}（${m.variantName}）` : m.name)).join(' ⇄ ')}
             </span>
             <input
+              ref={el => {
+                inputs.current[i] = el;
+              }}
               autoFocus={i === 0}
               value={drafts[gid] ?? ''}
               onChange={e => setDrafts(d => ({ ...d, [gid]: e.target.value }))}
-              maxLength={30}
-              enterKeyHint="done"
+              maxLength={NAME_MAX}
+              // 回车在前几格是去下一格，最后一格回车才提交（不然填完第一个名字回车就把训练结束了）
+              enterKeyHint={i < combos.length - 1 ? 'next' : 'done'}
+              onKeyDown={e => {
+                if (e.key !== 'Enter' || i >= combos.length - 1) return;
+                e.preventDefault();
+                inputs.current[i + 1]?.focus();
+              }}
               placeholder={isCn ? '组合的名字' : 'Combo name'}
               className="w-full min-h-[48px] px-4 rounded-card bg-card border border-divider text-body text-primary outline-none focus:border-accent placeholder:text-tertiary"
               data-testid="unsaved-combo-name"
@@ -68,10 +81,10 @@ export const UnsavedCombosPanel: React.FC<Props> = ({ isCn, combos, nameTaken, o
           </label>
         ))}
         <button type="submit" disabled={!ready} className={`${panelBtn} justify-center`} data-testid="unsaved-combos-save">
-          {isCn ? '保存并结束训练' : 'Save and end workout'}
+          {isCn ? '留下组合，结束训练' : many ? 'Keep combos, end workout' : 'Keep combo, end workout'}
         </button>
         <button type="button" onClick={() => onFinish({})} className={`${panelBtn} justify-center`} data-testid="unsaved-combos-skip">
-          {isCn ? '不保存，结束训练' : 'End without saving'}
+          {isCn ? '组合不留，结束训练' : many ? 'Drop combos, end workout' : 'Drop combo, end workout'}
         </button>
       </form>
     </Panel>

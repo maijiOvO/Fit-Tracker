@@ -55,7 +55,7 @@ await build({
       "export { doneWorkoutsOf, liftSummariesFor } from './src/hooks/useLiftSummaries.ts';",
       "export * as G from './src/utils/goalProgress.ts';",
       "export * as PL from './src/utils/plates.ts';",
-      "export { stripWorkbenchSet, toRecorded, settledSession, editKey } from './src/utils/workbench.ts';",
+      "export { stripWorkbenchSet, toRecorded, settledSession, editKey, userTitle } from './src/utils/workbench.ts';",
       "export * as S from './src/utils/exerciseSearch.ts';",
       "export { trackScrub, scrubGate, ENGAGE_PX } from './src/utils/scrubFeel.ts';",
       "export { buildHeatmapDays, heatmapCells } from './src/utils/heatmapDays.ts';",
@@ -5181,6 +5181,16 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
     assert.deepEqual(framed.map(r => [r.name, r.altGroup ?? '', r.altName ?? '']), [['慢跑', '', ''], ['深蹲', 't1', '练腿日'], ['腿举', 't1', '练腿日'], ['腿弯举', 't1', '练腿日']]);
     assert.deepEqual(L.PB.comboRows({ id: 't2', exercises: rows.slice(0, 2) }).map(r => r.altGroup ?? ''), ['', ''], '只有一个成员不成框');
     assert.deepEqual(L.PB.looseRows(rows).map(r => 'altGroup' in r || 'altName' in r), [false, false, false, false]);
+  });
+
+  t('兜底标题不当组合名（B42 C-03）：「训练 日期」的标题不预填成名字、从组合开练也当没写；自己起的名字原样', () => {
+    // 防的错：结束面板 / 存为组合把兜底标题当名字，从组合开练出来的新训练标题带着旧日期、框名是「训练 2026/12/8」
+    for (const t0 of ['训练 2026/12/8', 'Workout Dec 8, 2026']) assert.equal(L.userTitle(t0), '', t0);
+    assert.equal(L.userTitle(' 练腿日 '), '练腿日');
+    assert.equal(L.userTitle(undefined), '');
+    const rows = [{ id: 'b', name: '深蹲' }, { id: 'c', name: '腿举' }];
+    const framed = L.PB.comboRows({ id: 't1', title: '训练 2026/12/8', exercises: rows });
+    assert.deepEqual(framed.map(r => [r.altGroup ?? '', r.altName ?? '']), [['t1', ''], ['t1', '']], '照样成框，只是没有名字');
   });
 
   t('动作组合清单 · 收录出来的条目读首选项那一层都认：脏的训练行（名字是空白、做法 id 不是字符串）不收', () => {

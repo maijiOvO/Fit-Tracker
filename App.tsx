@@ -1464,7 +1464,7 @@ const AppWithAuthShell: React.FC = () => {
         />
       )}
 
-      {comboAsk && <UnsavedCombosPanel isCn={isCn} combos={comboAsk} nameTaken={comboNameTaken} onFinish={names => void finishWithCombos(names)} onClose={closeComboAsk} />}
+      {comboAsk && <UnsavedCombosPanel isCn={isCn} combos={comboAsk} nameTaken={comboNameTaken} onFinish={names => void finishWithCombos(names)} onClose={closeComboAsk} fromWorkout={activeTab === 'new'} />}
 
       {libraryMounted && createPortal(
         <Suspense fallback={null}>

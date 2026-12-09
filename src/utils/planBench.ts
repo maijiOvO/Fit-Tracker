@@ -17,7 +17,7 @@ import { planSummary, signedKg } from './load';
 import { plateSide } from './loadable';
 import { isValueKey, toGhostSets } from './setValues';
 import { loadWord, signedLoadText } from './setWrite';
-import { stripWorkbenchSet } from './workbench';
+import { stripWorkbenchSet, userTitle } from './workbench';
 
 /** 一组里算「排了什么」的东西：非零的值、单位、正负号；递减档的重量 / 次数 / 正负号 */
 function setValues(s: SetLog): unknown {
@@ -157,7 +157,7 @@ export const looseRows = (rows: ScheduledExercise[]): ScheduledExercise[] => row
 export function comboRows(t: Pick<ScheduledWorkout, 'id' | 'title' | 'exercises'>): ScheduledExercise[] {
   const rows = looseRows(t.exercises ?? []);
   if (rows.filter(r => !r.warm).length < 2) return rows;
-  const name = t.title?.trim();
+  const name = userTitle(t.title);
   return rows.map(r => (r.warm ? r : { ...r, altGroup: t.id, ...(name ? { altName: name } : {}) }));
 }
 

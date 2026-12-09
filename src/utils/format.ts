@@ -4,6 +4,9 @@
 import { KG_TO_LBS } from '../constants';
 
 /** 两位补零 */
+/** 名字类输入框的上限（动作组合、器材、做法、自建记录项、模板标题）；动作名和部位并入不在此列 */
+export const NAME_MAX = 30;
+
 export const pad2 = (n: number) => String(n).padStart(2, '0');
 
 /** 重量单位怎么写：内部值是 'lbs'，界面一律写 lb */

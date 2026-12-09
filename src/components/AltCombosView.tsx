@@ -19,7 +19,7 @@ import { useDoneWorkouts } from '../hooks/useLiftSummaries';
 import { useToday } from '../hooks/useToday';
 import { comboItems, comboNameClash, comboTrainedAt, dropAltCombo, hideAltCombosOf, type ComboItem } from '../utils/altCombos';
 import { monthDay } from '../utils/dateUtils';
-import { plural } from '../utils/format';
+import { NAME_MAX, plural } from '../utils/format';
 import { haptic, H } from '../utils/haptics';
 import { cleanPlanExercise, linkPlanRow } from '../utils/load';
 import { looseRows, newPlanId, newTemplate, planBodyParts, type PlanEntry } from '../utils/planBench';
@@ -82,7 +82,7 @@ const ComboEditor: React.FC<{
           onChange={e => setDraft(e.target.value)}
           onBlur={() => !taken && draft.trim() !== (combo.title ?? '') && onRename(draft.trim())}
           placeholder={isCn ? '给这个组合起个名字（可不填）' : 'Name this combo (optional)'}
-          maxLength={30}
+          maxLength={NAME_MAX}
           enterKeyHint="done"
           data-testid="combo-name-input"
         />
@@ -230,8 +230,8 @@ const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => 
       {items.length === 0 ? (
         <div className="ui-card p-6 text-center text-tertiary text-small">
           {isCn
-            ? '还没有动作组合。可以在这里新建，把日程里的计划、时间线上练过的一场存成组合；训练里组合着练过的也会自动出现在这里。'
-            : 'No combos yet. Create one here, save a plan or a past workout as a combo, or combine exercises in a workout.'}
+            ? '还没有动作组合。可以在这里新建，把日程里的计划、时间线上练过的一场存成组合；训练里给组合起了名字，结束后也会出现在这里。'
+            : 'No combos yet. Create one here, save a plan or a past workout as a combo, or name a combo in a workout and it shows up here when you finish.'}
         </div>
       ) : (
         items.map(item => {

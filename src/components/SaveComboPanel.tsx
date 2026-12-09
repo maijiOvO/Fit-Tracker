@@ -11,6 +11,7 @@ import { useComboItems } from '../hooks/useAltComboCollector';
 import { comboItems, comboNameClash } from '../utils/altCombos';
 import { newTemplate, planRev } from '../utils/planBench';
 import { ComboNameTaken, Panel } from './ComboFrame';
+import { NAME_MAX } from '../utils/format';
 import { COMBO_MAX } from '../utils/workbench';
 
 interface Props {
@@ -59,7 +60,7 @@ export const SaveComboPanel: React.FC<Props> = ({ isCn, title, notes, rows, onSa
         value={name}
         onChange={e => setName(e.target.value)}
         placeholder={isCn ? '给这个组合起个名字（可不填）' : 'Name this combo (optional)'}
-        maxLength={30}
+        maxLength={NAME_MAX}
         enterKeyHint="done"
         onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
         data-testid="save-combo-name"

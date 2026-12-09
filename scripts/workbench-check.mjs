@@ -1440,4 +1440,18 @@ t('编辑态加进组合的成员记成做过的：不是底稿行、没有 seq 
   assert.equal(W.moveLineRow(exs, gid, 4, 0, true).find(e => e.id === 'N').sets[0].seq, 1, '拖得动');
 });
 
+t('模板工作台热身卡拖进正式区也拦 15 个上限（B42 C-05）', () => {
+  // 防的错：只拦了往里加动作，把热身卡拖到线下面能让正式区超过 COMBO_MAX
+  const full = Array.from({ length: W.COMBO_MAX }, (_, i) => ex(`F${i}`, [[1, 1]]));
+  const warmCard = ex('W', [[1, 1]], { warm: true });
+  const exs = [warmCard, ...full];
+  const rows = W.reorderRows(exs);
+  const line = rows.findIndex(r => r.kind === 'line');
+  assert.equal(W.templateDropFull(exs, 0, line, false), true, '按卡排：拖到分界线下面');
+  const rowFrom = rows.findIndex(r => r.kind === 'ex' && r.exId === 'W');
+  assert.equal(W.templateDropFull(exs, rowFrom, line + 1, true), true, '按动作排');
+  assert.equal(W.templateDropFull([warmCard, ...full.slice(1)], 0, line, false), false, '14 个时放得下');
+  assert.equal(W.templateDropFull(exs, line + 1, 0, false), false, '正式卡拖进热身区不拦（正式区只会变少）');
+});
+
 console.log(`== ${n} passed ==`);

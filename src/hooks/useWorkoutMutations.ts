@@ -27,7 +27,7 @@ import { ExerciseCategory } from '../constants/exercises';
 import { detectPRs, sessionSummary, stampsInUnit, PRHit } from '../utils/prDetect';
 import { prRuleFor, prSetsOf } from '../utils/prRecords';
 import { KG_TO_LBS } from '../constants';
-import { COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, isDefaultTitle, logAsDone, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, toRecorded } from '../utils/workbench';
+import { COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, isDefaultTitle, logAsDone, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, templateDropFull, toRecorded, userTitle } from '../utils/workbench';
 import { setIsDraft, toGhostSets } from '../utils/setValues';
 import { useLoadRounder, roundPrefill, snapForNewVariant, useCardUnit } from './useLoadRounder';
 import { plateUnitOf } from '../utils/plates';
@@ -1258,7 +1258,8 @@ export function useWorkoutMutations({
         toast(isCn ? '里面没有动作，没有存' : 'Nothing to save: no exercises', 'info');
         return null;
       }
-      return { gym: 'plan' in from ? from.plan.gym : w?.gym, title: ('plan' in from ? from.plan.title : w?.title) ?? '', ...('plan' in from && from.plan.notes ? { notes: from.plan.notes } : {}), rows: looseRows(rows) };
+      // 兜底标题（训练 日期）不是名字：不预填
+      return { gym: 'plan' in from ? from.plan.gym : w?.gym, title: userTitle('plan' in from ? from.plan.title : w?.title), ...('plan' in from && from.plan.notes ? { notes: from.plan.notes } : {}), rows: looseRows(rows) };
     },
     [findExerciseDef, isCn, toast, workouts],
   );
@@ -1314,7 +1315,8 @@ export function useWorkoutMutations({
         return {
           ...empty,
           ...(g ? { gym: g } : {}),
-          title: target.title || (tpl ? empty.title : isCn ? '计划训练' : 'Planned session'),
+          // 组合的名字是兜底格式（旧版存的「训练 日期」）算没写：开练是新的一天，标题用新建的这场的
+          title: (tpl ? userTitle(target.title) : target.title) || (tpl ? empty.title : isCn ? '计划训练' : 'Planned session'),
           tags: target.bodyParts ?? [],
           // 计划只练一个部位：当开练时选的部位；练好几个部位的不猜
           ...(target.bodyParts?.length === 1 ? { focusPart: target.bodyParts[0] } : {}),
@@ -1562,6 +1564,11 @@ export function useWorkoutMutations({
     (from: number, to: number, byRow: boolean) => {
       // 往满员的组合里拖：moveRow 原样返回，这里说一句为什么没动
       if (byRow && rowDropFull(currentWorkout.exercises ?? [], from, to)) {
+        toast(comboFullMsg, 'info');
+        return;
+      }
+      // 模板工作台里热身卡拖进正式区：整台非热身的卡就是这个组合，同样不超过上限
+      if (planDraftKey !== null && planIsTemplate(planDraftKey) && templateDropFull(currentWorkout.exercises ?? [], from, to, byRow)) {
         toast(comboFullMsg, 'info');
         return;
       }

@@ -194,6 +194,16 @@ export function rowDropFull(exs: Exercise[], from: number, to: number): boolean 
   return !!gid && exs.find(e => e.id === moved.exId)?.altGroup !== gid && comboFull(exs, gid);
 }
 
+/**
+ * 模板工作台（整台非热身的卡就是这个组合）里这一拖会不会让正式区超过 COMBO_MAX：热身卡拖到分界线下面。
+ * 只拦「变多」：已经超过的旧组合里换位、往热身区拖都不拦。
+ */
+export function templateDropFull(exs: Exercise[], from: number, to: number, byRow: boolean): boolean {
+  const formal = (list: Exercise[]) => list.filter(e => !e.warm).length;
+  const next = byRow ? moveRow(exs, from, to) : moveCard(exs, from, to);
+  return formal(next) > COMBO_MAX && formal(next) > formal(exs);
+}
+
 export function moveRow(exs: Exercise[], from: number, to: number, editing = false): Exercise[] {
   const rows = reorderRows(exs);
   const moved = rows[from];
@@ -1117,6 +1127,9 @@ const DEFAULT_TITLE_EN = /^Workout\s+[A-Za-z]{3,4}\.?\s+\d{1,2},\s+\d{4}$/;
  */
 export const isDefaultTitle = (title: string | undefined): boolean =>
   !!title && (DEFAULT_TITLE_CN.test(title) || DEFAULT_TITLE_EN.test(title));
+
+/** 用户自己起的标题：兜底格式的（isDefaultTitle）算没写，其余去首尾空白。组合名、开练标题别把「训练 日期」当成名字 */
+export const userTitle = (title: string | undefined): string => (isDefaultTitle(title) ? '' : (title ?? '').trim());
 
 /** 改了日期，兜底标题跟着换成新日期（保持原来的语言）；用户自己起的标题原样返回 */
 export const retitleForDate = (title: string, date: Date): string =>
