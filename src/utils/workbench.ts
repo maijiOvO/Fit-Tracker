@@ -1123,6 +1123,15 @@ export function hasUserInput(exercises: Exercise[] | undefined): boolean {
   );
 }
 
+/**
+ * 没点结束的场自动收尾后的样子：动过、有可入册的组就按入册口径写成结束的一场（结束时刻＝最后改动）；null＝删掉。
+ */
+export function settledSession(w: WorkoutSession, lastChange: number, opts: { isCn: boolean }): WorkoutSession | null {
+  const rec = hasUserInput(w.exercises) ? toRecorded(w, { isCn: opts.isCn, scheduleId: w.fromSchedule?.scheduleId }) : null;
+  if (!rec) return null;
+  return { ...rec, status: 'completed', finishedAt: new Date(lastChange).toISOString(), updatedAt: new Date().toISOString() };
+}
+
 /** 结束训练：剥掉工作台标记；只剩一个成员的动作组合拆掉 */
 export function stripWorkbenchSet<T extends SetLog>(s: T): T {
   // prefillRef / draftAuto 只服务工作台上的「上次 x」与切单位重算，movedKg 只服务改记往返，不进历史（递减档上的也剥）

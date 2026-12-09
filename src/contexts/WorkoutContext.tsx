@@ -12,7 +12,7 @@ import { getDataEnv } from '../../services/appEnv';
 import { ENV_SWITCHED_EVENT } from '../../services/fitlogRemoteSync';
 import { createWorkbenchSaver, EDIT_DRAFT_ID, findInProgress, isStale, lastChangeMs, staleRows } from '../../services/workbenchPersist';
 import { markFinished } from '../../services/finishMarks';
-import { hasUserInput, toRecorded } from '../utils/workbench';
+import { settledSession } from '../utils/workbench';
 import { PLAN_DRAFTS_KEY } from '../utils/planDrafts';
 import { restampStaleStart, settleStart } from '../utils/sessionDate';
 import { useUserSettingsContext } from './UserSettingsContext';
@@ -254,18 +254,14 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   const isCnRef = useRef(lang === Language.CN);
   isCnRef.current = lang === Language.CN;
 
-  /**
-   * 替一场没点结束的训练收尾：动过、有可入册的组就按入册口径写成结束的一场（结束时刻＝最后改动）；
-   * 否则删行。返回带计划的那条关联，没有就 null。只写库，不动工作台。
-   */
+  /** 替一场没点结束的训练收尾（settledSession）。返回带计划的那条关联，没有就 null。只写库，不动工作台。 */
   const settleOne = async (w: WorkoutSession, lastChange: number): Promise<SettledLink | null> => {
-    const rec = hasUserInput(w.exercises) ? toRecorded(w, { isCn: isCnRef.current, scheduleId: w.fromSchedule?.scheduleId }) : null;
+    const rec = settledSession(w, lastChange, { isCn: isCnRef.current });
     if (!rec) {
       await db.delete('workouts', w.id);
       return null;
     }
-    const at = new Date(lastChange).toISOString();
-    await db.save('workouts', { ...rec, status: 'completed', finishedAt: at, updatedAt: new Date().toISOString() });
+    await db.save('workouts', rec);
     return rec.fromSchedule ? { scheduleId: rec.fromSchedule.scheduleId, workoutId: rec.id } : null;
   };
 
