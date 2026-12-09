@@ -44,7 +44,7 @@ import {
   ExerciseCategory,
 } from './src/constants/exercises';
 import { attrsPatch, regionsPatch, type Resistance } from './src/utils/exerciseAttrs';
-import { normalizeGroups } from './src/utils/workbench';
+import { hasDoneSets, normalizeGroups } from './src/utils/workbench';
 import { writeDuration } from './src/utils/setWrite';
 import { usedGyms } from './src/utils/gyms';
 import { nameClashText, normalizeName, warmPartsFor } from './src/utils/nameIndex';
@@ -906,6 +906,19 @@ const AppWithAuthShell: React.FC = () => {
     // 只依赖 liftKey：依赖整个 prefs 会让改备注 / 换杠这类无关偏好也触发全历史重算
   }, [workouts, currentWorkout.id, currentWorkout.date, prefs.liftKey]);
   /**
+   * 卡 ⋯ 里的「历史」入口：这个动作在别的做完的训练里出现过就有（进行中、编辑旧训练、排计划都一样）。
+   * 和判纪录（prPoolFor）分开：编辑旧训练、排计划不判纪录，但历史照样能看。本场自己不算。
+   */
+  const liftsEverDone = useMemo(() => {
+    const out = new Set<string>();
+    for (const w of workouts) {
+      if (w.id === currentWorkout.id || !hasDoneSets(w)) continue;
+      for (const e of w.exercises ?? []) out.add(prefs.liftKey(e).trim());
+    }
+    return out;
+  }, [workouts, currentWorkout.id, prefs.liftKey]);
+  const hasHistoryFor = useCallback((ex: Exercise) => liftsEverDone.has(prefs.liftKey(ex).trim()), [liftsEverDone, prefs.liftKey]);
+  /**
    * 本场里同一项目有几张卡的（计划排两行、并入、复制为今天）：PB 标几张合起来只标一行（审查 C84）。
    * groups 只在这些卡的内容签名变了时才换一份：prPoolFor 不跟着每改一格就换身份（F4）。只有一张的项目不在里面。
    */
@@ -1320,6 +1333,7 @@ const AppWithAuthShell: React.FC = () => {
             onOpenTimePicker={openTimePicker}
             lastSessionFor={lastSessionFor}
             prPoolFor={prPoolFor}
+            hasHistoryFor={hasHistoryFor}
             onOpenExerciseTime={
               planMode
                 ? undefined

@@ -108,6 +108,8 @@ export interface NewWorkoutTabProps {
   lastSessionFor?: (ex: Exercise) => { date: string; sets: SetLog[] } | null;
   /** 训练中标 PB 用：这个动作以前做完的组 + 比法（utils/prRecords） */
   prPoolFor?: (ex: Exercise) => PRPool;
+  /** 卡 ⋯ 里出不出「历史」：这个动作以前做过（编辑旧训练、排计划也出） */
+  hasHistoryFor: (ex: Exercise) => boolean;
   onToggleNote: (name: string, gymKey?: string) => void;
   /** exIdx 用于在弹窗内修改该动作实例的负重/辅助标记；从动作库进来时不给（不显示那一节） */
   onOpenMetricModal: (name: string, exIdx?: number, focus?: 'gym') => void;
@@ -181,6 +183,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   onOpenExerciseTime,
   lastSessionFor,
   prPoolFor,
+  hasHistoryFor,
   onToggleNote,
   onOpenMetricModal,
   metricSlot,
@@ -1123,6 +1126,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                   lastSession={lastSessionFor ? lastSessionFor(ex) : null}
                   // 编辑旧训练不判纪录（和结束训练时的 detectPRs 同一口径）
                   prPool={!editingWorkoutId && prPoolFor ? prPoolFor(ex) : null}
+                  hasHistory={hasHistoryFor(ex)}
                   onToggleNote={cardFn('toggleNote', onToggleNote)}
                   onOpenMetricModal={cardFn(at('metric'), (name: string, focus?: 'gym') => onOpenMetricModal(name, exIdx, focus))}
                   settingsSlot={metricSlot?.exIdx === exIdx ? metricSlot.el : null}

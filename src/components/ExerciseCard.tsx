@@ -120,6 +120,8 @@ interface ExerciseCardProps {
   cardNo?: number;
   /** 训练中标 PB（编辑旧训练不传） */
   prPool?: PRPool | null;
+  /** ⋯ 菜单里出「历史」：这个动作以前做过。和 prPool 无关：不判纪录的编辑旧训练、排计划也能看历史 */
+  hasHistory: boolean;
   /** ⋯ 菜单：和…组合（同区只有一张别的卡时直接和它；更多时由调用方弹选卡面板）。不传则没有这一项 */
   onAlternateWithNext?: () => void;
   /** ⋯ 菜单：加入上面的组合（上一张不是动作组合时不传） */
@@ -205,6 +207,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   signed = false,
   cardNo,
   prPool,
+  hasHistory,
   onAlternateWithNext,
   onJoinGroupAbove,
   onLeaveGroup,
@@ -300,8 +303,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   useBackClose(menuOpen, () => setMenuOpen(false));
-  // ⋯ →「历史」：只在训练中、这个动作以前做过时有；第一次打开才挂上（要算整份历史），之后留着放退场动画
-  const hasHistory = !!prPool?.history.length;
+  // ⋯ →「历史」：这个动作以前做过时有；第一次打开才挂上（要算整份历史），之后留着放退场动画
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyMounted, setHistoryMounted] = useState(false);
 

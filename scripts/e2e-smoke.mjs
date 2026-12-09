@@ -1541,6 +1541,11 @@ const SEEDED = {
     await page.locator(`[data-testid="schedule-edit-${scheduleId}"]`).click();
     await editor.waitFor({ state: 'visible' });
     await page.locator('[data-testid="workout-title-input"]').fill('E2E 计划改名');
+    // 排计划时卡 ⋯ 里也有「历史」（以前做过就有；不判纪录和有没有历史无关）
+    const cardMenu = page.getByLabel(/动作菜单|Exercise menu/).first();
+    await cardMenu.click();
+    await page.locator('[data-testid="card-history"]').first().waitFor({ state: 'visible', timeout: 3_000 });
+    await cardMenu.click();
     await page.locator('[data-testid="finish-button"]').click();
     await editor.waitFor({ state: 'detached', timeout: 5_000 });
     const renamed = ((await remoteSnap())?.scheduledWorkouts || []).find(s => s.id === scheduleId);
