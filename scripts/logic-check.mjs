@@ -51,7 +51,7 @@ await build({
       "export { detectPRs } from './src/utils/prDetect.ts';",
       "export * as R from './src/utils/prRecords.ts';",
       "export * as LDS from './src/utils/liftDisplay.ts';",
-      "export { buildLiftSummaries, trendPoints, prSessionIds, gymChoices, inGym, latestGymView, chartMetricsFor, featuredStats, hasBest, sessionMetric, metricBest } from './src/utils/liftHistory.ts';",
+      "export { buildLiftSummaries, trendPoints, prSessionIds, gymChoices, inGym, latestGymView, chartMetricsFor, featuredStats, featuredIds, hasBest, sessionMetric, metricBest } from './src/utils/liftHistory.ts';",
       "export { doneWorkoutsOf, liftSummariesFor } from './src/hooks/useLiftSummaries.ts';",
       "export * as G from './src/utils/goalProgress.ts';",
       "export * as PL from './src/utils/plates.ts';",

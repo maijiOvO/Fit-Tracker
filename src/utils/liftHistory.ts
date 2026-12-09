@@ -394,6 +394,17 @@ export function rangeStart(range: ChartRange, now = Date.now()): number {
 /** 默认的特别关注：三大项（深蹲、卧推、硬拉的标准做法），按力量举的比赛顺序 */
 export const BIG_THREE = ['sq_barbell|', 'bp_barbell|', 'dl_barbell|'];
 
+/**
+ * 存下的稳定键 → 现在哪一组的 stableId（审查 C30）：并入、补建自建动作之后存的旧键先规范化，
+ * 再在每组出现过的全部键里找。找不到原样返回（编辑器打开时会把它滤掉）。
+ */
+export function featuredIds(lifts: LiftSummary[], canonical: (key: string) => string, ids: string[]): string[] {
+  return ids.map(id => {
+    const c = canonical(id);
+    return lifts.find(l => l.ids.includes(c) || l.ids.includes(id))?.stableId ?? id;
+  });
+}
+
 /** 截至某一刻（含）的历史最好；那时还没练过返回 null */
 export function bestAsOf(lift: LiftSummary, metric: string, ts: number): number | null {
   let best: number | null = null;
