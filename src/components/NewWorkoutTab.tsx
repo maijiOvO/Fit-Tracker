@@ -157,6 +157,8 @@ export interface NewWorkoutTabProps {
    * 计划模式下组都是打算做的：点组号只选中、加的组保持待做、卡头只写排了几组；日期用能选将来的日期框，馆那一格放「放弃」。
    */
   onDiscardPlan?: () => void;
+  /** 进行中的训练「放弃这场」（记了组先确认） */
+  onDiscardWorkout: () => void;
   /** 计划模式里排的是模板：不属于哪一天，日期那一格不给 */
   template?: boolean;
 }
@@ -201,6 +203,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   onMoveCard,
   partPrechosenId = null,
   onDiscardPlan,
+  onDiscardWorkout,
   template = false,
 }) => {
   const planMode = !!onDiscardPlan;
@@ -1206,6 +1209,12 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
         {onDiscardPlan && hasUnsavedChanges && (
           <button type="button" onClick={onDiscardPlan} className="tap-44 w-full text-center text-small font-medium text-primary active:opacity-60" data-testid="plan-discard">
             {planNew ? (isCn ? '丢弃草稿' : 'Discard draft') : isCn ? '放弃修改' : 'Discard changes'}
+          </button>
+        )}
+        {/* 进行中的训练：同一个位置、同一种样式。编辑旧训练、排计划都有 editingWorkoutId，不出 */}
+        {!editingWorkoutId && !!currentWorkout.exercises?.length && (
+          <button type="button" onClick={onDiscardWorkout} className="tap-44 w-full text-center text-small font-medium text-primary active:opacity-60" data-testid="workout-discard">
+            {isCn ? '放弃这场' : 'Discard workout'}
           </button>
         )}
         </div>

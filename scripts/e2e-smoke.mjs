@@ -120,7 +120,7 @@ async function acceptAppConfirm(page) {
   await dlg.waitFor({ state: 'visible', timeout: 5_000 });
   await dlg
     .locator('button')
-    .filter({ hasText: /^(确定|OK|保存|Save|Delete|删除|结束训练|End workout|并入|Merge)$/ })
+    .filter({ hasText: /^(确定|OK|保存|Save|Delete|删除|结束训练|End workout|并入|Merge|放弃这场|Discard workout)$/ })
     .last()
     .click();
   await dlg.waitFor({ state: 'detached', timeout: 5_000 });
@@ -154,10 +154,10 @@ async function pickStartGym(page, name = 'E2E Gym') {
 }
 
 /**
- * 离开工作台并结束这场：按返回只离开页面、工作台原样留着（首页顶上「进行中」），
- * 再从首页「进行中 → 结束」：一组都没做完＝放弃；有数的组会入册（出刊末页，点掉），入了册的那场再从时间线删掉。
+ * 离开工作台并放弃这场：按返回只离开页面、工作台原样留着（首页顶上「进行中」），再点那一行的「放弃」。
+ * 记了组的先弹确认框。asks：断言这场该不该问（不传＝不管）。
  */
-async function backAndDiscard(page) {
+async function backAndDiscard(page, { asks } = {}) {
   await page.getByLabel(/^返回$|^Back$/).first().click();
   // 离开训练页＝底栏回来；弹了确认框的话停在训练页、底栏不回来
   await page.locator('nav').first().waitFor({ state: 'visible', timeout: 3_000 }).catch(() => {});
@@ -170,23 +170,14 @@ async function backAndDiscard(page) {
     await page.locator('nav button', { hasText: /个人记录|Records|Dashboard/ }).click();
   }
   // 空的新训练返回就没了，不留「进行中」：首页画好（底栏在）之后看一眼就够
-  // 有数的组结束时都入册（D3），会留在历史里污染后面的用例。训练页没有「放弃这场」了（2026-11-23）：
-  // 从首页结束，入了册的那场（时间线上新冒出来的那张卡）再走长按菜单删掉
   if (await row.waitFor({ state: 'visible', timeout: 1_000 }).then(() => true, () => false)) {
-    const cardIds = () =>
-      page.locator('[data-testid^="timeline-session-"]').evaluateAll(els => els.map(e => e.getAttribute('data-testid')).filter(t => t !== 'timeline-session-menu'));
-    const before = new Set(await cardIds());
-    await page.locator('[data-testid="in-progress-end"]').click();
-    const colo = page.locator('[data-testid="workout-colophon"]');
-    if (await colo.waitFor({ state: 'visible', timeout: 2_000 }).then(() => true, () => false)) {
-      await colo.click();
-      await colo.waitFor({ state: 'detached', timeout: 3_000 });
-      const fresh = page.locator('[data-testid^="timeline-session-"]:not([data-testid="timeline-session-menu"])' + [...before].map(t => `:not([data-testid="${t}"])`).join(''));
-      await fresh.first().waitFor({ state: 'visible', timeout: 5_000 });
-      await sessionMenu(page, fresh.first(), /^(删除|Delete)$/);
-      await acceptAppConfirm(page);
-      await fresh.first().waitFor({ state: 'detached', timeout: 3_000 });
-    }
+    await page.locator('[data-testid="in-progress-discard"]').click();
+    // 放弃要么当场生效（行消失），要么弹确认框
+    const dlg = page.locator('[data-testid="app-confirm"] [role="dialog"]');
+    await until(async () => (await dlg.count()) > 0 || (await row.count()) === 0, 'the discard to apply or to ask');
+    const asked = (await dlg.count()) > 0;
+    if (asks !== undefined && asked !== asks) throw new Error(`discarding this workout should ${asks ? '' : 'not '}ask first`);
+    if (asked) await acceptAppConfirm(page);
     await row.waitFor({ state: 'detached', timeout: 3_000 });
   }
 }
@@ -711,7 +702,7 @@ const SEEDED = {
   // 看历史、改旧训练：
   //  set-number-all-one：时间线展开后组号是 1、2、3，不是 1、1、1
   //  datepicker-stale-initial：打开日期选择器不动直接确定，日期不能变（编辑态不亮「已修改」）
-  //  edit-history-*：改的是草稿 —— 没改保存键灰着、改了不落库、进程被杀后重开回到编辑页（C28）、返回＝放弃、真的丢；
+  //  edit-history-*：改的是草稿 —— 没改保存键灰着、改了不落库、进程被杀后重开回到编辑页（C28）、返回先问再丢；
   //  「保存修改」才写库，不动日期和 finishedAt、不出刊末页（否则 10 分钟内开练会被问「继续」这场旧训练）
   'seeded-history-edit': async ({ page, card, toDashboard, menuOn, remoteWorkout, dismissToasts, remote, quiesce }) => {
     // 后面「启动接回还没落定就点开练」那一段用：带标记重开时，开头一小段时间里读 workouts 表的结果晚 800 ms 才交回，
@@ -794,7 +785,14 @@ const SEEDED = {
     if ((await reps0().inputValue()) !== '99') throw new Error(`the edit came back without the change (reps=${await reps0().inputValue()})`);
     if ((await repsInDb()) !== 10) throw new Error(`restoring the draft wrote it to the db (reps=${await repsInDb()})`);
 
+    // 改过的编辑页按返回先问（规则 6）：「继续编辑」留在原地，「放弃修改」才丢
+    const leaveAsk = page.locator('[data-testid="app-confirm"] [role="dialog"]');
     await page.getByRole('button', { name: /^返回$|^Back$/ }).click();
+    await leaveAsk.getByRole('button', { name: /^(继续编辑|Keep editing)$/ }).click();
+    await leaveAsk.waitFor({ state: 'detached', timeout: 3_000 });
+    if ((await reps0().inputValue()) !== '99') throw new Error('keeping on editing lost the change');
+    await page.getByRole('button', { name: /^返回$|^Back$/ }).click();
+    await leaveAsk.getByRole('button', { name: /^(放弃修改|Discard changes)$/ }).click();
     await editPage.first().waitFor({ state: 'detached', timeout: 3_000 });
     if ((await repsInDb()) !== 10) throw new Error(`leaving the edit kept the change (reps=${await repsInDb()})`);
     // 放弃过的草稿下次启动不能复活
@@ -856,6 +854,7 @@ const SEEDED = {
     if (!(await editPage.first().isVisible())) throw new Error('saving an emptied past workout left the edit page');
     if ((await remoteWorkout(W_DATE.id))?.exercises?.length !== 1) throw new Error('saving an emptied past workout wrote to the db');
     await page.getByRole('button', { name: /^返回$|^Back$/ }).click();
+    await page.locator('[data-testid="app-confirm"] [role="dialog"]').getByRole('button', { name: /^(放弃修改|Discard changes)$/ }).click();
     await editPage.first().waitFor({ state: 'detached', timeout: 3_000 });
     await dismissToasts();
 
@@ -948,7 +947,7 @@ const SEEDED = {
     await page.locator('.ledger-row').first().and(page.locator('.is-inked')).waitFor({ timeout: 3_000 });
     await page.locator('html[data-fitlog-boot="done"]').waitFor({ state: 'attached', timeout: 15_000 });
     if (seen.empty) throw new Error('the dashboard flashed the new-user empty state while loading');
-    await backAndDiscard(page);
+    await backAndDiscard(page, { asks: true });
     return 'set nums 1,2,3 · untouched picker clean · draft not persisted · killed edit comes back dirty · discard drops (slot too) · save writes reps only · emptied edit explains, writes nothing · exit puts the live workout back (gym rename and metric off reach it) · start waits for restore';
   },
 
@@ -2335,6 +2334,18 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await pickStartGym(page);
       // 刚结束过一场也不再问「继续刚才那场？」（接回走时间线长按菜单）
       if (await page.locator('[role="dialog"]').isVisible().catch(() => false)) throw new Error('FAB must not ask about the just-finished workout any more');
+      // 「放弃这场」什么都没记（没练过的动作，组是空的）：一点就放弃、不问（规则 12）。记了组要问的那半在 backAndDiscard
+      await page.locator('[data-testid="open-picker-sheet"]').click();
+      await page.locator('[data-testid="picker-sheet"] input[type="text"]').fill('保加利亚');
+      await page.locator('[data-testid="picker-sheet-exercise"]').first().click();
+      await page.locator('[data-testid="picker-sheet-close"]').click();
+      await page.locator('[data-testid="picker-settle"]').waitFor({ state: 'detached' });
+      await page.locator('[data-testid="workout-discard"]').click();
+      await page.getByRole('button', { name: /开始训练|Start Workout/ }).waitFor({ timeout: 3_000 });
+      if (await page.locator('[role="dialog"]').isVisible().catch(() => false)) throw new Error('discarding a workout with nothing recorded should not ask');
+      if (await page.locator('[data-testid="in-progress"]').count()) throw new Error('the discarded workout is still in progress');
+      await page.getByRole('button', { name: /开始训练|Start Workout/ }).click();
+      await pickStartGym(page);
       await page.locator('[data-testid="open-picker-sheet"]').click();
       const sheet = page.locator('[data-testid="picker-sheet"]');
       await sheet.locator('input[type="text"]').fill('杠铃平板卧推');

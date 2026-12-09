@@ -331,6 +331,7 @@ const AppWithAuthShell: React.FC = () => {
     changeWorkoutDate,
     handleEditWorkout,
     handleNewWorkoutBack,
+    handleDiscardWorkout,
     planLeaveAsk,
     answerPlanLeave,
     handleDeleteWorkout,
@@ -723,6 +724,7 @@ const AppWithAuthShell: React.FC = () => {
     () => ({
       onResumeWorkout: () => resumeOrStart(() => {}),
       onEndInProgress: () => void handleFinish(),
+      onDiscardInProgress: () => void handleDiscardWorkout(),
       onStartScheduledSession: (id: string) => void handleStartScheduledSession(id),
       // 和 FAB 同一条路：先选馆，再新建一个带 id / startTime 的对象，别复用上一个 currentWorkout
       onStartNewWorkout: () => resumeOrStart(() => startAtGym(() => workoutCtx.createNewWorkout())),
@@ -767,6 +769,7 @@ const AppWithAuthShell: React.FC = () => {
       inProgress,
       resumeOrStart,
       handleFinish,
+      handleDiscardWorkout,
       setEditingWeightId,
       setWeightInputValue,
       setShowWeightInput,
@@ -1302,6 +1305,7 @@ const AppWithAuthShell: React.FC = () => {
             getActiveMetrics={prefs.getActiveMetrics}
             onBack={handleNewWorkoutBack}
             onSave={() => void handleFinish()}
+            onDiscardWorkout={() => void handleDiscardWorkout()}
             onToggleUnit={handleUnitToggle}
             pickerOpen={pickerSheetOpen}
             onPickerOpenChange={handlePickerSheetOpenChange}

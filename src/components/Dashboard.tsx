@@ -46,6 +46,8 @@ export interface DashboardActions {
   onResumeWorkout: () => void;
   /** 结束进行中的训练（不问；口径同训练页的结束，见 useWorkoutMutations.handleFinish） */
   onEndInProgress: () => void;
+  /** 放弃进行中的这场（记了组先确认） */
+  onDiscardInProgress: () => void;
   /** 按今天的计划开练：和计划页「开始这次训练」同一条路（先选馆） */
   onStartScheduledSession: (scheduleId: string) => void;
   onEditWorkout: (workoutId: string, focusExerciseId?: string) => void;
@@ -253,6 +255,15 @@ const Dashboard: React.FC<DashboardProps> = ({
               </span>
             </span>
             <span className="text-small font-bold text-accent whitespace-nowrap">{isCn ? '回到训练 ›' : 'Resume ›'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={actions.onDiscardInProgress}
+            aria-label={isCn ? '放弃这场' : 'Discard workout'}
+            className="px-3 border-l border-divider text-small font-medium text-tertiary active:bg-card-hover whitespace-nowrap"
+            data-testid="in-progress-discard"
+          >
+            {isCn ? '放弃' : 'Discard'}
           </button>
           <button
             type="button"

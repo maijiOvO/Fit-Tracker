@@ -12,6 +12,7 @@ import { plural } from '../utils/format';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { db } from '../../services/db';
 import { removeSession, writeAbsorbed } from '../../services/sessionWrite';
+import { readFinishMarks } from '../../services/finishMarks';
 import { writeBench } from '../../services/workbenchPersist';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
@@ -114,6 +115,8 @@ export interface UseWorkoutMutationsResult {
 
   handleEditWorkout: (workoutId: string, focusExerciseId?: string) => void;
   handleNewWorkoutBack: () => Promise<void>;
+  /** 「放弃这场」：记了组先确认（见实现处） */
+  handleDiscardWorkout: () => Promise<void>;
   planLeaveAsk: boolean;
   answerPlanLeave: (answer: 'keep' | 'discard' | 'stay') => void;
   handleDeleteWorkout: (workoutId: string) => Promise<void>;
@@ -235,7 +238,7 @@ export function useWorkoutMutations({
   type EditOriginal = { id: string; key: string; rev?: string };
   /**
    * 编辑旧训练：进来时那场的原样（存的是比较键）。工作台上改的是一份深拷贝的草稿，
-   * 库里只在「保存修改」时写（edit-history-cannot-discard）；返回＝放弃修改，什么都不写。
+   * 库里只在「保存修改」时写（edit-history-cannot-discard）；返回＝放弃修改（有改动先问），什么都不写。
    * 深拷贝是因为工作台有些改动仍是原地写对象（set-update-mutates-shared-objects），浅拷贝会连 workouts 里的原场次一起改掉。
    */
   const editOriginalRef = useRef<EditOriginal | null>(null);
@@ -325,8 +328,8 @@ export function useWorkoutMutations({
   }, [currentWorkout, editingWorkoutId, hasUnsavedChanges, planDraftKey]);
 
   /**
-   * 启动时接回被杀前没保存的编辑草稿（2026-11-24 作者定）：直接回到编辑页，「已修改」亮着，返回＝放弃草稿，不问。
-   * 不弹框、不出提示（确认框只留给 §12.5 例外名单里那几处）。接不回的槽删掉。
+   * 启动时接回被杀前没保存的编辑草稿（2026-11-24 作者定）：直接回到编辑页，「已修改」亮着，返回照常问放不放弃。
+   * 接回时不弹框、不出提示（确认框只留给 §12.5 例外名单里那几处）。接不回的槽删掉。
    * 工作台上已接回的进行中那场换下来记着，退出编辑时放回；还没接回的，restoreInProgress 见到草稿 id 就不接，退出编辑时再接。
    * 接回是系统做的：启动时先碰了屏、开着的那一步不能把它记成一步撤销（C07），工作台和编辑态两个状态源都挪基线。
    * 等启动流程走完再读槽和原记录：启动迁移、续完馆改名、拉取合并都会改 workouts，先读就是拿改之前的原记录去比，
@@ -445,6 +448,30 @@ export function useWorkoutMutations({
       console.error('[useWorkoutMutations] 放弃训练失败:', err);
     }
   }, [currentWorkout.id, refreshFromDb, setActiveTab, setCurrentWorkout, workoutCtx]);
+
+  /**
+   * 「放弃这场」（2026-12-08 用户定）：首页进行中卡和训练页最底下两处入口。记了组（结束时会入册的组）先确认，什么都没记一点就放弃。
+   * 「继续这场」接回来的场库里本来有一条结束过的记录，放弃就是删掉整场，确认框要写明。
+   * 重启后接回过没有只能靠结束记号认（services/finishMarks）。
+   */
+  const handleDiscardWorkout = useCallback(async () => {
+    const bench = workoutCtx.getLiveWorkbench();
+    const sets = recordedExercises(bench?.exercises).reduce((n, ex) => n + ex.sets.length, 0);
+    if (bench && sets) {
+      const resumed = resumedWorkoutIdsRef.current.has(bench.id) || readFinishMarks().some(m => m.id === bench.id);
+      const ok = await confirm({
+        title: isCn ? '放弃这场训练？' : 'Discard this workout?',
+        message: resumed
+          ? isCn ? `这场结束时已经存进记录。放弃会把整场删掉，一共 ${sets} 组。` : `This workout was already saved when you ended it. Discarding deletes all of it, ${sets} ${plural(sets, 'set')}.`
+          : isCn ? `记下的 ${sets} 组会删掉。` : `The ${sets} ${plural(sets, 'set')} you logged will be deleted.`,
+        confirmLabel: isCn ? '放弃这场' : 'Discard workout',
+        danger: true,
+      });
+      // 问的这会儿工作台换了场（过期被收尾等）：不删别的
+      if (!ok || workoutCtx.getLiveWorkbench()?.id !== bench.id) return;
+    }
+    await discardCurrentWorkout();
+  }, [confirm, discardCurrentWorkout, isCn, workoutCtx]);
 
   /** savePlan 定义在下面（要用 planCards），结束键这条路在它前面，经这个 ref 调 */
   const savePlanRef = useRef<(draftKey: string) => Promise<void>>(async () => {});
@@ -672,9 +699,20 @@ export function useWorkoutMutations({
       setPlanLeaveAsk(true);
       return;
     }
-    // 编辑旧训练：草稿从没写过库，返回＝放弃，不问
+    // 编辑旧训练：草稿从没写过库，返回＝放弃；改过的先问（2026-12-08 用户定）。确认框开着时按返回键＝继续编辑
+    if (hasUnsavedChanges) {
+      const orig = editOriginalRef.current;
+      const ok = await confirm({
+        title: isCn ? '放弃这次修改？' : 'Discard these changes?',
+        message: isCn ? '这场训练保持修改前的样子。' : 'The workout stays as it was before editing.',
+        confirmLabel: isCn ? '放弃修改' : 'Discard changes',
+        cancelLabel: isCn ? '继续编辑' : 'Keep editing',
+        danger: true,
+      });
+      if (!ok || editOriginalRef.current !== orig) return;
+    }
     exitEditing();
-  }, [editingWorkoutId, exitEditing, getPreviousTab, hasUnsavedChanges, planDraftKey, setActiveTab, workoutCtx]);
+  }, [confirm, editingWorkoutId, exitEditing, getPreviousTab, hasUnsavedChanges, isCn, planDraftKey, setActiveTab, workoutCtx]);
 
   const handleDeleteWorkout = useCallback(
     async (workoutId: string) => {
@@ -1657,6 +1695,7 @@ export function useWorkoutMutations({
     changeWorkoutDate,
     handleEditWorkout,
     handleNewWorkoutBack,
+    handleDiscardWorkout,
     planLeaveAsk,
     answerPlanLeave,
     handleDeleteWorkout,
