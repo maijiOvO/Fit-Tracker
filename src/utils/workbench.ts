@@ -28,7 +28,7 @@
  */
 import type { Exercise, SetLog, SubSetLog, WorkoutSession } from '../../types';
 import { fromSignedKg, setSign, signedKg } from './load';
-import { isValueKey, setActedOn, setHasValue } from './setValues';
+import { isValueKey, setHasValue, setIsDraft } from './setValues';
 
 const isPending = (s: SetLog): boolean => !!s.ghost;
 
@@ -55,12 +55,14 @@ export interface RowRef {
 }
 
 /**
- * 换做法 / 换馆重铺底稿（上架审查 C43）：卡上做完或亲手动过的行留在原位，其余底稿原位换成新做法的；
- * 新做法上次多出来的组不接在后面（原来接上去，结束时作为有数的底稿记进这场）。一行保留的都没有，就整套换成 fill。
+ * 换做法 / 换馆重铺底稿（上架审查 C43）：卡上做完、亲手动过、手加过、计划目标的行（setIsDraft 为假）留在原位，其余底稿原位换成新做法的；
+ * 新做法上次多出来的组不接在后面（原来接上去，结束时作为有数的底稿记进这场）；新做法比卡短时多出来的行照留（卡上有保留行就不删短）。
+ * 换进来的行沿用原位置的先后号（ord）：轮换着做的组合换做法后还是轮换。一行保留的都没有，就整套换成 fill（也沿用 ord）。
  */
 export function refillDraft(sets: SetLog[], fill: SetLog[]): SetLog[] {
-  if (!sets.some(setActedOn)) return fill;
-  return sets.flatMap((s, i) => (setActedOn(s) ? [s] : fill[i] ? [fill[i]] : []));
+  const at = (s: SetLog | undefined, f: SetLog): SetLog => (s?.ord !== undefined ? { ...f, ord: s.ord } : f);
+  if (sets.every(setIsDraft)) return fill.map((f, i) => at(sets[i], f));
+  return sets.map((s, i) => (!setIsDraft(s) || !fill[i] ? s : at(s, fill[i])));
 }
 
 const setWarm = (e: Exercise, warm: boolean): Exercise => {
@@ -191,6 +193,7 @@ export function moveRow(exs: Exercise[], from: number, to: number): Exercise[] {
   rows.splice(to, 0, moved);
   const m = byId(exs);
   let gid: string | undefined;
+  let joined: string | undefined;
   let warm = true;
   const out: Exercise[] = [];
   for (const r of rows) {
@@ -200,13 +203,17 @@ export function moveRow(exs: Exercise[], from: number, to: number): Exercise[] {
       const e = setWarm(m.get(r.exId)!, warm);
       if (r !== moved || e.altGroup === gid) out.push(e);
       else {
-        // 换了组：旧组名不带走（排在新组第一个时会被 normalizeGroups 当成新组的名字），新组的名字由它补
-        const { altGroup: _g, altName: _n, ...rest } = e;
+        // 换了组：旧组名不带走（排在新组第一个时会被 normalizeGroups 当成新组的名字），新组的名字由它补；
+        // 旧组合里的先后号也不带走，按落点重排（下面）
+        const { altGroup: _g, altName: _n, ...rest } = dropOrd(e);
         out.push((gid ? { ...rest, altGroup: gid } : rest) as Exercise);
+        joined = gid;
       }
     }
   }
-  return normalizeGroups(out);
+  const res = normalizeGroups(out);
+  // 拖进的组合本来就是轮换着做的：新成员排在落点上，一起轮；逐个做的不用动（没有先后号的接在线尾）
+  return joined && isAlternating(exs, joined) ? arrangeGroup(res, joined, true) : res;
 }
 
 export function buildCards(exs: Exercise[]): WorkbenchCard[] {
@@ -532,7 +539,8 @@ export function tapSetNum(exs: Exercise[], r: RowRef): TapResult {
   const P = pointerIndex(exs);
   if (at === P - 1) return { exs, outcome: 'select' };
   let next = exs;
-  if (at >= P) {
+  // 待做的卡被拖到练过的卡上面时，它的待做行在指针上面：也整张挪到指针处再标做完，不把下面练过的组退回待做（B38 B-05）
+  if (at >= P || isPending(findSet(exs, r)!)) {
     const cards = buildCards(exs);
     const rowCard = cards.find(c => c.exIds.includes(r.exId))!;
     const ptrCard = pointerCard(exs);
@@ -1130,7 +1138,7 @@ export function settledSession(w: WorkoutSession, lastChange: number, opts: { is
 /** 结束训练：剥掉工作台标记；只剩一个成员的动作组合拆掉 */
 export function stripWorkbenchSet<T extends SetLog>(s: T): T {
   // prefillRef / draftAuto 只服务工作台上的「上次 x」与切单位重算，movedKg 只服务改记往返，不进历史（递减档上的也剥）
-  const { skipped: _sk, seq: _q, ord: _o, added: _ad, prefillRef: _pr, draftAuto: _da, checkWeight: _cw, want: _wa, movedKg: _mk, signWas: _sw, ...rest } = s;
+  const { skipped: _sk, seq: _q, ord: _o, added: _ad, fromPlan: _fp, prefillRef: _pr, draftAuto: _da, checkWeight: _cw, want: _wa, movedKg: _mk, signWas: _sw, ...rest } = s;
   return (rest.subSets?.length
     ? { ...rest, subSets: rest.subSets.map(({ prefillRef: _spr, draftAuto: _sda, checkWeight: _scw, want: _swa, movedKg: _smk, signWas: _ssw, ...sub }) => sub) }
     : rest) as T;

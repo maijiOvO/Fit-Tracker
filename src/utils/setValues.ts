@@ -47,6 +47,12 @@ export function dropFailureMark<W extends { exercises?: { sets?: SetLog[] }[] }>
 /** 这一组「做完或改过」：描实了（不是底稿），或底稿上亲手动过。换做法 / 换馆重铺时保留它、开练时刻在第一次有它时重打 */
 export const setActedOn = (s: SetLog): boolean => !s.ghost || rowEdited(s);
 
+/**
+ * 没动过的底稿行：待做、一格没改、不是手加的、不是计划目标。换做法 / 换馆 / 换区重铺时只有它可以被换掉，
+ * 其余的行（做完的、改过的、手加的、计划目标）原位保留。
+ */
+export const setIsDraft = (s: SetLog): boolean => !setActedOn(s) && !s.added && !s.fromPlan && !s.prefillRef?.plan;
+
 /** 有没有填数：任一值字段是非 0 的有限数（自定义项可以是负数），或某个递减档有重量 / 次数 */
 export function setHasValue(s: SetLog): boolean {
   const rec = s as unknown as Record<string, unknown>;

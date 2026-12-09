@@ -1313,4 +1313,64 @@ t('带号口径变了：没动过的底稿和递减档清号按看到的数记�
   assert.equal('signWas' in W.stripWorkbenchSet(plain[1]), false, '不入册');
 });
 
+t('换做法重铺底稿保留每个位置的先后号（B38 B-01）：轮换着做的组合里换掉的行沿用原位置的 ord，不退成一个做完再一个', () => {
+  // 防的错：refillDraft 换掉的新行没有 ord，轮换组合变成「一个动作做完再做下一个」
+  let exs = W.groupExercises([ex('A', [[1, 1], [1, 1], [1, 1]]), ex('B', [[2, 2], [2, 2], [2, 2]])], ['A', 'B']);
+  const gid = exs[0].altGroup;
+  exs = W.arrangeGroup(exs, gid, true);
+  const fresh = [0, 1, 2].map(i => ({ id: `n${i}`, weight: 9, reps: 9, ghost: true }));
+  exs = exs.map(e => (e.id === 'A' ? { ...e, sets: W.refillDraft(e.sets, fresh) } : e));
+  assert.deepEqual(exs[0].sets.map(s => s.ord), [0, 2, 4]);
+  assert.equal(W.isAlternating(exs, gid), true);
+  assert.deepEqual(W.refillDraft([{ id: 'a', weight: 1, reps: 1, ghost: true, ord: 3 }], fresh.slice(0, 1)).map(s => s.ord), [3], '全是底稿整套换也带 ord');
+});
+
+t('换做法重铺底稿：有保留行时 fill 比卡短也不删行；加过组、来自计划的行不当没动过的底稿（B38 B-02）', () => {
+  // 防的错：4 行里有 1 行做完、fill 只有 2 行，剩下的待做行被删到只剩 2 行；加过的组 / 计划目标被整套换掉
+  const f = n => Array.from({ length: n }, (_, i) => ({ id: `f${i}`, weight: 50, reps: 5, ghost: true }));
+  const d = id => ({ id, weight: 60, reps: 8, ghost: true });
+  const done = { id: 'a', weight: 60, reps: 8 };
+  assert.deepEqual(W.refillDraft([done, d('b'), d('c'), d('d')], f(2)).map(x => x.id), ['a', 'f1', 'c', 'd']);
+  assert.deepEqual(W.refillDraft([d('a'), { ...d('b'), added: true }], f(1)).map(x => x.id), ['f0', 'b'], '手加的组是保留行，其余位置照换');
+  assert.deepEqual(W.refillDraft([{ ...d('a'), fromPlan: true }, d('b')], f(2)).map(x => x.id), ['a', 'f1'], '计划目标是保留行');
+  assert.deepEqual(W.refillDraft([{ ...d('a'), prefillRef: { kg: 60, unit: 'kg', plan: true } }, d('b')], f(2)).map(x => x.id), ['a', 'f1'], '开练铺的计划目标也是');
+  assert.equal(W.V.setIsDraft(d('x')), true);
+  for (const s of [done, { ...d('x'), added: true }, { ...d('x'), fromPlan: true }, { ...d('x'), touched: { reps: true } }]) assert.equal(W.V.setIsDraft(s), false);
+});
+
+t('拖动作进别的组合（B38 B-01）：先后号跟着落点走，不带着旧组合的先后', () => {
+  // 防的错：轮换组合甲的 A 带着 ord 拖进逐个做的组合乙，乙的先后被打乱；拖进轮换的乙，A 不进轮换
+  let two = W.groupExercises([ex('A', [[1, 1], [1, 1], [1, 1]]), ex('B', [[1, 1], [1, 1], [1, 1]]), ex('C', [[1, 1], [1, 1]]), ex('D', [[1, 1], [1, 1]])], ['A', 'B']);
+  two = W.groupExercises(two, ['C', 'D']);
+  const ga = two[0].altGroup;
+  const gb = two[2].altGroup;
+  two = W.arrangeGroup(two, ga, true);
+  const lineOf = (exs, gid) => W.flatRows(exs).filter(r => r.cardKey === `g:${gid}`).map(r => r.setId).join(' ');
+  const into = (exs, gid) => {
+    const rows = W.reorderRows(exs);
+    return W.moveRow(exs, rows.findIndex(r => r.kind === 'ex' && r.exId === 'A'), rows.findIndex(r => r.kind === 'tail' && r.gid === gid) - 1);
+  };
+  const seq = into(two, gb);
+  assert.equal(lineOf(seq, gb), 'C1 C2 D1 D2 A1 A2 A3', '逐个做的组合：A 排在末位');
+  assert.ok(seq.find(e => e.id === 'A').sets.every(s => s.ord === undefined));
+  let alt = W.groupExercises([ex('A', [[1, 1], [1, 1], [1, 1]]), ex('B', [[1, 1], [1, 1], [1, 1]]), ex('C', [[1, 1], [1, 1]]), ex('D', [[1, 1], [1, 1]])], ['A', 'B']);
+  alt = W.groupExercises(alt, ['C', 'D']);
+  alt = W.arrangeGroup(W.arrangeGroup(alt, alt[0].altGroup, true), alt[2].altGroup, true);
+  const mixed = into(alt, alt[2].altGroup);
+  assert.equal(lineOf(mixed, mixed.find(e => e.id === 'C').altGroup), 'C1 D1 A1 C2 D2 A2 A3', '轮换的组合：A 轮进末位');
+  assert.equal(W.isAlternating(mixed, mixed.find(e => e.id === 'C').altGroup), true);
+});
+
+t('点组号（B38 B-05）：待做的卡被拖到练过的卡上面，点它的组号不退回下面练过的组', () => {
+  // 防的错：点上面那张卡的第 1 组，指针往上挪，下面练过的 2 组全退回待做
+  let exs = [ex('A', [[1, 1], [1, 1], [1, 1]]), ex('B', [[2, 2], [2, 2]])];
+  exs = tap(exs, 'B2').exs;
+  assert.equal(W.doneCount(exs), 2);
+  exs = [exs.find(e => e.id === 'A'), exs.find(e => e.id === 'B')].sort((a, b) => (a.id === 'A' ? -1 : 1));
+  assert.equal(read(exs), 'A1[p] A2[p] A3[p] B1[D] B2[D] |');
+  const r = tap(exs, 'A1');
+  assert.equal(W.doneCount(r.exs), 3);
+  assert.equal(read(r.exs), 'B1[D] B2[D] A1[D] | A2[p] A3[p]');
+});
+
 console.log(`== ${n} passed ==`);

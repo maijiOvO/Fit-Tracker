@@ -86,9 +86,12 @@ export interface SetLog {
    */
   ord?: number;
   /**
-   * 已停写（2026-11：有数的组都入册，不再靠它区分手加组）。只留着兼容进行中工作台里的旧数据，入册时剥掉。
+   * 工作台专用（入册时剥掉）：这张卡上手动加过组、或删过组，剩下的行都带它。换做法、换馆、换区时这样的卡
+   * 不当「没动过的底稿」整套重铺（workbench.refillDraft、prefillSource.isPristineDraftCard）。
    */
   added?: boolean;
+  /** 工作台专用（入册时剥掉）：计划编辑页铺出的逐组目标（开练时的目标行靠 prefillRef.plan）。排的是多少就是多少，换做法不重铺 */
+  fromPlan?: boolean;
 
   // ✅ 增强：递增递减组子组数据
   subSets?: SubSetLog[];

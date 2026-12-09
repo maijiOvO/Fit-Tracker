@@ -28,7 +28,7 @@ import { detectPRs, sessionSummary, stampsInUnit, PRHit } from '../utils/prDetec
 import { prRuleFor, prSetsOf } from '../utils/prRecords';
 import { KG_TO_LBS } from '../constants';
 import { COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, isDefaultTitle, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, toRecorded } from '../utils/workbench';
-import { setActedOn, toGhostSets } from '../utils/setValues';
+import { setIsDraft, toGhostSets } from '../utils/setValues';
 import { useLoadRounder, roundPrefill, snapForNewVariant, useCardUnit } from './useLoadRounder';
 import { plateUnitOf } from '../utils/plates';
 import { useGymScopedPR } from './useLoadKind';
@@ -1610,10 +1610,10 @@ export function useWorkoutMutations({
          * 杠铃 → 哑铃，原来的数没法用）。新做法没练过：全是底稿 → 借这个动作最近一次的那几组、标「确认一下重量」
          * （2026-12-07 用户定，一律借；哪种做法都没练过才是一行空的待做）；
          * 已经有做完 / 改过的 → 剩下的底稿留着，按新做法的器材取整。
-         * 卡上有做完 / 改过的行时组数不变（上架审查 C43：原来把新做法上次多出来的组接在后面，结束时作为有数的底稿入册）。
-         * 「改过」含速度 / 自定义项（setValues.setActedOn）。
+         * 卡上有做完 / 改过的行时组数不变（上架审查 C43：原来把新做法上次多出来的组接在后面，结束时作为有数的底稿入册；
+         * 新做法比卡短也不删行）。「改过」含速度 / 自定义项、手加过 / 删过组、计划目标（setValues.setIsDraft）。
          */
-        const kept = ex.sets.filter(setActedOn);
+        const kept = ex.sets.filter(st => !setIsDraft(st));
         const nextEx = { ...ex, name: cardName, ...(variantId ? { variantId } : { variantId: undefined }) } as Exercise;
         const r = rounderFor(nextEx, p.gym);
         let sets = ex.sets;
@@ -1630,8 +1630,12 @@ export function useWorkoutMutations({
         if (hit) {
           // 做完 / 改过的组留在原来的位置（审查 A6：原来全挪到最前面），其余位置换成新做法上一次同位置的那组（refillDraft）
           // 新做法上一场这个项目的全部卡合起来（同 buildExercise）
-          const fill = roundPrefill(toGhostSets(hit.exs.flatMap(e => signedSetsOf(e) ?? []), `${stamp}`, getActiveMetrics(ex.name), usesSignedLoad(nextEx, signedLoadOf(nextEx))), { ...nextEx, prefillGym: hit.workout.gym }, r, p.gym);
-          sets = refillDraft(ex.sets, lent ? fill.map(st => ({ ...st, checkWeight: true })) : fill);
+          // 借来的先标 checkWeight 再取整：roundPrefill 对它一律就近取整、不留「上次」参考
+          const ghosts = toGhostSets(hit.exs.flatMap(e => signedSetsOf(e) ?? []), `${stamp}`, getActiveMetrics(ex.name), usesSignedLoad(nextEx, signedLoadOf(nextEx)));
+          const fill = roundPrefill(lent ? ghosts.map(st => ({ ...st, checkWeight: true })) : ghosts, { ...nextEx, prefillGym: hit.workout.gym }, r, p.gym);
+          // 新做法比卡短时多出来的底稿行照留，按新器材取整（refillDraft 不删短）
+          const old = new Set(ex.sets);
+          sets = refillDraft(ex.sets, fill).map(st => (r && old.has(st) && setIsDraft(st) ? snapForNewVariant([st], nextEx, r)[0] : st));
           if (!sets.length) sets = [{ id: `${stamp}`, weight: 0, reps: 0, ghost: true }];
           prefillFrom = hit.workout.date;
           prefillGym = hit.workout.gym;

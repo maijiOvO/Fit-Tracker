@@ -494,6 +494,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                 ...base,
                 id: newId,
                 ghost: !asDone,
+                added: true,
                 ...(Number(base.weight) > 0 ? { plateUnit: pu } : {}),
                 ...(subSets?.length
                   ? {
@@ -506,7 +507,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                   : {}),
               };
             })()
-          : { id: newId, weight: 0, reps: 0, ghost: !asDone };
+          : { id: newId, weight: 0, reps: 0, ghost: !asDone, added: true };
         return { ...e, sets: [...e.sets, newSet] };
       }),
     }));
@@ -522,7 +523,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     setCurrentWorkout(w => ({
       ...w,
       exercises: (w.exercises ?? []).map(e =>
-        e.id === r.exId ? { ...e, sets: e.sets.filter(st => String(st.id) !== r.setId) } : e,
+        e.id === r.exId ? { ...e, sets: e.sets.filter(st => String(st.id) !== r.setId).map(st => (st.ghost ? { ...st, added: true } : st)) } : e,
       ),
     }));
     if (pickedSetId === r.setId) setPickedSetId(null);

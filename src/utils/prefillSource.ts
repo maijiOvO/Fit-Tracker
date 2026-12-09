@@ -9,7 +9,7 @@
  */
 import type { Exercise, SetLog, WorkoutSession } from '../../types';
 import { customBeats, customOf, prRuleFor, prSetsOf, type PRRule, type PRSet } from './prRecords';
-import { setActedOn } from './setValues';
+import { setIsDraft } from './setValues';
 import { memberKeys } from './workbench';
 
 export interface LastHit {
@@ -85,7 +85,7 @@ export function sourceCards(hit: LastHit, k: number, n: number): Exercise[] {
  */
 export function isPristineDraftCard(sets: SetLog[] | undefined): boolean {
   if (!sets?.length) return false;
-  return sets.every(s => !setActedOn(s) && !s.prefillRef?.plan);
+  return sets.every(setIsDraft);
 }
 
 /** 一个动作交替做过的一种搭配；mates＝同组其他成员（memberKeys 的口径：同名的带做法），按那场的先后 */

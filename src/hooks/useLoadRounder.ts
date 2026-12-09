@@ -42,7 +42,7 @@ import {
 import { EQ_MACHINE } from '../utils/exerciseAttrs';
 import type { ResolvedAppPrefs } from '../../services/appPrefs';
 import { fromSignedKg, setSign, signedKg, usesSignedLoad } from '../utils/load';
-import { setActedOn } from '../utils/setValues';
+import { setIsDraft } from '../utils/setValues';
 
 const K = KG_TO_LBS;
 
@@ -361,15 +361,17 @@ export function roundPrefill(sets: SetLog[], ex: Exercise, r: ExRounder | null, 
     const kg = signedKg(s, ex);
     // 旧数据没记登记单位：按重量推断（整 kg 格优先，见 plateUnitOf），不能直接当成今天的单位
     const unit = plateUnitOf(s, r.unit);
-    const keep = keepOf({ unit }, ex, r, gym);
+    // 借来的（checkWeight：换做法没练过，借同动作别的做法的数）：对新器材没有「上次」可言，一律取整、不留参考
+    const lent = !!s.checkWeight;
+    const keep = !lent && keepOf({ unit }, ex, r, gym);
     const ref: Ref = { kg, unit, ...(keep ? { keep: true } : {}) };
-    const next: SetLog = { ...writeKg(s, keep ? kg : r.snapKg(kg), r.signed), prefillRef: ref, draftAuto: true, plateUnit: r.unit };
+    const next: SetLog = { ...writeKg(s, keep ? kg : r.snapKg(kg), r.signed), ...(lent ? {} : { prefillRef: ref }), draftAuto: true, plateUnit: r.unit };
     if (s.subSets?.length) {
       const orig = s.subSets.map(sub => signedKg(sub, ex, s));
       // 原样抄的递减档先后本来就对，keepSubOrder 不会动它们
       const subs = s.subSets.map((sub, i) => {
         const skg = orig[i];
-        return { ...writeKg(sub, keep ? skg : r.snapKg(skg), r.signed), prefillRef: { ...ref, kg: skg }, draftAuto: true, plateUnit: r.unit } as SubSetLog;
+        return { ...writeKg(sub, keep ? skg : r.snapKg(skg), r.signed), ...(lent ? {} : { prefillRef: { ...ref, kg: skg } }), draftAuto: true, plateUnit: r.unit } as SubSetLog;
       });
       next.subSets = keepSubOrder(subs, orig, kg, signedKg(next, ex), ex, next, r);
     }
@@ -419,7 +421,7 @@ export function reRoundPending(sets: SetLog[], ex: Exercise, r: ExRounder | null
  */
 export function snapForNewVariant(sets: SetLog[], nextEx: Exercise, r: ExRounder): SetLog[] {
   return sets.map(st => {
-    if (setActedOn(st)) return st;
+    if (!setIsDraft(st)) return st;
     const snapOne = <T extends { weight: number; bodyweightMode?: SetLog['bodyweightMode'] }>(x: T, parent?: SetLog): T => {
       const kg = signedKg(x, nextEx, parent);
       const v = r.snapKg(kg);

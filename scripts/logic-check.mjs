@@ -40,7 +40,7 @@ await build({
     contents: [
       "export * from './src/utils/weightSummary.ts';",
       "export { stampsInUnit } from './src/utils/prDetect.ts';",
-      "export { findLastIn, findLastAltGroup, altCombosByName, altPartners, altSelfVariant, planRowPicks, vsLastSession, sourceCards, prefillSourceLookup, bestSetIn } from './src/utils/prefillSource.ts';",
+      "export { isPristineDraftCard, findLastIn, findLastAltGroup, altCombosByName, altPartners, altSelfVariant, planRowPicks, vsLastSession, sourceCards, prefillSourceLookup, bestSetIn } from './src/utils/prefillSource.ts';",
       "export { migrateCableTags } from './src/utils/cableTagMigration.ts';",
       "export { migrateWarmRegions } from './src/utils/warmRegionMigration.ts';",
       "export { partGroupOf, liftGroupOf, LIFT_GROUP_ORDER } from './src/utils/partGroup.ts';",
@@ -5617,6 +5617,27 @@ t('入册标题：首尾空白去掉，只剩空白算没写、补「训练 日�
   assert.equal(L.recordedTitle('   ', true, at), '训练 2026/12/8');
   assert.equal(L.recordedTitle('练胸 ', true, at), '练胸');
   assert.equal(L.recordedTitle('', true, at), '训练 2026/12/8');
+});
+
+t('借来的底稿（换做法没练过、checkWeight）同馆同片也按新器材取整、不写 prefillRef（B38 A-03）', () => {
+  // 防的错：keepOf 把借来的当成同做法原样抄，杠铃做法上 24 kg 的哑铃重量挂不出来还不提醒取整
+  const { bar } = kgRounders();
+  const borrowed = [{ ...lastSet(24)[0], checkWeight: true, subSets: [{ id: 'd', weight: 21, reps: 6 }] }];
+  const [s] = L.roundPrefill(borrowed, exAtA, bar, 'A');
+  assert.equal(s.weight, 25, '24 吸到杠铃能挂的 25');
+  assert.equal(s.prefillRef, undefined);
+  assert.equal(s.subSets[0].prefillRef, undefined);
+  assert.equal(s.checkWeight, true);
+  const [own] = L.roundPrefill(lastSet(24), exAtA, bar, 'A');
+  assert.deepEqual([own.weight, own.prefillRef.keep], [24, true], '自己做法的上次照旧原样抄');
+});
+t('没动过的底稿卡（B38 B-02）：手加过组、来自计划的卡不算，换馆 / 换区不重铺它', () => {
+  // 防的错：加过组的卡、计划编辑页铺出的目标行被当成「全是没动过的底稿」整套换掉
+  const d = id => ({ id, weight: 60, reps: 8, ghost: true });
+  assert.equal(L.isPristineDraftCard([d('a'), d('b')]), true);
+  assert.equal(L.isPristineDraftCard([d('a'), { ...d('b'), added: true }]), false);
+  assert.equal(L.isPristineDraftCard([{ ...d('a'), fromPlan: true }]), false);
+  assert.equal(L.isPristineDraftCard([{ ...d('a'), prefillRef: { kg: 60, unit: 'kg', plan: true } }]), false);
 });
 
 console.log(`\nlogic-check: ${n} passed`);

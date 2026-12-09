@@ -288,7 +288,8 @@ export function planCardSets(planSets: SetLog[], ex: Exercise, r: ExRounder | nu
     const id = `${ex.id}_p${j}`;
     return { ...s, id, ...(s.subSets ? { subSets: s.subSets.map((sub, k) => ({ ...sub, id: `${id}_sub${k}` })) } : {}) };
   });
-  if (!r) return ghosts;
+  // 编辑页不取整、没有 prefillRef 可标「计划」：用 fromPlan 记下这些是计划目标（换做法不整套换掉，workbench.refillDraft）
+  if (!r) return ghosts.map(s => ({ ...s, fromPlan: true }));
   const { prefillGym: _pg, ...card } = ex;
   return roundPrefill(ghosts, card, r, gym).map(s => ({
     ...s,
