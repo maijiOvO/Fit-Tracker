@@ -17,6 +17,7 @@ import type { SyncState } from '../../services/fitlogRemoteSync';
 import { isRemoteConfigured } from '../../services/fitlogRemote';
 import { UndoRedoButtons } from './UndoRedoButtons';
 import { LocalDataAlert } from './LocalDataAlert';
+import { unitText } from '../utils/format';
 
 interface AppHeaderProps {
   lang: Language;
@@ -80,7 +81,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         data-testid="header-unit-toggle"
         className="bg-card border border-divider px-3 py-1.5 rounded-control text-xs font-semibold uppercase tracking-wider text-accent hover:bg-card-hover hover:text-primary transition-ui active:scale-press-sm shadow-elevated"
       >
-        {unit}
+        {unitText(unit)}
       </button>
     </div>
   </header>

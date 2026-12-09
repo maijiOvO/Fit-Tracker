@@ -38,7 +38,7 @@ import { Go, Group, Line, Seg, Stack, Toggle, type Opt } from './prefsRows';
 import { useBackClose } from '../hooks/useBackClose';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { useSheetSwipeClose } from '../hooks/useSheetSwipeClose';
-import { plural } from '../utils/format';
+import { plural, unitText } from '../utils/format';
 import { copyDiagLog, exportDiagLog, hasDiagLog } from '../../services/fitlogDiag';
 import { saveOutcomeText } from './data/flash';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
@@ -364,7 +364,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
             <>
               <Group title={t('单位与记录', 'Units & logging')}>
                 <Line name={t('重量单位', 'Weight unit')}>
-                  <Seg inline num opts={[{ v: 'kg', label: 'kg' }, { v: 'lbs', label: 'lbs' }]} value={unit} onPick={v => switchUnit(v as 'kg' | 'lbs')} testId="prefs-unit" />
+                  <Seg inline num opts={[{ v: 'kg', label: 'kg' }, { v: 'lbs', label: 'lb' }]} value={unit} onPick={v => switchUnit(v as 'kg' | 'lbs')} testId="prefs-unit" />
                 </Line>
                 <Line name={t('距离单位', 'Distance unit')}>
                   <Seg inline num opts={[{ v: 'km', label: 'km' }, { v: 'mi', label: 'mi' }]} value={appPrefs.distUnit} onPick={v => changeAppPrefs({ distUnit: v as 'km' | 'mi' })} testId="prefs-dist-unit" />
@@ -374,7 +374,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
                   name={
                     <span className="text-small font-medium text-primary">
                       {t('未标器材的动作', 'Exercises with no gear')}
-                      <span className="ml-1.5 font-mono text-small font-semibold text-tertiary">{unit}</span>
+                      <span className="ml-1.5 font-mono text-small font-semibold text-tertiary">{unitText(unit)}</span>
                     </span>
                   }
                 >

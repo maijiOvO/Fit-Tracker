@@ -15,14 +15,14 @@ import { Exercise, Language, SetLog } from '../../types';
 import { translations } from '../../translations';
 import { formatExerciseTime, monthDay } from '../utils/dateUtils';
 import { SetCapsule, weightScrubFor } from './SetCapsule';
-import { formatLoad, markTouched, restoreKgOf, restoreUpdate, shownWeight, snapOthers, weightFromShown } from '../utils/setWrite';
+import { formatLoad, markTouched, restoreKgOf, restoreUpdate, shownWeight, signedLoadText, snapOthers, weightFromShown } from '../utils/setWrite';
 import { useValueScrub } from '../hooks/useValueScrub';
 import { LongPressAffordance } from './LongPressAffordance';
 import { RestBookmark } from './RestBookmark';
 import { getLoadMode, ledgerCols, metricUnitLabel } from '../utils/exerciseConfig';
 import { loadCapD, setVolumeKg, signedKg } from '../utils/load';
 import { haptic, H } from '../utils/haptics';
-import { formatVolume, plural } from '../utils/format';
+import { formatVolume, plural, unitText } from '../utils/format';
 import { LoadHero, MachineMissingNote } from './PlateGlyph';
 import { useMachineSettings } from '../hooks/useMachineSettings';
 import { useCardUnit } from '../hooks/useLoadRounder';
@@ -329,11 +329,11 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   useMenuDismiss(menuOpen, menuRef, () => setMenuOpen(false));
 
   const [lastOpen, setLastOpen] = useState(false);
-  // 带正负的动作带上号（辅助 −30、负重 +10），否则辅助和负重读起来一样（审查 C）
+  // 带正负的动作写明辅助 / 负重，否则两者读起来一样（审查 C）
   const lastW = (x: SetLog | NonNullable<SetLog['subSets']>[number], parent?: SetLog) => {
     if (!signed) return formatLoad(Number(x.weight) || 0, unit);
     const kg = signedKg(x, exercise, parent);
-    return `${kg < 0 ? '−' : kg > 0 ? '+' : ''}${formatLoad(Math.abs(kg), unit)}`;
+    return signedLoadText(Number(formatLoad(Math.abs(kg), unit)) * Math.sign(kg), isCn);
   };
   // 只写记录项里有的（审查 gap-5#6：有氧原来写成「0×0 kg」）
   const lastLine = lastSession
@@ -674,7 +674,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
             {prefillElsewhere
               ? isCn ? `上次在 ${prefillElsewhere} ${lastDateLabel}` : `Last at ${prefillElsewhere} ${lastDateLabel}`
               : isCn ? `上次 ${lastDateLabel}` : `Last ${lastDateLabel}`}{' '}
-            · {lastLine}{activeMetrics.includes('weight') && ` ${unit}`}
+            · {lastLine}{activeMetrics.includes('weight') && ` ${unitText(unit)}`}
           </p>
         )}
       </div>
@@ -743,7 +743,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
         {activeMetrics.map(m => {
           // 行里数字右边挂着单位，数字居中在「列宽 − 单位宽」里；表头右边让出同样的单位宽，
           // 列名才落在数字正上方。以前整列居中，和数字错开约半个单位宽（2026-10-22 界面审查）
-          const u = metricUnitLabel(m, unit, isCn, loadMode);
+          const u = metricUnitLabel(m, unit, isCn);
           return (
             <span
               key={m}

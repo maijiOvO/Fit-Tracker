@@ -13,7 +13,7 @@ import type { MetricGlance } from '../utils/measurementLog';
 import { FITLOG_SOLO_USER } from '../../services/fitlogSolo';
 import { hasDoneSets } from '../utils/workbench';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
-import { plural } from '../utils/format';
+import { plural, unitText } from '../utils/format';
 import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 import { localYmd } from '../utils/dateUtils';
 import { shortDate } from '../utils/liftDisplay';
@@ -345,7 +345,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           <span className="font-bold text-primary whitespace-nowrap">{isCn ? '首选项' : 'Preferences'}</span>
           <span className="flex items-center gap-1.5 min-w-0 text-xs font-medium text-secondary">
             <span className="truncate">
-              {`±${appPrefs.weightStep} ${unit} · ${isCn ? '递减' : 'drop'} −${appPrefs.dropStep} · ${isCn ? '中文' : 'English'}`}
+              {`±${appPrefs.weightStep} ${unitText(unit)} · ${isCn ? '递减' : 'drop'} −${appPrefs.dropStep} · ${isCn ? '中文' : 'English'}`}
             </span>
             <ChevronRight size={18} className="text-tertiary flex-shrink-0" />
           </span>

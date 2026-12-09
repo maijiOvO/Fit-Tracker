@@ -178,10 +178,11 @@ export const UiOverlayProvider: React.FC<UiOverlayProviderProps> = ({
         </p>
       </Modal>
 
-      {/* Toast 栈。底边让开底栏（h-16 + 安全区）和往上凸 20px 的开练键，再留 12px（审查 D14：原来 bottom-20 压着开练键上半截） */}
+      {/* Toast 栈。底边让开底栏（h-16 + 安全区）和往上凸 20px 的开练键，再留 12px（审查 D14：原来 bottom-20 压着开练键上半截）。
+          训练页没有底栏、换成更高的操作区：按它的实际高度让（--workbench-bottom 已含安全区） */}
       <div
         className="fixed left-0 right-0 z-toast flex flex-col items-center gap-2 px-4 pointer-events-none"
-        style={{ bottom: 'calc(6rem + env(safe-area-inset-bottom))' }}
+        style={{ bottom: 'max(calc(6rem + env(safe-area-inset-bottom)), calc(var(--workbench-bottom, 0px) + 8px))' }}
         aria-live="polite"
       >
         {toasts.map(item => (

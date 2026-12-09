@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { Language, WeightEntry } from '../../types';
 import { translations } from '../../translations';
-import { formatBodyWeight, plural } from '../utils/format';
+import { formatBodyWeight, plural, unitText } from '../utils/format';
 import { CHART_RANGES, rangeLabel, shortDate } from '../utils/liftDisplay';
 import { type ChartRange, type LiftSummary } from '../utils/liftHistory';
 import { liftGroupOf } from '../utils/partGroup';
@@ -309,14 +309,14 @@ const Dashboard: React.FC<DashboardProps> = ({
             <span className="font-mono font-bold text-lg text-primary tabular-nums">
               {weightSummary?.value ?? '--'}
             </span>
-            <span className="text-xs text-tertiary uppercase tracking-wider">{unit}</span>
+            <span className="text-xs text-tertiary uppercase tracking-wider">{unitText(unit)}</span>
             {weightSummary?.delta && (
               <span
                 data-testid="weight-delta-30d"
                 // 涨跌不上色：增肌期体重涨是好事，用「警告」色等于替用户下了判断；方向由正负号说明（2026-10-22 颜色审查）
                 className="text-xs font-semibold tabular-nums text-secondary"
               >
-                {weightSummary.delta} {unit}
+                {weightSummary.delta} {unitText(unit)}
                 <span className="text-tertiary font-normal ml-0.5">
                   {lang === Language.CN ? `· ${weightSummary.days}天` : `· ${weightSummary.days}d`}
                 </span>
@@ -581,7 +581,7 @@ function WeightHistoryList({
             </button>
             <span className="font-mono font-medium text-small text-primary tabular-nums ml-1">
               {formatBodyWeight(entry.weight, unit)}
-              <span className="text-tertiary text-xs ml-1">{unit}</span>
+              <span className="text-tertiary text-xs ml-1">{unitText(unit)}</span>
             </span>
           </div>
           <span className="text-xs text-tertiary">{stamp(entry.date)}</span>

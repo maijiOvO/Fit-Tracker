@@ -349,6 +349,8 @@ export interface ExerciseSummary {
   maxUnit: WeightUnit | null;
   /** 文件没告诉我们单位、又有重量 —— 确认页要让用户选 */
   needsUnit: boolean;
+  /** 重量是辅助量（名字写着 Assisted，或这一项的重量全是负的）：确认页那一行标出来，maxWeight 是最大的辅助量 */
+  assisted: boolean;
 }
 
 export interface ImportSkipped {
@@ -413,13 +415,18 @@ export function parseImportCsv(text: string): ImportPlan {
   throw new CsvImportError('unknown-format');
 }
 
+/** 名字里写着 Assisted：文件里的正数是辅助量 */
+const isAssisted = (src: string) => /\bassisted\b/i.test(src);
+
 /** 按热身开关汇总每个外来动作（0 组的不列） */
 function summarize(workouts: DraftWorkout[], fileUnit: WeightUnit | null, includeWarmups: boolean): ExerciseSummary[] {
   const byName = new Map<string, ExerciseSummary>();
   const maxKg = new Map<string, number>();
+  /** 负数那一边最大的原值（和它的单位）：整项都是负数时「最重」写它 */
+  const neg = new Map<string, { weight: number; unit: WeightUnit | null }>();
   for (const w of workouts) {
     for (const e of w.exercises) {
-      const s = byName.get(e.srcName) ?? { srcName: e.srcName, sets: 0, maxWeight: 0, maxUnit: null, needsUnit: false };
+      const s = byName.get(e.srcName) ?? { srcName: e.srcName, sets: 0, maxWeight: 0, maxUnit: null, needsUnit: false, assisted: isAssisted(e.srcName) };
       for (const set of e.sets) {
         if (set.type === 'warmup' && !includeWarmups) continue;
         s.sets++;
@@ -433,9 +440,14 @@ function summarize(workouts: DraftWorkout[], fileUnit: WeightUnit | null, includ
           }
         }
         if (set.weight && !u) s.needsUnit = true;
+        if (set.weight != null && -set.weight > (neg.get(e.srcName)?.weight ?? 0)) neg.set(e.srcName, { weight: -set.weight, unit: u });
       }
       byName.set(e.srcName, s);
     }
+  }
+  for (const [name, n] of neg) {
+    const s = byName.get(name)!;
+    if (!s.maxWeight) Object.assign(s, { assisted: true, maxWeight: n.weight, maxUnit: n.unit });
   }
   return [...byName.values()].filter(s => s.sets > 0).sort((a, b) => b.sets - a.sets);
 }
@@ -975,8 +987,6 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
   let overCapSets = 0;
 
   const unitOf = (e: DraftExercise, s: DraftSet): WeightUnit => s.unit ?? plan.fileUnit ?? o.unitByExercise[e.srcName] ?? 'kg';
-  /** 名字里写着 Assisted：文件里的正数是辅助量 */
-  const isAssisted = (src: string) => /\bassisted\b/i.test(src);
   const isOverCap = (e: DraftExercise, s: DraftSet) => Math.abs(s.weight ?? 0) > loadCapD(unitOf(e, s), (s.weight ?? 0) < 0 || isAssisted(e.srcName));
   /**
    * 每一组为什么可以不导：'warmup' 不导的热身组、'cap' 超上限（overCap 为 'keep' 时照导）。

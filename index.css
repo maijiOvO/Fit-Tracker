@@ -1126,6 +1126,17 @@ button {
   white-space: nowrap;
   pointer-events: none;
 }
+/* 带正负的负荷：辅助 / 负重写在单位上方（2026-12-08 用户定，不用 ± 号） */
+.ledger-unit {
+  position: relative;
+}
+.load-word {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  margin-bottom: 3px;
+  line-height: 1;
+}
 
 /* 刊头行 §6.2：动作名下方的双线分隔（粗线 + 细线） */
 .masthead-rule {
@@ -1530,6 +1541,9 @@ button {
   border-bottom: 1px solid var(--divider);
 }
 .set-strip .ledger-step {
+  /* 放不下（大字号、英文、带正负多一颗）就换行，不把键挤扁 */
+  flex-wrap: wrap;
+  gap: 6px;
   padding: 2px 0 8px;
   border-bottom: 0;
 }
@@ -1558,11 +1572,11 @@ button {
   opacity: 0.35;
   background: none;
 }
-/* 「递减」：窄一档、用正文字体（它不是数字），和 ±5 同高 */
+/* 「递减」「递增」「⇄」：窄一档、用正文字体（它们不是数字），和 ±5 同高 */
 .ledger-step button.ledger-step-drop {
   flex: 0 0 auto;
-  min-width: 64px;
-  padding: 0 14px;
+  min-width: 44px;
+  padding: 0 8px;
   font-family: inherit;
   font-size: var(--fs-small);
   align-items: center;
@@ -1590,7 +1604,7 @@ button {
   position: absolute;
   inset: -6px -5px;
 }
-/* 带正负的负荷：单位前的 + / − 可点（换号），虚线下划线＝可点的批注 */
+/* 带正负的负荷：单位和它上方的辅助 / 负重可点（换号） */
 .ledger-unit.marginalia {
   pointer-events: auto;
 }

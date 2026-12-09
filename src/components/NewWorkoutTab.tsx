@@ -71,7 +71,7 @@ import { isTypingTarget, nextKeyboardGuess } from '../utils/keyboardGuess';
 import { BodyPartPicker, isPartTitle, partTitleFor } from './BodyPartPicker';
 import { useCardReorder } from '../hooks/useCardReorder';
 import { ReorderStrip, type StripRow } from './ReorderStrip';
-import { plural } from '../utils/format';
+import { plural, unitText } from '../utils/format';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { UndoRedoButtons } from './UndoRedoButtons';
 import { LocalDataAlert } from './LocalDataAlert';
@@ -223,6 +223,20 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   const cardUnit = useCardUnit();
   const flashTimerRef = useRef<number | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
+  /**
+   * 底部操作区有多高写进 --workbench-bottom：提示条按它往上让（UiOverlayContext），不压住 ± 键。
+   * 高度会变（有没有操作条、换不换行、字号），离开训练页清掉
+   */
+  const bottomRef = useCallback((el: HTMLDivElement | null) => {
+    const root = document.documentElement.style;
+    if (!el) return;
+    const ro = new ResizeObserver(() => root.setProperty('--workbench-bottom', `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      root.removeProperty('--workbench-bottom');
+    };
+  }, []);
 
   /**
    * 已经选过部位的那次训练 id。
@@ -863,11 +877,11 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
             type="button"
             onClick={onToggleUnit}
             className={`${headChip} font-bold`}
-            title={isCn ? '切换 kg / 磅显示' : 'Toggle kg / lbs'}
+            title={isCn ? '切换 kg / 磅显示' : 'Toggle kg / lb'}
             aria-label={isCn ? '切换重量单位' : 'Toggle weight unit'}
             data-testid="unit-toggle"
           >
-            {unit}
+            {unitText(unit)}
           </button>
           {/* 撤销 / 重做是两页共用的组件，这里只把两个键撑成和别的键一样的方块，合起来正好是结束键那一列 */}
           <div className="[&>div]:grid [&>div]:grid-cols-2 [&>div]:gap-2.5 [&_button]:w-full [&_button]:rounded-card [&_button]:bg-card/60 [&_button]:border [&_button]:border-divider">
@@ -1222,6 +1236,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
 
       {/* 底部常驻添加栏 —— fixed，故意在 anim-tab-enter 之外；选中组操作条叠在它上面 */}
       <div
+        ref={bottomRef}
         data-workbench-bottom
         className="fixed bottom-0 inset-x-0 z-bar bg-base border-t border-divider"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}

@@ -16,6 +16,7 @@ import { metricDirOf } from '../utils/exerciseConfig';
 import { formatSet, formatShown, metricUnit, toDisplay, trimNum } from '../utils/liftDisplay';
 import { useTheme } from '../hooks/useTheme';
 import { metricSeries } from '../utils/measurementLog';
+import { unitText } from '../utils/format';
 
 /**
  * 版画插图的两样零件：45° 斜线 pattern（取代渐变面积填充 —— 那是塑料感的来源），
@@ -365,7 +366,7 @@ export function WeightTrendChart({ weightEntries, range, lang, unit }: WeightTre
               return (
                 <TooltipBox palette={p}>
                   <div style={{ color: p.tooltipLabel }}>{fullDate(pt.ts, isCn)}</div>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>{trimNum(pt.val)} {unit}</div>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}>{trimNum(pt.val)} {unitText(unit)}</div>
                 </TooltipBox>
               );
             }}

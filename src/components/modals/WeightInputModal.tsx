@@ -5,6 +5,7 @@ import { translations } from '../../../translations';
 import { Modal, ModalFooter } from '../Modal';
 import { ScrubNumber } from '../ScrubNumber';
 import { bodyweightRangeD } from '../../utils/load';
+import { unitText } from '../../utils/format';
 
 interface WeightInputModalProps {
   open: boolean;
@@ -59,12 +60,12 @@ export const WeightInputModal: React.FC<WeightInputModalProps> = ({
           steps={[0.1, 0.5, 1, 5]}
           placeholder="0.0"
           autoFocus
-          ariaLabel={unit}
+          ariaLabel={unitText(unit)}
           fill
           className="flex-1"
           inputClassName="ledger-input text-left"
         />
-        <span className="ledger-unit self-center">{unit}</span>
+        <span className="ledger-unit self-center">{unitText(unit)}</span>
       </label>
     </Modal>
   );

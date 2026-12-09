@@ -20,7 +20,7 @@ import { haptic, H } from '../utils/haptics';
 import type { SetUpdate } from '../utils/workbench';
 import { loadCapD } from '../utils/load';
 import { pad2, secondsToHMS } from '../utils/format';
-import { altLoadLabel, formatLoad, markTouched, restoreKgOf, shownWeight, typedWeight, weightFromShown } from '../utils/setWrite';
+import { altLoadLabel, formatLoad, loadWord, markTouched, restoreKgOf, shownWeight, signedLoadText, typedWeight, weightFromShown } from '../utils/setWrite';
 import { parseTypedNum } from '../utils/format';
 import { KG_TO_LBS } from '../constants';
 import { heroScrubAxis, STACK_PITCH, STACK_ENGAGE_PX } from '../utils/scrubFeel';
@@ -86,6 +86,14 @@ const ScrubGauge: React.FC<{
 };
 
 type Scrub = ReturnType<typeof useValueScrub>;
+
+/** 数值右下角的单位；辅助 / 负重的词浮在它上方（.load-word），不占格宽，数字的位置不跟着变 */
+const UnitMark: React.FC<{ unit: string; word: string }> = ({ unit, word }) => (
+  <span className="ledger-unit">
+    {word && <span className="load-word">{word}</span>}
+    {unit}
+  </span>
+);
 
 /**
  * 重量、次数以外的格子（时长、距离、速度、自建记录项）的横拖：这些格子有几个看动作的记录项，
@@ -215,7 +223,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   const hasSubSets = subSets.length > 0;
 
   /**
-   * 带正负的负荷：号按组算（组上没写按动作实例），显示的是绝对值，号在单位前（+kg / −kg）；
+   * 带正负的负荷：号按组算（组上没写按动作实例），显示的是绝对值，单位上方写辅助 / 负重；
    * 运算（±5、横拖、递减）在带符号的数上做，所以能从 −5 走到 0 再走到 +5。
    */
   const signOf = (x: SetLog | SubSetLog, parent?: SetLog): -1 | 1 => {
@@ -225,7 +233,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
     return parent ? signOf(parent) : signed.sign(x as SetLog);
   };
   const rowSign = signOf(set);
-  // 组上写了号（带正负的负荷记下来的）：历史视图没传 signed 也照样显示 + / −
+  // 组上写了号（带正负的负荷记下来的）：历史视图没传 signed 也照样写辅助 / 负重
   const ownMode: LoadMode | null =
     set.bodyweightMode === 'assisted' || set.bodyweightMode === 'weighted' ? set.bodyweightMode : null;
   const rowMode: LoadMode = signed
@@ -235,8 +243,11 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
     : ownMode ?? mode;
   // 单位内嵌在每个数值右下角（§6.1：10px 表头副行已删），所以标签在行内算
   const unitLabels = Object.fromEntries(
-    activeMetrics.map(m => [m, metricUnitLabel(m, unit, isCn, rowMode)]),
+    activeMetrics.map(m => [m, metricUnitLabel(m, unit, isCn)]),
   ) as Record<string, string>;
+  /** 单位上方那个词（辅助 / 负重）；普通重量、0 没有 */
+  const wordOf = (mode: LoadMode): string => (mode === 'none' ? '' : loadWord(mode === 'assisted' ? -1 : 1, isCn));
+  const rowWord = wordOf(rowMode);
 
   /**
    * 组行两种状态：指针下面（ghost，还没练到）/ 指针上面（练过的）。没有单独的「做完」（2026-11-23），
@@ -411,18 +422,15 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
     if (!ref || !(Math.abs(ref.kg) > 0)) return none;
     const inRef = Math.round((ref.unit === 'lbs' ? Math.abs(ref.kg) * KG_TO_LBS : Math.abs(ref.kg)) * 100) / 100;
     const lab = ref.unit === 'lbs' ? 'lb' : 'kg';
-    const assisted = !!signed && ref.kg < 0;
     const what = ref.plan ? (isCn ? '计划' : 'Plan') : isCn ? '上次' : 'Last';
-    const text = isCn
-      ? `${what} ${assisted ? '辅助 ' : ''}${inRef} ${lab}`
-      : `${what} ${assisted ? 'assisted ' : ''}${inRef} ${lab}`;
+    const text = `${what} ${signed ? signedLoadText(ref.kg < 0 ? -inRef : inRef, isCn, lab) : `${inRef} ${lab}`}`;
     // 重量改离了默认值（setWrite.restoreKgOf）：标出上次的原数
     if (restoreKgOf(set, rowSign, unit, rounder?.snapKg) !== undefined) return text;
     const same = ref.unit === (unit === 'lbs' ? 'lbs' : 'kg') && Math.abs(inRef - Math.abs(weightDisplay)) < 0.01;
     return same ? none : text;
   })();
   // 换算预览：这张卡按器械单位写、顶栏是另一种单位时，重量下面标出顶栏单位下的数（只读历史本来就跟顶栏，不用）
-  const altLabel = readOnly ? '' : altLoadLabel(Number(set.weight) || 0, unit, shownUnit);
+  const altLabel = readOnly ? '' : altLoadLabel(Number(set.weight) || 0, unit, shownUnit, rowWord);
   const altTag = altLabel && <span data-testid="alt-load">{altLabel}</span>;
 
   return (
@@ -529,7 +537,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                   {display}
                 </span>
                 {/* 空值不带单位——「—次」读起来像个错字 */}
-                {unitLabel && display !== '—' && <span className="ledger-unit">{unitLabel}</span>}
+                {unitLabel && display !== '—' && <UnitMark unit={unitLabel} word={m === 'weight' ? rowWord : ''} />}
               </span>
             );
           }
@@ -582,6 +590,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                   mult={scrub.step}
                   stepTo={m === 'weight' ? weightFeel.stepFn : undefined}
                   min={m === 'weight' && signed ? -Infinity : 0}
+                  fmt={m === 'weight' && signed ? v => signedLoadText(v, isCn) : undefined}
                 />
               )}
               {/* 行下标：「上次 x」和换算预览排在同一行（各占一处会在窄格子里叠字）；PB 行不出「上次」，换算照出 */}
@@ -598,7 +607,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                 enterKeyHint={activeMetrics.indexOf(m) < activeMetrics.length - 1 ? 'next' : 'done'}
                 className={`ledger-input${m === 'weight' ? ' is-int-anchored' : ''}`}
                 placeholder="0"
-                aria-label={unitLabel ? `${m} (${unitLabel})` : m}
+                aria-label={unitLabel ? `${m} (${m === 'weight' && rowWord ? `${rowWord} ` : ''}${unitLabel})` : m}
                 data-undo-label={`${isCn ? `第 ${setIdx + 1} 组` : `Set ${setIdx + 1} `}${translations[m as keyof typeof translations]?.[lang] ?? m}`}
                 value={shown}
                 onFocus={e => {
@@ -644,10 +653,11 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                     aria-label={isCn ? (rowSign < 0 ? '改成负重' : '改成辅助') : rowSign < 0 ? 'Switch to weighted' : 'Switch to assisted'}
                     data-testid="load-sign"
                   >
+                    {rowWord && <span className="load-word">{rowWord}</span>}
                     {unitLabel}
                   </button>
                 ) : (
-                  <span className="ledger-unit">{unitLabel}</span>
+                  <UnitMark unit={unitLabel} word={m === 'weight' ? rowWord : ''} />
                 ))}
             </label>
           );
@@ -720,10 +730,11 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
             sub={sub}
             setIdx={setIdx}
             activeMetrics={activeMetrics}
-            unitLabels={{ ...unitLabels, weight: metricUnitLabel('weight', unit, isCn, subMode) }}
+            unitLabels={unitLabels}
+            word={wordOf(subMode)}
             colStyle={colStyle}
             unit={unit}
-            altLabel={readOnly ? '' : altLoadLabel(Number(sub.weight) || 0, unit, shownUnit)}
+            altLabel={readOnly ? '' : altLoadLabel(Number(sub.weight) || 0, unit, shownUnit, wordOf(subMode))}
             isCn={isCn}
             readOnly={readOnly}
             ghost={isGhost}
@@ -775,7 +786,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
             className="min-h-[44px]"
             data-testid="subset-add-up"
           >
-            + {isCn ? '递增' : 'Up'}
+            + {isCn ? '递增' : 'Heavier'}
           </button>
         </div>
       )}
@@ -792,6 +803,8 @@ interface SubSetRowProps {
   setIdx: number;
   activeMetrics: string[];
   unitLabels: Record<string, string>;
+  /** 重量单位上方的词（辅助 / 负重），没有＝'' */
+  word: string;
   colStyle: React.CSSProperties;
   unit: string;
   /** 换算预览（同母组）：顶栏单位下的数，没有＝'' */
@@ -831,6 +844,7 @@ const SubSetRow: React.FC<SubSetRowProps> = ({
   setIdx,
   activeMetrics,
   unitLabels,
+  word,
   colStyle,
   unit,
   altLabel,
@@ -875,7 +889,7 @@ const SubSetRow: React.FC<SubSetRowProps> = ({
       data-set-idx={setIdx}
     >
       <span className="text-micro font-medium text-tertiary select-none">
-        {label === 'up' ? (isCn ? '递增' : 'Up') : isCn ? '递减' : 'Drop'}
+        {label === 'up' ? (isCn ? '递增' : 'Heavier') : isCn ? '递减' : 'Drop'}
       </span>
 
       {/* 与父行遍历同一个 activeMetrics，落在同一套 --cols 上——
@@ -898,7 +912,7 @@ const SubSetRow: React.FC<SubSetRowProps> = ({
               <span className="font-mono font-semibold text-xl leading-none text-primary tabular-nums">
                 {value ? display : '—'}
               </span>
-              {unitLabel && <span className="ledger-unit">{unitLabel}</span>}
+              {unitLabel && <UnitMark unit={unitLabel} word={m === 'weight' ? word : ''} />}
             </span>
           );
         }
@@ -920,6 +934,7 @@ const SubSetRow: React.FC<SubSetRowProps> = ({
                 mult={scrub.step}
                 stepTo={m === 'weight' ? subFeel.stepFn : undefined}
                 min={m === 'weight' && signed ? -Infinity : 0}
+                fmt={m === 'weight' && signed ? v => signedLoadText(v, isCn) : undefined}
               />
             )}
             {m === 'weight' && altLabel && <span className="ref-tag" data-testid="alt-load">{altLabel}</span>}
@@ -930,7 +945,7 @@ const SubSetRow: React.FC<SubSetRowProps> = ({
               enterKeyHint={m === 'weight' ? 'next' : 'done'}
               className="ledger-input ledger-input-sm"
               placeholder="0"
-              data-undo-label={`${label === 'up' ? (isCn ? '递增' : 'Up') : isCn ? '递减' : 'Drop'}${isCn ? (m === 'weight' ? '重量' : '次数') : m === 'weight' ? ' weight' : ' reps'}`}
+              data-undo-label={`${label === 'up' ? (isCn ? '递增' : 'Heavier') : isCn ? '递减' : 'Drop'}${isCn ? (m === 'weight' ? '重量' : '次数') : m === 'weight' ? ' weight' : ' reps'}`}
               onFocus={e => {
                 selectOnFocus(e);
                 setDraft({ m, text: value ? display : '' });
@@ -943,8 +958,8 @@ const SubSetRow: React.FC<SubSetRowProps> = ({
               onKeyDown={focusNextOnEnter}
               aria-label={
                 m === 'weight'
-                  ? isCn ? `${label === 'up' ? '递增' : '递减'}重量` : `${label === 'up' ? 'Up' : 'Drop'} weight`
-                  : isCn ? `${label === 'up' ? '递增' : '递减'}次数` : `${label === 'up' ? 'Up' : 'Drop'} reps`
+                  ? isCn ? `${label === 'up' ? '递增' : '递减'}重量` : `${label === 'up' ? 'Heavier' : 'Drop'} weight`
+                  : isCn ? `${label === 'up' ? '递增' : '递减'}次数` : `${label === 'up' ? 'Heavier' : 'Drop'} reps`
               }
               value={draft?.m === m ? draft.text : value ? display : ''}
               onChange={e => {
@@ -955,7 +970,7 @@ const SubSetRow: React.FC<SubSetRowProps> = ({
                 if (n !== null) onUpdate({ reps: wholeReps(n) });
               }}
             />
-            {unitLabel && <span className="ledger-unit">{unitLabel}</span>}
+            {unitLabel && <UnitMark unit={unitLabel} word={m === 'weight' ? word : ''} />}
           </label>
         );
       })}

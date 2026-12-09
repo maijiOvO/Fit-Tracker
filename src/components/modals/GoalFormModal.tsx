@@ -25,6 +25,7 @@ import { latestByMetric, sameUnit } from '../../utils/measurementLog';
 import { Modal, ModalFooter } from '../Modal';
 import { Seg } from '../prefsRows';
 import { ScrubNumber } from '../ScrubNumber';
+import { unitText } from '../../utils/format';
 
 const TYPE_LABEL = { weight: 'goalWeight', strength: 'goalStrength', frequency: 'goalFrequency', measure: 'goalMeasure' } as const;
 const TYPES = Object.keys(TYPE_LABEL) as (keyof typeof TYPE_LABEL)[];
@@ -97,7 +98,7 @@ export function GoalFormModal({
   const load = isLoad(draft);
   const f = load && unit === 'lbs' ? KG_TO_LBS : 1;
   const unitLabel = load
-    ? unit
+    ? unitText(unit)
     : draft.type === 'strength'
       ? translations.goalUnitReps[lang]
       : draft.type === 'frequency'

@@ -75,6 +75,8 @@ await build({
       "export { planMergeIntoPrevious, mergeableIds, absorbIntoResumed } from './src/utils/sessionMerge.ts';",
       "export * as SS from './src/utils/setStep.ts';",
       "export * as SW from './src/utils/setWrite.ts';",
+      "export { metricUnitLabel } from './src/utils/exerciseConfig.ts';",
+      "export { formatVolume } from './src/utils/format.ts';",
       "export { applySetUpdate } from './src/utils/workbench.ts';",
       "export { distFromDisplay } from './src/utils/exerciseConfig.ts';",
       "export * as MD from './src/utils/metricDefaults.ts';",
@@ -578,6 +580,20 @@ t('递减一档：纯数字 ∓ 递减步长（残留先取整）、下限 0、�
   assert.equal(L.SS.nextDropShown(20, -1, L.makeRounder(pinInfo, 'lbs', lbCtx(2.5), false), 5, false), 15);
   assert.equal(L.SS.nextDropShown(20, 1, L.makeRounder(pinInfo, 'lbs', lbCtx(2.5), false), 5, false), 25);
   assert.equal(L.SS.nextDropShown(12.5, -1, L.makeRounder(pinInfo, 'lbs', lbCtx(5, 12.5), false), 5, false), 12.5);
+});
+
+// 防的错（规则 9）：卡面、底栏、换算小字各写一份 ± 号或缩写；英文单位 lbs / lb 混着写
+t('带正负的重量用文字写：辅助 / 负重 / 自重，不用 ± 号；磅一律写 lb（内部值仍是 lbs）', () => {
+  assert.equal(L.SW.signedLoadText(-30, true, 'kg'), '辅助 30 kg');
+  assert.equal(L.SW.signedLoadText(10, true, 'kg'), '负重 10 kg');
+  assert.equal(L.SW.signedLoadText(0, true, 'kg'), '自重');
+  assert.equal(L.SW.signedLoadText(-66.14, false, 'lbs'), 'Assisted 66.14 lb');
+  assert.equal(L.SW.signedLoadText(22.5, false), 'Added 22.5');
+  assert.equal(L.SW.signedLoadText(0, false, 'lbs'), 'Bodyweight');
+  assert.equal(L.metricUnitLabel('weight', 'kg', true, 'assisted'), 'kg');
+  assert.equal(L.metricUnitLabel('weight', 'lbs', false), 'lb');
+  assert.equal(L.LDS.metricUnit('weight', 'lbs'), 'lb');
+  assert.equal(L.formatVolume(100, 'lbs'), '220lb');
 });
 
 // ── 显示值写回一组（setWrite）：组行、底栏操作条、大图三处共用，防一处改了另两处还是旧口径 ──

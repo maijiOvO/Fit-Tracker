@@ -6,6 +6,9 @@ import { KG_TO_LBS } from '../constants';
 /** 两位补零 */
 export const pad2 = (n: number) => String(n).padStart(2, '0');
 
+/** 重量单位怎么写：内部值是 'lbs'，界面一律写 lb */
+export const unitText = (u: string): string => (u === 'lbs' ? 'lb' : u);
+
 /**
  * 格式化体重值（一位小数）；一组的重量用 setWrite.formatLoad
  */
@@ -19,7 +22,7 @@ export const formatVolume = (kg: number, unit: string): string => {
   const v = unit === 'lbs' ? kg * KG_TO_LBS : kg;
   if (v <= 0) return '—';
   if (v >= 1000) return `${(v / 1000).toFixed(1)}${unit === 'lbs' ? 'k' : 't'}`;
-  return `${Math.round(v)}${unit}`;
+  return `${Math.round(v)}${unitText(unit)}`;
 };
 
 /**

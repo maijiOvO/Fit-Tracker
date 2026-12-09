@@ -2222,6 +2222,10 @@ await t('导入：Assisted 动作的重量按辅助记，新建的动作带正�
   const [a, b, c] = recs(r);
   assert.deepEqual([a.sets[0].bodyweightMode, a.sets[0].subSets[0].bodyweightMode, b.sets[0].bodyweightMode, c.sets[0].bodyweightMode], ['assisted', 'assisted', 'assisted', 'assisted']);
   assert.deepEqual(r.newDefs.map(signedDef), [true, true]);
+  // 确认页这一行要标「辅助」、数照正数写：名字写着 Assisted，或这一项的重量全是负的
+  assert.deepEqual(D.previewMatches(plan, [], () => undefined, false).map(e => [e.assisted, e.maxWeight]), [[true, 45], [true, 30]]);
+  const neg = D.parseImportCsv(head + [row(18, 'Pull Up', 0, 'normal', -25), row(18, 'Pull Up', 1, 'normal', -10), row(18, 'Dip', 0, 'normal', -10), row(18, 'Dip', 1, 'normal', 5)].join('\n') + '\n');
+  assert.deepEqual(D.previewMatches(neg, [], () => undefined, false).map(e => [e.srcName, e.assisted, e.maxWeight]), [['Pull Up', true, 25], ['Dip', false, 5]]);
   assert.equal(Math.max(...[a, b].flatMap(e => e.sets.map(s => D.signedKg(s, e)))), -20);
   // 已有的带正负动作同样按辅助写
   const own = [{ id: '1700000000009', name: { en: 'Pull Up (Assisted)', cn: 'Pull Up (Assisted)' }, bodyPart: 'subBack', equipment: 'tagBodyweight', category: 'STRENGTH' }];

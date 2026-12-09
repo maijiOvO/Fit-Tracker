@@ -33,6 +33,7 @@ import { ScrubNumber, listStepFn } from './ScrubNumber';
 import { STACK_PITCH } from '../utils/scrubFeel';
 import { RIG_NUM_MAX, SHORT_BAR_MAX, loadCapD } from '../utils/load';
 import { NameEdit } from './NameEdit';
+import { loadWord, signedLoadText } from '../utils/setWrite';
 
 
 const fmt1 = (n: number) => (Math.round(n * 10) / 10).toString();
@@ -359,7 +360,7 @@ function FixedBarGlyph({ value, unit }: { value: number; unit: PlateUnit }) {
 
 /* ── 带符号负荷（自重）：负数画弹力带，正数挂腰片 ──────────────── */
 
-function SignedGlyph({ value, unit, plateUnit, belt: beltIn }: { value: number; unit: PlateUnit; plateUnit: PlateUnit; belt?: number[] }) {
+function SignedGlyph({ value, unit, plateUnit, belt: beltIn, isCn }: { value: number; unit: PlateUnit; plateUnit: PlateUnit; belt?: number[]; isCn: boolean }) {
   const span = unit === 'kg' ? 40 : 90;
   const pos = 50 + (Math.max(-span, Math.min(span, value)) / span) * 45;
   const belt = value > 0 ? beltIn ?? loadSide(convert(value, unit, plateUnit), plateUnit).perSide : [];
@@ -369,9 +370,9 @@ function SignedGlyph({ value, unit, plateUnit, belt: beltIn }: { value: number; 
         <span className="signed-line" />
         <span className="signed-zero" />
         <span className="signed-mark" style={{ left: `${pos}%` }} />
-        {/* 菱形上方写这一组的数：辅助 −20 / 自重 0 / 负重 +12.5 */}
-        <b className="signed-num" style={{ left: `${pos}%` }}>
-          {value > 0 ? `+${fmt1(value)}` : value < 0 ? `−${fmt1(-value)}` : '0'}
+        {/* 菱形上方写这一组的数：辅助 20 / 自重 / 负重 12.5。字比数宽，两头往里收，别伸出卡外 */}
+        <b className="signed-num" style={{ left: `${Math.max(12, Math.min(88, pos))}%` }}>
+          {signedLoadText(Math.sign(value) * Number(fmt1(Math.abs(value))), isCn)}
         </b>
       </div>
       <div className="signed-load">
@@ -962,7 +963,7 @@ export function LoadHero({
   const shortW = bar?.kind === 'short' ? (bar.weight ?? SHORT_BAR_DEFAULT[shortU]) : SHORT_BAR_DEFAULT[gu];
   const pick = (k: BarKind) =>
     onBarChange?.(k === 'short' ? { kind: 'short', weight: shortW, unit: shortU } : { kind: k });
-  const nearLabel = (n: number) => (kind === 'signed' && n < 0 ? `${isCn ? '辅助 ' : '−'}${fmt(-n)}` : fmt(n));
+  const nearLabel = (n: number) => (kind === 'signed' && n < 0 ? `${loadWord(-1, isCn)} ${fmt(-n)}` : fmt(n));
 
   // 加片那一行在配重片的卡上常驻（2026-11-30 用户定）：馆里还没设过加片时是一个去设置的入口
   const addon = kind === 'pin' ? ctx.addon : undefined;
@@ -991,7 +992,7 @@ export function LoadHero({
         (machine.tare?.value != null
           ? isCn ? ` · 器械自重 ${fmtD(machine.tare.value)} ${u}` : ` · machine ${fmtD(machine.tare.value)} ${u}`
           : isCn ? ' · 自重没填' : ' · weight unknown')
-      : isCn ? `辅助 · 每档 ${fmtD(ctx.inc)} ${u}` : `Assist · +${fmtD(ctx.inc)} ${u}`;
+      : isCn ? `辅助 · 每档 ${fmtD(ctx.inc)} ${u}` : `Assist · ${fmtD(ctx.inc)} ${u} steps`;
   return (
     <div className={`load-hero is-${kind}${scrub?.scrubbing ? ' is-scrubbing' : ''}`} data-testid="load-hero">
       {hasMachine && (
@@ -1036,7 +1037,7 @@ export function LoadHero({
         {kind === 'pair' && <DumbbellGlyph value={v} unit={unit} />}
         {kind === 'bell' && <KettlebellGlyph value={v} unit={unit} />}
         {kind === 'fixed' && <FixedBarGlyph value={v} unit={unit} />}
-        {kind === 'signed' && <SignedGlyph value={v} unit={unit} plateUnit={gu} belt={belt} />}
+        {kind === 'signed' && <SignedGlyph value={v} unit={unit} plateUnit={gu} belt={belt} isCn={isCn} />}
       </div>
       {/*
         这一组挂了几块加片（2026-11-24 用户定：一级界面要一眼看到挂了几块，改它和别的改重量的键一个样；

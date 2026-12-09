@@ -28,6 +28,7 @@ import { E1RM_MAX_REPS } from '../utils/prRecords';
 import { agoLabel, formatLoad, formatMetric, formatSet, formatShown, gymLabel, metricLabel, metricUnit, roundShown, shortDate, toDisplay, trimNum } from '../utils/liftDisplay';
 import { KG_TO_LBS } from '../constants';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
+import { unitText } from '../utils/format';
 
 const DAY = 86400000;
 /** 多少天内破过纪录算「最近」（高亮） */
@@ -197,14 +198,14 @@ export const FeaturedLifts: React.FC<FeaturedLiftsProps> = ({
           <div className="flex items-baseline gap-2">
             <span className="font-mono font-bold text-3xl leading-none text-primary tabular-nums">{toUnit(total.now)}</span>
             <span className="text-small text-secondary">
-              {unit} · {mode === 'e1rm' ? (isCn ? '三项估算 1RM 总和' : 'Big 3 est. 1RM total') : isCn ? '三项总和' : 'Big 3 total'}
+              {unitText(unit)} · {mode === 'e1rm' ? (isCn ? '三项估算 1RM 总和' : 'Big 3 est. 1RM total') : isCn ? '三项总和' : 'Big 3 total'}
             </span>
           </div>
           {(total.ratio || total.pastTotal) && (
             <div className="text-xs text-secondary mt-1.5">
               {total.ratio && (isCn ? `体重的 ${trimNum(total.ratio)} 倍` : `${trimNum(total.ratio)}× bodyweight`)}
               {total.ratio && total.pastTotal && <span className="mx-1">·</span>}
-              {total.pastTotal && (isCn ? `半年前 ${toUnit(total.pastTotal)} ${unit}` : `${toUnit(total.pastTotal)} ${unit} six months ago`)}
+              {total.pastTotal && (isCn ? `半年前 ${toUnit(total.pastTotal)} ${unitText(unit)}` : `${toUnit(total.pastTotal)} ${unitText(unit)} six months ago`)}
             </div>
           )}
         </div>
@@ -222,9 +223,9 @@ export const FeaturedLifts: React.FC<FeaturedLiftsProps> = ({
         // 大数后面的小字：重量写「kg ×5」，次数写「次」，距离 / 速度写单位，其余写指标名（审查 gap-5#5：原来写成「1800 时长」「3.1 距离」）
         // 估算 1RM 后面带上它是从哪一组推出来的（「kg · 85×8」），知道这个数的来历
         const bigSuffix = isE1rm
-          ? `${unit}${stats.bestSet ? ` · ${formatSet(stats.bestSet, unit, false, isCn)}` : ''}`
+          ? `${unitText(unit)}${stats.bestSet ? ` · ${formatSet(stats.bestSet, unit, false, isCn)}` : ''}`
           : isLoad
-          ? `${lift.signed && Math.round(stats.best * 10) === 0 ? '' : unit}${stats.bestSet && stats.bestSet.reps > 0 ? ` ×${stats.bestSet.reps}` : ''}`
+          ? `${lift.signed && Math.round(stats.best * 10) === 0 ? '' : unitText(unit)}${stats.bestSet && stats.bestSet.reps > 0 ? ` ×${stats.bestSet.reps}` : ''}`
           : stats.metric === 'reps'
             ? (isCn ? '次' : 'reps')
             : metricUnit(stats.metric, unit) || metricLabel(stats.metric, lang);

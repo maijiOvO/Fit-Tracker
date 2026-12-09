@@ -28,7 +28,7 @@ import {
 import { metricDirOf } from '../utils/exerciseConfig';
 import { CHART_RANGES, formatLoad, formatMetric, formatSet, gymLabel, metricLabel, metricUnit, rangeLabel, shortDate, toDisplay, trimNum } from '../utils/liftDisplay';
 import { E1RM_MAX_REPS } from '../utils/prRecords';
-import { plural } from '../utils/format';
+import { plural, unitText } from '../utils/format';
 import { storage } from '../../services/appStorage';
 import { formatExerciseTime } from '../utils/dateUtils';
 import { SetCapsule } from './SetCapsule';
@@ -350,7 +350,7 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
                   </div>
                   {l.rule.tracksWeight && !l.signed && s.e1rm && (
                     <p className="text-xs text-tertiary">
-                      {metricLabel(E1RM, lang)} {trimNum(toDisplay(E1RM, s.e1rm.value, unit))} {unit}
+                      {metricLabel(E1RM, lang)} {trimNum(toDisplay(E1RM, s.e1rm.value, unit))} {unitText(unit)}
                       <span className="mx-1">·</span>
                       {formatLoad(s.e1rm.kg, unit, false, isCn)}×{s.e1rm.reps}
                     </p>

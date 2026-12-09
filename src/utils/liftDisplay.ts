@@ -6,7 +6,7 @@ import { Language, type SetLog } from '../../types';
 import { translations } from '../../translations';
 import { KG_TO_LBS } from '../constants';
 import { distToDisplay, metricUnitLabel } from './exerciseConfig';
-import { pad2 } from './format';
+import { pad2, unitText } from './format';
 import { E1RM, type ChartRange, type SetRef } from './liftHistory';
 
 /** 图表时间范围的四档与分段按钮文案（首页体重图 / 力量史同一套） */
@@ -43,7 +43,7 @@ export function metricLabel(metric: string, lang: Language): string {
  * 时长写成时:分:秒，不带后缀；自建项写用户定的单位；次数不写
  */
 export function metricUnit(metric: string, unit: 'kg' | 'lbs'): string {
-  if (isLoadMetric(metric)) return unit;
+  if (isLoadMetric(metric)) return unitText(unit);
   if (metric === 'distance' || metric === 'speed' || metric.startsWith('custom_')) return metricUnitLabel(metric, unit, false);
   return '';
 }

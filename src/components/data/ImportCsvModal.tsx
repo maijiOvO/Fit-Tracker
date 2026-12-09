@@ -32,7 +32,8 @@ import { markBackupPending } from '../../../services/fitlogAutoBackup';
 import { FITLOG_SOLO_USER_ID } from '../../../services/fitlogSolo';
 import { overwriteFailedText, overwriteNote, setFlash } from './flash';
 import { blockBack } from '../../hooks/useBackClose';
-import { plural } from '../../utils/format';
+import { plural, unitText } from '../../utils/format';
+import { loadWord, signedLoadText } from '../../utils/setWrite';
 
 const BAD_ENCODING: [string, string] = ['文件编码不是 UTF-8，请另存为 CSV UTF-8 再导入', "This file isn't UTF-8. Save it as CSV UTF-8, then import again"];
 
@@ -126,7 +127,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
   const last = res?.workouts[res.workouts.length - 1];
 
   const fmtDay = (iso: string) => new Date(iso).toLocaleDateString(isCn ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'short', day: 'numeric' });
-  const uLabel = (u: WeightUnit) => (u === 'lbs' ? 'lb' : 'kg');
+  const uLabel = (u: WeightUnit) => unitText(u);
   // 读不懂的行、数和列照实报出来（审查 csv#6 / csv#7 / csv#8）：解析从严以后，被跳过的东西不能悄悄没了
   const report: string[] = [];
   if (plan) {
@@ -251,7 +252,9 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
                   <p className="text-primary font-medium truncate">{r.def ? liftKey({ name: r.def.name.en, variantId: r.variant?.id }) : r.srcName}</p>
                   {/* 「最重」放最前：判断单位全靠它，名字太长被截掉的应该是来源名 */}
                   <p className="text-xs text-tertiary truncate">
-                    {r.maxWeight > 0 && `${t('最重', 'max')} ${r.maxWeight}${r.maxUnit ? ` ${uLabel(r.maxUnit)}` : ''} · `}
+                    {r.assisted
+                      ? `${r.maxWeight > 0 ? signedLoadText(-r.maxWeight, isCn, r.maxUnit ?? undefined) : loadWord(-1, isCn)} · `
+                      : r.maxWeight > 0 && `${t('最重', 'max')} ${r.maxWeight}${r.maxUnit ? ` ${uLabel(r.maxUnit)}` : ''} · `}
                     {t(`${r.sets} 组`, `${r.sets} ${plural(r.sets, 'set')}`)}
                     {' · '}
                     {r.def ? `← ${r.srcName}` : t('新建动作', 'New exercise')}

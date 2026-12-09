@@ -5,7 +5,7 @@
 import type { Exercise, SetLog } from '../../types';
 import { KG_TO_LBS } from '../constants';
 import type { ExRounder } from '../hooks/useLoadRounder';
-import { parseTypedNum, parseWeight } from './format';
+import { parseTypedNum, parseWeight, unitText } from './format';
 import { trimNum } from './liftDisplay';
 import { clampLoadD, fromSignedKg } from './load';
 import { isTouchKey } from './setValues';
@@ -22,9 +22,22 @@ export function formatLoad(kg: number, targetUnit: string): string {
  * 换算预览（2026-11-16 用户定）：卡按器械单位写（useLoadRounder.cardUnitOf）、顶栏选的是另一种单位时，
  * 重量下面的小字「= 110.2 lb」。一位小数——只是给人看个大概，卡上的数和加减仍按器械单位。同单位 / 没填重量＝''。
  */
-export function altLoadLabel(kg: number, cardUnit: string, shownUnit: string): string {
+export function altLoadLabel(kg: number, cardUnit: string, shownUnit: string, word = ''): string {
   if (cardUnit === shownUnit || !(kg > 0)) return '';
-  return `= ${trimNum(shownUnit === 'lbs' ? kg * KG_TO_LBS : kg)} ${shownUnit === 'lbs' ? 'lb' : 'kg'}`;
+  return `= ${word && `${word} `}${trimNum(shownUnit === 'lbs' ? kg * KG_TO_LBS : kg)} ${unitText(shownUnit)}`;
+}
+
+/**
+ * 带正负的重量用文字写，不用 ± 号（2026-12-08 用户定）：负＝辅助、正＝负重、0＝自重。卡面、底栏、换算小字、导入确认页共用。
+ * sign 只看正负。
+ */
+export const loadWord = (sign: number, isCn: boolean): string =>
+  sign < 0 ? (isCn ? '辅助' : 'Assisted') : sign > 0 ? (isCn ? '负重' : 'Added') : isCn ? '自重' : 'Bodyweight';
+
+/** shown＝显示单位下的带符号数：「辅助 30 kg」。不给 unit 就不带单位 */
+export function signedLoadText(shown: number, isCn: boolean, unit?: string): string {
+  if (!shown) return loadWord(0, isCn);
+  return `${loadWord(shown, isCn)} ${Math.abs(shown)}${unit ? ` ${unitText(unit)}` : ''}`;
 }
 
 /** 存储（kg，非负）→ 显示单位下的带符号数 */

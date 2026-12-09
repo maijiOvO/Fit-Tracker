@@ -1568,8 +1568,8 @@ const SEEDED = {
     const form = page.locator('[data-testid="gym-profile-form"]');
     const unitNow = async () => (await page.locator('[data-testid="unit-toggle"]').innerText()).trim();
     await startWorkout();
-    if ((await unitNow()) !== 'lbs') await page.locator('[data-testid="unit-toggle"]').click();
-    if ((await unitNow()) !== 'lbs') throw new Error('could not switch to lbs before the gym test');
+    if ((await unitNow()) !== 'lb') await page.locator('[data-testid="unit-toggle"]').click();
+    if ((await unitNow()) !== 'lb') throw new Error('could not switch to lbs before the gym test');
 
     await gymBtn.click();
     await picker.waitFor({ state: 'visible', timeout: 3_000 });
@@ -1584,7 +1584,7 @@ const SEEDED = {
     await page.locator('[data-testid="gym-review-confirm"]').click();
     await form.waitFor({ state: 'detached', timeout: 3_000 });
     // 规则 8：顶栏单位只管读，换到公斤片的馆不切它
-    if ((await unitNow()) !== 'lbs') throw new Error(`picking a kg-plate gym must not switch the top-bar unit, got ${await unitNow()}`);
+    if ((await unitNow()) !== 'lb') throw new Error(`picking a kg-plate gym must not switch the top-bar unit, got ${await unitNow()}`);
     if ((await readLs('fitlog_app_prefs'))?.gyms?.[gymName]?.plateUnit !== 'kg') throw new Error('profile not stored in appPrefs.gyms');
 
     await addExercise('杠铃平板卧推');
@@ -2606,7 +2606,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await page.evaluate(() => localStorage.removeItem(lsKey('fitlog_unit')));
       const unitBtn = page.locator('[data-testid="header-unit-toggle"]');
       await unitBtn.click();
-      await until(async () => (await unitBtn.textContent()) === 'lbs', 'the unit toggle to switch to lbs');
+      await until(async () => (await unitBtn.textContent()) === 'lb', 'the unit toggle to switch to lb');
       await headerUndo.click();
       await until(async () => (await page.evaluate(() => localStorage.getItem(lsKey('fitlog_unit')))) === null, 'undo to remove the unit key');
       await until(async () => (await unitBtn.textContent()) === 'kg', 'the unit toggle to follow storage back to kg after undo');

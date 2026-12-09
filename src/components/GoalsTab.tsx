@@ -14,6 +14,7 @@ import { formatLoad, gymLabel, shortDate, toDisplay, trimNum } from '../utils/li
 import { LongPressAffordance } from './LongPressAffordance';
 import { GoalFormModal, goalMetricLabel, goalTypeLabel } from './modals/GoalFormModal';
 import { ReorderStrip } from './ReorderStrip';
+import { unitText } from '../utils/format';
 
 // 「添加动作」那张弹层，这里只用它选一个动作；开过目标表单才挂
 const LiftPickerSheet = lazy(() => import('./ExercisePickerSheet').then(m => ({ default: m.ExercisePickerSheet })));
@@ -134,7 +135,7 @@ export function GoalsTab({ lang }: { lang: Language }) {
           <span className="font-mono font-medium text-data-lg text-primary tabular-nums">
             {shown.current ?? '—'} / {shown.target}
           </span>
-          <span className="text-label text-tertiary">{shown.unit}</span>
+          <span className="text-label text-tertiary">{unitText(shown.unit)}</span>
         </div>
         {/* 从哪算起见 goalProgress.progressBase：力量从 0，减重这类从起点（80 → 75 刚建是 0，不是一建就满）。
             槽用分隔线色、0 也留一个圆点：深色下 bg-inset 的空槽是一条实心黑杠，看着像坏了（2026-12-07 用户报） */}

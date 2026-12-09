@@ -79,13 +79,11 @@ export function metricUnitLabel(
   metric: string,
   unit: string,
   isCn: boolean,
-  loadMode: LoadMode = 'none',
 ): string {
   switch (metric) {
-    case 'weight': {
-      const u = unit === 'kg' ? 'kg' : 'lbs';
-      return loadMode === 'weighted' ? `+${u}` : loadMode === 'assisted' ? `−${u}` : u;
-    }
+    case 'weight':
+      // 辅助 / 负重不记在单位上（原来写 +kg / −kg）：组行另起一个词（setWrite.loadWord）
+      return unit === 'kg' ? 'kg' : 'lb';
     case 'reps':
       return isCn ? '次' : 'reps';
     case 'distance':

@@ -16,7 +16,7 @@ import { Language } from '../../types';
 import { PRHit, isCardio } from '../utils/prDetect';
 import { useCountUp } from '../hooks/useCountUp';
 import { haptic, H } from '../utils/haptics';
-import { plural } from '../utils/format';
+import { plural, unitText } from '../utils/format';
 import { bestSetText, formatMetric, gymLabel, metricUnit } from '../utils/liftDisplay';
 import type { ColophonState } from '../hooks/useWorkoutMutations';
 import { useBackClose } from '../hooks/useBackClose';
@@ -60,7 +60,7 @@ const KIND_LABEL: Record<PRHit['kind'], { cn: string; en: string }> = {
 function atLoad(s: PRHit, isCn: boolean): string {
   if (s.atKg === undefined || s.atKg === 0) return s.atKg === 0 ? (isCn ? ' · 自重' : ' · bodyweight') : '';
   const w = trim(Math.abs(s.atKg));
-  return s.atKg < 0 ? (isCn ? ` · 辅助 ${w} ${s.unitLabel}` : ` · assisted ${w} ${s.unitLabel}`) : ` · ${w} ${s.unitLabel}`;
+  return s.atKg < 0 ? (isCn ? ` · 辅助 ${w} ${unitText(s.unitLabel)}` : ` · assisted ${w} ${unitText(s.unitLabel)}`) : ` · ${w} ${unitText(s.unitLabel)}`;
 }
 
 function trim(n: number): string {
@@ -181,7 +181,7 @@ export const WorkoutColophon: React.FC<Props> = ({
           {/* 破纪录那天总容量还是主角；平常的日子降成和组数同级，主角让给下面的「比上次」（D6） */}
           <span className={`block font-mono font-semibold ${hasPR ? 'text-data-xl' : 'text-data-md'} text-primary tabular-nums`}>{volumeText}</span>
           <span className="text-micro text-tertiary">
-            {isCn ? '总容量' : 'volume'} {unitLabel}
+            {isCn ? '总容量' : 'volume'} {unitText(unitLabel)}
           </span>
         </span>
       </div>
@@ -234,7 +234,7 @@ export const WorkoutColophon: React.FC<Props> = ({
                   {cardioNum(s, s.prev)} → {cardioNum(s, s.next)}
                 </span>{' '}
                 {KIND_LABEL[s.kind][isCn ? 'cn' : 'en']}
-                {s.kind === 'reps' ? atLoad(s, isCn) : isCardio(s.kind) ? cardioUnit(s.kind) : s.unitLabel ? ` ${s.unitLabel}` : ''}
+                {s.kind === 'reps' ? atLoad(s, isCn) : isCardio(s.kind) ? cardioUnit(s.kind) : s.unitLabel ? ` ${unitText(s.unitLabel)}` : ''}
               </span>
             </div>
           ))}
