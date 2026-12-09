@@ -2925,10 +2925,11 @@ t('身体指标名字：只差大小写 / 空白的并到已有那项；整项�
   assert.equal(L.ML.canonicalMetricName(ms, '臂围 '), '臂围');
   assert.equal(L.ML.canonicalMetricName(ms, '小腿'), '小腿');
   const now = '2026-11-24T00:00:00.000Z';
-  const out = L.ML.renameMetricRows(ms, 'waist', 'WAIST', now);
+  const rename = (from, to) => L.ML.metricRename(ms, [], from, to, now).rows;
+  const out = rename('waist', 'WAIST');
   assert.deepEqual(out.map(r => [r.id, r.name, r.updatedAt]), [['3', 'Waist', now], ['4', 'Waist', now]]);
-  assert.deepEqual(L.ML.renameMetricRows(ms, '腰围', '腰围 ', now), []);
-  assert.deepEqual(L.ML.renameMetricRows(ms, '腰围', '   ', now), [], '空名字不写');
+  assert.deepEqual(rename('腰围', '腰围 '), []);
+  assert.deepEqual(rename('腰围', '   '), [], '空名字不写');
 });
 
 t('自判点击：随手点带出的几像素滑动仍算点击；滑远了、按到长按那么久不算', () => {

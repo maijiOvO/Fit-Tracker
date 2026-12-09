@@ -1,4 +1,4 @@
-import { Measurement } from '../../types';
+import { Goal, Measurement } from '../../types';
 import { localYmd } from './dateUtils';
 
 /**
@@ -65,12 +65,18 @@ export function canonicalMetricName(measurements: Measurement[], raw: string): s
   return measurements.find(m => m.name.toLowerCase() === lower)?.name ?? name;
 }
 
+/** 整项改名这一下要写的东西 */
+export interface MetricRename {
+  rows: Measurement[];
+  goals: Goal[];
+}
+
 /**
  * 整项改名：from 那一项的每一行换成新名字、打 updatedAt，id 不变（不用墓碑）。新名字已经有了就等于合并进去。
- * 新名字和原来一样（或是空的）返回 []：不写库，也就不留一步空的撤销。
+ * 新名字和原来一样（或是空的）什么都不返回：不写库，也就不留一步空的撤销。
  */
-export function renameMetricRows(measurements: Measurement[], from: string, toRaw: string, nowIso: string): Measurement[] {
+export function metricRename(measurements: Measurement[], _goals: Goal[], from: string, toRaw: string, nowIso: string): MetricRename {
   const to = canonicalMetricName(measurements.filter(m => m.name !== from), toRaw);
-  if (!to || to === from) return [];
-  return measurements.filter(m => m.name === from).map(m => ({ ...m, name: to, updatedAt: nowIso }));
+  if (!to || to === from) return { rows: [], goals: [] };
+  return { rows: measurements.filter(m => m.name === from).map(m => ({ ...m, name: to, updatedAt: nowIso })), goals: [] };
 }

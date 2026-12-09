@@ -11,7 +11,7 @@ import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { localYmd } from '../utils/dateUtils';
-import { MetricGlance, canonicalMetricName, latestByMetric, moveToLocalDay, renameMetricRows } from '../utils/measurementLog';
+import { MetricGlance, canonicalMetricName, latestByMetric, metricRename, moveToLocalDay } from '../utils/measurementLog';
 
 export interface MeasurementForm {
   name: string;
@@ -112,7 +112,7 @@ export function useMeasurementLog(): UseMeasurementLogResult {
 
   const renameMetric = useCallback(
     async (from: string, to: string) => {
-      const rows = renameMetricRows(measurements, from, to, new Date().toISOString());
+      const { rows } = metricRename(measurements, [], from, to, new Date().toISOString());
       if (rows.length === 0) return;
       // 一次发出全部写入：都落在这一次点按里，全局撤销记成一步、一下撤回。id 不变，不用墓碑
       await Promise.all(rows.map(r => db.save('custom_metrics', r)));
