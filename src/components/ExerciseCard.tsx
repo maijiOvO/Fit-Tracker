@@ -15,7 +15,7 @@ import { Exercise, Language, SetLog } from '../../types';
 import { translations } from '../../translations';
 import { formatExerciseTime, monthDay } from '../utils/dateUtils';
 import { SetCapsule, weightScrubFor } from './SetCapsule';
-import { formatLoad, markTouched, restoreKgOf, restoreUpdate, shownWeight, weightFromShown } from '../utils/setWrite';
+import { formatLoad, markTouched, restoreKgOf, restoreUpdate, shownWeight, snapOthers, weightFromShown } from '../utils/setWrite';
 import { useValueScrub } from '../hooks/useValueScrub';
 import { LongPressAffordance } from './LongPressAffordance';
 import { RestBookmark } from './RestBookmark';
@@ -264,20 +264,12 @@ export const ExerciseCard = React.memo(function ExerciseCard({
     onSetUpdate(exIdx, focusIdx, { ...markTouched(focusSet, weightFromShown(raw, unit, rounder, signed)), ...opts } as Partial<SetLog>);
   };
   /**
-   * 点「改成能挂的」（2026-11-30 用户定）：换了刻度以后几组都挂不整时，点一次就够，不用一组一组点。
-   * 选中那组挪了多少，这张卡里别的挂不整的待做组也挪多少——同样重的落到同一格，差值一样的保持差值；挪过去仍挂不整的不动。
-   * 做完的组不动：那是练的时候记下的数，改了就是改历史（同日用户定）。
+   * 点「改成能挂的」：换了刻度以后几组都挂不整时，点一次就够，不用一组一组点（setWrite.snapOthers）。
    * 别的组先写、带 holdFollow（不再带动后面）；选中那组最后写，照常带自己的递减档。
    */
   const snapHero = (next: number) => {
     if (!focusSet || !rounder) return;
-    const d = next - focusValue;
-    exercise.sets.forEach((s, i) => {
-      const v = shownOf(s);
-      if (i === focusIdx || !s.ghost || Math.abs(v) < 1e-9 || rounder.loadableD(v)) return;
-      const to = Math.round((v + d) * 100) / 100;
-      if (rounder.loadableD(to)) onSetUpdate(exIdx, i, { ...markTouched(s, weightFromShown(to, unit, rounder, signed)), holdFollow: true } as Partial<SetLog>);
-    });
+    for (const o of snapOthers(exercise.sets, focusIdx, next - focusValue, shownOf, unit, rounder, signed)) onSetUpdate(exIdx, o.idx, o.patch as Partial<SetLog>);
     writeHero(next);
   };
   const heroScrub = useValueScrub({

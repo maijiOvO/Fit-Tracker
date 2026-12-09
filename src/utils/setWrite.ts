@@ -2,13 +2,14 @@
  * 把显示的重量写回一组：组行（SetCapsule）、底栏操作条（SetActionStrip）、大图拖动（ExerciseCard）共用一份，
  * 显示 ⇄ 存储的口径和 touched 的键表只在这里改。
  */
-import type { SetLog } from '../../types';
+import type { Exercise, SetLog } from '../../types';
 import { KG_TO_LBS } from '../constants';
 import type { ExRounder } from '../hooks/useLoadRounder';
 import { parseTypedNum, parseWeight } from './format';
 import { trimNum } from './liftDisplay';
 import { clampLoadD, fromSignedKg } from './load';
 import { isTouchKey } from './setValues';
+import { applySetUpdate, type RowRef, type SetUpdate } from './workbench';
 
 /** 一组的重量按显示单位写：两位小数、去尾零（体重用的是 format.formatBodyWeight，一位小数） */
 export function formatLoad(kg: number, targetUnit: string): string {
@@ -88,6 +89,34 @@ export function typedWeight(
   if (n === null) return null;
   const v = signed && n >= 0 ? n * sign : n;
   return weightFromShown(signed ? v : Math.max(0, v), unit, rounder, signed);
+}
+
+/** 时长弹窗按「确认」：把总秒数写进这一组。改值只改值，待做行只记 touched、不描实 */
+export function writeDuration(exs: Exercise[], r: RowRef, seconds: number): Exercise[] {
+  const set = exs.find(e => e.id === r.exId)?.sets.find(s => String(s.id) === r.setId);
+  if (!set) return exs;
+  return applySetUpdate(exs, r, { duration: seconds, ...(set.ghost ? { touched: { ...(set.touched ?? {}), duration: true } } : {}) });
+}
+
+/**
+ * 点「改成能挂的」时别的组怎么写（2026-11-30 用户定）：选中那组挪了 d（显示单位），这张卡里别的挂不整的待做组也挪 d ——
+ * 同样重的落到同一格，差值一样的保持差值；挪过去仍挂不整的不动。做完的组不动：那是练的时候记下的数，改了就是改历史（同日用户定）。
+ */
+export function snapOthers(
+  sets: SetLog[],
+  focusIdx: number,
+  d: number,
+  shownOf: (s: SetLog) => number,
+  unit: string,
+  rounder: ExRounder,
+  signed: boolean,
+): { idx: number; patch: SetUpdate }[] {
+  return sets.flatMap((s, idx) => {
+    const v = shownOf(s);
+    if (idx === focusIdx || !s.ghost || Math.abs(v) < 1e-9 || rounder.loadableD(v)) return [];
+    const to = Math.round((v + d) * 100) / 100;
+    return rounder.loadableD(to) ? [{ idx, patch: { ...markTouched(s, weightFromShown(to, unit, rounder, signed)), holdFollow: true } }] : [];
+  });
 }
 
 /**

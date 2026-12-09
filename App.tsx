@@ -44,7 +44,8 @@ import {
   ExerciseCategory,
 } from './src/constants/exercises';
 import { attrsPatch, regionsPatch, type Resistance } from './src/utils/exerciseAttrs';
-import { applySetUpdate, normalizeGroups } from './src/utils/workbench';
+import { normalizeGroups } from './src/utils/workbench';
+import { writeDuration } from './src/utils/setWrite';
 import { listGyms } from './src/utils/gyms';
 import { nameClashText, normalizeName, warmPartsFor } from './src/utils/nameIndex';
 import { sessionsBefore } from './src/utils/sessionDate';
@@ -866,15 +867,11 @@ const AppWithAuthShell: React.FC = () => {
       setShowTimePicker(null);
       return;
     }
-    // 改值只改值（第 4 条）：待做行上确认时长只记 touched，不描实。
-    // 走和重量 / 次数同一条改值路径：后面没动过、原值一样的待做组跟着变（审查 A5）
+    // 走和重量 / 次数同一条改值路径（审查 A5）
     const set = targetExercise.sets[setIdx];
     setCurrentWorkout({
       ...currentWorkout,
-      exercises: applySetUpdate(currentWorkout.exercises, { exId: targetExercise.id, setId: String(set.id) }, {
-        duration: totalSeconds,
-        ...(set.ghost ? { touched: { ...(set.touched ?? {}), duration: true } } : {}),
-      }),
+      exercises: writeDuration(currentWorkout.exercises, { exId: targetExercise.id, setId: String(set.id) }, totalSeconds),
     });
     setShowTimePicker(null);
   };
