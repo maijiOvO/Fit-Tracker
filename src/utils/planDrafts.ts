@@ -19,6 +19,8 @@ export interface PlanDraft {
   date: string;
   exercises: Exercise[];
   notes: string;
+  /** 草稿里选着的馆 */
+  gym?: string;
 }
 
 const isPlanDraft = (d: unknown): d is PlanDraft => {

@@ -10,7 +10,7 @@
  * （真机复现过）。所以训练那个事务里同时往 backups 表写一份标记；首选项那笔写的同时记一个时间戳（STAMP_KEY，
  * 和首选项同一批落盘）。启动时库里的标记比时间戳新＝首选项没落盘，补一次；不比它新＝落了盘，删掉。
  */
-import type { WorkoutSession } from '../types';
+import type { ScheduledWorkout, WorkoutSession } from '../types';
 import type { GymProfile } from '../src/utils/loadable';
 import { storage, parseJsonOr } from './appStorage';
 import { dropGymIn, readAppPrefs, recordAppPrefs, renameGymIn } from './appPrefs';
@@ -96,7 +96,7 @@ export function unmarkGymRename(m: Pick<GymRename, 'from' | 'to'>): void {
 let chain: Promise<unknown> = Promise.resolve();
 
 /**
- * 把库里还叫 from（或它还挂着的前序旧名，见 lineage）的训练整批改成 to（一个事务），返回写了几场。读库里的，不用 React 状态里的副本。
+ * 把库里还叫 from（或它还挂着的前序旧名，见 lineage）的训练、计划和动作组合整批改成 to（一个事务），返回改了几场训练。读库里的，不用 React 状态里的副本。
  * skipId：工作台上进行中的那一场，由 switchGym 改名、随落盘写（审查 A3：不能拿库里的旧副本顶掉它）。
  */
 export function renameGymRows(from: string, to: string, skipId?: string): Promise<number> {
@@ -109,9 +109,12 @@ export function renameGymRows(from: string, to: string, skipId?: string): Promis
     const rows = (await db.getAll<WorkoutSession>('workouts'))
       .filter(w => !!w.gym && names.has(w.gym) && w.id !== skipId)
       .map(w => ({ ...w, gym: to, updatedAt: stamp }));
+    const plans = (await db.getAll<ScheduledWorkout>('scheduledWorkouts'))
+      .filter(p => !!p.gym && names.has(p.gym))
+      .map(p => ({ store: 'scheduledWorkouts', id: p.id, row: { ...p, gym: to, updatedAt: stamp } }));
     // 一场都没改也要写标记：首选项那半一样会丢
     const all = [...kept, ...done];
-    await db.saveMany('workouts', rows, all.length ? [{ store: 'backups', id: GYM_RENAME_ROW_ID, row: { id: GYM_RENAME_ROW_ID, marks: all } }] : []);
+    await db.saveMany('workouts', rows, [...plans, ...(all.length ? [{ store: 'backups', id: GYM_RENAME_ROW_ID, row: { id: GYM_RENAME_ROW_ID, marks: all } }] : [])]);
     return rows.length;
   });
   chain = run.catch(() => {});

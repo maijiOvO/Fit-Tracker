@@ -39,6 +39,8 @@ const INC_ROWS: IncKey[] = ['cable', 'machine', 'dumbbell', 'kettlebell', 'fixed
 /** 后加的档（旧档案没有这一项）按各自的默认 */
 const LATE_INC: Partial<Record<IncKey, Record<PlateUnit, IncSpec>>> = { kettlebell: DEFAULT_KETTLEBELL_INC, fixedBar: DEFAULT_FIXED_BAR_INC };
 
+export type PlanKind = 'plan' | 'combo';
+
 interface GymPickerModalProps {
   open: boolean;
   lang: Language;
@@ -59,6 +61,10 @@ interface GymPickerModalProps {
   onRemoveGym: (name: string, into?: string) => void;
   /** 开练前选馆：标题改问「这场在哪个馆练」，没有馆就直接开「新建馆」表单，表单关掉就整个关掉 */
   startMode?: boolean;
+  /** 给计划 / 动作组合选馆：标题跟着改，不给「不标馆」 */
+  ask?: PlanKind;
+  /** 这份计划 / 组合记着的馆：排第一、标出来 */
+  pinned?: { gym: string; kind: PlanKind };
 }
 
 const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
@@ -77,6 +83,8 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
   onSaveProfile,
   onRemoveGym,
   startMode = false,
+  ask,
+  pinned,
 }) => {
   const isCn = lang === Language.CN;
   /** 正在编辑的馆：null＝列表；''＝新的馆 */
@@ -100,7 +108,9 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
   const row =
     'w-full min-h-[48px] px-4 flex items-center gap-3 text-left text-small active:bg-card-hover transition-colors duration-tap ease-paper';
 
-  const allGyms = [...options, ...Object.keys(profiles).filter(g => !options.includes(g))];
+  const known = [...options, ...Object.keys(profiles).filter(g => !options.includes(g))];
+  const first = pinned && known.includes(pinned.gym) ? pinned.gym : undefined;
+  const allGyms = first ? [first, ...known.filter(g => g !== first)] : known;
 
   /** 表单自己的「回到馆列表 / 先不练了」：明说要走，不拦；开练时一个馆都没有就没有列表可回，整个关掉 */
   const leaveForm = () => (formOnly ? onClose() : setEditing(null));
@@ -149,7 +159,13 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
     <Modal
       isOpen={open}
       onClose={onClose}
-      title={startMode ? (isCn ? '这场在哪个馆练？' : 'Where are you training?') : (translations.gymPickTitle[lang] as string)}
+      title={
+        ask === 'plan'
+          ? isCn ? '这份计划在哪个馆练？' : 'Which gym is this plan for?'
+          : ask === 'combo'
+            ? isCn ? '这个组合在哪个馆练？' : 'Which gym is this combo for?'
+            : startMode ? (isCn ? '这场在哪个馆练？' : 'Where are you training?') : (translations.gymPickTitle[lang] as string)
+      }
       size="sm"
       variant="sheet"
       layer="modal-2"
@@ -187,7 +203,11 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
                   {isCn ? `${mixedCount(profiles[g])} 档是 ${profiles[g].plateUnit === 'lbs' ? 'kg' : 'lb'}` : `${mixedCount(profiles[g])} in ${profiles[g].plateUnit === 'lbs' ? 'kg' : 'lb'}`}
                 </span>
               )}
-              {i === 0 && options[0] === g && (
+              {g === first ? (
+                <span className="ml-auto text-label text-tertiary" data-testid="gym-pinned">
+                  {pinned!.kind === 'combo' ? (isCn ? '组合' : 'combo') : isCn ? '计划' : 'plan'}
+                </span>
+              ) : g === options[0] && (
                 <span className="ml-auto text-label text-tertiary">
                   {translations.gymLastUsed[lang] as string}
                 </span>
@@ -205,7 +225,7 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
         ))}
 
         {/* 清掉场地。历史记录本来就没标，这条让「标错了」有退路。 */}
-        {current && (
+        {current && !ask && (
           <button type="button" className={`${row} text-tertiary`} onClick={() => commit(undefined)}>
             <span className="w-4 flex-shrink-0" />
             <span>{translations.gymClear[lang] as string}</span>

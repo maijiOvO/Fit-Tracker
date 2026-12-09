@@ -1321,8 +1321,13 @@ const SEEDED = {
     // 拉取合并进来的计划（种子里只有远端有）不用重开 App 就在日程页上
     await page.locator(`[data-testid="schedule-item-${P_PULLED.id}"]`).waitFor({ state: 'visible', timeout: 3_000 });
     await page.locator('[data-testid="schedule-add-btn"]').click();
+    // 排计划先选馆（和开练同一个弹层）
+    await page.locator('[data-testid="gym-picker"]').waitFor({ state: 'visible', timeout: 3_000 });
+    await pickStartGym(page);
     const editor = page.locator('[data-testid="plan-editor"]');
     await editor.waitFor({ state: 'visible' });
+    // 顶栏切到 kg：磅片馆的卡照旧写 lb，下面填的 137 是磅
+    await page.locator('[data-testid="unit-toggle"]').click();
     // 空的计划页按返回、再按顶栏撤销：撤销把编辑态写回来了，人得回到计划页上。留在日程页的话编辑态看不见也出不去，
     // 首页「进行中」跟着没了（换下来的那场既不收尾也不放回）。跳页接在撤销之后的 App 层，下层测不到
     await page.getByLabel(/^返回$|^Back$/).first().click();
@@ -1403,6 +1408,7 @@ const SEEDED = {
     const kept = twins.find(s => s.status === 'template').exercises.map(e => e.name);
     if (kept.includes(newName) || !kept.includes(BENCH)) throw new Error(`the combo should hold the checked exercises only, got ${kept.join(' | ')}`);
     const saved = (snap?.scheduledWorkouts || []).find(s => s.id === scheduleId);
+    if (saved?.gym !== 'E2E Gym' || twins.some(s => s.gym !== 'E2E Gym')) throw new Error(`plan and combo should record their gym, got ${twins.map(s => s.gym).join()}`);
     const names = (saved?.exercises || []).map(e => e.name);
     for (const n of [BENCH, '哑铃平板卧推', newName]) if (!names.includes(n)) throw new Error(`plan should keep ${n}, got ${names.join(' | ')}`);
     const row = saved.exercises.find(e => e.name === BENCH);
@@ -1430,8 +1436,29 @@ const SEEDED = {
     const untouched = renamed?.exercises.find(e => e.name === '哑铃平板卧推');
     if (renamed?.title !== 'E2E 计划改名' || !untouched || 'sets' in untouched) throw new Error(`renaming a plan pinned per-set targets on an untouched card: ${JSON.stringify(untouched)}`);
 
+    // 编辑页顶栏换到公斤片的馆再保存：排好的 137 lb 原值不动、不按新馆的片取整。换馆走重铺是 App 层接线，下层测不到
+    await page.locator(`[data-testid="schedule-edit-${scheduleId}"]`).click();
+    await editor.waitFor({ state: 'visible' });
+    await page.locator('[data-testid="gym-button"]').click();
+    await page.locator('[data-testid="gym-new"]').click();
+    await page.locator('[data-testid="gym-profile-name"]').fill('E2E 公斤馆');
+    await page.locator('[data-testid="gym-profile-form"]').getByRole('button', { name: /^公斤片$/ }).click();
+    await page.locator('[data-testid="gym-profile-save"]').click();
+    await page.locator('[data-testid="gym-review-confirm"]').click();
+    await page.locator('[data-testid="gym-profile-form"]').waitFor({ state: 'detached', timeout: 3_000 });
+    await page.locator('[data-testid="finish-button"]').click();
+    await editor.waitFor({ state: 'detached', timeout: 5_000 });
+    const moved = ((await remoteSnap())?.scheduledWorkouts || []).find(s => s.id === scheduleId);
+    const movedRow = moved?.exercises.find(e => e.name === BENCH);
+    if (moved?.gym !== 'E2E 公斤馆' || Math.abs(movedRow.targetWeight - 137 / LBS) > 0.01) throw new Error(`switching the plan's gym must keep planned weights, got ${moved?.gym} ${movedRow?.targetWeight}`);
+
     await page.locator(`[data-testid="schedule-start-${scheduleId}"]`).click();
-    await pickStartGym(page);
+    // 计划的馆排第一，这里手动选回磅片馆
+    const startPicker = page.locator('[data-testid="gym-picker"]');
+    await startPicker.waitFor({ state: 'visible', timeout: 3_000 });
+    if (!/E2E 公斤馆/.test(await startPicker.locator('[data-testid="gym-option-0"]').innerText())) throw new Error("the plan's gym should be listed first when starting it");
+    await startPicker.locator('[data-testid^="gym-option-"]', { hasText: 'E2E Gym' }).click();
+    await page.locator('[data-testid="finish-button"]').waitFor({ timeout: 5_000 });
     const w0 = await card(BENCH).locator('.ledger-row').first().locator('[data-testid="ledger-field-weight"] input').inputValue();
     if (Number(w0) !== 135) throw new Error(`plan 137 lb should start snapped to 135 lbs, got ${w0}`);
     await backAndDiscard(page);
@@ -2099,6 +2126,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       const BENCH = '杠铃平板卧推';
       await page.locator('nav button', { hasText: /训练计划|Plan/ }).click();
       await page.locator('[data-testid="schedule-add-btn"]').click();
+      await pickStartGym(page);
       // 排计划就是训练页的计划模式：标题、选动作弹层、保存键都是训练页那一套
       const editor = page.locator('[data-testid="plan-editor"]');
       await editor.waitFor({ state: 'visible' });

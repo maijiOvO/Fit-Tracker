@@ -29,7 +29,7 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 
-import { Exercise, ExerciseDefinition, Language, type WorkoutSession } from './types';
+import { Exercise, ExerciseDefinition, Language, type ScheduledWorkout, WorkoutSession } from './types';
 import { defaultProfile, type GymProfile } from './src/utils/loadable';
 import { prefillSourceLookup, type LastHit } from './src/utils/prefillSource';
 import { translations } from './translations';
@@ -60,7 +60,9 @@ import { DateTimePicker } from './src/components/DateTimePicker';
 import type { NewExercisePreset } from './src/components/ExercisePickerSheet';
 import { SaveComboPanel } from './src/components/SaveComboPanel';
 import { UnsavedCombosPanel } from './src/components/UnsavedCombosPanel';
-import type { ComboDraft } from './src/utils/planBench';
+import { knownGym, planBenchId, planDraftKeyOf, planScheduleIdOf, type ComboDraft, type PlanEntry } from './src/utils/planBench';
+import { readPlanDraft } from './src/utils/planDrafts';
+import type { PlanKind } from './src/components/modals/GymPickerModal';
 import { AppHeader } from './src/components/AppHeader';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { undoLabelOf, useUndoGestures } from './src/hooks/useUndoGestures';
@@ -297,7 +299,7 @@ const AppWithAuthShell: React.FC = () => {
         unmarkGymRename({ from, to });
         toast(done + (n ? (isCn ? `，${n} 场训练一起改了` : ` — ${n} ${plural(n, 'workout')} updated`) : ''), 'success');
         scheduleDebouncedFitlogPush();
-        return workoutCtx.refreshFromDb();
+        return Promise.all([workoutCtx.refreshFromDb(), scheduleCtx.refreshFromDb()]);
       },
       err => {
         console.error('Move gym on workouts failed:', err);
@@ -333,6 +335,7 @@ const AppWithAuthShell: React.FC = () => {
     handleDeleteExerciseRecord,
     handleStartScheduledSession: prepareScheduledSession,
     enterPlanEditing,
+    replanAtGym,
     discardPlanEditing,
     comboDraftOf,
     saveAsTemplate,
@@ -368,12 +371,23 @@ const AppWithAuthShell: React.FC = () => {
    * 就不开练、直接回到它（上架审查 C06）；弹层开着时也可能落定，换工作台之前再查一次。
    */
   const [gymStart, setGymStart] = useState<((gym: string | undefined, gyms?: Record<string, GymProfile>) => void) | null>(null);
+  /** 这次选馆是给谁选的：弹层的标题、排第一的馆 */
+  const [gymAsk, setGymAsk] = useState<{ ask?: PlanKind; pinned?: { gym: string; kind: PlanKind } }>({});
+  /** 弹选馆，选了（或新建了一个）就接着做 run：开练、排计划、编辑动作组合共用 */
+  const pickGymThen = useCallback(
+    (run: (gym: string | undefined, gyms?: Record<string, GymProfile>) => void, ask: { ask?: PlanKind; pinned?: { gym: string; kind: PlanKind } } = {}) => {
+      setGymAsk(ask);
+      setGymStart(() => run);
+    },
+    [],
+  );
   const switchGymRef = useRef<((w: WorkoutSession, gym: string | undefined, gyms?: Record<string, GymProfile>) => WorkoutSession) | null>(null);
   const startAtGym = useCallback(
     async (
       make: (gym: string | undefined, gyms?: Record<string, GymProfile>) => WorkoutSession,
       after?: (w: WorkoutSession) => void,
       expectedLiveId: string | null = null,
+      pinned?: { gym: string; kind: PlanKind },
     ) => {
       await workoutCtx.whenHydrated();
       const backToLive = () => {
@@ -385,7 +399,7 @@ const AppWithAuthShell: React.FC = () => {
         return true;
       };
       if (backToLive()) return;
-      setGymStart(() => (gym: string | undefined, gyms?: Record<string, GymProfile>) => {
+      pickGymThen((gym, gyms) => {
         if (backToLive()) return;
         void startWorkoutGuarded(async () => {
           // 复制为今天 / 从计划开始会把工作台上正在练的那场换下来：先替它收尾，别留一场没人管的未结束训练（上架审查 C02）
@@ -398,9 +412,9 @@ const AppWithAuthShell: React.FC = () => {
           setActiveTab('new');
           after?.(w);
         });
-      });
+      }, { pinned });
     },
-    [isCn, startWorkoutGuarded, setEditingWorkoutId, setActiveTab, toast, workoutCtx],
+    [isCn, pickGymThen, startWorkoutGuarded, setEditingWorkoutId, setActiveTab, toast, workoutCtx],
   );
 
   /** 复制为今天 / 从计划开练：先检查、确认，再和 FAB 一样先选馆（审查 A12） */
@@ -421,6 +435,7 @@ const AppWithAuthShell: React.FC = () => {
       const plan = await prepareScheduledSession(scheduleId);
       if (!plan) return;
       // 计划关联同时记在 ref（旧口径）和这一场的 fromSchedule 上（make 里写的）
+      const row = scheduleCtx.schedules.find(s => s.id === scheduleId) ?? scheduleCtx.templates.find(s => s.id === scheduleId);
       await startAtGym(
         plan.make,
         () => {
@@ -428,10 +443,42 @@ const AppWithAuthShell: React.FC = () => {
           activeScheduleIdRef.current = scheduleCtx.schedules.some(s => s.id === scheduleId) ? scheduleId : null;
         },
         plan.replaces,
+        row?.gym ? { gym: row.gym, kind: row.status === 'template' ? 'combo' : 'plan' } : undefined,
       );
     },
-    [activeScheduleIdRef, prepareScheduledSession, scheduleCtx.schedules, startAtGym],
+    [activeScheduleIdRef, prepareScheduledSession, scheduleCtx.schedules, scheduleCtx.templates, startAtGym],
   );
+
+  /**
+   * 排计划 / 编辑动作组合：先定下馆。记着的馆还在就直接进（没保存的草稿换过馆的接草稿的）；
+   * 新建、旧的没记馆、记的馆删了：先选，已有的那一份选完就补记上。
+   */
+  const handleEditPlan = useCallback(
+    async (schedule: ScheduledWorkout | null, date: string, entry: PlanEntry = {}) => {
+      await workoutCtx.whenHydrated();
+      const key = planDraftKeyOf(planBenchId(schedule, { template: entry.template, from: entry.from?.id }))!;
+      const gyms = [...gymOptions, ...Object.keys(settingsCtx.appPrefs.gyms)];
+      const draftGym = knownGym([readPlanDraft(key)?.gym], gyms);
+      const gym = knownGym([schedule?.gym, draftGym], gyms);
+      if (gym) {
+        enterPlanEditing(schedule, date, entry, { gym, draftGym });
+        return;
+      }
+      pickGymThen(
+        (picked, fresh) => {
+          if (!picked) return;
+          if (schedule) void scheduleCtx.updateSchedule({ ...schedule, gym: picked, updatedAt: new Date().toISOString() });
+          enterPlanEditing(schedule, date, entry, { gym: picked, gyms: fresh });
+        },
+        {
+          ask: entry.template || schedule?.status === 'template' ? 'combo' : 'plan',
+          pinned: entry.from?.gym ? { gym: entry.from.gym, kind: 'combo' } : undefined,
+        },
+      );
+    },
+    [enterPlanEditing, gymOptions, pickGymThen, scheduleCtx, settingsCtx.appPrefs.gyms, workoutCtx],
+  );
+
 
   const {
     showWeightInput,
@@ -771,6 +818,12 @@ const AppWithAuthShell: React.FC = () => {
   // 手动切单位 / 换馆：工作台上没做完的组按新单位 / 新馆的片子重新取整（同步回来的单位不走这里）
   const { switchUnit, switchGym } = useGymSwitch();
   switchGymRef.current = switchGym;
+
+  /** 工作台换馆（顶栏选馆、改这个馆的档案 / 名字、并馆）：排计划时按计划行重铺，训练里重新取整 */
+  const moveBenchGym = (w: WorkoutSession, gym: string | undefined, gyms?: Record<string, GymProfile>): WorkoutSession => {
+    if (!planMode) return switchGym(w, gym, gyms);
+    return !gyms && gym === w.gym ? w : replanAtGym(w, gym, gyms);
+  };
   const handleUnitToggle = useCallback(() => {
     switchUnit(unit === 'kg' ? 'lbs' : 'kg');
   }, [switchUnit, unit]);
@@ -1320,8 +1373,8 @@ const AppWithAuthShell: React.FC = () => {
             onOpenMetricModal={(name, exIdx, focus) => setShowMetricModal({ name, exIdx, focus })}
             metricSlot={showMetricModal?.exIdx != null ? { exIdx: showMetricModal.exIdx, el: metricGymSlot } : null}
             onChangeDate={() => setShowWorkoutDatePicker(true)}
-            // 排计划：计划不属于哪个馆、动作也没有「几点做的」，这两处不给入口
-            onChangeGym={planMode ? undefined : () => setShowGymPicker(true)}
+            onChangeGym={() => setShowGymPicker(true)}
+            planNew={planMode && !!editingWorkoutId && planScheduleIdOf(planDraftKeyOf(editingWorkoutId)!) === null}
             onDiscardPlan={planMode ? discardPlanEditing : undefined}
             template={templateMode}
             onDeleteExerciseFromSession={exIdx => {
@@ -1366,7 +1419,7 @@ const AppWithAuthShell: React.FC = () => {
               lang={lang}
               unit={unit}
               onStartScheduledSession={handleStartScheduledSession}
-              onEditPlan={enterPlanEditing}
+              onEditPlan={handleEditPlan}
               onSavePlanAsTemplate={plan => setComboDraft(comboDraftOf({ plan }))}
             />
           </Suspense>
@@ -1415,7 +1468,7 @@ const AppWithAuthShell: React.FC = () => {
           rows={comboDraft.rows}
           onSave={(title, rows) => {
             setComboDraft(null);
-            void saveAsTemplate({ title, notes: comboDraft.notes }, rows);
+            void saveAsTemplate({ title, notes: comboDraft.notes, gym: comboDraft.gym }, rows);
           }}
           onClose={() => setComboDraft(null)}
         />
@@ -1523,6 +1576,8 @@ const AppWithAuthShell: React.FC = () => {
       <GymPickerModal
         open={showGymPicker || !!gymStart}
         startMode={!!gymStart}
+        ask={gymStart ? gymAsk.ask : planMode ? (templateMode ? 'combo' : 'plan') : undefined}
+        pinned={gymStart ? gymAsk.pinned : undefined}
         lang={lang}
         options={gymOptions}
         current={gymStart ? undefined : currentWorkout.gym}
@@ -1535,7 +1590,7 @@ const AppWithAuthShell: React.FC = () => {
             gymStart(gym);
             return;
           }
-          setCurrentWorkout(switchGym(currentWorkout, gym));
+          setCurrentWorkout(moveBenchGym(currentWorkout, gym));
           // 落盘读的是 ref（渲染时才更新）：等这次改动渲染完再写
           window.setTimeout(() => workoutCtx.persistCurrentWorkout(), 0);
         }}
@@ -1553,7 +1608,7 @@ const AppWithAuthShell: React.FC = () => {
           const exs = currentWorkout.exercises ?? [];
           if (currentWorkout.gym === name || exs.some(e => e.prefillGym === name)) {
             const w = { ...currentWorkout, exercises: exs.map(e => (e.prefillGym === name ? { ...e, prefillGym: into } : e)) };
-            setCurrentWorkout(currentWorkout.gym === name ? switchGym(w, into) : w);
+            setCurrentWorkout(currentWorkout.gym === name ? moveBenchGym(w, into) : w);
             window.setTimeout(() => workoutCtx.persistCurrentWorkout(), 0);
           }
         }}
@@ -1586,21 +1641,26 @@ const AppWithAuthShell: React.FC = () => {
           // gyms 是刚存的，context 还没刷新
           if (gymStart) {
             gymStart(name, gyms);
-            if (!renamedFrom) toast(isCn ? `已存「${name}」，这场按它算` : `Saved "${name}" — this workout uses it`, 'success');
+            if (!renamedFrom) toast(gymAsk.ask ? (isCn ? `已存「${name}」` : `Saved "${name}"`) : isCn ? `已存「${name}」，这场按它算` : `Saved "${name}" — this workout uses it`, 'success');
             return;
           }
           // 新的馆＝这场就用它；改的是今天这个馆＝没做完的组按新档案重新取整。别的馆只存档案，不动今天这场
           const today = isNew || currentWorkout.gym === name || (!!renamedFrom && currentWorkout.gym === renamedFrom);
           if (today) {
             // 今天这场在被改名的馆：先换成新名字再交给 switchGym（同一个馆，不按「换馆」重挑底稿，只按新档案重新取整）
-            const base = renamedFrom && currentWorkout.gym === renamedFrom ? { ...currentWorkout, gym: name } : currentWorkout;
-            setCurrentWorkout(switchGym(
-              renamedFrom ? { ...base, exercises: (base.exercises ?? []).map(e => (e.prefillGym === renamedFrom ? { ...e, prefillGym: name } : e)) } : base,
+            // 排计划按行重铺，传原样的工作台（旧名的档案还在 context 里）
+            const base = renamedFrom && currentWorkout.gym === renamedFrom && !planMode ? { ...currentWorkout, gym: name } : currentWorkout;
+            setCurrentWorkout(moveBenchGym(
+              renamedFrom && !planMode ? { ...base, exercises: (base.exercises ?? []).map(e => (e.prefillGym === renamedFrom ? { ...e, prefillGym: name } : e)) } : base,
               name, gyms,
             ));
             window.setTimeout(() => workoutCtx.persistCurrentWorkout(), 0);
           }
           if (renamedFrom) return;
+          if (planMode) {
+            toast(isCn ? `已存「${name}」` : `Saved "${name}"`, 'success');
+            return;
+          }
           toast(
             isCn
               ? isNew

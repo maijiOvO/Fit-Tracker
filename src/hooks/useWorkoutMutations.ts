@@ -27,7 +27,7 @@ import { prRuleFor, prSetsOf } from '../utils/prRecords';
 import { KG_TO_LBS } from '../constants';
 import { COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, isDefaultTitle, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, refillDraft, renameGroup, rowDropFull, toRecorded } from '../utils/workbench';
 import { setActedOn, toGhostSets } from '../utils/setValues';
-import { useLoadRounder, roundPrefill } from './useLoadRounder';
+import { useLoadRounder, roundPrefill, useCardUnit } from './useLoadRounder';
 import { plateUnitOf } from '../utils/plates';
 import { useGymScopedPR } from './useLoadKind';
 import { cleanPlanExercise, fromSignedKg, linkPlanRow, signedKg, usesSignedLoad } from '../utils/load';
@@ -126,13 +126,14 @@ export interface UseWorkoutMutationsResult {
   /** 从计划开练：同上，返回选好馆之后怎么铺这一场（App 交给 startAtGym）；null＝不开 */
   handleStartScheduledSession: (scheduleId: string) => Promise<StartPlan | null>;
   /** 排计划：训练页以计划模式打开。新建传 null 和日程页选中的那天（'YYYY-MM-DD'） */
-  enterPlanEditing: (schedule: ScheduledWorkout | null, date: string, entry?: PlanEntry) => void;
+  enterPlanEditing: (schedule: ScheduledWorkout | null, date: string, entry: PlanEntry, at: { gym: string; draftGym?: string; gyms?: Record<string, GymProfile> }) => void;
+  replanAtGym: (w: WorkoutSession, gym: string | undefined, gyms?: Record<string, GymProfile>) => WorkoutSession;
   /** 放弃这次没保存的计划改动，回计划页 */
   discardPlanEditing: () => void;
   /** 一份计划或一场练过的训练能存成动作组合的样子（确认面板列的就是它）；里面没有动作返回 null（已提示） */
   comboDraftOf: (from: { plan: ScheduledWorkout } | { workoutId: string }) => ComboDraft | null;
   /** 存成一个动作组合：名字和行是确认面板里定下的 */
-  saveAsTemplate: (src: { title?: string; notes?: string }, rows: ScheduledExercise[]) => Promise<void>;
+  saveAsTemplate: (src: { title?: string; notes?: string; gym?: string }, rows: ScheduledExercise[]) => Promise<void>;
   /** 工作台上是计划草稿（editingWorkoutId 这时是计划工作台的 id，不是哪一场训练） */
   planMode: boolean;
   /** 计划模式里排的是模板（不属于哪一天） */
@@ -186,6 +187,7 @@ export function useWorkoutMutations({
   const { resolveName, getActiveMetrics, liftKey, variantsOf, variantIdOf, mergeAliasOf, signedLoadOf, seedMetricsIfUnset, findExerciseDef, exerciseOverrides, exerciseMetricConfigs } = useExercisePrefs();
   /** 「杠铃片」馆档案：底稿按今天的馆和单位就近取整（docs/design-plates.md §3） */
   const rounderFor = useLoadRounder();
+  const cardUnit = useCardUnit();
   const gymScoped = useGymScopedPR();
 
   const lang = settingsCtx.lang;
@@ -327,7 +329,7 @@ export function useWorkoutMutations({
         writePlanDraft(
           planDraftKey,
           hasUnsavedChanges
-            ? { v: 3, rev: orig.rev ?? '', title: currentWorkout.title ?? '', date: localYmd(new Date(currentWorkout.date)), notes: currentWorkout.notes ?? '', exercises: currentWorkout.exercises ?? [] }
+            ? { v: 3, rev: orig.rev ?? '', title: currentWorkout.title ?? '', date: localYmd(new Date(currentWorkout.date)), notes: currentWorkout.notes ?? '', exercises: currentWorkout.exercises ?? [], ...(currentWorkout.gym ? { gym: currentWorkout.gym } : {}) }
             : null,
         );
       return;
@@ -1030,8 +1032,9 @@ export function useWorkoutMutations({
         const slot = planSlot(plan, i, resolveName, (_, j) => picks[j].variantId);
         const last = src.last ? { ...src.last, exs: sourceCards(src.last, slot.index, slot.count) } : null;
         const ex = buildExercise(src.name, category, last, now, def?.exerciseConfig, variant, g, gyms);
-        const r = rounderFor(ex, g, gyms);
-        // 目标重量也按这个馆就近取整；记一份 plan 参考（标「计划 x」，切单位从它重算，不会越换越漂）
+        const r = round ? rounderFor(ex, g, gyms) : null;
+        // 开练：目标重量按这个馆就近取整，记一份 plan 参考（标「计划 x」，换馆从它重算，不会越换越漂）。
+        // 编辑页（r＝null）原值照放，底稿的参考一并摘掉：排的是多少就显示多少、存多少
         const planWeight = (kg: number): Partial<SetLog> =>
           r
             ? {
@@ -1040,7 +1043,7 @@ export function useWorkoutMutations({
                 prefillRef: { kg, unit: plateUnitOf({ weight: kg }, r.unit), plan: true },
                 draftAuto: true,
               }
-            : { weight: kg };
+            : { weight: kg, plateUnit: plateUnitOf({ weight: kg }, cardUnit(ex, g)), prefillRef: undefined, draftAuto: undefined };
         const n = pe.targetSets && pe.targetSets > 0 ? pe.targetSets : ex.sets.length;
         const sets = Array.from({ length: n }, (_, j): SetLog => {
           const src = ex.sets[Math.min(j, ex.sets.length - 1)];
@@ -1068,29 +1071,42 @@ export function useWorkoutMutations({
         }),
       );
     },
-    [buildExercise, exerciseMetricConfigs, exerciseOverrides, findExerciseDef, findLast, getActiveMetrics, liftKey, pickSource, preferGymFor, resolveName, rounderFor, seedMetricsIfUnset, variantIdOf, variantsOf, workouts],
+    [buildExercise, exerciseMetricConfigs, exerciseOverrides, findExerciseDef, findLast, getActiveMetrics, liftKey, pickSource, preferGymFor, resolveName, rounderFor, cardUnit, seedMetricsIfUnset, variantIdOf, variantsOf, workouts],
+  );
+
+  /**
+   * 编辑页换馆（顶栏选馆、改了这个馆的档案 / 名字）：按计划行重铺，不走训练页的 switchGym——那条会把排好的重量
+   * 吸到新馆的片上再存回计划。改过的卡带着逐组目标、原值不动；没改过的按新馆重挑底稿。
+   */
+  const replanAtGym = useCallback(
+    (w: WorkoutSession, gym: string | undefined, gyms?: Record<string, GymProfile>): WorkoutSession => {
+      const cards = normalizeGroups(w.exercises ?? []);
+      const rows = benchToPlan(cards, planCards(benchToPlan(cards, null).map(barePlanRow), w.gym, undefined, false));
+      return { ...w, gym, exercises: planCards(rows, gym, gyms, false) };
+    },
+    [planCards],
   );
 
   /**
    * 排计划（新建：schedule 传 null，date 是日程页选中的那天）：计划铺成卡放上工作台，训练页以计划模式打开。
+   * at.gym：这一份的馆（存着的或刚选的）；at.draftGym：没保存的草稿里换过的馆。
    * 和编辑旧训练同一套进出（enterEditing / exitEditing）：不自动落盘、不被自动收尾、在练的那场换下来记着、退出时放回。
    * 有没保存的草稿就接着排；比较键按计划现在的样子算，草稿和它不一样「已修改」才亮。
    */
   const enterPlanEditing = useCallback(
-    (schedule: ScheduledWorkout | null, date: string, entry: PlanEntry = {}) => {
+    (schedule: ScheduledWorkout | null, date: string, entry: PlanEntry, at: { gym: string; draftGym?: string; gyms?: Record<string, GymProfile> }) => {
       const id = planBenchId(schedule, { template: entry.template, from: entry.from?.id });
       const key = planDraftKeyOf(id)!;
       // 模板不属于哪一天：工作台上那一场记成今天，日期格不显示，草稿里的日期也不用
       const day = planIsTemplate(key) ? localYmd(new Date()) : null;
-      // 计划不属于哪个馆：重量按显示单位的格子，开练选了馆再取整
-      const { gym: _gym, ...blank } = workoutCtx.createNewWorkout();
       const base: WorkoutSession = {
-        ...blank,
+        ...workoutCtx.createNewWorkout(),
+        gym: at.gym,
         id,
         title: schedule?.title ?? '',
         date: planDateIso(day ?? schedule?.date ?? date),
         notes: schedule?.notes ?? '',
-        exercises: schedule ? planCards(schedule.status === 'template' ? looseRows(schedule.exercises ?? []) : (schedule.exercises ?? []), undefined, undefined, false) : [],
+        exercises: schedule ? planCards(schedule.status === 'template' ? looseRows(schedule.exercises ?? []) : (schedule.exercises ?? []), at.gym, at.gyms, false) : [],
       };
       const from = entry.from;
       // 草稿对的那一份（或当底的模板）现在的内容版本：进来时定下、跟着编辑态走，草稿里记的就是它。
@@ -1103,9 +1119,9 @@ export function useWorkoutMutations({
       const draftDay = schedule || from ? draft?.date : date;
       // 从模板排到某天：比较键仍是空的新计划（一进来就是「已修改」、能直接保存），工作台上是照模板铺的卡
       const start: WorkoutSession = draft
-        ? { ...base, title: draft.title, date: day ? base.date : planDateIso(draftDay ?? draft.date), notes: draft.notes, exercises: draft.exercises }
+        ? { ...base, gym: at.draftGym ?? at.gym, title: draft.title, date: day ? base.date : planDateIso(draftDay ?? draft.date), notes: draft.notes, exercises: draft.exercises }
         : from
-          ? { ...base, title: from.title ?? '', notes: from.notes ?? '', exercises: planCards(comboRows(from), undefined, undefined, false) }
+          ? { ...base, title: from.title ?? '', notes: from.notes ?? '', exercises: planCards(comboRows(from), at.gym, at.gyms, false) }
           : base;
       if (!editingWorkoutId) benchStashRef.current = workoutCtx.getLiveWorkbench();
       if (!editingWorkoutId && hasDoneSets(currentWorkout)) {
@@ -1138,7 +1154,7 @@ export function useWorkoutMutations({
       const cards = normalizeGroups(currentWorkout.exercises ?? []);
       const bare = benchToPlan(cards, null).map(barePlanRow);
       const tpl = planIsTemplate(draftKey);
-      const linked = benchToPlan(cards, planCards(bare, undefined, undefined, false)).map(row => cleanPlanExercise(linkPlanRow(row, findExerciseDef(row.name))));
+      const linked = benchToPlan(cards, planCards(bare, currentWorkout.gym, undefined, false)).map(row => cleanPlanExercise(linkPlanRow(row, findExerciseDef(row.name))));
       // 动作组合存的那一份里不分组：整份带进训练时才成一个框（comboRows）
       const rows = tpl ? looseRows(linked) : linked;
       const sid = planScheduleIdOf(draftKey);
@@ -1150,6 +1166,7 @@ export function useWorkoutMutations({
         userId: existing?.userId ?? FITLOG_SOLO_USER_ID,
         date,
         title: currentWorkout.title?.trim() || undefined,
+        ...(currentWorkout.gym ? { gym: currentWorkout.gym } : {}),
         bodyParts: planBodyParts(rows),
         exercises: rows,
         notes: currentWorkout.notes?.trim() || undefined,
@@ -1188,13 +1205,13 @@ export function useWorkoutMutations({
         toast(isCn ? '里面没有动作，没有存' : 'Nothing to save: no exercises', 'info');
         return null;
       }
-      return { title: ('plan' in from ? from.plan.title : w?.title) ?? '', ...('plan' in from && from.plan.notes ? { notes: from.plan.notes } : {}), rows: looseRows(rows) };
+      return { gym: 'plan' in from ? from.plan.gym : w?.gym, title: ('plan' in from ? from.plan.title : w?.title) ?? '', ...('plan' in from && from.plan.notes ? { notes: from.plan.notes } : {}), rows: looseRows(rows) };
     },
     [findExerciseDef, isCn, toast, workouts],
   );
 
   const saveAsTemplate = useCallback(
-    async (src: { title?: string; notes?: string }, rows: ScheduledExercise[]) => {
+    async (src: { title?: string; notes?: string; gym?: string }, rows: ScheduledExercise[]) => {
       const tpl = newTemplate(src, rows, newPlanId(), new Date().toISOString());
       // 同一份东西再存一次（入口按钮点完原地不动）：已经有一模一样的就不再建
       const same = planRev(tpl);
@@ -1632,6 +1649,7 @@ export function useWorkoutMutations({
     handleDeleteExerciseRecord,
     handleStartScheduledSession,
     enterPlanEditing,
+    replanAtGym,
     discardPlanEditing,
     comboDraftOf,
     saveAsTemplate,

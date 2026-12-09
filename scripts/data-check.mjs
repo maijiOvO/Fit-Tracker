@@ -1445,6 +1445,20 @@ await t('并馆续完：只记下了标记、首选项还没动 —— A 留墓�
   assert.equal((await gymsOf()).get('a1'), 'C');
 });
 
+// 防：改名 / 并馆只改训练，计划和动作组合还指着旧馆名——下次编辑当成馆删了、开练选馆排不到前面
+await t('馆改名续完：计划和动作组合记的馆一起改，别的馆的不动', async () => {
+  const profile = D.defaultProfile('kg');
+  D.writeAppPrefs({ gyms: { A: '', C: profile } }, 1);
+  D.storage.setItem(RENAME_KEY, JSON.stringify([{ from: 'A', to: 'C', profile }]));
+  const row = (id, gym, status = 'planned') => ({ id, userId: 'u_solo', date: '', status, gym, exercises: [], bodyParts: [], createdAt: iso(1), updatedAt: iso(1) });
+  for (const r of [row('p1', 'A'), row('t1', 'A', 'template'), row('p2', 'B')]) await D.db.save('scheduledWorkouts', r);
+  await D.resumeGymRenames();
+  const got = new Map((await D.db.getAll('scheduledWorkouts')).map(r => [r.id, r]));
+  assert.deepEqual(['p1', 't1', 'p2'].map(id => got.get(id).gym), ['C', 'C', 'B']);
+  assert.ok(got.get('p1').updatedAt > iso(1), '要带新的 updatedAt，同步才认这次改动');
+  assert.equal(got.get('p2').updatedAt, iso(1));
+});
+
 await t('馆改名写库：整批写失败一场都不改、标记留着下次续；改名只调一次整批写，工作台上那场（skipId）不在里面', async () => {
   const profile = D.defaultProfile('kg');
   D.writeAppPrefs({ gyms: { A: '', C: profile } }, 1);

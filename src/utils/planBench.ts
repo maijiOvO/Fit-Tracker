@@ -94,15 +94,20 @@ export function comboRows(t: Pick<ScheduledWorkout, 'id' | 'title' | 'exercises'
   return rows.map(r => (r.warm ? r : { ...r, altGroup: t.id, ...(name ? { altName: name } : {}) }));
 }
 
-/** 存为动作组合之前给人确认的那一份：名字、备注（只有计划带）、能存的行 */
+/** 存为动作组合之前给人确认的那一份：名字、备注（只有计划带）、来源的馆、能存的行 */
 export interface ComboDraft {
   title: string;
   notes?: string;
+  gym?: string;
   rows: ScheduledExercise[];
 }
 
-/** 一份新模板：名字和备注照来源（一份计划或一场训练），行由调用方给 */
-export function newTemplate(src: { title?: string; notes?: string }, rows: ScheduledExercise[], id: string, now: string): ScheduledWorkout {
+/** 按顺序找第一个还在的馆（计划 / 组合记的、草稿里换过的）；都没有＝得先选 */
+export const knownGym = (candidates: (string | undefined)[], gyms: string[]): string | undefined =>
+  candidates.find(g => !!g && gyms.includes(g));
+
+/** 一份新模板：名字、备注和馆照来源（一份计划或一场训练），行由调用方给 */
+export function newTemplate(src: { title?: string; notes?: string; gym?: string }, rows: ScheduledExercise[], id: string, now: string): ScheduledWorkout {
   return {
     id,
     userId: FITLOG_SOLO_USER_ID,
@@ -111,6 +116,7 @@ export function newTemplate(src: { title?: string; notes?: string }, rows: Sched
     bodyParts: planBodyParts(rows),
     exercises: rows,
     notes: src.notes?.trim() || undefined,
+    ...(src.gym ? { gym: src.gym } : {}),
     status: 'template',
     createdAt: now,
     updatedAt: now,
@@ -131,7 +137,7 @@ export const planBenchKey = (w: WorkoutSession): string => {
   // 动作组合只比「谁和谁一组」：组 id 每次铺卡都是新的，接回的草稿带着旧 id，照 id 比的话改回原样也一直算改过
   const groups = new Map<string, number>();
   const groupNo = (g?: string) => (g ? (groups.get(g) ?? groups.set(g, groups.size + 1).get(g)!) : 0);
-  return JSON.stringify([w.title ?? '', w.date, w.notes ?? '', (w.exercises ?? []).map(ex => [ex.name, ex.variantId ?? '', groupNo(ex.altGroup), ex.altName ?? '', !!ex.warm, cardKey(ex)])]);
+  return JSON.stringify([w.title ?? '', w.date, w.notes ?? '', w.gym ?? '', (w.exercises ?? []).map(ex => [ex.name, ex.variantId ?? '', groupNo(ex.altGroup), ex.altName ?? '', !!ex.warm, cardKey(ex)])]);
 };
 
 /** 工作台上的一组 → 计划里存的样子：只留值 */

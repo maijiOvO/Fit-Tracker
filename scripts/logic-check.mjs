@@ -4428,7 +4428,7 @@ t('计划改没改：加一张只有空组的卡、改标题 / 日期 / 备注�
   const two = [benchCard('a', '内收', [benchSet('s0', 40, 12)], { altGroup: 'g' }), benchCard('b', '外展', [benchSet('t0', 40, 12)], { altGroup: 'g' })];
   const base = k(w({ exercises: two }));
   assert.equal(k(w({ exercises: two.map((e, i) => ({ ...e, id: `z${i}`, sets: e.sets.map(s => ({ ...s, id: 'q', prefillRef: { kg: 40, unit: 'kg' }, draftAuto: true })) })) })), base);
-  for (const over of [{ title: 'x' }, { notes: 'x' }, { date: L.PB.planDateIso('2026-12-06') }]) assert.notEqual(k(w({ exercises: two, ...over })), base, JSON.stringify(over));
+  for (const over of [{ title: 'x' }, { notes: 'x' }, { date: L.PB.planDateIso('2026-12-06') }, { gym: 'B' }]) assert.notEqual(k(w({ exercises: two, ...over })), base, JSON.stringify(over));
   assert.notEqual(k(w({ exercises: two.map(({ altGroup: _g, ...e }) => e) })), base, '拆开');
   // 动作组合只比谁和谁一组：组 id 每次铺卡都换，接回的草稿带着旧 id，不能因此一直算改过
   assert.equal(k(w({ exercises: two.map(e => ({ ...e, altGroup: 'other' })) })), base, '组 id 换了、分组没变');
@@ -4469,6 +4469,30 @@ t('存为模板：练过的一场只存排了哪些动作，不带逐组目标�
   for (const r of rows) for (const k of ['sets', 'targetSets', 'targetReps', 'targetWeight', 'instanceConfig']) assert.equal(k in r, false, k);
   const tpl = L.PB.newTemplate({ title: ' 腿日 ', notes: '' }, rows, 'sw_1_x', '2026-12-05T10:00:00.000Z');
   assert.deepEqual([tpl.status, tpl.date, tpl.title, tpl.notes, tpl.linkedWorkoutId], ['template', '', '腿日', undefined, undefined]);
+  assert.equal('gym' in tpl, false);
+  assert.equal(L.PB.newTemplate({ title: '腿日', gym: 'fit4less' }, rows, 'sw_2_x', '2026-12-05T10:00:00.000Z').gym, 'fit4less', '组合记着来源的馆');
+});
+
+t('计划用哪个馆：按顺序取第一个还在的，删掉的馆不算（得重新选）', () => {
+  assert.equal(L.PB.knownGym(['删掉的', undefined, 'B'], ['A', 'B']), 'B');
+  assert.equal(L.PB.knownGym(['A', 'B'], ['A', 'B']), 'A');
+  assert.equal(L.PB.knownGym([undefined, '删掉的'], ['A']), undefined);
+});
+
+// 防：计划编辑页按别的片子取整、或者改一格就把取整值落库——135 lb 存进计划再开练变成 130（作者真机报）
+t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来，回这个馆开练还是 135 / 225 / 245；kg 馆开练按它的片取整一次', () => {
+  const lb = L.makeRounder({ kind: 'plates' }, 'lbs', lbCtx(5), false);
+  const kg = L.makeRounder({ kind: 'plates' }, 'kg', { unit: 'kg', plates: [20, 15, 10, 5, 2.5], bar: 20, inc: 5 }, false);
+  const hist = [135, 225, 245].map((n, i) => ({ id: `h${i}`, weight: n / K, reps: 5, plateUnit: 'lbs' }));
+  const card = { id: 'c', name: '硬拉', category: 'STRENGTH', sets: [], prefillGym: 'F' };
+  const fresh = { ...card, sets: L.roundPrefill(hist, card, lb, 'F') };
+  const edited = { ...card, sets: fresh.sets.map((s, i) => (i ? s : { ...s, reps: 8 })) };
+  const [row] = L.PB.benchToPlan([edited], [fresh]);
+  const shown = (r, gym, f) => L.PB.planCardSets(row.sets, card, r, gym, ['weight', 'reps']).map(s => Math.round(s.weight * f * 100) / 100);
+  assert.deepEqual(shown(lb, 'F', K), [135, 225, 245]);
+  assert.deepEqual(shown(kg, 'G', 1), [60, 100, 110]);
+  const ref = L.PB.planCardSets(row.sets, card, kg, 'G', ['weight', 'reps'])[0].prefillRef;
+  assert.deepEqual([ref.unit, ref.plan], ['lbs', true]);
 });
 
 // ── 动作组合清单（utils/altCombos，2026-12-05）─────────

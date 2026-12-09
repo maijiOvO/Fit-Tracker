@@ -464,6 +464,8 @@ export interface ScheduledWorkout {
   userId: string;
   date: string;                  // 'YYYY-MM-DD' 本地日期；模板是 ''
   title?: string;
+  /** 在哪个馆练（计划和动作组合都有）：编辑页按它铺底稿、按它的单位写。旧行没有、或馆删了：编辑时先选 */
+  gym?: string;
   bodyParts: string[];           // tag id（沿用 customTags.bodyPart）
   exercises: ScheduledExercise[];
   notes?: string;

@@ -118,6 +118,8 @@ export interface NewWorkoutTabProps {
   onChangeDate?: () => void;
   /** 打开场地选择器（§12.11）。编辑旧训练时同样可用 —— 那是补标历史的唯一入口。 */
   onChangeGym?: () => void;
+  /** 排的是还没存过的一份：页底那行写「丢弃草稿」 */
+  planNew?: boolean;
 
   // ===== 添加动作弹层 =====
   pickerOpen: boolean;
@@ -183,6 +185,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   onDeleteExerciseFromSession,
   onChangeDate,
   onChangeGym,
+  planNew = false,
   pickerOpen,
   onPickerOpenChange,
   pickerFocusPart = null,
@@ -829,20 +832,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
             </button>
           ) : <span />}
           {/* §12.11 场地：占第二列，馆名太长就截断 */}
-          {onDiscardPlan ? (
-            // 排计划没有馆：这一格放「放弃修改」（返回键是留着草稿、下次接着排）。没改动时空着
-            hasUnsavedChanges ? (
-              <button
-                type="button"
-                onClick={onDiscardPlan}
-                className={`${headChip} whitespace-nowrap px-3`}
-                aria-label={isCn ? '放弃修改' : 'Discard changes'}
-                data-testid="plan-discard"
-              >
-                {isCn ? '放弃' : 'Discard'}
-              </button>
-            ) : <span />
-          ) : onChangeGym ? (
+          {onChangeGym ? (
             <button
               type="button"
               onClick={onChangeGym}
@@ -1193,6 +1183,13 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
               </p>
             </div>
           ))}
+
+        {/* 放弃这次没保存的排法（返回键是留着草稿、下次接着排）。没改动时不出 */}
+        {onDiscardPlan && hasUnsavedChanges && (
+          <button type="button" onClick={onDiscardPlan} className="tap-44 w-full text-center text-small font-medium text-primary active:opacity-60" data-testid="plan-discard">
+            {planNew ? (isCn ? '丢弃草稿' : 'Discard draft') : isCn ? '放弃修改' : 'Discard changes'}
+          </button>
+        )}
         </div>
       </div>
 

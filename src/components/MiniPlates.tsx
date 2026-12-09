@@ -11,7 +11,7 @@ import { PLATE_SPECS, DEFAULT_PLATES, loadBarbell, convert, type PlateUnit, type
 const specOf = (w: number, unit: PlateUnit) => PLATE_SPECS[unit].find(p => Math.abs(p.w - w) < 1e-6);
 
 /**
- * 目标总重（kg 存）→ 当前单位下每边挂哪几片。按没设档案的馆的默认片库配（计划不绑馆）。
+ * 目标总重（kg 存）→ 当前单位下每边挂哪几片。按标准片库、按顶栏单位配（还没按计划的馆配）。
  * bar：杠铃算杆重；挂片器械传 0（只算片子）。
  * 凑不整（计划常是另一种单位换算来的：80 kg = 176.4 lb）就画不超过目标的最接近配法，
  * approx 给出那个配法的总重（同训练页大图「图上是最接近的配法」）。比杆还轻 / 一片都挂不上返回 null。
