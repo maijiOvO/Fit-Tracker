@@ -2,7 +2,7 @@
 import { TranslationStrings } from './types';
 
 export const translations: TranslationStrings = {
-  appTitle: { en: 'Fit Tracker', cn: '健身记录' },
+  appTitle: { en: 'fitlog', cn: 'fitlog' },
   dashboard: { en: 'Records', cn: '个人记录' },
   newWorkout: { en: 'Start workout', cn: '开始训练' },
   history: { en: 'History', cn: '历史记录' },

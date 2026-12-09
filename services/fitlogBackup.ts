@@ -192,6 +192,7 @@ export async function overwriteLocal(
 }
 
 export interface FitlogBackupFile {
+  /** 格式标记，界面不显示，不跟着改名叫 fitlog：parseBackupFile 靠它认格式，改了已装着的旧版 App 就认不出新备份 */
   app: 'Fit Tracker';
   formatVersion: number;
   exportedAt: string;
@@ -225,7 +226,9 @@ export async function buildBackupFile(): Promise<FitlogBackupFile> {
 }
 
 export function backupFileName(when = new Date()): string {
-  return `FitTracker_Backup_${localYmd(when)}.json`;
+  // 中间的 export 是故意的：不能起成自动备份的格式（fitlogAutoBackup.NAME_RE 认 fitlog-backup-…），
+  // 否则存进备份文件夹会被保留规则当自动备份清掉。旧名 FitTracker_Backup_* 照样认（FitlogFolderPlugin.hasBackupFiles）
+  return `fitlog-export-${localYmd(when)}.json`;
 }
 
 // ============ 解析 ============

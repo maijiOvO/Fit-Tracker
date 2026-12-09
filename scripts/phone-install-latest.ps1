@@ -17,7 +17,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 function Fail($msg) { Write-Host "[X] $msg" -ForegroundColor Red; exit 1 }
 
 function Get-Latest {
-    $apk = Get-ChildItem $drop -Filter 'fit-tracker-*.apk' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $apk = Get-ChildItem $drop -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(fit-tracker|fitlog)-.*\.apk$' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     # 下载页上写着构建戳，格式「MMdd-HHmm <commit>[+]」
     $stamp = ''
     $tree = ''

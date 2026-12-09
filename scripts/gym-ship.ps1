@@ -108,11 +108,11 @@ Ok "APK 与 dist 一致，构建戳和 NAS 地址都在包里"
 
 # -- 发布到下载目录 -----------------------------------------------
 if (-not (Test-Path $drop)) { New-Item -ItemType Directory -Path $drop | Out-Null }
-$name = "fit-tracker-$time.apk"
+$name = "fitlog-$time.apk"
 Copy-Item $apk.FullName (Join-Path $drop $name) -Force
 
 # 下载页上只放这一个包：旧的删掉，免得装错
-Get-ChildItem $drop -Filter 'fit-tracker-*.apk' -File | Where-Object { $_.Name -ne $name } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
+Get-ChildItem $drop -File | Where-Object { $_.Name -match '^(fit-tracker|fitlog)-.*\.apk$' -and $_.Name -ne $name } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $noteHtml = (($note -split "`n") | ForEach-Object { '<li>' + [System.Net.WebUtility]::HtmlEncode($_.Trim()) + '</li>' }) -join "`n"
@@ -123,7 +123,7 @@ $html = @"
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Fit Tracker 热修包</title>
+<title>fitlog 热修包</title>
 <style>
   body { margin: 0; padding: 24px 16px; font: 16px/1.5 system-ui, sans-serif; background: #f4f4f2; color: #1c1c1a; }
   h1 { font-size: 20px; margin: 0 0 4px; }
@@ -140,7 +140,7 @@ $html = @"
   }
 </style>
 <!-- code-tree: $tree -->
-<h1>Fit Tracker 最新包</h1>
+<h1>fitlog 最新包</h1>
 <p>$at 打包 · $mb MB</p>
 <ul>
 $noteHtml

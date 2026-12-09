@@ -917,10 +917,17 @@ await t('手动导出文件名按本地日期', () => {
   const tz = process.env.TZ;
   process.env.TZ = 'America/Toronto';
   try {
-    assert.equal(S.backupFileName(new Date(2026, 10, 23, 20, 30)), 'FitTracker_Backup_2026-11-23.json');
+    assert.equal(S.backupFileName(new Date(2026, 10, 23, 20, 30)), 'fitlog-export-2026-11-23.json');
   } finally {
     if (tz === undefined) delete process.env.TZ;
     else process.env.TZ = tz;
+  }
+});
+
+// 防 B56：手动导出名被改成自动备份的格式（fitlog-backup-…），存进备份文件夹后被保留规则当自动备份清掉；旧名 FitTracker_Backup_* 同理不能被认成自动备份
+await t('手动导出名（新旧两种）不被自动备份的名字规则认出，保留规则不会动它们', () => {
+  for (const name of [S.backupFileName(new Date(2026, 10, 23)), 'FitTracker_Backup_2026-11-23.json', 'fitlog-export-2026-11-23.json']) {
+    assert.equal(S.parseAutoBackupName({ uri: 'u', name, size: 10, modified: 0 }), null, name);
   }
 });
 

@@ -17,7 +17,7 @@ const liveReload = process.env.CAP_LIVE_RELOAD === '1';
 
 const config: CapacitorConfig = {
   appId: 'com.myron.fittracker',
-  appName: 'Fit Tracker',
+  appName: 'fitlog',
   webDir: 'dist',
   /**
    * 消除冷启动白闪：WebView 起来之前那一帧由原生底色顶着，

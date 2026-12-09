@@ -1,6 +1,6 @@
 {
-  "name": "Fit Tracker",
-  "short_name": "Fit Tracker",
+  "name": "fitlog",
+  "short_name": "fitlog",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FFFFFF",

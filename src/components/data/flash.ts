@@ -57,7 +57,7 @@ export function saveOutcomeText(kind: SaveOutcome['kind'], isCn: boolean, downlo
 export function backupParseErrorText(code: string, isCn: boolean): string {
   if (code === 'not-json') return isCn ? '这不是一个 JSON 文件' : 'Not a JSON file';
   if (code === 'newer-version') return isCn ? '这份备份来自更新的版本，先升级 App' : 'This backup is from a newer version of the app — update first';
-  return isCn ? '这不是 Fit Tracker 的备份文件' : 'Not a Fit Tracker backup';
+  return isCn ? '这不是 fitlog 的备份文件' : 'Not a fitlog backup';
 }
 
 /**
