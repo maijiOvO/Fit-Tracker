@@ -187,33 +187,34 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
                 {g === current ? <Check size={14} strokeWidth={2.5} /> : null}
               </span>
               <MapPin size={13} className="flex-shrink-0 text-tertiary" strokeWidth={1.75} />
-              <span className="truncate">{g}</span>
-              {profiles[g] && (
-                <span className="text-micro text-tertiary flex-shrink-0">
-                  {profiles[g].plateUnit === 'lbs' ? (isCn ? '磅片' : 'lb') : isCn ? '公斤片' : 'kg'}
+              <span className="min-w-0 flex-1 flex flex-col gap-0.5">
+                <span className="truncate">{g}</span>
+                {/* 片子单位、没建档案、混用、上次 / 绑定放第二行小字：大字号和长馆名下馆名独占第一行，认得出是哪个馆 */}
+                <span className="flex flex-wrap gap-x-2 text-micro text-tertiary">
+                  {profiles[g] && (
+                    <span>{profiles[g].plateUnit === 'lbs' ? (isCn ? '磅片' : 'lb') : isCn ? '公斤片' : 'kg'}</span>
+                  )}
+                  {/* 馆档案功能之前就在用的馆没有档案：片子单位和取整都退回默认。标出来，点右边进去存一遍就有了 */}
+                  {!profiles[g] && (
+                    <span className="text-warning" data-testid="gym-no-profile">
+                      {isCn ? '未建档案' : 'No profile'}
+                    </span>
+                  )}
+                  {/* 档的单位和片子不一样可以是有意的（kg 馆里一台 lb 的龙门架），只在第二行说明、不报警；存量数据不改 */}
+                  {profiles[g] && mixedCount(profiles[g]) > 0 && (
+                    <span data-testid="gym-mixed-units">
+                      {isCn ? `${mixedCount(profiles[g])} 档是 ${profiles[g].plateUnit === 'lbs' ? 'kg' : 'lb'}` : `${mixedCount(profiles[g])} in ${profiles[g].plateUnit === 'lbs' ? 'kg' : 'lb'}`}
+                    </span>
+                  )}
+                  {g === first ? (
+                    <span data-testid="gym-pinned">
+                      {pinned!.kind === 'combo' ? (isCn ? '组合' : 'combo') : isCn ? '计划' : 'plan'}
+                    </span>
+                  ) : g === options[0] && (
+                    <span>{translations.gymLastUsed[lang] as string}</span>
+                  )}
                 </span>
-              )}
-              {/* 馆档案功能之前就在用的馆没有档案：片子单位和取整都退回默认。标出来，点右边进去存一遍就有了 */}
-              {!profiles[g] && (
-                <span className="text-micro text-warning flex-shrink-0" data-testid="gym-no-profile">
-                  {isCn ? '未建档案' : 'No profile'}
-                </span>
-              )}
-              {/* 11-04 前建的馆切了片子单位、各档还停在旧单位（那时不跟着换）：在列表上点出来，进编辑存一遍就能在确认页改齐 */}
-              {profiles[g] && mixedCount(profiles[g]) > 0 && (
-                <span className="text-micro text-warning flex-shrink-0" data-testid="gym-mixed-units">
-                  {isCn ? `${mixedCount(profiles[g])} 档是 ${profiles[g].plateUnit === 'lbs' ? 'kg' : 'lb'}` : `${mixedCount(profiles[g])} in ${profiles[g].plateUnit === 'lbs' ? 'kg' : 'lb'}`}
-                </span>
-              )}
-              {g === first ? (
-                <span className="ml-auto text-label text-tertiary" data-testid="gym-pinned">
-                  {pinned!.kind === 'combo' ? (isCn ? '组合' : 'combo') : isCn ? '计划' : 'plan'}
-                </span>
-              ) : g === options[0] && (
-                <span className="ml-auto text-label text-tertiary">
-                  {translations.gymLastUsed[lang] as string}
-                </span>
-              )}
+              </span>
             </button>
             <button
               type="button"

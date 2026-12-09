@@ -1280,7 +1280,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                 className="w-full min-h-[44px] px-3.5 flex items-center gap-3 text-left active:bg-card-hover"
                 data-testid="equip-row"
               >
-                <span className="w-20 flex-shrink-0 truncate text-small font-semibold text-primary">{label}</span>
+                <span className="flex-shrink-0 max-w-[55%] truncate text-small font-semibold text-primary">{label}</span>
                 <span className="flex-1 min-w-0 truncate text-xs text-secondary flex items-center gap-1">
                   {resUnset(id) ? (
                     <span className="text-warning font-semibold">{isCn ? '未设阻力' : 'Load not set'}</span>
@@ -1866,7 +1866,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                         type="button"
                         aria-pressed={cur === r}
                         onClick={() => (id ? setEquipmentResistance(id, r) : setNewEquipRes(r))}
-                        className={`min-h-[40px] px-2 rounded-control text-xs font-bold transition-ui ${
+                        className={`min-h-[40px] min-w-0 px-2 py-1 rounded-control text-xs font-bold leading-tight [overflow-wrap:anywhere] transition-ui ${
                           cur === r ? 'bg-accent-soft text-accent' : 'bg-card text-secondary active:bg-card-hover'
                         }`}
                       >

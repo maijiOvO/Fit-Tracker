@@ -68,7 +68,8 @@
 .gym-form { display: flex; flex-direction: column; gap: 14px; padding-bottom: 8px; }
 .gym-field { display: flex; flex-direction: column; gap: 6px; }
 /* 行高由行自己定，不靠里面的键撑：只放一个数字框的行（最轻一格、加片每块）原来塌成 22px、和上下行挤在一起（2026-11-30 审查） */
-.gym-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
+/* 放不下（大字号、英文标签长）时步进器和 kg / lb 换到标签下一行，不推出弹层；放得下时和以前一样 */
+.gym-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-height: 40px; }
 .gym-row .gym-inc-stepper { margin: 0; }
 /* 馆档案里就地改一种存下来的刻度（2026-11-24）：缩进一条竖线；数字会有两位小数（换单位换出来的 2.25），ScrubNumber 默认只留一位的宽度 */
 .gym-rig-editor { padding-left: 12px; border-left: 1px solid var(--divider); }

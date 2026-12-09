@@ -44,14 +44,14 @@ export function Seg<T extends string | number>({
             aria-pressed={on}
             aria-label={o.aria}
             onClick={() => onPick(o.v)}
-            className={`rounded-chip flex flex-col items-center justify-center gap-1 transition-colors duration-tap ease-paper ${
+            className={`rounded-chip min-w-0 overflow-hidden flex flex-col items-center justify-center gap-1 transition-colors duration-tap ease-paper ${
               inline ? 'min-h-[30px] px-3 py-1' : o.icon ? 'min-h-[52px] py-1.5' : 'min-h-[34px] py-1.5'
             } ${num ? 'font-mono text-body font-semibold tabular-nums' : 'text-label font-medium'} ${
               on ? 'seg-on' : 'text-secondary hover:text-primary'
             }`}
           >
             {o.icon}
-            <span>{o.label}</span>
+            <span className="max-w-full text-center leading-tight [overflow-wrap:anywhere]">{o.label}</span>
           </button>
         );
       })}
