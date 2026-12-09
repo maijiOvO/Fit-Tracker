@@ -76,7 +76,9 @@ async function bundle(env, file, plugins = [stubs], entry = null) {
     contents: entry ?? [
       "export * from './services/fitlogAutoBackup.ts';",
       "export { buildWorkoutsCsv } from './services/fitlogCsvExport.ts';",
-      "export { parseImportCsv, materialize, importLookup, mergeImportSeeds, previewMatches, planImportWrite } from './services/fitlogCsvImport.ts';",
+      "export { parseImportCsv, decodeImportCsv, materialize, importLookup, mergeImportSeeds, previewMatches, planImportWrite } from './services/fitlogCsvImport.ts';",
+      "export { signedKg, signedLoadIn } from './src/utils/load.ts';",
+      "export { effectiveResistance } from './src/utils/exerciseAttrs.ts';",
       "export { mergeLocalWithRemote, collectLocalSnapshot, readPrefsFromLocalStorage, writePrefsToLocalStorage } from './services/fitlogRemote.ts';",
       "export { applyBackup, mergeBackup, parseBackupFile, resetAccount, readRollback, rollbackImport, addImportedRecords, buildBackupFile, finishPendingOverwrite, localDataSummary, backupFileName } from './services/fitlogBackup.ts';",
       "export { PrefsWriteError } from './services/fitlogRemote.ts';",
@@ -1496,10 +1498,10 @@ await t('导入：Hevy / Strong 常见名认回内置动作（引体、哑铃罗
   ]);
   assert.deepEqual(recs(r).map(e => [e.name, e.variantId]), [
     ['加重引体向上', undefined], ['罗马尼亚硬拉', 'eq_db'], ['哈克深蹲', undefined], ['窄距杠铃卧推', undefined], ['阿诺德推举', undefined],
-    ['肱三头肌下压', undefined], ['哑铃飞鸟', undefined], ['史密斯平板卧推', undefined], ['仰卧臂屈伸', 'eq_db'], ['健腹轮', undefined],
+    ['Triceps Rope Pushdown', undefined], ['哑铃飞鸟', undefined], ['史密斯平板卧推', undefined], ['仰卧臂屈伸', 'eq_db'], ['健腹轮', undefined],
     ['Deadlift (Dumbbell)', undefined], ['Pull Up (Assisted)', undefined], ['Sumo Deadlift (Barbell)', undefined],
   ]);
-  assert.deepEqual(r.newDefs.map(d => d.name.en), ['Deadlift (Dumbbell)', 'Pull Up (Assisted)', 'Sumo Deadlift (Barbell)']);
+  assert.deepEqual(r.newDefs.map(d => d.name.en), ['Triceps Rope Pushdown', 'Deadlift (Dumbbell)', 'Pull Up (Assisted)', 'Sumo Deadlift (Barbell)']);
 });
 
 // 防：做法写死成内置的 eq_machine、或弹窗拿没合覆盖层的动作表 —— 用户删掉的做法还往上记、
@@ -2205,6 +2207,65 @@ await t('删掉完成过计划的训练：删除和计划退回是一个事务�
   assert.deepEqual([(await planNow()).status, (await planNow()).linkedWorkoutId], ['planned', undefined]);
   await R.undoJournal.undo();
   assert.deepEqual([(await planNow()).status, (await R.db.getAll('workouts')).length, tombs()], ['completed', 1, []]);
+});
+
+const signedDef = def => D.signedLoadIn(def, null, D.effectiveResistance(def.equipment ?? '', def.resistance, []));
+
+// 防 L-01：辅助量当成负重导入，辅助 40 那天（最弱）成了纪录
+await t('导入：Assisted 动作的重量按辅助记，新建的动作带正负，最好的是辅助最少那天', () => {
+  const head = `"title","start_time","end_time","description","exercise_title","superset_id","exercise_notes","set_index","set_type","weight_kg","reps","distance_km","duration_seconds","rpe"\n`;
+  const row = (day, name, i, type, w) => `"D${day}","${day} Oct 2025, 08:47","${day} Oct 2025, 09:50","","${name}","","",${i},"${type}",${w},8,,,`;
+  const csv = head + [row(18, 'Pull Up (Assisted)', 0, 'normal', 40), row(18, 'Pull Up (Assisted)', 1, 'dropset', 45), row(25, 'Pull Up (Assisted)', 0, 'normal', 20), row(25, 'Assisted Dip (Machine)', 0, 'normal', 30)].join('\n') + '\n';
+  const plan = D.parseImportCsv(csv);
+  const r = D.materialize(plan, importOpts(plan));
+  const [a, b, c] = recs(r);
+  assert.deepEqual([a.sets[0].bodyweightMode, a.sets[0].subSets[0].bodyweightMode, b.sets[0].bodyweightMode, c.sets[0].bodyweightMode], ['assisted', 'assisted', 'assisted', 'assisted']);
+  assert.deepEqual(r.newDefs.map(signedDef), [true, true]);
+  assert.equal(Math.max(...[a, b].flatMap(e => e.sets.map(s => D.signedKg(s, e)))), -20);
+  // 已有的带正负动作同样按辅助写
+  const own = [{ id: '1700000000009', name: { en: 'Pull Up (Assisted)', cn: 'Pull Up (Assisted)' }, bodyPart: 'subBack', equipment: 'tagBodyweight', category: 'STRENGTH' }];
+  const again = D.materialize(plan, importOpts(plan, own));
+  assert.equal(recs(again)[0].sets[0].bodyweightMode, 'assisted');
+  assert.deepEqual(again.newDefs.map(d => d.name.en), ['Assisted Dip (Machine)']);
+});
+
+// 防 L-04：两台器械 / 两种握法并进一个内置动作，底稿和纪录混在一起，事后拆不开
+await t('导入：俯卧 / 坐姿腿弯举、直杆 / 绳索下压不并成一个动作', () => {
+  const r = importAs(['Lying Leg Curl (Machine)', 'Seated Leg Curl (Machine)', 'Triceps Pushdown (Cable - Straight Bar)', 'Triceps Rope Pushdown']);
+  assert.deepEqual(recs(r).map(e => e.name), ['腿弯举', 'Seated Leg Curl (Machine)', '肱三头肌下压', 'Triceps Rope Pushdown']);
+});
+
+// 防 L-05：GBK 的中文名成了乱码还一声不吭；UTF-16 被说成「认不出这个文件」
+await t('导入：文件不是 UTF-8 要说出来 —— GBK 打标记、UTF-16 直接报编码错误；带 BOM 的 UTF-8 照常', () => {
+  const head = 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,Notes,Workout Notes,RPE\n';
+  const line = name => Buffer.concat([Buffer.from('2025-10-18 08:47:00,Day,1h,'), name, Buffer.from(',1,60,8,0,0,,,\n')]);
+  const parse = bytes => D.parseImportCsv(D.decodeImportCsv(new Uint8Array(bytes)));
+  const gbk = Buffer.concat([Buffer.from(head), line(Buffer.from([0xce, 0xd4, 0xcd, 0xc6]))]);
+  assert.equal(parse(gbk).badEncoding, true);
+  const utf8 = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(head), line(Buffer.from('卧推'))]);
+  assert.equal(parse(utf8).badEncoding, false);
+  assert.equal(parse(utf8).exercises[0].srcName, '卧推');
+  for (const bom of [[0xff, 0xfe], [0xfe, 0xff]]) assert.throws(() => D.decodeImportCsv(new Uint8Array([...bom, 0x44, 0x00])), e => e.code === 'encoding');
+});
+
+// 防 L-08：超上限的母组被跳过，它的递减挂到前一组下面
+await t('导入：母组没导进来时它的递减一起跳过、计进超上限组数；勾上超上限后一起回来', () => {
+  const head = 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,Notes,Workout Notes,RPE\n';
+  const csv = rows => head + rows.map(([order, w]) => `2025-10-18 08:47:00,Day,1h,Squat (Barbell),${order},${w},5,0,0,,,`).join('\n') + '\n';
+  const run = (rows, over) => {
+    const plan = D.parseImportCsv(csv(rows));
+    return D.materialize(plan, { ...importOpts(plan), unitByExercise: { 'Squat (Barbell)': 'kg' }, overCap: over });
+  };
+  const shape = r => recs(r).flatMap(e => e.sets.map(s => [s.weight, (s.subSets ?? []).map(x => x.weight)]));
+  const heavy = [['1', 100], ['2', 1000], ['D', 80]];
+  const skip = run(heavy, 'skip');
+  assert.deepEqual(shape(skip), [[100, []]]);
+  assert.equal(skip.overCapSets, 2);
+  const keep = run(heavy, 'keep');
+  assert.deepEqual(shape(keep), [[100, []], [1000, [80]]]);
+  assert.equal(keep.overCapSets, 2);
+  // 热身组没导：跟着它的递减也不挂到正式组上
+  assert.deepEqual(shape(run([['1', 100], ['W', 40], ['D', 20]], 'skip')), [[100, []]]);
 });
 
 console.log(`\ndata-check: ${n} passed`);

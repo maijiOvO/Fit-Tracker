@@ -38,7 +38,7 @@ export type ImportSource = 'strong' | 'hevy';
 export type WeightUnit = 'kg' | 'lbs';
 
 export class CsvImportError extends Error {
-  constructor(public code: 'empty' | 'unknown-format' | 'no-rows' | 'bad-dates') {
+  constructor(public code: 'empty' | 'unknown-format' | 'no-rows' | 'bad-dates' | 'encoding') {
     super(code);
   }
 }
@@ -362,6 +362,8 @@ export interface ImportSkipped {
 
 export interface ImportPlan {
   source: ImportSource;
+  /** 动作名 / 训练名里有解不出来的字符：文件不是 UTF-8 */
+  badEncoding: boolean;
   /** 整份文件的单位；null = 文件没写，要按动作问 */
   fileUnit: WeightUnit | null;
   workouts: DraftWorkout[];
@@ -388,6 +390,15 @@ interface Parsed {
   ignoredColumns: string[];
   dateOrderGuessed: DateOrder | null;
   ambiguousNumbers: number;
+}
+
+/**
+ * 文件字节 → 文本。只认 UTF-8（两家 App 导出的就是），不自动转码：UTF-16 直接报编码不对；
+ * GBK 这类解出来是 U+FFFD，由 ImportPlan.badEncoding 在确认页说出来。
+ */
+export function decodeImportCsv(bytes: Uint8Array): string {
+  if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) throw new CsvImportError('encoding');
+  return new TextDecoder('utf-8').decode(bytes);
 }
 
 export function parseImportCsv(text: string): ImportPlan {
@@ -443,6 +454,7 @@ function finish(source: ImportSource, d: Parsed): ImportPlan {
   }
   return {
     source,
+    badEncoding: workouts.some(w => w.title.includes('\uFFFD') || w.exercises.some(e => e.srcName.includes('\uFFFD'))),
     fileUnit: d.fileUnit,
     workouts,
     exercises: summarize(workouts, d.fileUnit, true),
@@ -710,7 +722,10 @@ const EQUIP_WORDS: Record<string, string> = {
   kettlebell: 'kettlebell',
 };
 
-/** 两家常见、但按词对不上内置名的 —— 少量手工补 */
+/**
+ * 两家常见、但按词对不上内置名的 —— 少量手工补。只收同一个动作的不同叫法：器械 / 握法分得开的两种只列一个，
+ * 另一个照常新建（新建错了能并回去，并错了拆不开）
+ */
 const KNOWN: Record<string, string> = {
   'squat (barbell)': 'sq_barbell',
   'deadlift (barbell)': 'dl_barbell',
@@ -733,7 +748,6 @@ const KNOWN: Record<string, string> = {
   'leg press (machine)': 'leg_press',
   'leg extension (machine)': 'leg_extension',
   'lying leg curl (machine)': 'leg_curl',
-  'seated leg curl (machine)': 'leg_curl',
   'romanian deadlift (barbell)': 'romanian_deadlift',
   'lateral raise (dumbbell)': 'lat_raise_dumbbell',
   'face pull (cable)': 'face_pull_cable',
@@ -747,7 +761,6 @@ const KNOWN: Record<string, string> = {
   'skullcrusher (barbell)': 'skull_crusher',
   'skull crusher (barbell)': 'skull_crusher',
   'skullcrusher (dumbbell)': 'skull_crusher',
-  'triceps rope pushdown': 'tricep_pushdown',
   'chest fly (dumbbell)': 'fly_db',
   'incline chest fly (dumbbell)': 'fly_incline_db',
   'reverse fly (dumbbell)': 'rear_fly_db',
@@ -962,9 +975,23 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
   let overCapSets = 0;
 
   const unitOf = (e: DraftExercise, s: DraftSet): WeightUnit => s.unit ?? plan.fileUnit ?? o.unitByExercise[e.srcName] ?? 'kg';
-  const isOverCap = (e: DraftExercise, s: DraftSet) => Math.abs(s.weight ?? 0) > loadCapD(unitOf(e, s), (s.weight ?? 0) < 0);
-  /** 这一组会不会写进去：不导的热身组、按 'skip' 丢掉的超上限组都不算 */
-  const kept = (e: DraftExercise, s: DraftSet) => (o.includeWarmups || s.type !== 'warmup') && (o.overCap === 'keep' || !isOverCap(e, s));
+  /** 名字里写着 Assisted：文件里的正数是辅助量 */
+  const isAssisted = (src: string) => /\bassisted\b/i.test(src);
+  const isOverCap = (e: DraftExercise, s: DraftSet) => Math.abs(s.weight ?? 0) > loadCapD(unitOf(e, s), (s.weight ?? 0) < 0 || isAssisted(e.srcName));
+  /**
+   * 每一组为什么可以不导：'warmup' 不导的热身组、'cap' 超上限（overCap 为 'keep' 时照导）。
+   * 递减组跟它的母组走 —— 母组没进来，挂到更前面那组下面就是假数据
+   */
+  const verdicts = (e: DraftExercise) => {
+    let parent: 'warmup' | 'cap' | null = null;
+    return e.sets.map(s => {
+      const own = s.type === 'warmup' && !o.includeWarmups ? 'warmup' : isOverCap(e, s) ? 'cap' : null;
+      if (s.type === 'drop') return parent ?? own;
+      parent = own;
+      return own;
+    });
+  };
+  const kept = (why: 'warmup' | 'cap' | null) => !why || (why === 'cap' && o.overCap === 'keep');
 
   // 每个外来动作在整份文件里出现过哪些字段（只看会写进去的组）：新动作的类型和种子都按它，不只看第一场
   type Fields = { weight: boolean; reps: boolean; distance: boolean; duration: boolean };
@@ -972,8 +999,9 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
   for (const w of plan.workouts) {
     for (const e of w.exercises) {
       const f = fieldsOf.get(e.srcName) ?? { weight: false, reps: false, distance: false, duration: false };
-      for (const s of e.sets) {
-        if (!kept(e, s)) continue;
+      const why = verdicts(e);
+      for (const [si, s] of e.sets.entries()) {
+        if (!kept(why[si])) continue;
         f.weight ||= !!s.weight;
         f.reps ||= !!s.reps;
         f.distance ||= !!s.distanceKm;
@@ -1006,12 +1034,20 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
       // 力量动作不写部位：落进添加动作的「未分部位」，等用户归。写成全身就像归过类的，没人提醒。
       // 括号里认得的器材带上（Strong / Hevy 的「… (Barbell)」）
       const eq = SUFFIX_EQUIP[/\(([^)]*)\)\s*$/.exec(src)?.[1].trim().toLowerCase() ?? ''];
+      // 辅助类要带正负，看的是阻力：固定器械上写阻力自重，其余按自重器材
+      const attrs = isAssisted(src)
+        ? eq === EQ_MACHINE
+          ? { equipment: EQ_MACHINE, resistance: 'bodyweight' as const }
+          : { equipment: EQ_BODYWEIGHT }
+        : eq
+          ? { equipment: eq }
+          : {};
       newDefs.set(src, {
         id,
         name: { en: src, cn: src },
         bodyPart: cardio ? 'subFullBody' : '',
         tags: [],
-        ...(eq && !cardio ? { equipment: eq } : {}),
+        ...(cardio ? {} : attrs),
         category: cardio ? 'CARDIO' : 'STRENGTH',
       });
       r = { name: src, category: cardio ? 'CARDIO' : 'STRENGTH' };
@@ -1032,11 +1068,15 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
       // 热身组另成一张热身区的卡（types.Exercise.warm）：和正式组写在一张卡上就进了纪录 / 最佳 / 容量
       const warmSets: SetLog[] = [];
       const extraNotes: string[] = [...e.notes];
+      const why = verdicts(e);
+      const assisted = isAssisted(e.srcName);
+      // 递减组挂的母组和它所在的那张卡
+      let parent: SetLog | undefined;
+      let parentIn = sets;
       e.sets.forEach((s, si) => {
-        if (s.type === 'warmup' && !o.includeWarmups) return;
-        if (isOverCap(e, s)) overCapSets++;
-        if (!kept(e, s)) return;
-        const into = s.type === 'warmup' ? warmSets : sets;
+        if (why[si] === 'cap') overCapSets++;
+        if (!kept(why[si])) return;
+        const into = s.type === 'warmup' ? warmSets : s.type === 'drop' && parent ? parentIn : sets;
         const unit = unitOf(e, s);
         const raw = s.weight ?? 0;
         const kg = Math.abs(raw) * (unit === 'lbs' ? KG_PER_LB : 1);
@@ -1045,23 +1085,24 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
         if (s.note) extraNotes.push(s.note);
         // 组号按它落到的那张卡数，热身卡上的写明是热身
         if (s.rpe != null) extraNotes.push(`${o.isCn ? `${into === warmSets ? '热身' : ''}第` : into === warmSets ? 'Warm-up set ' : 'Set '}${into.length + 1}${o.isCn ? '组' : ''} RPE ${s.rpe}`);
-        // 递减组挂到前一个正式组下面；前面没有组就当正式组
-        if (s.type === 'drop' && sets.length) {
-          const parent = sets[sets.length - 1];
-          const sub: SubSetLog = { id, weight: kg, plateUnit: unit, reps };
+        const sign = raw < 0 || (assisted && kg > 0) ? { bodyweightMode: 'assisted' as const } : {};
+        // 递减组挂到它前面那个组下面；前面没有组就当正式组
+        if (s.type === 'drop' && parent) {
+          const sub: SubSetLog = { id, weight: kg, plateUnit: unit, reps, ...sign };
           parent.subSets = [...(parent.subSets ?? []), sub];
           setCount++;
           return;
         }
-        const set: SetLog = { id, weight: kg, reps };
+        const set: SetLog = { id, weight: kg, reps, ...sign };
         if (kg > 0) set.plateUnit = unit; // 有氧 / 自重组没有片子可言
-        if (raw < 0) set.bodyweightMode = 'assisted';
         if (s.seconds) set.duration = s.seconds;
         if (s.distanceKm) {
           set.distance = Math.round(s.distanceKm * 1000) / 1000;
           set.distanceUnit = 'km';
         }
         into.push(set);
+        parent = set;
+        parentIn = into;
         setCount++;
       });
       if (!sets.length && !warmSets.length) return;

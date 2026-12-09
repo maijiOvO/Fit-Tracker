@@ -17,6 +17,7 @@ import { pickFile } from '../../../services/fitlogPickFile';
 import {
   CsvImportError,
   importLookup,
+  decodeImportCsv,
   materialize,
   mergeImportSeeds,
   parseImportCsv,
@@ -32,6 +33,8 @@ import { FITLOG_SOLO_USER_ID } from '../../../services/fitlogSolo';
 import { overwriteFailedText, overwriteNote, setFlash } from './flash';
 import { blockBack } from '../../hooks/useBackClose';
 import { plural } from '../../utils/format';
+
+const BAD_ENCODING: [string, string] = ['文件编码不是 UTF-8，请另存为 CSV UTF-8 再导入', "This file isn't UTF-8. Save it as CSV UTF-8, then import again"];
 
 export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
   const { lang, unit } = useUserSettingsContext();
@@ -66,18 +69,20 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
         return;
       }
       try {
-        const p = parseImportCsv(await file.text());
+        const p = parseImportCsv(decodeImportCsv(new Uint8Array(await file.arrayBuffer())));
         const def: WeightUnit = unit === 'lbs' ? 'lbs' : 'kg';
         setUnits(Object.fromEntries(p.exercises.filter(e => e.needsUnit).map(e => [e.srcName, def])));
         setPlan(p);
       } catch (e) {
         const code = e instanceof CsvImportError ? e.code : 'unknown';
         toast(
-          code === 'unknown-format'
-            ? t('认不出这个文件：只支持 Strong / Hevy 用英文界面导出的 CSV', 'Unrecognised file: only English-language Strong / Hevy CSV exports are supported')
-            : code === 'bad-dates'
-              ? t('日期格式认不出：文件里的日期一行都没读懂', "Couldn't read the dates in that file")
-              : t('文件里没有能导入的训练', 'No workouts found in that file'),
+          code === 'encoding'
+            ? t(...BAD_ENCODING)
+            : code === 'unknown-format'
+              ? t('认不出这个文件：只支持 Strong / Hevy 用英文界面导出的 CSV', 'Unrecognised file: only English-language Strong / Hevy CSV exports are supported')
+              : code === 'bad-dates'
+                ? t('日期格式认不出：文件里的日期一行都没读懂', "Couldn't read the dates in that file")
+                : t('文件里没有能导入的训练', 'No workouts found in that file'),
           'error',
         );
         onClose();
@@ -125,6 +130,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
   // 读不懂的行、数和列照实报出来（审查 csv#6 / csv#7 / csv#8）：解析从严以后，被跳过的东西不能悄悄没了
   const report: string[] = [];
   if (plan) {
+    if (plan.badEncoding) report.push(t(...BAD_ENCODING));
     const { date, malformed, numbers } = plan.skipped;
     if (date + malformed) {
       const why = [date ? t(`日期认不出 ${date} 行`, `${date} with unreadable dates`) : '', malformed ? t(`格式不对 ${malformed} 行`, `${malformed} malformed`) : ''];
