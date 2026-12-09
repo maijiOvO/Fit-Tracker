@@ -11,7 +11,6 @@ import { dateFormat, localYmd } from '../utils/dateUtils';
 import { plural } from '../utils/format';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { db } from '../../services/db';
-import { recordTombstone } from '../../services/fitlogTombstones';
 import { writeAbsorbed } from '../../services/sessionWrite';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
@@ -465,7 +464,6 @@ export function useWorkoutMutations({
     if (!id) return;
     try {
       await db.delete('workouts', id);
-      recordTombstone('workouts', id);
       // 「继续这场」接回来的那场可能已挂在计划上（同 handleDeleteWorkout）；新开的场没挂，这里是空操作
       unlinkPlanOf(id);
       await refreshFromDb();
@@ -725,10 +723,6 @@ export function useWorkoutMutations({
       if (!ok) return;
       try {
         await deleteWorkout(workoutId);
-        // 立刻写墓碑（workout-delete-no-tombstone），和「并入上一场」同一个理由：
-        // 推送没落地时，下次启动的拉取会把这场原样合并回来。全局撤销会把墓碑一起撤掉（它也进撤销日志）。
-        // deleteWorkout 里的推送是防抖的，这一行同步执行，赶得上同一次推送。
-        recordTombstone('workouts', workoutId);
         unlinkPlanOf(workoutId);
       } catch (err) {
         console.error('Delete workout failed:', err);
@@ -746,8 +740,8 @@ export function useWorkoutMutations({
    * 也就是「本来就该是的那一场」。前一场就是工作台上正在练的那场时，动作插在它第一张待做卡前面，
    * 合并结果放上工作台：只改库的话，工作台下一次落盘会整行盖回去，被并那场已删、墓碑已写，组就永久丢了（上架审查 C04）。
    *
-   * ⚠️ tombstone 当场写：合并若没同步出去，远端会把被并掉的那场原样推回来 —— 拆场复活，
-   * 而且动作已经在前一场里了，变成整场重复。墓碑和这几步写入一起进撤销日志（§12.5 通则 3），撤销时跟着摘掉。
+   * ⚠️ 被并那场要带墓碑（db 的删除自带）：合并若没同步出去，远端会把它原样推回来 —— 拆场复活，
+   * 而且动作已经在前一场里了，变成整场重复。撤销时墓碑跟着摘掉。
    */
   const handleMergeIntoPrevious = useCallback(
     async (workoutId: string) => {
@@ -769,10 +763,9 @@ export function useWorkoutMutations({
       });
       if (!ok) return;
       try {
-        // 先写合并后的那行，再换工作台：换上之后的自动落盘写的也是合并后的样子
-        await writeAbsorbed(plan.merged, workoutId, () => {
-          if (plan.live) workoutCtx.replaceWorkbench(plan.merged);
-        });
+        // 先写库再换工作台：换上之后的自动落盘写的也是合并后的样子
+        await writeAbsorbed(plan.merged, workoutId);
+        if (plan.live) workoutCtx.replaceWorkbench(plan.merged);
         unlinkPlanOf(workoutId, plan.into.id);
         await refreshFromDb();
         scheduleDebouncedFitlogPush();
@@ -1347,8 +1340,8 @@ export function useWorkoutMutations({
    * 它就重新变成「正在进行中的那一场」—— 再结束一次会写回同一个 id，
    * 不会多出一条记录。
    *
-   * 工作台上还有正在练的另一场（上架审查 C05）：是误结束之后新开的那场，就把它并进接回的这场、删掉它并写墓碑
-   * （absorbIntoResumed；墓碑立刻写，理由同并入上一场）；别的情形先替它收尾，别让它被顶下工作台后没人管。
+   * 工作台上还有正在练的另一场（上架审查 C05）：是误结束之后新开的那场，就把它并进接回的这场、删掉它
+   * （absorbIntoResumed）；别的情形先替它收尾，别让它被顶下工作台后没人管。
    * 都不弹确认（§12.5.3），点错了用顶栏撤销，这些写入在同一步里。
    */
   const resumeWorkout = useCallback(
@@ -1361,14 +1354,11 @@ export function useWorkoutMutations({
       const { finishedAt: _fa, status: _st, ...rest } = w;
       const resumed: WorkoutSession = absorbed || { ...rest, updatedAt: new Date().toISOString() };
       resumedWorkoutIdsRef.current.add(resumed.id);
-      // 先换工作台再删被并的那场：换下之后它不再自动落盘，删掉的行不会被写回
-      if (live && absorbed) {
-        await writeAbsorbed(resumed, live.id, () => workoutCtx.replaceWorkbench(resumed));
-        unlinkPlanOf(live.id, resumed.id);
-      } else {
-        await db.save('workouts', resumed);
-        workoutCtx.replaceWorkbench(resumed);
-      }
+      // 先写库再换工作台。被并那场内容没变，工作台这时不会再把它落盘写回来（createWorkbenchSaver）
+      if (live && absorbed) await writeAbsorbed(resumed, live.id);
+      else await db.save('workouts', resumed);
+      workoutCtx.replaceWorkbench(resumed);
+      if (live && absorbed) unlinkPlanOf(live.id, resumed.id);
       await refreshFromDb();
       setEditingWorkoutId(null);
       // 计划关联跟着一起回来，否则续练完这场就丢了 fromSchedule（被并那场的计划标记 absorbIntoResumed 已带过来）

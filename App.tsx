@@ -37,7 +37,6 @@ import { db } from './services/db';
 import { isRemoteConfigured, readPrefsFromLocalStorage } from './services/fitlogRemote';
 import { switchDataEnv } from './services/fitlogRemoteSync';
 import { scheduleDebouncedFitlogPush } from './services/fitlogSyncScheduler';
-import { recordTombstone } from './services/fitlogTombstones';
 
 import {
   BODY_PARTS,
@@ -1411,7 +1410,6 @@ const AppWithAuthShell: React.FC = () => {
                 exercises: normalizeGroups(remaining),
               });
               if (dropWhole) {
-                recordTombstone('workouts', workoutId);
                 void db
                   .delete('workouts', workoutId)
                   .then(() => workoutCtx.refreshFromDb())

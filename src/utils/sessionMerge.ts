@@ -2,7 +2,7 @@
  * 两场合一场的挑法和拼法：「并入上一场」（§12.8，上架审查 C04）、「继续这场」吸收误结束后新开的那场（C05）。
  * 纯函数，hook 只管写库。
  */
-import type { WorkoutSession } from '../../types';
+import type { Exercise, WorkoutSession } from '../../types';
 import { hasDoneSets, insertDoneCards, warmFirst } from './workbench';
 import { MAX_MIN } from './sessionDuration';
 import { isBackdated } from './sessionDate';
@@ -35,12 +35,26 @@ const canMergeInto = (prev: WorkoutSession, w: WorkoutSession) =>
  */
 function carriedFields(prev: WorkoutSession, w: WorkoutSession): Partial<WorkoutSession> {
   const a = prev.notes?.trim() ? prev.notes : '';
-  const b = w.notes?.trim() ? w.notes : '';
+  const had = a === w.notes || a.endsWith(`\n${w.notes}`);
+  const b = w.notes?.trim() && !had ? w.notes : '';
   return {
     ...(b ? { notes: a ? `${a}\n${b}` : b } : {}),
     ...(!prev.fromSchedule && w.fromSchedule ? { fromSchedule: w.fromSchedule } : {}),
     ...(!prev.gym && w.gym ? { gym: w.gym } : {}),
   };
+}
+
+/**
+ * w 里还没并进 into 的卡。旧版并到一半被杀会两场并存，再并一次不能把同一张卡加两遍；
+ * 那场之后又多记了组的，多出来的另起一张。
+ */
+function newCards(into: Exercise[], w: Exercise[]): Exercise[] {
+  return w.flatMap(card => {
+    const had = into.find(c => c.id === card.id);
+    if (!had) return [card];
+    const extra = card.sets.filter(s => !had.sets.some(h => h.id === s.id));
+    return extra.length ? [{ ...card, id: `${card.id}_more`, sets: extra }] : [];
+  });
 }
 
 /** 前一场的挑法：工作台那场（只有待做行也算）或真正练过的场里，date 早于 w 且最晚的那场 */
@@ -66,7 +80,8 @@ export function planMergeIntoPrevious(
   if (!prev || !canMergeInto(prev, w)) return null;
   if (prev === live) {
     // 工作台那场还没结束：不拷 finishedAt / endTime，插在待做卡前面（指针以上都是做过的）
-    return { into: live, live: true, merged: { ...live, ...carriedFields(live, w), exercises: warmFirst(insertDoneCards(live.exercises ?? [], w.exercises ?? [])), updatedAt: now } };
+    const added = newCards(live.exercises ?? [], w.exercises ?? []);
+    return { into: live, live: true, merged: { ...live, ...carriedFields(live, w), exercises: warmFirst(insertDoneCards(live.exercises ?? [], added)), updatedAt: now } };
   }
   const finishedAt = laterOf(prev.finishedAt, w.finishedAt);
   const endTime = laterOf(prev.endTime, w.endTime);
@@ -76,7 +91,7 @@ export function planMergeIntoPrevious(
     merged: {
       ...prev,
       ...carriedFields(prev, w),
-      exercises: warmFirst([...(prev.exercises || []), ...(w.exercises || [])]),
+      exercises: warmFirst([...(prev.exercises || []), ...newCards(prev.exercises ?? [], w.exercises ?? [])]),
       ...(finishedAt ? { finishedAt } : {}),
       ...(endTime ? { endTime } : {}),
       updatedAt: now,
@@ -98,7 +113,7 @@ export function absorbIntoResumed(
   // w 是补录场也不并：它的 finishedAt 是录入那一刻，时间线照样给「继续这场」，而今天这场 date 必然不早于它（审查 D3）
   if (isBackdated(w) || isBackdated(live) || Date.parse(live.date) < Date.parse(w.date)) return null;
   const { finishedAt: _fa, status: _st, ...rest } = w;
-  return { ...rest, ...carriedFields(w, live), exercises: warmFirst([...(w.exercises ?? []), ...(live.exercises ?? [])]), updatedAt: now };
+  return { ...rest, ...carriedFields(w, live), exercises: warmFirst([...(w.exercises ?? []), ...newCards(w.exercises ?? [], live.exercises ?? [])]), updatedAt: now };
 }
 
 /**

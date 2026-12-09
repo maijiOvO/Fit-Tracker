@@ -69,11 +69,11 @@ const stubs = {
  * 两份包：D 照 personal 构建打（有服务器的那套：整份改写记墓碑、刷时间戳），S 照单机构建打（VITE_FITLOG_SOLO）。
  * 原有用例走 D；单机版恢复语义（上架审查 C10 那批）走 S。
  */
-async function bundle(env, file) {
+async function bundle(env, file, plugins = [stubs], entry = null) {
   const outfile = join(dir, file);
   await build({
   stdin: {
-    contents: [
+    contents: entry ?? [
       "export * from './services/fitlogAutoBackup.ts';",
       "export { buildWorkoutsCsv } from './services/fitlogCsvExport.ts';",
       "export { parseImportCsv, materialize, importLookup, mergeImportSeeds, previewMatches, planImportWrite } from './services/fitlogCsvImport.ts';",
@@ -81,7 +81,6 @@ async function bundle(env, file) {
       "export { applyBackup, mergeBackup, parseBackupFile, resetAccount, readRollback, rollbackImport, addImportedRecords, buildBackupFile, finishPendingOverwrite, localDataSummary, backupFileName } from './services/fitlogBackup.ts';",
       "export { PrefsWriteError } from './services/fitlogRemote.ts';",
       "export { writeTombstones, readTombstones } from './services/fitlogTombstones.ts';",
-      "export { deleteMetric } from './services/metricDelete.ts';",
       "export { defaultProfile } from './src/utils/loadable.ts';",
       "export { readText as folderReadText, writeText as folderWriteText, routeRestoredPick } from './services/fitlogFolder.ts';",
       "export { saveTextFile } from './services/fitlogSaveFile.ts';",
@@ -108,7 +107,7 @@ async function bundle(env, file) {
   platform: 'node',
   outfile,
   logLevel: 'silent',
-  plugins: [stubs],
+  plugins,
   define: { 'import.meta.env': JSON.stringify(env) },
   });
   return import(pathToFileURL(outfile).href);
@@ -127,8 +126,115 @@ globalThis.localStorage = {
   },
 };
 
+/**
+ * 有事务语义的内存 IndexedDB：给要跑真 services/db.ts 的用例（墓碑、几行同一个事务）。
+ * 事务排队执行，请求写在暂存上，全部做完才落下；中途抛错或 abort 就整笔丢掉。
+ */
+function txIndexedDB() {
+  const data = new Map();
+  const ctl = { failDelete: null, failPut: null };
+  let chain = Promise.resolve();
+  const conn = {
+    version: 8,
+    objectStoreNames: { contains: n => data.has(n) },
+    createObjectStore: n => void data.set(n, new Map()),
+    close() {},
+    transaction(names) {
+      const queue = [];
+      let staged;
+      let aborted = false;
+      const tx = { error: null, abort: () => void (aborted = true) };
+      const request = run => {
+        const req = {};
+        queue.push(() => {
+          req.result = run();
+          req.onsuccess?.({ target: req });
+        });
+        return req;
+      };
+      tx.objectStore = name => {
+        const rows = () => staged.get(name);
+        return {
+          transaction: tx,
+          get: id => request(() => structuredClone(rows().get(id))),
+          getAll: () => request(() => structuredClone([...rows().values()])),
+          put: row =>
+            request(() => {
+              if (ctl.failPut === row.id) throw new Error('killed');
+              rows().set(row.id, structuredClone(row));
+            }),
+          delete: id =>
+            request(() => {
+              if (ctl.failDelete === id) throw new Error('killed');
+              rows().delete(id);
+            }),
+          clear: () => request(() => void rows().clear()),
+        };
+      };
+      chain = chain.then(
+        () =>
+          new Promise(done =>
+            setImmediate(() => {
+              staged = new Map([names].flat().map(n => [n, new Map(data.get(n))]));
+              try {
+                while (queue.length && !aborted) queue.shift()();
+              } catch (err) {
+                aborted = true;
+                tx.error = err;
+              }
+              if (aborted) tx.onabort?.();
+              else {
+                for (const [n, m] of staged) data.set(n, m);
+                tx.oncomplete?.();
+              }
+              done();
+            }),
+          ),
+      );
+      return tx;
+    },
+  };
+  let opened = false;
+  return {
+    ctl,
+    reset: () => {
+      for (const m of data.values()) m.clear();
+      ctl.failDelete = ctl.failPut = null;
+    },
+    indexedDB: {
+      open: () => {
+        const req = {};
+        setTimeout(() => {
+          if (!opened) req.onupgradeneeded?.({ oldVersion: 0, target: { result: conn } });
+          opened = true;
+          req.result = conn;
+          req.onsuccess?.({ target: { result: conn } });
+        });
+        return req;
+      },
+    },
+  };
+}
+
 const D = await bundle({}, 'data.mjs');
 const S = await bundle({ VITE_FITLOG_SOLO: 'true' }, 'data-solo.mjs');
+/** R 用真的 services/db.ts（配上面的内存 IndexedDB） */
+const idb = txIndexedDB();
+globalThis.indexedDB = idb.indexedDB;
+const R = await bundle(
+  { VITE_FITLOG_SOLO: 'true' },
+  'data-realdb.mjs',
+  [],
+  [
+    "export { db } from './services/db.ts';",
+    "export { undoJournal } from './services/undoJournal.ts';",
+    "export * as T from './services/fitlogTombstones.ts';",
+    "export * as FB from './services/fitlogBackup.ts';",
+    "export { writeAbsorbed } from './services/sessionWrite.ts';",
+    "export { deleteMetric } from './services/metricDelete.ts';",
+    "export { collectLocalSnapshot, mergeLocalWithRemote } from './services/fitlogRemote.ts';",
+  ].join('\n'),
+);
 rmSync(dir, { recursive: true, force: true });
 
 let n = 0;
@@ -136,6 +242,8 @@ const t = async (name, fn) => {
   mem.clear();
   D.db.__reset();
   S.db.__reset();
+  idb.reset();
+  R.undoJournal.clear();
   await fn();
   n++;
   console.log(`  ✓ ${name}`);
@@ -811,21 +919,18 @@ await t('合并恢复：本机删过的（墓碑）不被旧备份捞回来，�
 
 // 防 C79 整项删除漏写墓碑：personal 下次拉取会把服务器上那几条原样合并回来；也防按大小写一起删掉另一项
 await t('身体指标整项删除：只删同名的几条、每条记墓碑，服务器那份合并回来也不复活', async () => {
-  D.writeTombstones({});
-  await D.db.clear('custom_metrics');
   const m = (id, name, value) => ({ id, userId: 'u', name, value, unit: 'cm', date: '2026-11-01T08:00:00.000Z', updatedAt: '2026-11-01T08:00:00.000Z' });
   const rows = [m('a', 'Waist', 80), m('b', 'Waist', 79), m('c', 'waist', 81), m('d', '腰围', 78)];
-  for (const r of rows) await D.db.save('custom_metrics', r);
-  await D.deleteMetric(rows, 'Waist');
-  assert.deepEqual((await D.db.getAll('custom_metrics')).map(r => r.id).sort(), ['c', 'd']);
-  assert.deepEqual([...(D.readTombstones().customMetrics ?? [])].sort(), ['a', 'b']);
+  for (const r of rows) await R.db.save('custom_metrics', r);
+  await R.deleteMetric(rows, 'Waist');
+  assert.deepEqual((await R.db.getAll('custom_metrics')).map(r => r.id).sort(), ['c', 'd']);
+  assert.deepEqual([...(R.T.readTombstones().customMetrics ?? [])].sort(), ['a', 'b']);
   const snap = (customMetrics, tombstones) => ({
     schemaVersion: 2, workouts: [], goals: [], weightLogs: [], customMetrics, prs: [], customExerciseDefsFromDb: [], scheduledWorkouts: [],
     prefs: {}, tombstones,
   });
-  const merged = D.mergeLocalWithRemote(snap(await D.db.getAll('custom_metrics'), D.readTombstones()), snap(rows, {}));
+  const merged = R.mergeLocalWithRemote(snap(await R.db.getAll('custom_metrics'), R.T.readTombstones()), snap(rows, {}));
   assert.deepEqual(merged.customMetrics.map(r => r.id).sort(), ['c', 'd']);
-  D.writeTombstones({});
 });
 
 const PREFS = (ts, extra = {}) => ({
@@ -1957,6 +2062,86 @@ await t('CSV 导出：公式符号开头的文字加单引号、数值不加；�
   const deRow = de[1].split(';');
   assert.deepEqual([deRow[11], deRow[13]], ['22,5', '22,5']);
   assert.ok(de[1].endsWith(`"'- 左肩不舒服; 下次轻点"`));
+});
+
+// ── 墓碑跟它保护的行同一个事务落盘（B14：K-18 / K-05）。localStorage 晚落盘，「被杀」＝把它退回某一刻、库照旧 ──────
+const disk = () => new Map(mem);
+const killTo = snapshot => {
+  mem.clear();
+  for (const [k, v] of snapshot) mem.set(k, v);
+};
+/** 下次启动：index.tsx 挂 React 之前跑的收尾 */
+const reboot = async () => {
+  await R.FB.finishPendingOverwrite();
+  await R.FB.finishPendingTombstones();
+};
+const tombs = () => R.T.readTombstones().workouts ?? [];
+const rowIds = async () => (await R.db.getAll('workouts')).map(w => w.id).sort();
+const mergeFrom = async rows => {
+  const local = await R.collectLocalSnapshot();
+  const merged = R.mergeLocalWithRemote(local, { ...local, workouts: rows, tombstones: {} }, { unionPrefs: true });
+  return merged.workouts.map(w => w.id).sort();
+};
+const removeAsApp = id => R.db.delete('workouts', id);
+
+await t('墓碑：删除 → 过一会儿撤销 → localStorage 落盘前被杀 → 重开后这场没有墓碑，合并旧备份不删它（K-18）', async () => {
+  for (const w of SEED) await R.db.save('workouts', w);
+  R.undoJournal.beginStep('删训练');
+  await removeAsApp('seed_a');
+  R.undoJournal.beginStep('');
+  const written = disk(); // 删除时写的墓碑已经落盘
+  await R.undoJournal.undo();
+  assert.deepEqual(tombs(), []);
+  killTo(written);
+  await reboot();
+  assert.ok((await rowIds()).includes('seed_a'));
+  assert.deepEqual(tombs(), [], '撤销回来的这场还挂着墓碑');
+  assert.ok((await mergeFrom(SEED)).includes('seed_a'), '合并恢复把本机这场删掉了');
+});
+
+await t('墓碑：删除、重做删除后墓碑还没落盘就被杀 → 重开后墓碑在，合并旧备份不把它带回来', async () => {
+  for (const w of SEED) await R.db.save('workouts', w);
+  const before = disk();
+  R.undoJournal.beginStep('删训练');
+  await removeAsApp('seed_a');
+  R.undoJournal.beginStep('');
+  killTo(before);
+  await reboot();
+  assert.deepEqual(tombs(), ['seed_a']);
+  assert.ok(!(await mergeFrom(SEED)).includes('seed_a'));
+  // 确认落过盘的下一次启动清掉标记行，之后不再重放
+  await reboot();
+  assert.equal((await R.db.getAll('backups')).length, 0);
+
+  R.undoJournal.clear();
+  R.undoJournal.beginStep('删训练');
+  await removeAsApp('seed_b');
+  R.undoJournal.beginStep('');
+  await R.undoJournal.undo();
+  const undone = disk();
+  await R.undoJournal.redo();
+  killTo(undone);
+  await reboot();
+  assert.ok(tombs().includes('seed_b'), '重做删掉的这场没有墓碑');
+});
+
+await t('墓碑：本机还活着的行不被本机墓碑删掉（已经留下残余墓碑的手机）', async () => {
+  for (const w of SEED) await R.db.save('workouts', w);
+  R.T.writeTombstones({ workouts: ['seed_a', 'seed_zz'] });
+  const ids = await mergeFrom([...SEED, { ...SEED[0], id: 'seed_zz' }]);
+  assert.ok(ids.includes('seed_a'));
+  assert.ok(!ids.includes('seed_zz'), '本机没有的、记过墓碑的照旧不捞回');
+});
+
+await t('并入 / 吸收：合并后那行和被并那行的删除是一个事务，中途断掉两行都没变（K-05）', async () => {
+  for (const w of SEED) await R.db.save('workouts', w);
+  const merged = { ...SEED[0], exercises: [...SEED[0].exercises, ...SEED[1].exercises] };
+  idb.ctl.failDelete = 'seed_b';
+  await assert.rejects(R.writeAbsorbed(merged, 'seed_b'));
+  const rows = await R.db.getAll('workouts');
+  assert.equal(rows.find(w => w.id === 'seed_a').exercises.length, 1, '合并后那行先写进去了');
+  assert.ok(rows.some(w => w.id === 'seed_b'));
+  assert.deepEqual(tombs(), []);
 });
 
 console.log(`\ndata-check: ${n} passed`);

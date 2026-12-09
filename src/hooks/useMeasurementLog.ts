@@ -4,7 +4,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Language, Measurement } from '../../types';
 import { db } from '../../services/db';
-import { recordTombstone } from '../../services/fitlogTombstones';
 import { deleteMetric as deleteMetricRows } from '../../services/metricDelete';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
@@ -174,7 +173,6 @@ export function useMeasurementLog(): UseMeasurementLogResult {
     if (!ok) return;
     try {
       await db.delete('custom_metrics', row.id);
-      recordTombstone('customMetrics', row.id);
       await settingsCtx.reloadFromIndexedDb();
       scheduleDebouncedFitlogPush();
       setShowMeasureModal(false);

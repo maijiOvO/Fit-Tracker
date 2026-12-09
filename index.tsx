@@ -12,6 +12,7 @@ import {
   applyBackup,
   buildBackupFile,
   finishPendingOverwrite,
+  finishPendingTombstones,
   parseBackupFile,
   readRollback,
   rollbackImport,
@@ -165,6 +166,7 @@ function finishPendingThenMount(): void {
   };
   const bail = setTimeout(go, 3000);
   finishPendingOverwrite()
+    .then(finishPendingTombstones)
     .catch(err => console.error('[fitlog] 收尾上次没写完的恢复失败:', err))
     .finally(() => {
       clearTimeout(bail);

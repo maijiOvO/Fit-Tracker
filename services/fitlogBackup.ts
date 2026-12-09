@@ -36,7 +36,7 @@ import {
   PrefsWriteError,
   type OverwritePendingRow,
 } from './fitlogRemote';
-import { writeTombstones } from './fitlogTombstones';
+import { applyTombstoneRow, TOMBSTONE_ROW_ID, tombstoneRowLanded, writeTombstones, type TombstoneRow } from './fitlogTombstones';
 import { planImportWrite, type ImportSource } from './fitlogCsvImport';
 import { db } from './db';
 import { undoJournal } from './undoJournal';
@@ -834,6 +834,14 @@ export async function finishPendingOverwrite(): Promise<void> {
     if (row.tombstones) writeTombstones(row.tombstones);
     storage.setItem(OVERWRITE_TOKEN_KEY, row.token);
   });
+}
+
+/** 启动时接在 finishPendingOverwrite 之后：跟行一起落库的墓碑还没落到 localStorage 就补上（见 fitlogTombstones） */
+export async function finishPendingTombstones(): Promise<void> {
+  const row = (await db.getAll<TombstoneRow>(ROLLBACK_STORE)).find(r => r.id === TOMBSTONE_ROW_ID);
+  if (!row) return;
+  if (tombstoneRowLanded(row)) await undoJournal.withoutJournal(() => db.delete(ROLLBACK_STORE, TOMBSTONE_ROW_ID));
+  else applyTombstoneRow(row);
 }
 
 /** 本机各类数据有几条（恢复时判「本机有没有数据」、覆盖确认里列条数，上架审查 C68）。语言、单位、种下的记录项默认值不算 */

@@ -11,7 +11,6 @@ import { undoJournal } from '../../services/undoJournal';
 import { getDataEnv } from '../../services/appEnv';
 import { ENV_SWITCHED_EVENT } from '../../services/fitlogRemoteSync';
 import { createWorkbenchSaver, EDIT_DRAFT_ID, findInProgress, isStale, lastChangeMs, staleRows } from '../../services/workbenchPersist';
-import { recordTombstone } from '../../services/fitlogTombstones';
 import { markFinished } from '../../services/finishMarks';
 import { hasUserInput, toRecorded } from '../utils/workbench';
 import { PLAN_DRAFTS_KEY } from '../utils/planDrafts';
@@ -257,13 +256,12 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   /**
    * 替一场没点结束的训练收尾：动过、有可入册的组就按入册口径写成结束的一场（结束时刻＝最后改动）；
-   * 否则删行写墓碑。返回带计划的那条关联，没有就 null。只写库，不动工作台。
+   * 否则删行。返回带计划的那条关联，没有就 null。只写库，不动工作台。
    */
   const settleOne = async (w: WorkoutSession, lastChange: number): Promise<SettledLink | null> => {
     const rec = hasUserInput(w.exercises) ? toRecorded(w, { isCn: isCnRef.current, scheduleId: w.fromSchedule?.scheduleId }) : null;
     if (!rec) {
       await db.delete('workouts', w.id);
-      recordTombstone('workouts', w.id);
       return null;
     }
     const at = new Date(lastChange).toISOString();

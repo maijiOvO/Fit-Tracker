@@ -7,10 +7,8 @@
  */
 import type { Measurement } from '../types';
 import { db } from './db';
-import { recordTombstone } from './fitlogTombstones';
 
 export async function deleteMetric(measurements: Measurement[], name: string): Promise<void> {
   const ids = measurements.filter(m => m.name === name).map(m => m.id);
   await db.deleteMany('custom_metrics', ids);
-  for (const id of ids) recordTombstone('customMetrics', id);
 }

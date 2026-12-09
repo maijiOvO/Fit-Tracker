@@ -23,6 +23,8 @@
  * 写回没做成（存储写不进 / 超时）：这一步留在原栈不动，库里的行在一个事务里要么全写要么全不写；写回的是绝对值，再按一次就能写完。
  */
 
+import type { TombstoneMark } from './fitlogTombstones';
+
 const MAX_STEPS = 50;
 
 /**
@@ -46,7 +48,6 @@ const JOURNALED_KEYS = new Set([
   'fitlog_avatar_data_url',
   'fitlog_current_user',
   'fitlog_app_prefs',
-  'fitlog_tombstones',
   'fitlog_active_workout',
 ]);
 
@@ -76,6 +77,8 @@ interface Step {
   rows: Map<string, Map<string, Change<Row>>>;
   /** localStorage 键（不带环境前缀）→ 前后 */
   keys: Map<string, Change<string>>;
+  /** 这一步记上的墓碑：撤销摘掉、重做再记上，跟写回的行同一个事务 */
+  marks: Map<string, TombstoneMark>;
   /** 状态源名 → 前后 */
   sources: Map<string, Change<unknown>>;
   /** 开步时各状态源的值（结束时比引用） */
@@ -102,7 +105,7 @@ export interface RawIo {
   getRow: (store: string, id: string) => Promise<Row | undefined>;
   getAllRows: (store: string) => Promise<Row[]>;
   /** 一批行在一个事务里写完（row＝undefined 表示删掉）：要么全写要么全不写 */
-  writeRows: (ops: RowOp[]) => Promise<void>;
+  writeRows: (ops: RowOp[], marks: TombstoneMark[]) => Promise<void>;
   getKey: (key: string) => string | null;
   /** 写不进去返回 false */
   setKey: (key: string, value: string | null) => boolean;
@@ -127,6 +130,8 @@ export interface UndoApplied {
   label: string;
   stores: string[];
   keys: string[];
+  /** 动到了墓碑（撤销删除） */
+  tombstones: boolean;
   sources: Record<string, { from: unknown; to: unknown }>;
 }
 
@@ -148,12 +153,13 @@ const emptyStep = (label: string): Step => ({
   label,
   rows: new Map(),
   keys: new Map(),
+  marks: new Map(),
   sources: new Map(),
   sourceStart: new Map([...sources].map(([name, s]) => [name, s.get()])),
   sourceCopy: new Map([...sources].map(([name, s]) => [name, copy(s.get())])),
 });
 
-const isEmpty = (s: Step) => !s.rows.size && !s.keys.size && !s.sources.size;
+const isEmpty = (s: Step) => !s.rows.size && !s.keys.size && !s.marks.size && !s.sources.size;
 
 let state: UndoState = { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null, busy: false };
 
@@ -341,6 +347,13 @@ export const undoJournal = {
     return read;
   },
 
+  /** db.ts 删行时一起记的墓碑 */
+  recordMarks(marks: TombstoneMark[]) {
+    const s = current;
+    if (!s || suppressed) return;
+    for (const m of marks) s.marks.set(`${m.store}|${m.id}`, m);
+  },
+
   /** db.ts 把每次写入的 promise 交进来：撤销要等还在路上的写入落下 */
   track<T>(p: Promise<T>): Promise<T> {
     inflight.add(p);
@@ -401,7 +414,7 @@ export const undoJournal = {
 
 /** 当前这一步有没有东西（状态源只能比引用） */
 function isEmptyLive(s: Step): boolean {
-  if (s.rows.size || s.keys.size) return false;
+  if (s.rows.size || s.keys.size || s.marks.size) return false;
   for (const [name, src] of sources) if (s.sourceStart.has(name) && s.sourceStart.get(name) !== src.get()) return false;
   return true;
 }
@@ -423,7 +436,7 @@ async function apply(direction: 'undo' | 'redo'): Promise<UndoApplied | null> {
   const from = direction === 'undo' ? undoStack : redoStack;
   const to = direction === 'undo' ? redoStack : undoStack;
   const gen = generation;
-  const out: UndoApplied = { direction, outcome: 'done', label: '', stores: [], keys: [], sources: {} };
+  const out: UndoApplied = { direction, outcome: 'done', label: '', stores: [], keys: [], tombstones: false, sources: {} };
   try {
     // 还在路上的写入（刚点的那一下的落盘）：等它们落下再收尾、写回
     try {
@@ -464,7 +477,9 @@ async function apply(direction: 'undo' | 'redo'): Promise<UndoApplied | null> {
     }
     suppressed++;
     try {
-      if (ops.length) await withTimeout(raw.writeRows(ops));
+      const marks = [...step.marks.values()].map(m => ({ ...m, on: direction === 'redo' }));
+      out.tombstones = marks.length > 0;
+      if (ops.length || marks.length) await withTimeout(raw.writeRows(ops, marks));
       for (const [key, c] of step.keys) {
         out.keys.push(key);
         if (!raw.setKey(key, pick(c) ?? null)) throw new Error(`localStorage 写不进 ${key}`);

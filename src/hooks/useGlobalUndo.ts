@@ -59,7 +59,7 @@ export function useGlobalUndoHost(deps: GlobalUndoDeps): void {
       window.dispatchEvent(new CustomEvent('fitlog:local-restored'));
       // 撤销 / 重做动到了墓碑（撤销删除）：下一次推送以本机为准、启动时先推不拉。只标脏的话，推送没落地就被杀，
       // 下次启动先拉，服务器上那条墓碑并回来，撤销回来的记录又被删掉（墓碑取并集是单调的，审查 E6）
-      if (res.keys.includes('fitlog_tombstones')) markLocalAuthoritative();
+      if (res.tombstones) markLocalAuthoritative();
       else markPushDirty();
       scheduleDebouncedFitlogPush();
       // 没做成也照上面重读、标脏：库里的行是一个事务、没动，键可能写了一半

@@ -2,7 +2,6 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { ScheduledWorkout } from '../../types';
 import { db } from '../../services/db';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
-import { recordTombstone } from '../../services/fitlogTombstones';
 import { cleanPlanRow } from '../utils/load';
 import { prunePlanDrafts } from '../utils/planDrafts';
 
@@ -60,7 +59,6 @@ export const ScheduleProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   const deleteSchedule = async (id: string) => {
     await db.delete('scheduledWorkouts', id);
-    recordTombstone('scheduledWorkouts', id);
     setSchedules(prev => prev.filter(p => p.id !== id));
     scheduleDebouncedFitlogPush();
   };

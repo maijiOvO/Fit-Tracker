@@ -2,7 +2,6 @@ import React, { createContext, useContext, useState, useEffect, useCallback, Rea
 import { Language, Measurement, WeightEntry } from '../../types';
 import { db } from '../../services/db';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
-import { recordTombstone } from '../../services/fitlogTombstones';
 import { storage } from '../../services/appStorage';
 import {
   AppPrefs,
@@ -136,7 +135,6 @@ export const UserSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
 
   const deleteWeightEntry = async (id: string) => {
     await db.delete('weightLogs', id);
-    recordTombstone('weightLogs', id);
     setWeightEntries((prev) => prev.filter((w) => w.id !== id));
     scheduleDebouncedFitlogPush();
   };
@@ -149,7 +147,6 @@ export const UserSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
 
   const deleteMeasurement = async (id: string) => {
     await db.delete('custom_metrics', id);
-    recordTombstone('customMetrics', id);
     setMeasurements((prev) => prev.filter((m) => m.id !== id));
     scheduleDebouncedFitlogPush();
   };

@@ -3196,6 +3196,24 @@ t('继续这场（上架审查 C05）：工作台上是误结束后新开的那�
   assert.ok(L.absorbIntoResumed(w, { ...live, date: w.date }));
 });
 
+// 防 K-05 的放大：旧版并到一半被杀留下两场并存，再点一次「并入上一场」同一张卡进两遍（卡 id、组 id 都重复）
+t('并入 / 吸收：已经并进去过的卡不再加一份；那场后来多记的组另起一张补上，备注不接两遍', () => {
+  const at = hm => new Date(`2026-11-20T${hm}:00`).toISOString();
+  const set = id => ({ id, weight: 60, reps: 5 });
+  const ex = (id, sets) => ({ id, name: id, category: 'STRENGTH', sets });
+  const B = { id: 'B', notes: '备注', date: at('11:00'), startTime: at('11:00'), finishedAt: at('11:30'), exercises: [ex('b', [set('b1'), set('b2')])] };
+  const A = { id: 'A', notes: '前\n备注', date: at('10:00'), startTime: at('10:00'), finishedAt: at('11:30'), exercises: [ex('a', [set('a1')]), ex('b', [set('b1'), set('b2')])] };
+  const again = L.planMergeIntoPrevious([A, B], B, null).merged;
+  assert.deepEqual(again.exercises.map(e => e.id), ['a', 'b']);
+  assert.equal(again.notes, '前\n备注');
+  const more = { ...B, exercises: [ex('b', [set('b1'), set('b2'), set('b3')])] };
+  const extra = L.planMergeIntoPrevious([A, more], more, null).merged.exercises;
+  assert.deepEqual(extra.flatMap(e => e.sets.map(s => s.id)), ['a1', 'b1', 'b2', 'b3']);
+  assert.equal(new Set(extra.map(e => e.id)).size, extra.length, '卡 id 不重复');
+  const live = { ...B, id: 'L', finishedAt: undefined };
+  assert.deepEqual(L.absorbIntoResumed(A, live).exercises.map(e => e.id), ['a', 'b']);
+});
+
 // ── 全局撤销的读写失败（上架审查 C17 / C18 / C19）：services/undoJournal.ts 的前像标记、写回失败留步、写回期间 busy ──────
 const J = L.undoJournal;
 const tickMs = (ms = 0) => new Promise(r => setTimeout(r, ms));

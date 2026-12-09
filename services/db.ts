@@ -1,6 +1,7 @@
 import { dbName } from './appEnv';
 import { undoJournal, type RowOp } from './undoJournal';
 import { noteFreshDb } from './localCensus';
+import { applyTombstoneRow, nextTombstoneRow, TOMBSTONE_OF, TOMBSTONE_ROW_ID, type TombstoneMark, type TombstoneRow } from './fitlogTombstones';
 
 // 库名按数据环境派生：prod = FitLogDB，dev = FitLogDB-dev（见 services/appEnv.ts）。
 // 两个库物理独立，开发模式产生的记录不可能出现在真实库里。
@@ -17,7 +18,8 @@ const REQUIRED_STORES = [
   // 导入备份前的回滚副本（单行，id='pre-import'）。
   // 放 IndexedDB 而不是下载成文件：`<a download>` 在 Android WebView 里
   // 能否落盘尚未验证，拿没验过的路径当回滚保障等于没有保障。
-  // 也放不算用户数据的其它单行槽：覆盖改写写到一半的标记（fitlogRemote）、编辑旧训练的草稿（edit-draft，workbenchPersist）。
+  // 也放不算用户数据的其它单行槽：覆盖改写写到一半的标记（fitlogRemote）、跟行一起落盘的墓碑（fitlogTombstones）、
+  // 编辑旧训练的草稿（edit-draft，workbenchPersist）。
   // 撤销日志不记这张表，备份和同步也不带它。
   'backups',
 ] as const;
@@ -267,10 +269,19 @@ export class FitLogDB {
    * also：跟这批同一个事务写的其它表的行（计划上的馆名、改名标记）；撤销日志同样记（backups 表本来就不记）。
    */
   saveMany(storeName: string, items: readonly any[], also: readonly RowOp[] = []): Promise<void> {
-    if (!items.length && !also.length) return Promise.resolve();
-    const ops: RowOp[] = [...items.map(row => ({ store: storeName, id: String(row?.id), row })), ...also];
+    return this.commit([...items.map(row => ({ store: storeName, id: String(row?.id), row })), ...also]);
+  }
+
+  /**
+   * 几行（可跨表，row＝undefined 删掉）一个事务写完，撤销日志记成一步里的这几行。
+   * 删掉的行同一个事务记上墓碑（TOMBSTONE_OF），调用方不用另记。
+   */
+  commit(ops: RowOp[]): Promise<void> {
+    if (!ops.length) return Promise.resolve();
+    const marks: TombstoneMark[] = ops.flatMap(o => (!o.row && TOMBSTONE_OF[o.store] ? [{ store: TOMBSTONE_OF[o.store], id: o.id, on: true }] : []));
+    undoJournal.recordMarks(marks);
     return undoJournal.track(
-      Promise.all(ops.map(o => undoJournal.recordRows(o.store, [{ id: o.id, after: o.row }]))).then(() => this.guarded(() => this.rawWriteRows(ops))),
+      Promise.all(ops.map(o => undoJournal.recordRows(o.store, [{ id: o.id, after: o.row }]))).then(() => this.guarded(() => this.rawWriteRows(ops, marks))),
     );
   }
 
@@ -283,26 +294,12 @@ export class FitLogDB {
   }
 
   delete(storeName: string, id: string): Promise<void> {
-    return undoJournal.track(
-      undoJournal.recordRows(storeName, [{ id: String(id), after: undefined }]).then(() => this.guarded(() => this.rawDelete(storeName, id))),
-    );
+    return this.commit([{ store: storeName, id: String(id), row: undefined }]);
   }
 
   /** 同一张表删好几条，一个事务（全删或全不删），撤销日志记成一步里的这几行。身体指标整项删除用（上架审查 C79） */
   deleteMany(storeName: string, ids: readonly string[]): Promise<void> {
-    if (!ids.length) return Promise.resolve();
-    return undoJournal.track(
-      undoJournal
-        .recordRows(storeName, ids.map(id => ({ id: String(id), after: undefined })))
-        .then(() => this.guarded(() => this.rawWriteRows(ids.map(id => ({ store: storeName, id: String(id), row: undefined }))))),
-    );
-  }
-
-  async rawDelete(storeName: string, id: string): Promise<void> {
-    const store = await this.getStore(storeName, 'readwrite');
-    const done = txDone(store.transaction);
-    store.delete(id);
-    return done;
+    return this.commit(ids.map(id => ({ store: storeName, id: String(id), row: undefined })));
   }
 
   clear(storeName: string): Promise<void> {
@@ -349,15 +346,15 @@ export class FitLogDB {
   }
 
   /**
-   * 撤销 / 重做写回：一步碰过的行跨几张表在**一个** readwrite 事务里写完（row＝undefined 删掉）。
+   * 撤销 / 重做写回：一步碰过的行跨几张表在**一个** readwrite 事务里写完（row＝undefined 删掉），要记 / 摘的墓碑一起。
    * 原来逐行各开一个事务，中途失败就只撤了一半（上架审查 C18）。失败先重试一次，仍失败报出去并 reject。
    */
-  writeRows(ops: RowOp[]): Promise<void> {
-    return this.guarded(() => this.rawWriteRows(ops));
+  writeRows(ops: RowOp[], marks: TombstoneMark[]): Promise<void> {
+    return this.guarded(() => this.rawWriteRows(ops, marks));
   }
 
-  private async rawWriteRows(ops: RowOp[]): Promise<void> {
-    const tx = await this.getTx([...new Set(ops.map(o => o.store))], 'readwrite');
+  private async rawWriteRows(ops: RowOp[], marks: TombstoneMark[]): Promise<void> {
+    const tx = await this.getTx([...new Set([...ops.map(o => o.store), ...(marks.length ? ['backups'] : [])])], 'readwrite');
     const done = txDone(tx);
     try {
       for (const o of ops) {
@@ -370,7 +367,17 @@ export class FitLogDB {
       tx.abort();
       throw err;
     }
-    return done;
+    let pending: TombstoneRow | undefined;
+    if (marks.length) {
+      const store = tx.objectStore('backups');
+      const read = store.get(TOMBSTONE_ROW_ID);
+      read.onsuccess = () => {
+        pending = nextTombstoneRow(read.result as TombstoneRow | undefined, marks);
+        store.put(pending);
+      };
+    }
+    await done;
+    if (pending) applyTombstoneRow(pending);
   }
 }
 
@@ -379,5 +386,5 @@ export const db = new FitLogDB();
 undoJournal.setIo({
   getRow: (store, id) => db.get(store, id),
   getAllRows: store => db.getAll(store),
-  writeRows: ops => db.writeRows(ops),
+  writeRows: (ops, marks) => db.writeRows(ops, marks),
 });

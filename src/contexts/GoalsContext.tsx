@@ -2,7 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { Goal } from '../../types';
 import { db } from '../../services/db';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
-import { recordTombstone } from '../../services/fitlogTombstones';
 import { migrateGoal } from '../utils/goalProgress';
 
 interface GoalsContextType {
@@ -36,7 +35,6 @@ export function GoalsProvider({ children }: { children: ReactNode }) {
 
   const deleteGoal = useCallback(async (id: string) => {
     await db.delete('goals', id);
-    recordTombstone('goals', id);
     setGoals(prev => prev.filter(g => g.id !== id));
     scheduleDebouncedFitlogPush();
   }, []);

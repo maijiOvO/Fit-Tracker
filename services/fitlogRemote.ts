@@ -6,6 +6,7 @@ import {
   filterByTombstones,
   mergeTombstoneSets,
   readTombstones,
+  TOMBSTONE_ROW_ID,
   tombstoneIdSet,
   writeTombstones,
 } from './fitlogTombstones';
@@ -680,7 +681,22 @@ export function mergeLocalWithRemote(
   remote: FitlogRemoteSnapshot,
   opts: MergeOptions = {},
 ): FitlogRemoteSnapshot {
-  const tombstones = mergeTombstoneSets(local.tombstones ?? readTombstones(), remote.tombstones ?? {});
+  // 本机活着的行不该有本机墓碑（旧版撤销删除后被杀会留下）：摘掉，不拿它删本机这条
+  const own = { ...(local.tombstones ?? readTombstones()) };
+  const alive: [keyof typeof own, { id: string }[]][] = [
+    ['workouts', local.workouts],
+    ['goals', local.goals],
+    ['weightLogs', local.weightLogs],
+    ['customMetrics', local.customMetrics],
+    ['prs', local.prs],
+    ['customExerciseDefs', local.customExerciseDefsFromDb],
+    ['scheduledWorkouts', local.scheduledWorkouts],
+  ];
+  for (const [key, rows] of alive) {
+    const ids = new Set((rows ?? []).map(r => r.id));
+    if (own[key]?.some(id => ids.has(id))) own[key] = own[key]!.filter(id => !ids.has(id));
+  }
+  const tombstones = mergeTombstoneSets(own, remote.tombstones ?? {});
 
   const mergedPrefs = mergeFitlogPrefs(local.prefs, remote.prefs, opts);
   return {
@@ -808,8 +824,11 @@ export async function writeSnapshotLocally(
       ['customExercises', snapshot.customExerciseDefsFromDb || []],
       ['scheduledWorkouts', snapshot.scheduledWorkouts || []],
     ],
-    // 整份重写后，旧的改名标记不能再补到新首选项上
-    { put: [...(extra.put ?? []), ['backups', pending]], del: [...(extra.del ?? []), ['backups', GYM_RENAME_ROW_ID]] },
+    // 整份重写后，旧的改名标记、墓碑标记不能再补到新的这份上
+    {
+      put: [...(extra.put ?? []), ['backups', pending]],
+      del: [...(extra.del ?? []), ['backups', GYM_RENAME_ROW_ID], ['backups', TOMBSTONE_ROW_ID]],
+    },
   );
   try {
     writePrefsToLocalStorage(snapshot.prefs);

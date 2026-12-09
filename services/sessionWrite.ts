@@ -3,12 +3,11 @@
  */
 import type { WorkoutSession } from '../types';
 import { db } from './db';
-import { recordTombstone } from './fitlogTombstones';
 
-/** 写合并后的那场、删掉被并的那场；between 在两步之间跑（换工作台） */
-export async function writeAbsorbed(merged: WorkoutSession, goneId: string, between: () => void): Promise<void> {
-  await db.save('workouts', merged);
-  between();
-  await db.delete('workouts', goneId);
-  recordTombstone('workouts', goneId);
+/** 合并后那场写入、被并那场删掉（连墓碑）是一个事务：分两笔的话中途被杀两场并存、同一批组记两遍 */
+export function writeAbsorbed(merged: WorkoutSession, goneId: string): Promise<void> {
+  return db.commit([
+    { store: 'workouts', id: merged.id, row: merged as WorkoutSession & Record<string, unknown> },
+    { store: 'workouts', id: goneId, row: undefined },
+  ]);
 }
