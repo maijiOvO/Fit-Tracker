@@ -13,7 +13,9 @@ import { ChevronLeft, ChevronRight, Plus, RotateCcw, X } from 'lucide-react';
 import { Language } from '../../types';
 import { BODY_PARTS } from '../constants/exercises';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
+import { useBackClose } from '../hooks/useBackClose';
 import { useCardReorder } from '../hooks/useCardReorder';
+import { NAME_MAX } from '../utils/format';
 import { partGroupOf } from '../utils/partGroup';
 import { LongPressAffordance } from './LongPressAffordance';
 import { ReorderStrip } from './ReorderStrip';
@@ -64,6 +66,7 @@ const EditList: React.FC<{
     <NameEdit isCn={isCn} className="flex-1">
       <input
         className="ui-input flex-1 min-w-0 font-semibold"
+        maxLength={NAME_MAX}
         value={editing?.draft ?? ''}
         onChange={e => setEditing(s => s && { ...s, draft: e.target.value })}
         onBlur={commit}
@@ -159,8 +162,11 @@ export const EditPartsPanel: React.FC<Props> = ({ lang, startPart, countPart, co
   } = useExercisePrefs();
   const isCn = lang === Language.CN;
   const [part, setPart] = useState<string | null>(startPart);
-  /** 正在给自建部位选归属：新建的（还没建，选完才建）或已有的 */
-  const [grouping, setGrouping] = useState<{ name: string; id?: string } | null>(null);
+  /** 正在给自建部位选归属 */
+  const [grouping, setGrouping] = useState<{ name: string; id: string } | null>(null);
+  // 多屏面板：返回键一次只退一屏（细分屏 / 选归属屏退回部位列表，再按才关面板）
+  useBackClose(!!grouping, () => setGrouping(null));
+  useBackClose(!!part && !grouping, () => setPart(null));
 
   const partIds = sortParts([...BODY_PARTS, ...customTags.filter(t => t.category === 'bodyPart').map(t => t.id)]);
   const hidden = part ? hiddenRegionsOf(part) : [];
@@ -204,12 +210,11 @@ export const EditPartsPanel: React.FC<Props> = ({ lang, startPart, countPart, co
                   key={p}
                   type="button"
                   onClick={() => {
-                    if (grouping.id) setPartGroup(grouping.id, p);
-                    else addTag('bodyPart', grouping.name, { broadPart: p });
+                    setPartGroup(grouping.id, p);
                     setGrouping(null);
                   }}
                   className={`min-h-[44px] rounded-control text-small font-bold border ${
-                    grouping.id && partGroupOf(grouping.id, customTags) === p ? 'bg-accent text-on-accent border-transparent' : 'bg-card border-divider text-primary'
+                    partGroupOf(grouping.id, customTags) === p ? 'bg-accent text-on-accent border-transparent' : 'bg-card border-divider text-primary'
                   }`}
                 >
                   {getTagName(p)}
@@ -263,10 +268,9 @@ export const EditPartsPanel: React.FC<Props> = ({ lang, startPart, countPart, co
             onRename={renameTag}
             onReorder={(from, to) => reorderParts(partIds, from, to)}
             onDelete={id => void deleteTag(id)}
-            onCreate={name => {
-              setGrouping({ name });
-              return true;
-            }}
+            // 名字当场建出来（失焦、点「完成」都不丢），先落在「未归类」，归属之后点那一格再选。
+            // 不自动弹选归属的一屏：版面一变，正要点的「完成」就跑位了
+            onCreate={name => !!addTag('bodyPart', name)}
             tail={id => (
               <>
                 {!BODY_PARTS.includes(id) && (

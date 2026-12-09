@@ -744,13 +744,15 @@ export const ExerciseCard = React.memo(function ExerciseCard({
           // 行里数字右边挂着单位，数字居中在「列宽 − 单位宽」里；表头右边让出同样的单位宽，
           // 列名才落在数字正上方。以前整列居中，和数字错开约半个单位宽（2026-10-22 界面审查）
           const u = metricUnitLabel(m, unit, isCn);
+          const label = translations[m as keyof typeof translations]?.[lang] || m.replace('custom_', '');
           return (
             <span
               key={m}
-              className="text-center"
+              className="text-center truncate"
+              title={label}
               style={u ? { paddingRight: `${Math.max(20, u.length * 6.5 + 4)}px` } : undefined}
             >
-              {translations[m as keyof typeof translations]?.[lang] || m.replace('custom_', '')}
+              {label}
             </span>
           );
         })}

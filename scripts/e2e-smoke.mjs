@@ -1325,9 +1325,31 @@ const SEEDED = {
     await until(async () => (await exCards.filter({ hasText: 'E2E并入丙' }).count()) === 1, 'the unmerged card to be added');
     if (await exCards.filter({ hasText: 'E2E目标乙' }).count()) throw new Error('create with an orphan merge name added a card under the target');
     if ((await readLs('fitlog_exercise_overrides'))?.[DEF_ORPHAN.id]?.mergedInto) throw new Error('create with an orphan merge name did not unmerge it');
+    // 名字面板离开即存（B43）：「离开吞输入」只在 UI 流程里出现，下层测不到。
+    // 新建部位后直接点「完成」，名字不丢；器材改名后点遮罩，改的名字存下
+    await search.fill('');
+    await page.locator('[data-testid="region-arrange"]').click();
+    await sheet.locator('[data-testid="edit-parts-open-entry"]').click();
+    const parts = page.locator('[data-testid="edit-parts"]');
+    await parts.locator('[data-testid="edit-parts-new"]').click();
+    await parts.locator('input').fill('E2E新部位');
+    await parts.getByRole('button', { name: /^(完成|Done)$/ }).click();
+    await parts.waitFor({ state: 'detached', timeout: 3_000 });
+    const tags = async () => ((await readLs('fitlog_custom_tags')) || []).map(t => t.name);
+    await until(async () => (await tags()).includes('E2E新部位'), 'the new part to survive tapping Done');
+    await sheet.getByRole('button', { name: /^(编辑器材|Edit gear)$/ }).click();
+    await page.locator('[data-testid="equip-row"]').first().click();
+    const equipPanel = page.locator('[data-testid="equip-menu"]');
+    const equipInput = equipPanel.locator('input').first();
+    await equipInput.fill('E2E改名器材');
+    await equipPanel.click({ position: { x: 4, y: 4 } });
+    await equipPanel.waitFor({ state: 'detached', timeout: 3_000 });
+    await until(async () => (await page.locator('[data-testid="equip-row"]').allTextContents()).some(t => t.includes('E2E改名器材')), 'the scrim tap to save the gear rename');
+    await page.locator('[data-testid="arrange-equip"]').click({ position: { x: 4, y: 4 } });
+    await page.locator('[data-testid="region-arrange"]').click();
     await page.locator('[data-testid="picker-sheet-close"]').click();
     await backAndDiscard(page);
-    return `library delete = hide + undo · emptied ${wid} dropped · tap twice adds twice · same-name create restores · orphan name unmerges`;
+    return `library delete = hide + undo · emptied ${wid} dropped · tap twice adds twice · same-name create restores · orphan name unmerges · new part survives Done · scrim saves a rename`;
   },
 
   // 「继续这场」接回来的训练删光动作，不整场删（用户定）：里面是真正练过的组

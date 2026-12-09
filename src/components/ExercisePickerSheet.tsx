@@ -48,6 +48,7 @@ import { ExerciseActionPanel } from './ExerciseActionPanel';
 import { EditPartsPanel } from './EditPartsPanel';
 import { VariantModal } from './modals/VariantModal';
 import { useBackClose } from '../hooks/useBackClose';
+import { NAME_MAX } from '../utils/format';
 import { useScrollLock } from '../hooks/useScrollLock';
 
 const NO_EQUIPS: ReadonlySet<string> = new Set();
@@ -148,18 +149,23 @@ interface NamePanelProps {
 }
 
 /**
- * 器材的底部面板（标题 + 名字输入 + 改名/添加 + 其他操作 + 完成）。
- * 「完成」时名字改过就一起存（region-panel-done-discards-rename：原先只认改名按钮和回车，直接点完成会丢）。
+ * 器材的底部面板（标题 + 名字输入 + 保存/添加 + 其他操作 + 完成）。
+ * 离开即存（2026-12-08）：点「完成」、点遮罩、按返回都走同一条 —— 名字改过就存，重名等被拒就留着面板（已 toast）；
+ * 原先只有「完成」存，点遮罩和返回键把改好的名字丢了（region-panel-done-discards-rename、O-01）。
  */
 const NamePanel: React.FC<NamePanelProps> = ({ testId, title, subtitle, initial, placeholder, isCn, onCommit, onClose, children }) => {
   const [draft, setDraft] = useState(initial);
-  useBackClose(true, onClose);
   const dirty = !!draft.trim() && draft.trim() !== initial;
   const commit = () => {
     if (dirty && onCommit(draft.trim())) onClose();
   };
+  const leave = () => {
+    if (dirty && !onCommit(draft.trim())) return;
+    onClose();
+  };
+  useBackClose(true, leave);
   return (
-    <div className="absolute inset-0 z-20 bg-scrim flex items-end sm:items-center justify-center anim-fade" onClick={onClose} data-testid={testId}>
+    <div className="absolute inset-0 z-20 bg-scrim flex items-end sm:items-center justify-center anim-fade" onClick={leave} data-testid={testId}>
       <div
         className="bg-inset border-t sm:border border-divider w-full sm:max-w-sm max-h-[88%] overflow-y-auto rounded-t-sheet sm:rounded-card p-4 space-y-2 shadow-overlay"
         style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
@@ -182,6 +188,7 @@ const NamePanel: React.FC<NamePanelProps> = ({ testId, title, subtitle, initial,
             }}
             placeholder={placeholder}
             aria-label={placeholder}
+            maxLength={NAME_MAX}
             autoFocus={!initial}
           />
           <button
@@ -190,16 +197,13 @@ const NamePanel: React.FC<NamePanelProps> = ({ testId, title, subtitle, initial,
             disabled={!dirty}
             className="flex-shrink-0 px-4 rounded-control bg-accent text-on-accent font-semibold disabled:opacity-40"
           >
-            {initial ? (isCn ? '改名' : 'Rename') : isCn ? '添加' : 'Add'}
+            {initial ? (isCn ? '保存' : 'Save') : isCn ? '添加' : 'Add'}
           </button>
         </div>
         {children}
         <button
           type="button"
-          onClick={() => {
-            if (dirty && !onCommit(draft.trim())) return;
-            onClose();
-          }}
+          onClick={leave}
           className="w-full min-h-[48px] px-4 rounded-card text-small font-bold text-secondary flex items-center justify-center active:bg-card-hover transition-colors"
         >
           {isCn ? '完成' : 'Done'}

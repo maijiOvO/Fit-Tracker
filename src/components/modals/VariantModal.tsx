@@ -23,6 +23,7 @@ import { ExerciseAttrFields } from '../ExerciseAttrFields';
 import { regionList, regionsPatch, variantAttrs } from '../../utils/exerciseAttrs';
 import { mergeOverride } from '../../utils/exerciseOverride';
 import { Modal } from '../Modal';
+import { NAME_MAX } from '../../utils/format';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useUiOverlay } from '../../contexts/UiOverlayContext';
 
@@ -150,6 +151,7 @@ export const VariantModal: React.FC<VariantModalProps> = ({
           <div className="flex gap-2">
             <input
               className="ui-input flex-1 min-w-0"
+              maxLength={NAME_MAX}
               value={editing.value}
               onChange={e => setEditing({ id: eid, value: e.target.value })}
               onKeyDown={e => {
@@ -348,6 +350,7 @@ export const VariantModal: React.FC<VariantModalProps> = ({
         <div className="flex gap-2">
           <input
             className="ui-input flex-1 min-w-0"
+            maxLength={NAME_MAX}
             value={draft}
             onChange={e => setDraft(e.target.value)}
             onKeyDown={e => {

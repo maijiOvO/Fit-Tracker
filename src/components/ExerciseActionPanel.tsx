@@ -87,6 +87,8 @@ export const ExerciseActionPanel: React.FC<Props> = ({
   const ghostRef = useRef(true);
   // 面板挂着＝开着：安卓返回键先关它
   useBackClose(true, onClose);
+  // 并入搜索是第二屏：返回键先退回动作面板，不是整个关掉
+  useBackClose(mergeQ !== null, () => setMergeQ(null));
 
   const starred = Object.keys(starredExercises).some(k => k.toLowerCase() === name.toLowerCase());
   const warmParts = ex.warmParts ?? [];

@@ -28,6 +28,7 @@ import { regionList, variantAttrs } from '../../utils/exerciseAttrs';
 import { ExerciseAttrFields, type AttrValue } from '../ExerciseAttrFields';
 import { hasRegionSection } from '../RegionChooser';
 import { NameEdit } from '../NameEdit';
+import { NAME_MAX } from '../../utils/format';
 
 interface MetricSettingsModalProps {
   open: boolean;
@@ -386,6 +387,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
                 <input
                   className="ui-input flex-1 min-w-0"
                   placeholder={translations.dimensionPlaceholder[lang]}
+                  maxLength={NAME_MAX}
                   value={customForm.name}
                   disabled={!!customForm.key}
                   onChange={e => setCustomForm({ ...customForm, name: e.target.value })}
