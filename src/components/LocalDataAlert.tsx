@@ -9,6 +9,7 @@ import { AlertCircle } from 'lucide-react';
 import { useLocalDataHealth } from '../hooks/useLocalDataHealth';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
+import { storage } from '../../services/appStorage';
 
 export const LocalDataAlert: React.FC<{ isCn: boolean }> = ({ isCn }) => {
   const { readFailing, writeFailing } = useLocalDataHealth();
@@ -18,6 +19,7 @@ export const LocalDataAlert: React.FC<{ isCn: boolean }> = ({ isCn }) => {
   const onTap = () => {
     if (readFailing) return window.location.reload();
     persistCurrentWorkout();
+    storage.retry();
     toast(isCn ? '本机存储已满，清理空间后自动补存' : "Can't save on this phone: changes stay in memory and are saved once there's space", 'error');
   };
   return (

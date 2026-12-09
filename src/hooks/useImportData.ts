@@ -104,11 +104,7 @@ export function useRollbackImport(): (newer?: number) => Promise<void> {
     const isCn = settingsCtx.lang === Language.CN;
     const go = await confirm({
       title: isCn ? '撤销上次恢复、导入或重置？' : 'Undo last restore, import or reset?',
-      message:
-        undoImportWarning(newer, isCn) +
-        (currentWorkout.exercises.length > 0
-          ? isCn ? '\n\n训练页上进行中的这场会保留。' : '\n\nThe workout in progress on the Workout tab is kept.'
-          : ''),
+      message: undoImportWarning(newer, currentWorkout.exercises.length > 0 ? 'kept' : 'none', isCn),
       confirmLabel: isCn ? '撤销' : 'Undo',
       danger: true,
     });

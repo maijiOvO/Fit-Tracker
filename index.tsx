@@ -165,9 +165,12 @@ function finishPendingThenMount(): void {
     mount();
   };
   const bail = setTimeout(go, 3000);
+  const failed = (err: unknown) => console.error('[fitlog] 收尾上次没写完的恢复失败:', err);
   finishPendingOverwrite()
+    // 首选项还是写不进去（存储满）也要接着补墓碑
+    .catch(failed)
     .then(finishPendingTombstones)
-    .catch(err => console.error('[fitlog] 收尾上次没写完的恢复失败:', err))
+    .catch(failed)
     .finally(() => {
       clearTimeout(bail);
       go();

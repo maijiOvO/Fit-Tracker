@@ -102,8 +102,8 @@ export async function pullAndMergeFitlogRemoteDetailed(): Promise<PullOutcome> {
     // 撤销不会盖掉任何别处的改动。原先无条件清，手动点一下同步撤销就没了（审查 D9 / E7）
     if (!mergeChangesLocal(local, merged)) return { kind: 'merged', prefs: merged.prefs, changed: false };
     // 拉进来的是别处的改动：不进撤销日志，而且之前的撤销历史作废（撤销会把它们盖掉）
-    await undoJournal.withoutJournal(() => writeSnapshotLocally(merged));
-    undoJournal.clear();
+    // 首选项写满时库已经换成合并结果了（照抛，标记行下次启动补写）：撤销历史照样作废
+    await undoJournal.withoutJournal(() => writeSnapshotLocally(merged)).finally(() => undoJournal.clear());
     return { kind: 'merged', prefs: merged.prefs, changed: true };
   })();
   try {

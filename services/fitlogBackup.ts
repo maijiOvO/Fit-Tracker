@@ -31,14 +31,15 @@ import {
   OVERWRITE_PENDING_ID,
   OVERWRITE_TOKEN_KEY,
   readPrefsFromLocalStorage,
-  writePrefsToLocalStorage,
+  writeOverwritePrefs,
   writeSnapshotLocally,
   PrefsWriteError,
   type OverwritePendingRow,
 } from './fitlogRemote';
-import { applyTombstoneRow, TOMBSTONE_ROW_ID, tombstoneRowLanded, writeTombstones, type TombstoneRow } from './fitlogTombstones';
+import { applyTombstoneRow, TOMBSTONE_ROW_ID, tombstoneRowLanded, type TombstoneRow } from './fitlogTombstones';
 import { planImportWrite, type ImportSource } from './fitlogCsvImport';
 import { db } from './db';
+import { findInProgress, readActiveId } from './workbenchPersist';
 import { undoJournal } from './undoJournal';
 import { langOf, unitOf, type AppPrefs } from './appPrefs';
 import { isOffline } from './appEnv';
@@ -817,9 +818,17 @@ export async function rollbackImport(live?: WorkoutSession): Promise<'pushed' | 
   return overwriteLocal({ ...snap, workouts }, current, 'consume');
 }
 
-/** 崩溃兜底页那条撤销：它不拉 context，从存储里直接撤 */
-export function rollbackFromCrash(): Promise<'pushed' | 'not-configured' | 'failed'> {
-  return rollbackImport();
+/** 存储里进行中的那场，和重载后接回工作台同一个口径：崩溃兜底页拿不到 context 时用 */
+export async function readLiveRow(): Promise<WorkoutSession | undefined> {
+  return findInProgress(await db.getAll<WorkoutSession>('workouts'), await readActiveId()) ?? undefined;
+}
+
+/**
+ * 崩溃兜底页那条撤销（上架审查 K-03）：和首选项一样，进行中那场换进副本里、撤完接着练，只是从存储里读它。
+ * 读不出来照撤（确认框已经写明会丢）。
+ */
+export async function rollbackFromCrash(): Promise<'pushed' | 'not-configured' | 'failed'> {
+  return rollbackImport(await readLiveRow().catch(() => undefined));
 }
 
 /**
@@ -834,11 +843,7 @@ export async function finishPendingOverwrite(): Promise<void> {
     await undoJournal.withoutJournal(() => db.delete(ROLLBACK_STORE, OVERWRITE_PENDING_ID));
     return;
   }
-  await undoJournal.withoutJournal(async () => {
-    writePrefsToLocalStorage(row.prefs);
-    if (row.tombstones) writeTombstones(row.tombstones);
-    storage.setItem(OVERWRITE_TOKEN_KEY, row.token);
-  });
+  await undoJournal.withoutJournal(async () => writeOverwritePrefs(row));
 }
 
 /** 启动时接在 finishPendingOverwrite 之后：跟行一起落库的墓碑还没落到 localStorage 就补上（见 fitlogTombstones） */

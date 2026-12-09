@@ -356,21 +356,26 @@ export async function runBackup(browser, plan) {
         await window.__fitlog.backup.apply(JSON.stringify(f));
         await window.__fitlog.backup.apply(JSON.stringify(f));
       }, good);
-      // 绕过入口规整直接往库里塞一行坏的（旧版本恢复进来的就是这样）
-      await page.evaluate(async bad => {
+      // 绕过入口规整直接往库里塞一行坏的（旧版本恢复进来的就是这样）；
+      // 同时塞一场进行中的训练（行 + 工作台指针都只在库里）：崩溃页撤销要像首选项那条路一样保住它
+      const now = new Date().toISOString();
+      const live = { ...SEED[0], id: 'live_row', date: now, startTime: now, updatedAt: now, status: undefined, finishedAt: undefined };
+      await page.evaluate(async ({ bad, live }) => {
         const dbs = (await indexedDB.databases()).filter(d => /^FitLogDB/.test(d.name));
         const name = dbs.find(d => /dev/.test(d.name))?.name ?? dbs[0].name;
         await new Promise((res, rej) => {
           const q = indexedDB.open(name);
           q.onerror = () => rej(q.error);
           q.onsuccess = () => {
-            const tx = q.result.transaction('workouts', 'readwrite');
+            const tx = q.result.transaction(['workouts', 'backups'], 'readwrite');
             tx.objectStore('workouts').put(bad);
+            tx.objectStore('workouts').put(live);
+            tx.objectStore('backups').put({ id: 'active-workout', workoutId: live.id });
             tx.oncomplete = () => { q.result.close(); res(); };
             tx.onerror = () => rej(tx.error);
           };
         });
-      }, { ...SEED[2], id: 'bad_row', exercises: null });
+      }, { bad: { ...SEED[2], id: 'bad_row', exercises: null }, live });
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.locator('[data-testid="error-fallback"]').first().waitFor({ timeout: 15_000 });
       await page.locator('[data-testid="error-undo-import"]').first().click({ timeout: 10_000 });
@@ -380,8 +385,9 @@ export async function runBackup(browser, plan) {
       await installHelpers(page);
       if (await page.locator('[data-testid="error-fallback"]').count()) throw new Error('still on the error page after undo');
       const ids = await page.evaluate(async () => (await window.__t.snap()).workouts.map(w => w.id).sort());
-      if (ids.join(',') !== good.map(w => w.id).sort().join(',')) throw new Error(`after undo: ${ids}`);
-      return `undo from error page → ${ids.length} workouts`;
+      if (ids.join(',') !== [...good.map(w => w.id), live.id].sort().join(',')) throw new Error(`after undo: ${ids}`);
+      await page.locator('[data-testid="in-progress"]').waitFor({ timeout: 10_000 });
+      return `undo from error page → ${ids.length} workouts, in-progress kept`;
     });
   } catch {
     // step 已经记过

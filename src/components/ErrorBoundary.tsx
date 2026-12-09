@@ -8,18 +8,22 @@
  * 恢复了坏备份之后崩的，撤销入口原来挂在已经崩掉的「我的」页里，够不着（上架审查 C08 / gap-r3-2#1）：这里有 7 天内的副本就直接给。
  */
 import React from 'react';
-import { backupFileName, buildBackupFile, readRollback, rollbackFromCrash, type RollbackInfo } from '../../services/fitlogBackup';
+import { backupFileName, buildBackupFile, readLiveRow, readRollback, rollbackFromCrash, type RollbackInfo } from '../../services/fitlogBackup';
 import { saveTextFile, type SaveOutcome } from '../../services/fitlogSaveFile';
 import { resolveLang } from '../../services/appPrefs';
 import { folderSupported } from '../../services/fitlogFolder';
 import { openDataFlow } from '../hooks/useDataSafety';
 import { overwriteFailedText, overwriteNote, saveOutcomeText, setFlash, undoImportWarning } from './data/flash';
 import { translations } from '../../translations';
+import { localYmd } from '../utils/dateUtils';
 import { Language } from '../../types';
 
 /** 导出完了就是 saveTextFile 的结局（下载 / 已交给 / 没能确认 / 取消），文案和首选项里同一份 */
 type ExportState = 'idle' | 'busy' | 'failed' | SaveOutcome['kind'];
-/** 撤销：idle → confirm（原地展开确认，不用 UiOverlay 的弹窗）→ busy → 成功即重载；失败留在 failed */
+/**
+ * 撤销：idle → confirm（下面展开说明和确认键，不用 UiOverlay 的弹窗）→ busy → 成功即重载；失败留在 failed。
+ * 确认键单独一行、出现后先灰一小会儿：连点两下不会直接撤掉（上架审查 K-03）
+ */
 type UndoState = 'idle' | 'confirm' | 'busy' | 'failed';
 
 interface Props {
@@ -34,13 +38,19 @@ interface State {
   rollback: RollbackInfo | null;
   undoState: UndoState;
   undoError: string;
+  /** 确认键过了静默期 */
+  armed: boolean;
+  /** 进行中那场：撤销时保留 / 读不出 / 没有 */
+  live: 'kept' | 'unknown' | 'none';
 }
+
+const CONFIRM_ARM_MS = 600;
 
 export class ErrorBoundary extends React.Component<Props, State> {
   // 仓库没装 @types/react，基类是 any：用到的两个成员在这里声明类型
   declare props: Readonly<Props>;
   declare setState: (s: Partial<State>) => void;
-  state: State = { error: null, exportState: 'idle', rollback: null, undoState: 'idle', undoError: '' };
+  state: State = { error: null, exportState: 'idle', rollback: null, undoState: 'idle', undoError: '', armed: false, live: 'none' };
 
   static getDerivedStateFromError(error: Error): Partial<State> {
     return { error };
@@ -48,10 +58,20 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
     console.error('[ErrorBoundary]', error, info.componentStack);
-    readRollback().then(
-      rollback => this.setState({ rollback }),
-      e => console.error('[ErrorBoundary] 读回滚副本失败:', e),
-    );
+    this.loadRollback().catch(e => console.error('[ErrorBoundary] 读回滚副本失败:', e));
+  }
+
+  private async loadRollback() {
+    let liveId: string | undefined;
+    let live: State['live'] = 'none';
+    try {
+      liveId = (await readLiveRow())?.id;
+      if (liveId) live = 'kept';
+    } catch (e) {
+      console.error('[ErrorBoundary] 读进行中的训练失败:', e);
+      live = 'unknown';
+    }
+    this.setState({ rollback: await readRollback(liveId), live });
   }
 
   private exportBackup = async () => {
@@ -66,11 +86,12 @@ export class ErrorBoundary extends React.Component<Props, State> {
     }
   };
 
+  private askUndo = () => {
+    this.setState({ undoState: 'confirm', undoError: '', armed: false });
+    window.setTimeout(() => this.setState({ armed: true }), CONFIRM_ARM_MS);
+  };
+
   private undo = async (cn: boolean) => {
-    if (this.state.undoState !== 'confirm') {
-      this.setState({ undoState: 'confirm', undoError: '' });
-      return;
-    }
     this.setState({ undoState: 'busy' });
     try {
       const note = overwriteNote(await rollbackFromCrash(), cn);
@@ -83,7 +104,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
   };
 
   render() {
-    const { error, exportState, rollback, undoState, undoError } = this.state;
+    const { error, exportState, rollback, undoState, undoError, armed, live } = this.state;
     if (!error) return this.props.children;
     const { onHome } = this.props;
     // 和首帧同一套（上架审查 i18n-settings#3）：英文系统没手动选过语言的，崩了也看英文
@@ -131,20 +152,31 @@ export class ErrorBoundary extends React.Component<Props, State> {
             <>
               <button
                 type="button"
-                data-testid={undoState === 'confirm' ? 'error-undo-confirm' : 'error-undo-import'}
-                disabled={undoState === 'busy'}
-                className={undoState === 'confirm' ? `${btn} bg-danger text-on-semantic` : quiet}
-                onClick={() => void this.undo(cn)}
+                data-testid="error-undo-import"
+                disabled={undoState === 'busy' || undoState === 'confirm'}
+                className={quiet}
+                onClick={this.askUndo}
               >
-                {undoState === 'confirm' ? (cn ? '撤销' : 'Undo') : translations.undoImport[cn ? 'cn' : 'en']}
+                {translations.undoImport[cn ? 'cn' : 'en']}
               </button>
               <p className="text-small text-secondary whitespace-pre-line">
                 {undoState === 'confirm'
-                  ? undoImportWarning(rollback.newer, cn)
+                  ? undoImportWarning(rollback.newer, live, cn)
                   : cn
-                    ? `副本 · ${rollback.workouts} 场训练 · ${rollback.createdAt.split('T')[0]}`
-                    : `Copy · ${rollback.workouts} workouts · ${rollback.createdAt.split('T')[0]}`}
+                    ? `副本 · ${rollback.workouts} 场训练 · ${localYmd(new Date(rollback.createdAt))}`
+                    : `Copy · ${rollback.workouts} workouts · ${localYmd(new Date(rollback.createdAt))}`}
               </p>
+              {undoState === 'confirm' && (
+                <button
+                  type="button"
+                  data-testid="error-undo-confirm"
+                  disabled={!armed}
+                  className={`${btn} bg-danger text-on-semantic`}
+                  onClick={() => void this.undo(cn)}
+                >
+                  {cn ? '撤销' : 'Undo'}
+                </button>
+              )}
               {undoState === 'failed' && <p className="text-small text-danger">{undoError}</p>}
             </>
           )}

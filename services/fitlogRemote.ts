@@ -831,12 +831,19 @@ export async function writeSnapshotLocally(
     },
   );
   try {
-    writePrefsToLocalStorage(snapshot.prefs);
-    if (snapshot.tombstones) writeTombstones(snapshot.tombstones);
-    storage.setItem(OVERWRITE_TOKEN_KEY, token);
+    writeOverwritePrefs(pending);
   } catch (err) {
     throw new PrefsWriteError(err);
   }
+}
+
+/** 整份改写的后一半：首选项、墓碑、最后记 token。任何一个键写不进去就抛，token 不记，标记行留着下次启动补 */
+export function writeOverwritePrefs(row: OverwritePendingRow): void {
+  storage.mustWrite(() => {
+    writePrefsToLocalStorage(row.prefs);
+    if (row.tombstones) writeTombstones(row.tombstones);
+    storage.setItem(OVERWRITE_TOKEN_KEY, row.token);
+  });
 }
 
 /** 库已经提交、写 localStorage 时抛的：调用方据此知道库已经是新的（要换回去得再整份写一次） */

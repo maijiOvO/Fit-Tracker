@@ -2268,4 +2268,71 @@ await t('导入：母组没导进来时它的递减一起跳过、计进超上�
   assert.deepEqual(shape(run([['1', 100], ['W', 40], ['D', 20]], 'skip')), [[100, []]]);
 });
 
+// ── 恢复的写入安全（上架审查 K-03、K-09）──────────────────────────
+// 防 K-03：崩溃页那条撤销不带进行中那场。工作台指针只在 IDB 的行里、localStorage 里没有
+await t('崩溃页撤销：进行中那场（指针只在库里）撤完还在，这期间记的组不丢', async () => {
+  for (const w of SEED) await R.db.save('workouts', w);
+  await R.FB.applyBackup(R.FB.parseBackupFile(backupOf(SEED.slice(0, 1))));
+  const now = new Date().toISOString();
+  const live = { id: 'w_live', userId: 'u_solo', date: now, startTime: now, updatedAt: now, title: '', exercises: [{ id: 'le', name: '硬拉', sets: [{ id: 'ls0', weight: 100, reps: 5 }] }] };
+  await R.WP.writeBench(live);
+  assert.equal(R.storage.getItem('fitlog_active_workout'), null);
+  await R.FB.rollbackFromCrash();
+  const ws = await R.db.getAll('workouts');
+  assert.deepEqual(ws.map(w => w.id).sort(), [...SEED.map(w => w.id), 'w_live'].sort());
+  assert.equal(ws.find(w => w.id === 'w_live').exercises[0].sets.length, 1);
+});
+
+/** localStorage 写某些值时报配额满，跑完还原 */
+const withQuota = async (full, fn) => {
+  const orig = localStorage.setItem;
+  localStorage.setItem = (k, v) => {
+    if (full(k, String(v))) throw new Error('QuotaExceededError');
+    orig(k, v);
+  };
+  try {
+    await fn();
+  } finally {
+    localStorage.setItem = orig;
+  }
+};
+const bigBackup = () => JSON.stringify({ app: 'Fit Tracker', formatVersion: 2, exportedAt: iso(0), snapshot: { schemaVersion: 2, workouts: SEED.slice(0, 1), goals: [], weightLogs: [], customMetrics: [], prs: [], scheduledWorkouts: [], customExerciseDefsFromDb: [], prefs: { exerciseNotes: { 卧推: '新备注' }, appPrefs: { gyms: { 大馆: GYM([20]) } }, appPrefsUpdatedMs: 900 } } });
+
+// 防 K-09：首选项写不进去被吞掉、照报成功，馆档案永久缺失
+await t('恢复时首选项写满：报失败，库和首选项换回原样，回滚槽放回上一份', async () => {
+  await seedDb();
+  await D.resetAccount();
+  D.writePrefsToLocalStorage(LOCAL_P);
+  const slot = await D.readRollback();
+  const before = await D.collectLocalSnapshot();
+  await withQuota((k, v) => k.endsWith('fitlog_app_prefs') && v.includes('大馆'),
+    () => assert.rejects(D.applyBackup(D.parseBackupFile(bigBackup())), e => e.rolledBack === true));
+  const after = await D.collectLocalSnapshot();
+  assert.deepEqual(after.workouts, before.workouts);
+  assert.deepEqual(after.prefs.exerciseNotes, before.prefs.exerciseNotes);
+  assert.deepEqual(after.prefs.appPrefs, before.prefs.appPrefs);
+  assert.deepEqual(await D.readRollback(), slot);
+});
+
+await t('启动补写首选项时又写满：不记「写完了」，标记行留到下次', async () => {
+  S.writePrefsToLocalStorage(LOCAL_P);
+  await S.db.save('backups', { id: 'overwrite-pending', token: 'tk2', prefs: PREFS(500, { exerciseNotes: { 卧推: '标记里的' } }), tombstones: null });
+  await withQuota(k => k.endsWith('fitlog_exercise_notes'), () => assert.rejects(S.finishPendingOverwrite()));
+  await S.finishPendingOverwrite();
+  assert.deepEqual(S.readPrefsFromLocalStorage().exerciseNotes, { 卧推: '标记里的' });
+});
+
+await t('设置写不进去是常驻状态：下一次写成时补上；后来删掉的键不被补写复活', async () => {
+  await withQuota(k => k.endsWith('a_key') || k.endsWith('b_key'), async () => {
+    D.storage.setItem('a_key', '1');
+    D.storage.setItem('b_key', '2');
+  });
+  assert.equal(D.storage.writeFailing(), true);
+  D.storage.removeItem('b_key');
+  D.storage.setItem('c_key', '3');
+  assert.equal(D.storage.getItem('a_key'), '1');
+  assert.equal(D.storage.getItem('b_key'), null);
+  assert.equal(D.storage.writeFailing(), false);
+});
+
 console.log(`\ndata-check: ${n} passed`);

@@ -83,15 +83,25 @@ export function workbenchDropNote(isCn: boolean): string {
     : 'The unfinished workout on the Workout tab (and any unsaved edits) will be cleared too.';
 }
 
-/** 撤销恢复 / 导入 / 重置的确认文案（首选项那一行和崩溃兜底页共用）；newer＝之后新记的训练数，会一起丢 */
-export function undoImportWarning(newer: number, isCn: boolean): string {
+/**
+ * 撤销恢复 / 导入 / 重置的确认文案（首选项那一行和崩溃兜底页共用）。退回的是整份数据，不只训练；
+ * newer＝之后新记、改过的训练数；live＝进行中那场：'kept' 保留 / 'unknown' 读不出、可能一起丢 / 'none' 没有
+ */
+export function undoImportWarning(newer: number, live: 'kept' | 'unknown' | 'none', isCn: boolean): string {
   return (
-    (isCn ? '回到恢复 / 导入 / 重置之前的样子，只能撤销一次。' : 'Go back to how things were before the restore / import / reset. Works only once.') +
+    (isCn
+      ? '回到恢复 / 导入 / 重置之前的样子，只能撤销一次。之后记的训练、体重、身体指标、计划和设置都会一起退回。'
+      : 'Go back to how things were before the restore / import / reset. Works only once. Workouts, body weight, body metrics, plans and settings recorded since then go back too.') +
     (newer > 0
       ? isCn
         ? `\n\n之后新记的 ${newer} 场训练也会一起丢掉。`
         : `\n\nThe ${newer} workout${newer > 1 ? 's' : ''} logged since then will be lost too.`
-      : '')
+      : '') +
+    (live === 'kept'
+      ? isCn ? '\n\n进行中的这场会保留。' : '\n\nThe workout in progress is kept.'
+      : live === 'unknown'
+        ? isCn ? '\n\n读不出进行中的训练，它可能一起丢掉。' : "\n\nThe workout in progress can't be read and may be lost."
+        : '')
   );
 }
 
