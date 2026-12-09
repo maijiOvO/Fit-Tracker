@@ -9,12 +9,12 @@ import { GoalsTab } from './GoalsTab';
 import ScheduleView from './ScheduleView';
 import AltCombosView from './AltCombosView';
 import { storage } from '../../services/appStorage';
+import { PLAN_SUBVIEW_KEY } from '../utils/scheduleFocus';
 import type { PlanEntry } from '../utils/planBench';
 
 const SUB_VIEWS = ['schedule', 'combos', 'goals'] as const;
 type PlanSubView = (typeof SUB_VIEWS)[number];
 
-const STORAGE_KEY = 'fitlog_plan_subview';
 
 interface PlanTabProps {
   lang: Language;
@@ -36,13 +36,13 @@ const PlanTab: React.FC<PlanTabProps> = ({
 }) => {
   const isCn = lang === Language.CN;
   const [subView, setSubView] = useState<PlanSubView>(() => {
-    const v = storage.getItem(STORAGE_KEY);
+    const v = storage.getItem(PLAN_SUBVIEW_KEY);
     // 'templates'：原来的「模板」子页，并进了动作组合
     return v === 'templates' ? 'combos' : (SUB_VIEWS.find(s => s === v) ?? 'schedule');
   });
 
   useEffect(() => {
-    storage.setItem(STORAGE_KEY, subView);
+    storage.setItem(PLAN_SUBVIEW_KEY, subView);
   }, [subView]);
 
   const tabs: { id: PlanSubView; icon: LucideIcon; label: string }[] = [

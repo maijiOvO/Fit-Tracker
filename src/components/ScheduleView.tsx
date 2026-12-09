@@ -7,7 +7,9 @@ import { Language, ScheduledWorkout } from '../../types';
 import { translations } from '../../translations';
 import { useScheduleContext } from '../contexts';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
+import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { planBodyParts } from '../utils/planBench';
+import { keepScheduleView, monthOfKey, readScheduleView } from '../utils/scheduleFocus';
 import PlanRowList from './PlanRowList';
 import { haptic, H } from '../utils/haptics';
 import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
@@ -32,12 +34,6 @@ interface ScheduleViewProps {
   /** 把这份计划存为模板（计划页「模板」子页） */
   onSaveAsTemplate: (plan: ScheduledWorkout) => void;
 }
-
-/** 日期键所在那个月的 1 号（本地零点） */
-const monthOfKey = (key: string): Date => {
-  const [y, m] = key.split('-').map(Number);
-  return new Date(y, m - 1, 1);
-};
 
 function buildMonthGrid(viewMonth: Date): { date: Date; inMonth: boolean }[] {
   const first = new Date(viewMonth.getFullYear(), viewMonth.getMonth(), 1);
@@ -80,20 +76,19 @@ function statusBadge(status: ScheduledWorkout['status'], lang: Language) {
   return { label: translations.schedulePlanned[lang], cls: 'bg-accent-soft text-accent' };
 }
 
-/** 所看的月和选中的那天：切到「训练目标」或别的页再回来，日程是重挂的，不记就回到今天 */
-let keptView: { today: string; viewMonth: Date; selectedDate: string } | null = null;
-
 const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartScheduledSession, onEditPlan, onSaveAsTemplate }) => {
   const { schedules, schedulesByDate, updateSchedule, deleteSchedule } = useScheduleContext();
   const { getTagName, resolveName } = useExercisePrefs();
+  const { confirmDelete } = useUiOverlay();
 
   const todayKey = useToday();
   // 接着上次看的那天（同一天之内；隔了天就从今天起）
-  const resume = keptView?.today === todayKey ? keptView : null;
+  const kept = readScheduleView();
+  const resume = kept?.today === todayKey ? kept : null;
   const [viewMonth, setViewMonth] = useState<Date>(() => resume?.viewMonth ?? monthOfKey(todayKey));
   const [selectedDate, setSelectedDate] = useState<string>(resume?.selectedDate ?? todayKey);
   useEffect(() => {
-    keptView = { today: todayKey, viewMonth, selectedDate };
+    keepScheduleView({ today: todayKey, viewMonth, selectedDate });
   }, [todayKey, viewMonth, selectedDate]);
   // 跨过零点（审查 C78）：选中日、所看的月还停在旧的今天就跟到新的今天；用户翻到别处的不动
   const prevToday = useRef(todayKey);
@@ -245,8 +240,15 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartSchedule
   const markSkipped = async (s: ScheduledWorkout) => {
     await updateSchedule({ ...s, status: 'skipped', updatedAt: new Date().toISOString() });
   };
-  // 删计划不确认：顶栏的全局撤销就是保险（留确认框的只有 design-ink-and-paper §12.5 通则 3 的例外名单）
+  // 规则 1：删已存盘的计划先确认（写计划名或日期）
   const onDelete = async (s: ScheduledWorkout) => {
+    haptic(H.tap);
+    const cn = lang === Language.CN;
+    const ok = await confirmDelete({
+      name: s.title?.trim() || s.date,
+      impact: cn ? '只删这份计划，练过的记录不受影响。' : 'Only the plan is removed. Your logged workouts stay.',
+    });
+    if (!ok) return;
     await deleteSchedule(s.id);
   };
 

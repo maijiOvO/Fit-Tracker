@@ -4,6 +4,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Exercise, Language, ScheduledExercise, ScheduledWorkout, SetLog, WorkoutSession } from '../../types';
+import { focusScheduleDay } from '../utils/scheduleFocus';
 import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planCardSets, planDateIso, startableRows, planDraftKeyOf, planIsTemplate, planRev, planSaveOf, planScheduleIdOf, type PlanEntry, planSlot, planVariantOf } from '../utils/planBench';
 import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
 import { altCombosFromItems, comboItems, comboNameClash, frameItems, unsavedCombos } from '../utils/altCombos';
@@ -1201,9 +1202,12 @@ export function useWorkoutMutations({
       // 动作组合存的那一份里不分组：整份带进训练时才成一个框（comboRows）
       const rows = tpl ? looseRows(linked) : linked;
       const sid = planScheduleIdOf(draftKey);
-      const existing = sid ? planById(sid) : undefined;
+      const found = sid ? planById(sid) : undefined;
       const now = new Date().toISOString();
       const date = tpl ? '' : localYmd(new Date(currentWorkout.date));
+      const how = planSaveOf(found, date, tpl);
+      // 另排一份时不接原来那份的身份：新 id、新创建时间，原来那份不动
+      const existing = how.fork ? undefined : found;
       // 组合改成了别的组合的名字（规则 18）：留在页面上改
       const title = currentWorkout.title?.trim() ?? '';
       if (tpl && comboNameClash(
@@ -1223,7 +1227,8 @@ export function useWorkoutMutations({
         bodyParts: planBodyParts(rows),
         exercises: rows,
         notes: currentWorkout.notes?.trim() || undefined,
-        ...planSaveOf(existing, date, tpl),
+        status: how.status,
+        linkedWorkoutId: how.linkedWorkoutId,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };
@@ -1235,6 +1240,8 @@ export function useWorkoutMutations({
         return;
       }
       writePlanDraft(draftKey, null);
+      // 存完落到那一天：改了日期的计划别让人回到原来那天找不到（模板没有日期，回动作组合页）
+      if (!tpl) focusScheduleDay(date);
       exitEditing();
     },
     [currentWorkout, exitEditing, findExerciseDef, isCn, planById, planCards, resolveName, scheduleCtx, toast, variantIdOf],

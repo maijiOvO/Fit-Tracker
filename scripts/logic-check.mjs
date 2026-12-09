@@ -4852,6 +4852,17 @@ t('模板的草稿键：认得出是模板；新建模板、从模板排到某�
   assert.equal(L.PB.planIsTemplate(key({ ...tpl, status: 'planned' })), false);
 });
 
+// 防：已完成的计划改了日期，原样保留 completed 和 linkedWorkoutId —— 新日子上显示「已完成」却没练过，原日子上那场练过的记录失去计划
+t('保存计划的去向：已完成改日期＝另排一份（计划中、无关联训练）；跳过改日期回计划中；同一天照旧', () => {
+  const done = { date: '2026-12-01', status: 'completed', linkedWorkoutId: 'w1' };
+  assert.deepEqual(L.PB.planSaveOf(done, '2026-12-05', false), { fork: true, status: 'planned', linkedWorkoutId: undefined });
+  assert.deepEqual(L.PB.planSaveOf(done, '2026-12-01', false), { fork: false, status: 'completed', linkedWorkoutId: 'w1' }, '同一天改别的：仍是那份');
+  assert.deepEqual(L.PB.planSaveOf({ ...done, status: 'skipped', linkedWorkoutId: undefined }, '2026-12-05', false), { fork: false, status: 'planned', linkedWorkoutId: undefined });
+  assert.deepEqual(L.PB.planSaveOf({ ...done, status: 'planned', linkedWorkoutId: undefined }, '2026-12-05', false), { fork: false, status: 'planned', linkedWorkoutId: undefined });
+  assert.deepEqual(L.PB.planSaveOf(undefined, '2026-12-05', false), { fork: false, status: 'planned', linkedWorkoutId: undefined }, '新建');
+  assert.deepEqual(L.PB.planSaveOf(done, '', true), { fork: false, status: 'template', linkedWorkoutId: undefined });
+});
+
 // 防：把练过的一场存成模板时带上了那天的数 —— 模板钉死在旧数上，之后每次开练都不跟最新记录
 t('存为模板：练过的一场只存排了哪些动作，不带逐组目标；模板没有日期和计划关联', () => {
   const cards = [

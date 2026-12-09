@@ -197,16 +197,19 @@ export function newTemplate(src: { title?: string; notes?: string; gym?: string 
 }
 
 /**
- * 保存计划时「写成哪一行、状态和关联训练怎么带」。target 是要写回的那一份（没有＝新建一份）。
- * 模板固定 'template'、不带关联；跳过的计划改了日期＝改天再练，回到「计划中」；其余照旧。
+ * 保存计划时「写回原来那一份还是另排一份、状态和关联训练怎么带」。
+ * 模板固定 'template'、不带关联；跳过的计划改了日期＝改天再练，回到「计划中」；已完成的改了日期＝另排一份（fork），其余照旧。
  */
 export function planSaveOf(
   existing: Pick<ScheduledWorkout, 'date' | 'status' | 'linkedWorkoutId'> | undefined,
   date: string,
   tpl: boolean,
-): { status: ScheduledWorkout['status']; linkedWorkoutId: string | undefined } {
-  const status = tpl ? 'template' : existing?.status === 'skipped' && date !== existing.date ? 'planned' : (existing?.status ?? 'planned');
-  return { status, linkedWorkoutId: tpl ? undefined : existing?.linkedWorkoutId };
+): { fork: boolean; status: ScheduledWorkout['status']; linkedWorkoutId: string | undefined } {
+  if (tpl) return { fork: false, status: 'template', linkedWorkoutId: undefined };
+  const moved = !!existing && date !== existing.date;
+  // 已完成的改了日期：原来那份连同完成记号留在原日子，改后的是另排的一份（新的、计划中、没有关联训练）
+  if (existing?.status === 'completed' && moved) return { fork: true, status: 'planned', linkedWorkoutId: undefined };
+  return { fork: false, status: existing?.status === 'skipped' && moved ? 'planned' : (existing?.status ?? 'planned'), linkedWorkoutId: existing?.linkedWorkoutId };
 }
 
 /** 计划的本地日期 'YYYY-MM-DD' → 工作台上那一场的 date（当地正午，哪个时区读回来都是同一天） */
