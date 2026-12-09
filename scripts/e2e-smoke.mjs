@@ -1179,7 +1179,7 @@ const SEEDED = {
   },
 
   // 选动作 / 动作库：
-  //  从动作库删除＝隐藏：不弹确认、不出撤销条，定义留在 customExercises、覆盖层打 hidden；顶栏全局撤销摘掉，自建列表顺序不变
+  //  从动作库删除＝隐藏：先确认（取消不删）、不出撤销条，定义留在 customExercises、覆盖层打 hidden；顶栏全局撤销摘掉，自建列表顺序不变
   //  remove-last-exercise-not-persisted：新训练删光动作 → 这场从库里删掉（写墓碑）；删了再加回来照常落盘
   //  弹层里本次加过的再点一下＝取消；「完成」关弹层；卡头「底稿」点开看上次的几组
   //  hidden-builtin-name-locked：用删掉的动作名新建＝把它恢复出来（不建第二个同名的）
@@ -1193,7 +1193,8 @@ const SEEDED = {
       await longPress(page, row);
       await menu.waitFor({ state: 'visible', timeout: 3_000 });
       await menu.getByRole('button', { name: /从动作库删除|Delete from library/ }).click();
-      await until(async () => (await hidden()) || (await page.locator('[role="dialog"]').isVisible().catch(() => false)), 'the delete to land or ask');
+      const dlg = page.locator('[data-testid="app-confirm"] [role="dialog"]');
+      await until(async () => (await hidden()) || (await dlg.isVisible().catch(() => false)), 'the delete to land or ask');
     };
 
     const before = await customIds();
@@ -1203,7 +1204,15 @@ const SEEDED = {
     const row = sheet.locator('[data-testid="picker-sheet-exercise"]', { hasText: 'E2E自建甲' }).first();
     await row.waitFor({ state: 'visible', timeout: 3_000 });
     await deleteFromLibrary(row);
-    if (await page.locator('[role="dialog"]').isVisible().catch(() => false)) throw new Error('library delete asked for confirmation');
+    // 规则 1：删已存盘的东西先确认。取消＝原样、动作面板还开着
+    if (await hidden()) throw new Error('library delete did not ask first');
+    const ask = page.locator('[data-testid="app-confirm"]');
+    await ask.getByRole('button', { name: /^(取消|Cancel)$/ }).click();
+    await ask.locator('[role="dialog"]').waitFor({ state: 'hidden', timeout: 3_000 });
+    if (await hidden()) throw new Error('cancelled library delete still hid it');
+    await menu.getByRole('button', { name: /从动作库删除|Delete from library/ }).click();
+    await acceptAppConfirm(page);
+    await until(hidden, 'the confirmed delete to land');
     if ((await customIds()) !== before) throw new Error('delete removed the custom definition');
     if (!(await hidden())) throw new Error('delete did not mark it hidden');
     if (await row.isVisible().catch(() => false)) throw new Error('hidden exercise still listed');
@@ -1290,6 +1299,8 @@ const SEEDED = {
     await search.fill('E2E自建甲');
     await row.waitFor({ state: 'visible', timeout: 3_000 });
     await deleteFromLibrary(row);
+    await acceptAppConfirm(page);
+    await until(hidden, 'the second delete to land');
     await dismissToasts();
     await search.fill('');
     await search.fill('E2E自建甲');

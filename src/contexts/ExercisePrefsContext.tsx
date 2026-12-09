@@ -1187,7 +1187,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   );
 
   /**
-   * 从动作库删除：不弹确认，点错了用顶栏的全局撤销（原来是撤销条）。
+   * 从动作库删除（入口先确认）。
    * 原先自建动作会从 customExercises 里移走，撤销窗口一过就再也找不回来；现在统一只打 hidden，
    * 在整理的「已删除」里点一下就恢复。
    */
@@ -1723,7 +1723,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   );
 
   /**
-   * 删做法：历史记录带着删时的名字（墓碑），照样能显示、照样单独算 PR；点错了用顶栏的全局撤销。
+   * 删做法（入口先确认）：历史记录带着删时的名字（墓碑），照样能显示、照样单独算 PR。
    * 并入生成的做法先把并进来的旧动作拆回、再删（同一次写入，撤销是一步）：不然那些旧记录没有 variantName，
    * 会整批落进目标的「标准」（审查 C29）。
    */

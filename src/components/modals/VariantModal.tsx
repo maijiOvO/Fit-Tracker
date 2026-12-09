@@ -3,7 +3,7 @@
  *
  * 从训练卡的眉批（当前做法）或 ⋯ 菜单「做法」进来。
  *   - 点一行＝这张卡换成这个做法（全是底稿时，底稿换成这个做法上次的那几组）
- *   - 做法可改名 / 删除（删除不确认，点错了用全局撤销；历史记录带着删时的名字，照样能显示；
+ *   - 做法可改名 / 删除（删除先确认，写明怎么恢复；历史记录带着删时的名字，照样能显示；
  *     删的是并入生成的做法，先把并进来的旧动作拆回成独立动作；工作台上正用着它的卡当场回到标准）
  *   - 新做法：换配件的（龙门架上换直杆、短曲杆），点配件库里的那件，器材跟动作走（2026-12-08 配件单独一栏）；
  *     换器材的（哑铃版、史密斯版）点器材库里的那件。两种都不另起名字，名字跟配件 / 器材走；库里没有就把打的名字建成配件 / 器材。
@@ -24,6 +24,7 @@ import { regionList, regionsPatch, variantAttrs } from '../../utils/exerciseAttr
 import { mergeOverride } from '../../utils/exerciseOverride';
 import { Modal } from '../Modal';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
+import { useUiOverlay } from '../../contexts/UiOverlayContext';
 
 interface VariantModalProps {
   open: boolean;
@@ -103,6 +104,7 @@ export const VariantModal: React.FC<VariantModalProps> = ({
   const inherited = merged ? attrsOf(merged) : { equipment: '', resistance: 'none' as const };
 
   const isCn = lang === Language.CN;
+  const { confirmDelete } = useUiOverlay();
   const variants = variantsOf(exerciseName);
   const pick = (id: string | undefined, name?: string) => {
     onSelect(id, name);
@@ -257,7 +259,15 @@ export const VariantModal: React.FC<VariantModalProps> = ({
           <>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
+                const back = mergedSourcesOf(exerciseName, id).map(s => (isCn ? `「${s.name}」` : `"${s.name}"`)).join(isCn ? '' : ', ');
+                const ok = await confirmDelete({
+                  name,
+                  impact:
+                    (isCn ? '以前的记录还在。要找回来：在这里新建一个同名的做法。' : 'Your history stays. To bring it back, add a variant with the same name here.') +
+                    (back ? (isCn ? `\n并进它的${back}会拆回成独立动作。` : `\n${back} will be split back into separate exercises.`) : ''),
+                });
+                if (!ok) return;
                 onVariantRemoved?.(exerciseName, id);
                 removeVariant(exerciseName, id);
               }}

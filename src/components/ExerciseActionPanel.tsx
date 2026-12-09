@@ -7,7 +7,7 @@
  *   - 用途：训练 / 热身可以都开，至少留一个（蝴蝶机夹胸＝内侧的训练动作，也在胸部热身里）
  *   - 训练：属性表（类型 · 部位 · 细分 · 器材 · 阻力），即点即存；细分多选、选两个以上多一行「主练」（RegionChooser）
  *   - 热身：热身部位多选＝出现在哪几个部位的热身里；只当热身时属性表只剩器材 / 阻力
- *   - 做法 / 备注 / 动作设置：打开现有的同一批弹窗；并入另一个动作就地展开；从动作库删除：先执行 + 撤销
+ *   - 做法 / 备注 / 动作设置：打开现有的同一批弹窗；并入另一个动作就地展开；从动作库删除：先确认，写明去哪恢复
  *
  * 长按满 500ms 时面板就弹出来了，手指还按着：松手补发的那次 click 不带新的 pointerdown，
  * 会落到面板里正好在指下的按钮上（无头触摸模拟里必现：直接点中「删除」）。
@@ -76,7 +76,7 @@ export const ExerciseActionPanel: React.FC<Props> = ({
     regionsOf,
     setAttachment,
   } = useExercisePrefs();
-  const { toast } = useUiOverlay();
+  const { toast, confirmDelete } = useUiOverlay();
   const { workouts, currentWorkout } = useWorkoutContext();
   const isCn = lang === Language.CN;
   const name = resolveName(ex.name[lang]);
@@ -192,7 +192,15 @@ export const ExerciseActionPanel: React.FC<Props> = ({
           {/* 删除挨着名字（§6.6），不排在一长串操作的最底下；删了只是隐藏，「整理 → 已删除」里点一下恢复 */}
           <button
             type="button"
-            onClick={then(() => onDelete(ex.id))}
+            onClick={async () => {
+              const ok = await confirmDelete({
+                name,
+                impact: isCn
+                  ? '以前的记录还在。要找回来：添加动作 →「整理」→「全部」最下面的「已删除」里点它。'
+                  : 'Your history stays. To bring it back: Add exercise → Arrange → All, then tap it under "Deleted".',
+              });
+              if (ok) then(() => onDelete(ex.id))();
+            }}
             aria-label={isCn ? '从动作库删除' : 'Delete from library'}
             className="w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-control bg-card border border-divider text-secondary"
             data-testid="action-panel-delete"
