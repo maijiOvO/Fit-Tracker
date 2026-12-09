@@ -19,6 +19,7 @@ import React, {
 import { ExerciseDefinition, ExerciseVariant, Language } from '../../types';
 import { translations } from '../../translations';
 import { BODY_PARTS, BODY_REGIONS, DEFAULT_EXERCISES } from '../constants/exercises';
+import { signedLoadIn } from '../utils/load';
 import { mergeOverride, mergedName, mergedVariants } from '../utils/exerciseOverride';
 import {
   BUILTIN_EQUIPMENT,
@@ -1838,13 +1839,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const merged = mergeOverride(def, exerciseOverrides[def.id]);
       const vid = typeof ex === 'string' ? undefined : variantIdOf(ex);
       const v = variantEntryIn(vid, merged.variants, merged.deletedVariants);
-      // 做法自己设了器材 / 阻力：只看它的阻力
-      if (variantAttrs(v)) return attrsOf(merged, vid).resistance === 'bodyweight';
-      // 跟动作走：旧的「负荷记法」开关拨过的照旧（读时兼容，不写迁移；在动作设置里改器材 / 阻力时清掉）
-      if (typeof merged.signedLoad === 'boolean') return merged.signedLoad;
-      // 默认：内置的自重类（自重 / 辅助 / 负重），或阻力类型是自重的（含「器械 + 自重」：罗马椅、辅助器械）
-      const bt = merged.exerciseConfig?.bodyweightType;
-      return (!!bt && bt !== 'none') || attrsOf(merged).resistance === 'bodyweight';
+      return signedLoadIn(merged, variantAttrs(v), attrsOf(merged, vid).resistance);
     },
     [attrsOf, exerciseOverrides, findExerciseDef, variantIdOf, withVariantNames],
   );

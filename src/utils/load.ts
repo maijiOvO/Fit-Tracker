@@ -7,7 +7,8 @@
  * 存储不动：weight 仍是非负的 kg，号记在组上的 bodyweightMode（'assisted' / 'weighted' / 'normal'）。
  * 旧数据只在动作实例上有 instanceConfig.bodyweightMode（整场一个号），组上没写时按它算 —— 不用迁移。
  */
-import type { Exercise, SetLog, SubSetLog } from '../../types';
+import type { Exercise, ExerciseDefinition, SetLog, SubSetLog } from '../../types';
+import type { Resistance } from './exerciseAttrs';
 import { getLoadMode } from './exerciseConfig';
 
 type AnySet = Pick<SetLog, 'weight' | 'bodyweightMode'>;
@@ -32,6 +33,20 @@ export function fromSignedKg(v: number): Pick<SetLog, 'weight' | 'bodyweightMode
   if (v < 0) return { weight: -v, bodyweightMode: 'assisted' };
   if (v > 0) return { weight: v, bodyweightMode: 'weighted' };
   return { weight: 0, bodyweightMode: 'normal' };
+}
+
+/**
+ * 按动作库里的定义，这个动作（这个做法）带不带正负。def＝叠过覆盖层的定义；own＝做法自己设的器材 / 阻力（utils/exerciseAttrs.variantAttrs）；
+ * resistance＝实际生效的阻力。
+ */
+export function signedLoadIn(def: ExerciseDefinition, own: unknown, resistance: Resistance): boolean {
+  // 做法自己设了器材 / 阻力：只看它的阻力
+  if (own) return resistance === 'bodyweight';
+  // 跟动作走：旧的「负荷记法」开关拨过的照旧（读时兼容，不写迁移；在动作设置里改器材 / 阻力时清掉）
+  if (typeof def.signedLoad === 'boolean') return def.signedLoad;
+  // 默认：内置的自重类（自重 / 辅助 / 负重），或阻力类型是自重的（含「器械 + 自重」：罗马椅、辅助器械）
+  const bt = def.exerciseConfig?.bodyweightType;
+  return (!!bt && bt !== 'none') || resistance === 'bodyweight';
 }
 
 /** 动作在这场是不是按带正负记：动作设置开了，或者这张卡沿用了旧的负重 / 辅助标记 */
