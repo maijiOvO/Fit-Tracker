@@ -383,6 +383,11 @@ export function keyedPatch<F extends 'gymKinds' | 'gymNotes' | 'gymTares' | 'gym
   return { [field]: next } as Pick<AppPrefs, F>;
 }
 
+/** 动作设置「自定义」表单新添一项时写定义的补丁 */
+export function addMetricDefPatch(key: string, def: MetricDef): Pick<AppPrefs, 'metricDefs'> {
+  return keyedPatch('metricDefs', key, def);
+}
+
 /**
  * 新建动作时就选好在这个馆用哪一台（2026-11-10）：还没存的那台（弹窗里现给的另一种单位）顺手存进列表。
  * machineKey：馆|动作|做法。返回给 changeAppPrefs 的补丁。

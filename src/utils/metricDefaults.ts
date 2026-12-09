@@ -78,6 +78,9 @@ export function customKeyInUse(
   );
 }
 
+/** 「自定义」表单里打的名字指哪个记录项 */
+export const typedMetricKey = (typed: string): string => `custom_${typed}`;
+
 /** 这个动作（所有做法）的组上记过数的自定义记录项，按首次出现排序：关掉以后还要能在选项里点回来 */
 export function customKeysIn(workouts: WorkoutSession[], resolveName: (n: string) => string, name: string): string[] {
   const target = resolveName(name);

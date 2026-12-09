@@ -21,9 +21,9 @@ import { STANDARD_METRICS } from '../../constants/exercises';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useWorkoutContext } from '../../contexts/WorkoutContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
-import { keyedPatch, METRIC_UNIT_MAX, type MetricDir } from '../../../services/appPrefs';
+import { keyedPatch, METRIC_UNIT_MAX, type MetricDir, addMetricDefPatch } from '../../../services/appPrefs';
 import { mergeOverride } from '../../utils/exerciseOverride';
-import { customKeyInUse, customKeysIn, recordedNames } from '../../utils/metricDefaults';
+import { customKeyInUse, customKeysIn, recordedNames, typedMetricKey } from '../../utils/metricDefaults';
 import { regionList, variantAttrs } from '../../utils/exerciseAttrs';
 import { ExerciseAttrFields, type AttrValue } from '../ExerciseAttrFields';
 import { hasRegionSection } from '../RegionChooser';
@@ -369,9 +369,10 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
                 e.preventDefault();
                 const n = customForm.name.trim();
                 if (!n || !customForm.dir) return;
-                const key = customForm.key ?? `custom_${n}`;
+                const key = customForm.key ?? typedMetricKey(n);
                 const u = customForm.unit.trim();
-                changeAppPrefs(keyedPatch('metricDefs', key, { dir: customForm.dir, ...(u ? { unit: u } : {}) }));
+                const def = { dir: customForm.dir, ...(u ? { unit: u } : {}) };
+                changeAppPrefs(customForm.key ? keyedPatch('metricDefs', key, def) : addMetricDefPatch(key, def));
                 if (!customForm.key && !activeMetrics.includes(key)) toggleMetric(name, key);
                 setCustomForm(null);
               }}
