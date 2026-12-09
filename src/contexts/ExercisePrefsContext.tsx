@@ -48,6 +48,8 @@ import {
   mergedSourcesIn,
   orphanMergesIn,
   planAddVariant,
+  planGearVariant,
+  variantNameStatus,
   planMerge,
   planFoldVariant,
   planFoldVariantInto,
@@ -1356,10 +1358,17 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 
   const variantClash = useCallback(
     (exerciseName: string, name: string, exceptId?: string) => {
-      const n = name.trim();
       // 默认做法的名字（起过的、和没起时的「默认」）也算占用
-      const std = lang === Language.CN ? '默认' : 'Default';
-      return n === std || n === standardNameOf(exerciseName) || variantsOf(exerciseName).some(v => v.id !== exceptId && v.name === n);
+      return (
+        variantNameStatus({
+          name,
+          variants: variantsOf(exerciseName),
+          deleted: [],
+          standardName: standardNameOf(exerciseName),
+          exceptId,
+          lang,
+        }).kind === 'taken'
+      );
     },
     [lang, standardNameOf, variantsOf],
   );
@@ -1461,17 +1470,15 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         toast(lang === Language.CN ? `已经有「${name}」这个做法了` : `"${name}" already exists`, 'error');
         return null;
       }
-      const same = attachment
-        ? (v: ExerciseVariant) => !v.name && v.attachment === attachment
-        : (v: ExerciseVariant) => !v.name && (v.equipment ?? '').toLowerCase() === equipment.toLowerCase();
-      // 按同一件器材 / 配件建过又删了：接回旧 id（同 addVariant 接墓碑，底稿 / 馆设置 / 稳定键都接回旧记录）
-      const back = deletedVariantsOf(def).filter(same).pop();
-      const fresh: ExerciseVariant = attachment
-        ? { id: `v_${Date.now()}`, name: '', attachment }
-        : { id: `v_${Date.now()}`, name: '', ...attrsPatch(equipment, resistance) };
-      const v = back ?? fresh;
-      writeVariants(exerciseName, [...rawVariantsOf(exerciseName), v]);
-      return v.id;
+      const plan = planGearVariant({
+        list: rawVariantsOf(exerciseName),
+        tombstones: deletedVariantsOf(def),
+        gear: attachment ? { attachment } : { equipment, resistance },
+        name,
+        newId: `v_${Date.now()}`,
+      });
+      writeVariants(exerciseName, plan.list);
+      return plan.id;
     },
     [deletedVariantsOf, findExerciseDef, lang, rawVariantsOf, toast, variantClash, writeVariants],
   );

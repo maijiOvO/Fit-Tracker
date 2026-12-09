@@ -7,7 +7,7 @@
  */
 import type { ExerciseDefinition, ExerciseVariant } from '../../types';
 import { mergeOverride } from './exerciseOverride';
-import { attrsPatch, regionList, regionsPatch } from './exerciseAttrs';
+import { attrsPatch, regionList, regionsPatch, type Resistance } from './exerciseAttrs';
 import { ownValue } from './nameIndex';
 
 export interface LibState {
@@ -320,4 +320,43 @@ export function orphanMergesIn(builtins: ExerciseDefinition[], st: LibState): st
       return !vid || !ids.has(vid);
     })
     .map(d => d.id);
+}
+
+export type VariantNameStatus = { kind: 'ok' } | { kind: 'taken' } | { kind: 'deleted'; id: string } | { kind: 'label'; label: string };
+
+/** 一个动作里这个做法名能不能用。variants / deleted 是补好名字的做法表和墓碑 */
+export function variantNameStatus(o: {
+  name: string;
+  variants: ExerciseVariant[];
+  deleted: ExerciseVariant[];
+  standardName?: string;
+  exceptId?: string;
+  lang: 'cn' | 'en';
+}): VariantNameStatus {
+  const n = o.name.trim();
+  const std = o.lang === 'cn' ? '默认' : 'Default';
+  if (n === std || n === o.standardName || o.variants.some(v => v.id !== o.exceptId && v.name === n)) return { kind: 'taken' };
+  const gone = o.deleted.filter(v => v.name === n).pop();
+  return gone ? { kind: 'deleted', id: gone.id } : { kind: 'ok' };
+}
+
+/** 按器材（或配件）建一条无名做法：同一件建过又删了就接回旧 id */
+export function planGearVariant(o: {
+  list: ExerciseVariant[];
+  tombstones: ExerciseVariant[];
+  gear: { attachment: string } | { equipment: string; resistance?: Resistance };
+  name: string;
+  newId: string;
+}): { list: ExerciseVariant[]; id: string } {
+  const { gear } = o;
+  const same =
+    'attachment' in gear
+      ? (v: ExerciseVariant) => !v.name && v.attachment === gear.attachment
+      : (v: ExerciseVariant) => !v.name && (v.equipment ?? '').toLowerCase() === gear.equipment.toLowerCase();
+  const fresh: ExerciseVariant =
+    'attachment' in gear
+      ? { id: o.newId, name: '', attachment: gear.attachment }
+      : { id: o.newId, name: '', ...attrsPatch(gear.equipment, gear.resistance) };
+  const v = o.tombstones.filter(same).pop() ?? fresh;
+  return { list: [...o.list, v], id: v.id };
 }
