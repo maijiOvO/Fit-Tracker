@@ -2091,6 +2091,37 @@ await t('fitlog CSV 旧版导出（固定 19 列、距离十几位小数、有�
   assert.throws(() => D.parseImportCsv('日期,开始时间,别的\r\n1,2,3\r\n'), e => e.code === 'unknown-format');
 });
 
+// 防 L-11（规则 15）：重叠只按同来源认，先后从 Strong、Hevy 导入同一批训练会整批重复
+await t('跨来源重叠：先导 Strong 的 3 场再导 Hevy 的同 3 场（同一分钟开始、名字写法不同）→ 0 场新增、sameMinute 3；差 3 分钟的那场照常导入（已知边界）；覆盖会换掉本机那场', async () => {
+  const strong = D.parseImportCsv(strongOf([1, 2, 3].map(d => srow(`2024-03-0${d} 18:00:00`, `Push ${d}`, 'Squat (Barbell)', 1, 100, 5))));
+  await S.addImportedRecords(mat(strong), 'skip');
+  const local = async () => ({ workouts: await S.db.getAll('workouts'), tombstonedIds: [] });
+  const hevy = (min3 = '00') =>
+    mat(D.parseImportCsv(hevyRows([1, 2, 3].map(d => hrow(`推 ${d}`, `0${d} Mar 2024, 18:${d === 3 ? min3 : '00'}`, 'Squat (Barbell)', 0, 'normal', 100, 5)))));
+  const same = D.planImportWrite(hevy().workouts, await local(), 'hevy', 'skip');
+  assert.deepEqual([same.sameMinute, same.inLocal, same.tombstoned, same.write.length], [3, 0, 0, 0]);
+  const off = D.planImportWrite(hevy('03').workouts, await local(), 'hevy', 'skip');
+  assert.deepEqual([off.sameMinute, off.write.length], [2, 1], '差 3 分钟算另一场，照常导入');
+  const rep = D.planImportWrite(hevy().workouts, await local(), 'hevy', 'replace');
+  assert.deepEqual([rep.write.length, rep.replaceIds.length], [3, 3], '选覆盖：写文件里的、本机那 3 场摘掉，不出现两份');
+  await S.addImportedRecords(hevy(), 'replace');
+  assert.equal((await S.db.getAll('workouts')).length, 3);
+  // 本机手记的训练（不是导入的）同一分钟开始也算；本机的 startTime 优先，没有就看 date
+  const hand = { ...W('hand', 1), date: new Date(2024, 2, 1, 18, 0, 30).toISOString() };
+  const p = D.planImportWrite(hevy().workouts.slice(0, 1), { workouts: [hand], tombstonedIds: [] }, 'hevy', 'skip');
+  assert.deepEqual([p.sameMinute, p.write.length], [1, 0]);
+  // 本机自己导过的（同 id）归「还在本机」，不重复算成同一分钟
+  const again = D.planImportWrite(hevy().workouts, { workouts: hevy().workouts, tombstonedIds: [] }, 'hevy', 'skip');
+  assert.deepEqual([again.inLocal, again.sameMinute], [3, 0]);
+});
+
+await t('fitlog 自己的 CSV 导回本机：本机原来就有这场手记的训练（同一分钟开始）→ 不新增', () => {
+  const w0 = rtWorkout();
+  const r = D.materialize(D.parseImportCsv(D.buildWorkoutsCsv([w0], rtHelpers(true, false)).text), { ...importOpts(D.parseImportCsv(D.buildWorkoutsCsv([w0], rtHelpers(true, false)).text)), includeWarmups: true });
+  const plan = D.planImportWrite(r.workouts, { workouts: [w0], tombstonedIds: [] }, 'fitlog', 'skip');
+  assert.deepEqual([plan.sameMinute, plan.write.length], [1, 0]);
+});
+
 // 防 L-09：CSV 里的自建记录项导进来没有定义（没名字没单位），或把本机已有的单位盖掉
 await t('fitlog CSV 导入写库：自建记录项的定义（名字加单位）进 appPrefs，本机已有的定义不被盖掉，记录和记录项种子都在', async () => {
   const csv = D.buildWorkoutsCsv([rtWorkout()], rtHelpers(true, false)).text;

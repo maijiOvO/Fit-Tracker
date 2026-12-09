@@ -124,8 +124,8 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
   );
   const tombstonedIds = useMemo(() => (plan ? (readTombstones().workouts ?? []) : []), [plan]);
   const local = { workouts, tombstonedIds };
-  const { inLocal, tombstoned } = res ? planImportWrite(res.workouts, local, res.source, 'skip') : { inLocal: 0, tombstoned: 0 };
-  const overlap = inLocal + tombstoned;
+  const { inLocal, sameMinute, tombstoned } = res ? planImportWrite(res.workouts, local, res.source, 'skip') : { inLocal: 0, sameMinute: 0, tombstoned: 0 };
+  const overlap = inLocal + sameMinute + tombstoned;
   const write = res ? planImportWrite(res.workouts, local, res.source, mode).write : [];
   const first = res?.workouts[0];
   const last = res?.workouts[res.workouts.length - 1];
@@ -158,7 +158,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
     !plan || !res || write.length
       ? null
       : res.workouts.length
-        ? t(`这 ${overlap} 场都导入过了`, overlap === 1 ? 'This workout was imported before' : `All ${overlap} workouts were imported before`)
+        ? t(`这 ${overlap} 场都已经在 fitlog 里（或以前删过）`, overlap === 1 ? 'This workout is already in fitlog (or was deleted)' : `All ${overlap} workouts are already in fitlog (or were deleted)`)
         : !withWarmups && plan.warmupSets
           ? t('文件里只有热身组：勾选「热身组也导入」再导', 'Only warm-up sets in this file: tick "Also import warm-up sets" first')
           : t('文件里的组都超出重量上限：勾选「也导入超上限的组」再导', 'Every set is over the weight cap: tick "Also import sets over the cap" first');
@@ -286,18 +286,22 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
           )}
           {overlap > 0 && (
             <div className="space-y-2" data-testid="import-overlap">
-              <p className="text-primary font-medium">
-                {inLocal > 0 && t(`其中 ${inLocal} 场还在 fitlog 里`, `${inLocal} of these are still in fitlog`)}
-                {inLocal > 0 && tombstoned > 0 && t('，', '; ')}
-                {tombstoned > 0 && t(`${tombstoned} 场以前删过或并掉`, `${tombstoned} ${plural(tombstoned, 'was', 'were')} deleted or merged before`)}
+              <p className="text-primary font-medium" data-testid="import-overlap-counts">
+                {[
+                  inLocal > 0 && t(`其中 ${inLocal} 场还在 fitlog 里`, `${inLocal} of these ${plural(inLocal, 'is', 'are')} still in fitlog`),
+                  sameMinute > 0 && t(`${sameMinute} 场和 fitlog 里已有的训练同一分钟开始`, `${sameMinute} start${sameMinute === 1 ? 's' : ''} in the same minute as a workout already in fitlog`),
+                  tombstoned > 0 && t(`${tombstoned} 场以前删过或并掉`, `${tombstoned} ${plural(tombstoned, 'was', 'were')} deleted or merged before`),
+                ]
+                  .filter(Boolean)
+                  .join(t('，', '; '))}
               </p>
               <label className="flex items-center gap-2">
                 <input type="radio" name="import-overlap" checked={mode === 'skip'} onChange={() => setMode('skip')} />
-                {inLocal > 0 ? t('保留 fitlog 里的，删过的不导回', 'Keep the ones in fitlog; deleted ones stay out') : t('不导回', 'Leave them out')}
+                {inLocal + sameMinute > 0 ? t('保留 fitlog 里的，这些不再导入', 'Keep the ones in fitlog; skip these') : t('不导回', 'Leave them out')}
               </label>
               <label className="flex items-center gap-2">
                 <input type="radio" name="import-overlap" checked={mode === 'replace'} onChange={() => setMode('replace')} />
-                {inLocal > 0 ? t(`用文件覆盖这 ${overlap} 场`, `Replace these ${overlap} with the file`) : t(`导回这 ${tombstoned} 场`, `Bring ${tombstoned === 1 ? 'it' : 'them'} back`)}
+                {inLocal + sameMinute > 0 ? t(`用文件覆盖这 ${overlap} 场`, `Replace these ${overlap} with the file`) : t(`导回这 ${tombstoned} 场`, `Bring ${tombstoned === 1 ? 'it' : 'them'} back`)}
               </label>
             </div>
           )}

@@ -1344,35 +1344,52 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
   };
 }
 
+/** 一场开始在哪一分钟（startTime 优先，没有看 date）；时间读不出返回 null */
+const startMinute = (w: WorkoutSession): number | null => {
+  const ms = Date.parse(w.startTime || w.date);
+  return Number.isNaN(ms) ? null : Math.floor(ms / 60000);
+};
+
 /**
- * 导入的训练和本机比重叠（审查 csv#3）。分两种，确认页分开数：
+ * 导入的训练和本机比重叠（审查 csv#3）。分三种，确认页分开数，按这个顺序认：
  * - inLocal 还在本机：本机有同 id 的，或有 imp_来源_ 开头、startTime 完全相同的（认旧版的 32 位哈希 id，也认来源里改过标题的）；
+ * - sameMinute 同一分钟开始：本机有别的场（不论来源，手记的也算）和它开始在同一分钟（规则 15：先后从 Strong、Hevy 导入同一批训练不翻倍）；
  * - tombstoned 以前删过或并掉：不在本机、id 在墓碑里（用户删过的导入训练）。
- * 'skip'（确认页默认）：两种都不写，App 里改过的那场不被文件盖掉、删过的不被捞回来；
- * 'replace'：写文件里的版本，replaceIds 是要一并删掉的旧 id（不同 id、同一场），不出现两份。
+ * 'skip'（确认页默认）：三种都不写，App 里改过的那场不被文件盖掉、删过的不被捞回来；
+ * 'replace'：写文件里的版本，replaceIds 是要一并删掉的本机那几场（不同 id、同一场），不出现两份。
  */
 export function planImportWrite(
   incoming: WorkoutSession[],
   local: { workouts: WorkoutSession[]; tombstonedIds: string[] },
   source: ImportSource,
   mode: 'skip' | 'replace',
-): { write: WorkoutSession[]; replaceIds: string[]; inLocal: number; tombstoned: number } {
+): { write: WorkoutSession[]; replaceIds: string[]; inLocal: number; sameMinute: number; tombstoned: number } {
   const dead = new Set(local.tombstonedIds);
   const prefix = `imp_${source}_`;
+  // 本机每场开始的分钟（startTime 优先，没有看 date）→ 那一分钟开始的场
+  const byMinute = new Map<number, WorkoutSession[]>();
+  for (const x of local.workouts) {
+    const k = startMinute(x);
+    if (k !== null) byMinute.set(k, [...(byMinute.get(k) ?? []), x]);
+  }
   const write: WorkoutSession[] = [];
   const replaceIds = new Set<string>();
   let inLocal = 0;
+  let sameMinute = 0;
   let tombstoned = 0;
   for (const w of incoming) {
-    const same = local.workouts.filter(x => x.id === w.id || (!!w.startTime && x.id.startsWith(prefix) && x.startTime === w.startTime));
+    const exact = local.workouts.filter(x => x.id === w.id || (!!w.startTime && x.id.startsWith(prefix) && x.startTime === w.startTime));
+    const minute = exact.length ? [] : byMinute.get(startMinute(w) ?? NaN) ?? [];
+    const same = exact.length ? exact : minute;
     const seen = same.length > 0 || dead.has(w.id);
-    if (same.length > 0) inLocal++;
+    if (exact.length > 0) inLocal++;
+    else if (minute.length > 0) sameMinute++;
     else if (seen) tombstoned++;
     if (seen && mode === 'skip') continue;
     write.push(w);
     for (const x of same) if (x.id !== w.id) replaceIds.add(x.id);
   }
-  return { write, replaceIds: [...replaceIds], inLocal, tombstoned };
+  return { write, replaceIds: [...replaceIds], inLocal, sameMinute, tombstoned };
 }
 
 /**
