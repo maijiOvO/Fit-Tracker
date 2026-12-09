@@ -248,6 +248,7 @@ const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => 
               ) : (
                 <PlanRowList
                   rows={rows}
+                  gym={item.tpl?.gym}
                   lang={lang}
                   unit={unit}
                   onRemove={row =>

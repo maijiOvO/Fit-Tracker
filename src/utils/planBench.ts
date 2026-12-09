@@ -14,6 +14,7 @@ import { roundPrefill, type ExRounder } from '../hooks/useLoadRounder';
 import { unitText } from './format';
 import { formatMetric, metricLabel, metricUnit, toDisplay, trimNum } from './liftDisplay';
 import { planSummary, signedKg } from './load';
+import { plateSide } from './loadable';
 import { isValueKey, toGhostSets } from './setValues';
 import { loadWord, signedLoadText } from './setWrite';
 import { stripWorkbenchSet } from './workbench';
@@ -79,6 +80,20 @@ export function planRowSummary(row: ScheduledExercise, unit: 'kg' | 'lbs', lang:
     head = rest.length ? `${n > 1 ? times : ''}${rest.join(' · ')}` : times;
   }
   return { text: load ? `${head} · ${load}` : head, topKg: signed || !weights ? 0 : weights[1] };
+}
+
+/**
+ * 计划卡的配片，和开练同一口径（planCardSets → roundPrefill）：先把最重一组吸到这个馆这一台能挂的数，
+ * 再按它的杠重 / 器械自重 / 单边 / 片子配，图和文字画真实单位（ctx.unit）。只有杠铃、挂片器械画。
+ * startKg：计划的数挂不出来时，开练会填的数。比空杠还轻、一片都挂不上是 null。
+ */
+export function planPlates(kg: number, r: ExRounder | null): { perSide: number[]; oneSide: boolean; startKg: number | null } | null {
+  const kind = r?.info.kind;
+  if (!r || !(kg > 0) || (kind !== 'plates' && kind !== 'loaded')) return null;
+  const startKg = r.snapKg(kg);
+  const perSide = plateSide(r.toD(startKg), kind, r.ctx);
+  if (!perSide.length) return null;
+  return { perSide, oneSide: kind === 'loaded' && !!r.ctx.oneSide, startKg: r.loadableD(r.toD(kg)) ? null : startKg };
 }
 
 /** 进计划模式时新建的另两种开法：template＝建一份模板；from＝把这份模板排到某天（一份新计划，卡照模板铺） */

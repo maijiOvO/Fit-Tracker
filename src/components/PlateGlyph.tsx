@@ -27,7 +27,7 @@ import {
 } from '../utils/plates';
 import type { LoadKind } from '../hooks/useLoadKind';
 import type { ExRounder } from '../hooks/useLoadRounder';
-import { ADDON_EACH_MAX, ADDON_MAX, RIG_STEPS, baseOf, faceRigs, r2, sidePlates, splitStack, type Rig } from '../utils/loadable';
+import { ADDON_EACH_MAX, ADDON_MAX, RIG_STEPS, faceRigs, plateSide, r2, sidePlates, splitStack, type Rig } from '../utils/loadable';
 import { TARE_MAX } from '../../services/appPrefs';
 import { ScrubNumber, listStepFn } from './ScrubNumber';
 import { STACK_PITCH } from '../utils/scrubFeel';
@@ -919,8 +919,7 @@ export function LoadHero({
   const isBar = kind === 'plates' || kind === 'loaded';
   const oneSide = kind === 'loaded' && !!ctx.oneSide;
   // 杠铃的空杠 / 挂片器械填过的自重都算在总重里，片子是总重减去它
-  const base = baseOf(kind, ctx);
-  const perSide = isBar && vG > base + 1e-9 ? sidePlates((vG - base) / (oneSide ? 1 : 2), ctx.plates, gu) : [];
+  const perSide = isBar ? plateSide(vG, kind, ctx) : [];
   const belt = kind === 'signed' && vG > 0 ? sidePlates(vG, ctx.plates, gu) : [];
   const near = onGrid ? null : rounder.bracketD(value);
   // 配重片：这个重量是「插销哪一格 + 哪几块加片」

@@ -511,8 +511,15 @@ function snaps(kind: LoadKind): boolean {
 }
 
 /** 片子以外的底：杠铃是空杠，挂片式器械是填过的自重（没填＝0，只算片子），其余 0 */
-export function baseOf(kind: LoadKind, ctx: LoadCtx): number {
+function baseOf(kind: LoadKind, ctx: LoadCtx): number {
   return kind === 'plates' ? ctx.bar : kind === 'loaded' ? ctx.tare ?? 0 : 0;
+}
+
+/** 总重（ctx 单位）一侧从里到外挂哪几片（单边的挂片器械就是那一边）；不比空杠 / 自重重是 []。训练卡大图和计划卡共用 */
+export function plateSide(total: number, kind: LoadKind, ctx: LoadCtx): number[] {
+  const base = baseOf(kind, ctx);
+  const sides = kind === 'loaded' && ctx.oneSide ? 1 : 2;
+  return total > base + 1e-9 ? sidePlates((total - base) / sides, ctx.plates, ctx.unit) : [];
 }
 
 /** v 上下两个能挂的重量（当前单位、带符号） */

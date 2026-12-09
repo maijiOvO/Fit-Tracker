@@ -432,6 +432,7 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartSchedule
                 ) : (
                   <PlanRowList
                     rows={s.exercises}
+                    gym={s.gym}
                     lang={lang}
                     unit={unit}
                     onRemove={row => {

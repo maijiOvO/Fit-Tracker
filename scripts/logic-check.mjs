@@ -5559,4 +5559,22 @@ t('组合卡的「最近」：只算照着练过的那天；只存过、改过�
   assert.deepEqual([got.get('a'), got.get('b'), got.has('c')], [Date.parse(ago(3)), Date.parse(ago(5)), false]);
 });
 
+t('计划卡配片和开练同一口径：这一台的杠重 / 单边 / 器械自重，挂不整先吸到开练会填的数；只有杠铃、挂片器械画', () => {
+  // 防的错：G-01 女子杠、短杠按 20 kg 标准杠画；G-05 「最接近」向下取、开练却进一档；G-06 单边和器械自重不算
+  const rounder = (kind, ctx, unit = 'kg') =>
+    L.makeRounder({ kind, stack: 'machine', libKind: kind }, unit, { unit, plates: L.LB.defaultProfile(unit).plates, bar: 20, inc: 2.5, ...ctx }, false);
+  const side = (kg, r) => {
+    const p = L.PB.planPlates(kg, r);
+    return p && [p.perSide, p.startKg === null ? null : Math.round(p.startKg * 100) / 100];
+  };
+  assert.deepEqual(side(60, rounder('plates', { bar: 15 })), [[20, 2.5], null]);
+  assert.deepEqual(side(135 / K, rounder('plates', { bar: 25 }, 'lbs')), [[45, 10], null]);
+  assert.deepEqual(side(40, rounder('loaded', { oneSide: true })), [[20, 20], null]);
+  assert.deepEqual(side(75, rounder('loaded', { tare: 15 })), [[20, 10], null]);
+  assert.deepEqual(side(63, rounder('plates', {})), [[20, 2.5], 65]);
+  assert.equal(side(20, rounder('pair', {})), null);
+  assert.equal(side(20, rounder('plates', {})), null, '只有空杠');
+  assert.equal(side(60, null), null);
+});
+
 console.log(`\nlogic-check: ${n} passed`);
