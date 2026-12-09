@@ -715,6 +715,50 @@ await t('内容版缩水保险：候选记录数比新备份多一倍以上，�
   assert.deepEqual(statusOf().held, [autoName(earlier)]);
 });
 
+// 防 K-14：重置后，重置前的旧备份都被判成「含这台手机没有的记录」永久保留，首选项一直挂红字
+await t('重置之后：重置前写的旧备份不再因含本机没有的记录被留着、不计入已保留，按日历该删的删掉；分界之后写的照旧留（K-14）', async () => {
+  soloFolder();
+  const m = new Date();
+  m.setDate(1);
+  m.setMonth(m.getMonth() - 3);
+  const at = d => new Date(m.getFullYear(), m.getMonth(), d, 12, 0);
+  const old = [10, 11, 12].map(d => [autoName(at(d)), fileText(at(d), { workouts: ws(['o1', 'o2', 'o3']) })]);
+  putFiles(old);
+  await S.resetAccount();
+  S.markBackupBoundary();
+  await S.db.save('workouts', seedWorkout('n1', 0, 'n1', '硬拉', [[100, 3]]));
+  assert.equal((await S.backupNow('manual')).kind, 'ok');
+  assert.ok(folderFs()[old[0][0]], '当月最早那份按日历留');
+  for (const [name] of old.slice(1)) assert.ok(!folderFs()[name], `${name} 该被日历清掉`);
+  assert.equal(statusOf().held, undefined);
+});
+
+await t('重置之后记一场、再有一份分界之后写的含额外记录的备份：照旧留着、照旧计数（K-14 防修过头）', async () => {
+  soloFolder();
+  await S.resetAccount();
+  // 分界定在 3 分钟前：下面那份 2 分钟前写的在分界之后（分界本身由 markBackupBoundary 记，下一条用例看）
+  setStatus({ ...statusOf(), boundaryAt: new Date(Date.now() - 3 * 60000).toISOString() });
+  await S.db.save('workouts', seedWorkout('n1', 0, 'n1', '硬拉', [[100, 3]]));
+  const extra = new Date(Date.now() - 2 * 60000);
+  putFiles([[autoName(extra), fileText(extra, { workouts: ws(['x1', 'x2']) })]]);
+  assert.equal((await S.backupNow('manual')).kind, 'ok');
+  assert.ok(folderFs()[autoName(extra)]);
+  assert.deepEqual(statusOf().held, [autoName(extra)]);
+});
+
+await t('整份覆盖成功后也记分界时刻，并清掉已留着的旧备份名；换备份文件夹时分界作废（K-14）', async () => {
+  soloFolder();
+  setStatus({ held: ['a.json'] });
+  const parsed = S.parseBackupFile(fileText(new Date(), { workouts: ws(['a']) }));
+  await S.applyBackup(parsed);
+  await S.pinNewerBackups(parsed.exportedAt);
+  const s = statusOf();
+  assert.ok(Math.abs(Date.parse(s.boundaryAt) - Date.now()) < 5000);
+  assert.equal(s.held, undefined);
+  S.setBackupFolder({ ...FOLDER, dirUri: 'mock://primary:Download', dirDocId: 'primary:Download' });
+  assert.equal(statusOf().boundaryAt, undefined);
+});
+
 // 防：选文件夹 / 恢复后 / 手动绕过「空就不写」，0 场文件排到恢复列表最前面（C53）
 await t('没有任何用户数据：选文件夹、恢复后、手动都不写', async () => {
   soloFolder();
@@ -1909,7 +1953,7 @@ await t('CSV 导入重叠：默认保留 fitlog 里改过的、不翻倍、删�
   const A2 = [day(1, 'A1'), day(2, 'A2 renamed'), day(3, 'A3'), day(4, 'A4')];
   const plan = D.parseImportCsv(strongOf(A2));
   const local = { workouts: await S.db.getAll('workouts'), tombstonedIds: [] };
-  assert.equal(D.planImportWrite(mat(plan).workouts, local, 'strong', 'skip').overlap, 3);
+  assert.equal(D.planImportWrite(mat(plan).workouts, local, 'strong', 'skip').inLocal, 3);
   await write(A2, 'skip');
   let rows = await all();
   assert.equal(rows.length, 4);
@@ -1926,6 +1970,34 @@ await t('CSV 导入重叠：默认保留 fitlog 里改过的、不翻倍、删�
   S.writeTombstones({ workouts: [rows[3].id] });
   await write(A2, 'skip');
   assert.equal((await all()).length, 3);
+});
+
+// 防 L-02：单机版重置只清数据不清墓碑，重置后再导入同一份文件，删过、并过的场被墓碑挡着回不来
+await t('单机重置连墓碑一起清：导入 4 场、删 1、并 1 → 重置 → 再导同一份，4 场全回、墓碑为空；撤销重置墓碑跟着回来（L-02）', async () => {
+  const plan = D.parseImportCsv(strongOf([1, 2, 3, 4].map(d => srow(`2024-03-0${d} 18:00:00`, `T${d}`, 'Squat (Barbell)', 1, 100, 5))));
+  await S.addImportedRecords(mat(plan), 'skip');
+  const gone = (await S.db.getAll('workouts')).slice(0, 2).map(w => w.id);
+  for (const id of gone) await S.db.delete('workouts', id);
+  S.writeTombstones({ workouts: gone });
+  await S.resetAccount();
+  assert.deepEqual((await S.collectLocalSnapshot()).tombstones?.workouts ?? [], []);
+  await S.rollbackImport();
+  assert.deepEqual([...(await S.collectLocalSnapshot()).tombstones.workouts].sort(), [...gone].sort());
+  await S.resetAccount();
+  await S.addImportedRecords(mat(plan), 'skip');
+  assert.equal((await S.db.getAll('workouts')).length, 4);
+});
+
+// 防 L-12：「还在本机」和「在墓碑里」混算成「以前导入过」，库里没有的场也写「保留 fitlog 里的」
+await t('planImportWrite 拆两种计数：库里还在 3 场、删过 1 场 → inLocal 3、tombstoned 1；skip 都不写，replace 全写', () => {
+  const ws4 = mat(D.parseImportCsv(strongOf([1, 2, 3, 4].map(d => srow(`2024-03-0${d} 18:00:00`, `T${d}`, 'Squat (Barbell)', 1, 100, 5))))).workouts;
+  const local = { workouts: ws4.slice(0, 3), tombstonedIds: [ws4[3].id] };
+  const skip = D.planImportWrite(ws4, local, 'strong', 'skip');
+  assert.deepEqual([skip.inLocal, skip.tombstoned, skip.write.length], [3, 1, 0]);
+  const rep = D.planImportWrite(ws4, local, 'strong', 'replace');
+  assert.deepEqual([rep.inLocal, rep.tombstoned, rep.write.length], [3, 1, 4]);
+  // 既在库里又挂着墓碑（撤销删除救回来的）算还在的
+  assert.deepEqual(((r) => [r.inLocal, r.tombstoned])(D.planImportWrite(ws4.slice(0, 1), { workouts: ws4.slice(0, 1), tombstonedIds: [ws4[0].id] }, 'strong', 'skip')), [1, 0]);
 });
 
 // 防 C69：确认页和写入口径不一致 —— 只有热身组的动作也新建成空动作；一场都没有还照样整库改写

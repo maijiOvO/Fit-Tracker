@@ -121,7 +121,8 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
   );
   const tombstonedIds = useMemo(() => (plan ? (readTombstones().workouts ?? []) : []), [plan]);
   const local = { workouts, tombstonedIds };
-  const overlap = res ? planImportWrite(res.workouts, local, res.source, 'skip').overlap : 0;
+  const { inLocal, tombstoned } = res ? planImportWrite(res.workouts, local, res.source, 'skip') : { inLocal: 0, tombstoned: 0 };
+  const overlap = inLocal + tombstoned;
   const write = res ? planImportWrite(res.workouts, local, res.source, mode).write : [];
   const first = res?.workouts[0];
   const last = res?.workouts[res.workouts.length - 1];
@@ -282,14 +283,18 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
           )}
           {overlap > 0 && (
             <div className="space-y-2" data-testid="import-overlap">
-              <p className="text-primary font-medium">{t(`其中 ${overlap} 场以前导入过`, `${overlap} of these were imported before`)}</p>
+              <p className="text-primary font-medium">
+                {inLocal > 0 && t(`其中 ${inLocal} 场还在 fitlog 里`, `${inLocal} of these are still in fitlog`)}
+                {inLocal > 0 && tombstoned > 0 && t('，', '; ')}
+                {tombstoned > 0 && t(`${tombstoned} 场以前删过或并掉`, `${tombstoned} ${plural(tombstoned, 'was', 'were')} deleted or merged before`)}
+              </p>
               <label className="flex items-center gap-2">
                 <input type="radio" name="import-overlap" checked={mode === 'skip'} onChange={() => setMode('skip')} />
-                {t('保留 fitlog 里的', 'Keep the ones in fitlog')}
+                {inLocal > 0 ? t('保留 fitlog 里的，删过的不导回', 'Keep the ones in fitlog; deleted ones stay out') : t('不导回', 'Leave them out')}
               </label>
               <label className="flex items-center gap-2">
                 <input type="radio" name="import-overlap" checked={mode === 'replace'} onChange={() => setMode('replace')} />
-                {t(`用文件覆盖这 ${overlap} 场`, `Replace these ${overlap} with the file`)}
+                {inLocal > 0 ? t(`用文件覆盖这 ${overlap} 场`, `Replace these ${overlap} with the file`) : t(`导回这 ${tombstoned} 场`, `Bring ${tombstoned === 1 ? 'it' : 'them'} back`)}
               </label>
             </div>
           )}
@@ -303,7 +308,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
           <p className="text-xs text-tertiary">
             {overlap > 0 && mode === 'replace'
               ? t(
-                  `这 ${overlap} 场换成文件里的内容，其余记录不动。导入后可撤销。`,
+                  `这 ${overlap} 场换成文件里的内容，App 里对这些场做的修改会被换掉，其余记录不动。导入后可撤销。`,
                   `${overlap === 1 ? 'This workout' : `These ${overlap} workouts`} will be replaced with the file's version, including any edits made in fitlog; other records stay as they are and an undoable copy is saved first.`,
                 )
               : t(

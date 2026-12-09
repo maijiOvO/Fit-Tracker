@@ -66,6 +66,11 @@ export interface BackupStatus {
    * personal 版覆盖时给被换掉的 id 记墓碑，按内容判会把这些更新的备份当成「已交代过」删掉（上架审查 gap-1，见 pinNewerBackups）
    */
   pinned?: string[];
+  /**
+   * 重置、整份覆盖成功的时刻（只在本机，不进同步和备份文件）。在它之前写的备份是上一份数据的谱系，
+   * 即使含这台手机没有的记录也不再留着、不计入 held，按日历照常清理（K-14）；之后写的照旧按内容判。换文件夹时清空。
+   */
+  boundaryAt?: string;
 }
 
 // ============ 状态 ============
@@ -81,9 +86,10 @@ export function getBackupFolder(): FolderRef | null {
 export function setBackupFolder(f: FolderRef): void {
   // 别的文件夹里的同名文件不是同一份，之前的「留着」判定不能沿用
   const s = getBackupStatus();
-  if ((s.held || s.pinned) && getBackupFolder()?.dirUri !== f.dirUri) {
+  if ((s.held || s.pinned || s.boundaryAt) && getBackupFolder()?.dirUri !== f.dirUri) {
     delete s.held;
     delete s.pinned;
+    delete s.boundaryAt;
     storage.setItem(STATUS_KEY, JSON.stringify(s));
   }
   storage.setItem(FOLDER_KEY, JSON.stringify(f));
@@ -119,6 +125,16 @@ const mark = (key: string) => storage.setItem(key, String(Date.now()));
 
 export function markBackupPending(): void {
   mark(PENDING_KEY);
+}
+
+/**
+ * 重置 / 整份覆盖成功之后调：记分界时刻，已经留着、钉着的旧备份名放开（它们在分界之前，下次清理照日历判）。
+ * 覆盖时比恢复那份更新的要钉住的，pinNewerBackups 随后重算。
+ * 要在写完本机数据之后调：先记再失败会让旧备份白白失去保护。
+ */
+export function markBackupBoundary(): void {
+  const { held, pinned, ...rest } = getBackupStatus();
+  setBackupStatus({ ...rest, boundaryAt: new Date().toISOString() });
 }
 
 // ============ 命名 ============
@@ -412,7 +428,7 @@ async function doBackup(reason: BackupReason): Promise<BackupOutcome> {
     const present = new Set(files.map(f => f.name));
     held = held.filter(n => present.has(n));
     pinned = pinned.filter(n => present.has(n));
-    if (reason !== 'after-restore') ({ pruned, held } = await prune(files, written.uri, file.snapshot, held, pinned));
+    if (reason !== 'after-restore') ({ pruned, held } = await prune(files, written.uri, file.snapshot, held, pinned, status.boundaryAt));
     fileCount = files.filter(f => parseAutoBackupName(f)).length - pruned;
   } catch {
     // 清理失败不影响「这份备份写成了」
@@ -427,6 +443,7 @@ async function doBackup(reason: BackupReason): Promise<BackupOutcome> {
     fileCount,
     ...(held.length ? { held } : {}),
     ...(pinned.length ? { pinned } : {}),
+    ...(status.boundaryAt ? { boundaryAt: status.boundaryAt } : {}),
   });
   storage.removeItem(ANNOUNCED_KEY);
   return { kind: 'ok', name: written.name ?? name, workouts, pruned, held: held.length };
@@ -455,14 +472,16 @@ async function dropUnfinishedWrite(folder: FolderRef, lastOkName: string | undef
 const PRUNE_READS = 8;
 
 /**
- * 日历规则挑出的候选，读内容再决定删不删。留下（进 held）的：
+ * 日历规则挑出的候选，读内容再决定删不删。分界时刻（boundaryAt）之前写的不读，直接按日历删（名字里的时间到分钟，同一分钟的算分界之后）。
+ * 留下（进 held）的：
  *   - 读不出、解析不了、版本比本 App 新的；
  *   - 有新备份既没有、也没记墓碑的记录（重装后的旧谱系、恢复了较旧一份之后的新内容）；
  *   - 记录总数比新备份多一倍以上（误删一大片也能挡住）。
  * 原来按本机 storage 里的上次训练数判骤减：重装后归零、每次成功又被覆盖，只挡得住一次（上架审查 C11），所以改成看候选文件本身。
  */
-async function prune(files: FolderFile[], writtenUri: string, snap: FitlogRemoteSnapshot, held: string[], pinned: string[]): Promise<{ pruned: number; held: string[] }> {
+async function prune(files: FolderFile[], writtenUri: string, snap: FitlogRemoteSnapshot, held: string[], pinned: string[], boundaryAt: string | undefined): Promise<{ pruned: number; held: string[] }> {
   const skip = new Set([...held, ...pinned]);
+  const boundary = Date.parse(boundaryAt ?? '');
   const cands = selectBackupsToDelete(files).filter(f => f.uri !== writtenUri && !skip.has(f.name));
   const total = recordCount(snap);
   const out = [...held];
@@ -470,7 +489,8 @@ async function prune(files: FolderFile[], writtenUri: string, snap: FitlogRemote
   for (const f of cands.slice(0, PRUNE_READS)) {
     // 0 字节的里面什么都没有，不用读：按「读不出就留」会让它永远进 held
     let keep = false;
-    if (f.size !== 0) {
+    const beforeBoundary = (parseAutoBackupName(f)?.at.getTime() ?? Infinity) + 60_000 <= boundary;
+    if (f.size !== 0 && !beforeBoundary) {
       try {
         const old = parseBackupFile(await readText(f.uri)).snapshot;
         keep = uncoveredRecords(old, snap).length > 0 || recordCount(old) > 2 * total;
@@ -485,12 +505,13 @@ async function prune(files: FolderFile[], writtenUri: string, snap: FitlogRemote
 }
 
 /**
- * 整份覆盖成一份备份之后调（exportedAt 是那份文件里写的导出时刻）：备份文件夹里比它新的自动备份钉住，清理时跳过（status.pinned，整份替换）。
+ * 整份覆盖成一份备份之后调（exportedAt 是那份文件里写的导出时刻），同时记分界时刻（markBackupBoundary）：备份文件夹里比它新的自动备份钉住，清理时跳过（status.pinned，整份替换）。
  * personal 版覆盖时给被换掉的 id 记墓碑（asAuthoritative），恢复了较旧的一份后，当天更早那份新备份里的记录都「交代过」了，
  * 按内容判挡不住（上架审查 gap-1）。单机版不记这类墓碑，那几份本来就会进 held，钉上也一样。
  * 自动备份的名字就是它的 exportedAt（精确到分），同一分钟的也钉上：多留不多删。文件里没写时刻（很旧的格式）就全钉。列不出文件就不钉。
  */
 export async function pinNewerBackups(exportedAt: string | undefined): Promise<void> {
+  markBackupBoundary();
   const folder = getBackupFolder();
   if (!folder) return;
   let files: FolderFile[];

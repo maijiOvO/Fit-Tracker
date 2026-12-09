@@ -4,6 +4,7 @@
 import React, { useCallback, useState } from 'react';
 import { translations } from '../../translations';
 import { resetAccount } from '../../services/fitlogBackup';
+import { markBackupBoundary } from '../../services/fitlogAutoBackup';
 import { Language } from '../../types';
 import { overwriteFailedText, setFlash } from '../components/data/flash';
 import { blockBack } from './useBackClose';
@@ -45,6 +46,7 @@ export function useResetAccount({
       // 先存回滚槽再清空、以本机为准推上去（见 resetAccount）；工作台上那场跟着丢（discardWorkbenchWith）
       blockBack(true);
       const pushed = await discardWorkbenchWith(resetAccount).finally(() => blockBack(false));
+      markBackupBoundary();
 
       setShowResetAccountModal(false);
       setResetConfirmText('');

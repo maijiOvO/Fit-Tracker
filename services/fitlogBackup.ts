@@ -95,16 +95,19 @@ const STORES: [Store, keyof FitlogRemoteSnapshot][] = [
  *     而那两道在这里正好帮倒忙 —— 重置 / 误覆盖 / 撤销之后再合并，记下的墓碑挡住备份里的行，刷过的时间戳让旧内容赢。
  *     用 isOffline()（构建期常量）不用 !isRemoteConfigured()：后者在 dev / prod 换 key 时会翻。
  * 单设备用：不考虑另一台设备同时在改。
+ * dropTombstones（重置用）：断网构建里连写之前的墓碑一起清 —— 重置之后再导入同一份文件，删过、并过的场要回得来（L-02）。
+ * 有服务器的构建不看它：那里的墓碑是防远端推回的防线。
  */
-function asAuthoritative(next: FitlogRemoteSnapshot, before: FitlogRemoteSnapshot): FitlogRemoteSnapshot {
+function asAuthoritative(next: FitlogRemoteSnapshot, before: FitlogRemoteSnapshot, dropTombstones: boolean): FitlogRemoteSnapshot {
   const offline = isOffline();
+  const clear = offline && dropTombstones;
   const ids = (snap: FitlogRemoteSnapshot, k: keyof FitlogRemoteSnapshot) =>
     new Set(((snap[k] as { id: string }[] | undefined) ?? []).map(x => x.id));
   const tomb: FitlogTombstones = {};
   for (const [tk, sk] of STORES) {
     const keep = ids(next, sk);
     const dropped = offline ? [] : [...ids(before, sk)].filter(id => !keep.has(id));
-    const all = new Set([...(before.tombstones?.[tk] ?? []), ...(next.tombstones?.[tk] ?? []), ...dropped]);
+    const all = new Set([...(clear ? [] : [...(before.tombstones?.[tk] ?? []), ...(next.tombstones?.[tk] ?? [])]), ...dropped]);
     const list = [...all].filter(id => !keep.has(id));
     if (list.length) tomb[tk] = list;
   }
@@ -143,8 +146,9 @@ export async function overwriteLocal(
   next: FitlogRemoteSnapshot,
   before: FitlogRemoteSnapshot,
   slot: 'save' | 'consume',
+  dropTombstones = false,
 ): Promise<'pushed' | 'not-configured' | 'failed'> {
-  const snap = asAuthoritative(next, before);
+  const snap = asAuthoritative(next, before, dropTombstones);
   const prevSlot = await findRollbackRow();
   // 写入时刻不早于 asAuthoritative 刷的时间戳：之后改过的训练（updatedAt 更晚）撤销时才数得出来
   const at = new Date().toISOString();
@@ -667,7 +671,8 @@ function absorbVariants(win: ExerciseDefinition, lose: ExerciseDefinition): Exer
  * 重置账户：清空全部数据，只留语言和单位。和覆盖恢复一样，回滚槽和清空同一个事务（存不进去就不重置），
  * 「撤销上次恢复、导入或重置」7 天内能撤回（2026-11-14 用户定，为了数据安全）。
  * 走 overwriteLocal：有服务器的构建给删掉的每一条记墓碑、以本机为准推上去（原来清空墓碑，下次启动拉取会把服务器上的合并回来，审查 A24）；
- * 断网构建不记（见 asAuthoritative）—— 重置之后从备份合并，备份里的训练照样回来。
+ * 断网构建不记，写之前挂着的墓碑也一起清（见 asAuthoritative）—— 重置之后从备份合并、再导入同一份文件，删过、并过的训练照样回来。
+ * 撤销重置时回滚槽里的墓碑跟着回来。
  */
 export async function resetAccount(): Promise<'pushed' | 'not-configured' | 'failed'> {
   const before = await collectLocalSnapshot();
@@ -701,7 +706,7 @@ export async function resetAccount(): Promise<'pushed' | 'not-configured' | 'fai
       appPrefs: { ...(keepApp?.lang ? { lang: keepApp.lang } : {}), ...(keepApp?.unit ? { unit: keepApp.unit } : {}) },
     },
   };
-  return overwriteLocal(empty, before, 'save');
+  return overwriteLocal(empty, before, 'save', true);
 }
 
 /**
