@@ -888,7 +888,7 @@ export function LoadHero({
   kind: LoadKind;
   /** 选中那一组的重量（这张卡的单位，带符号） */
   value: number;
-  /** 这张卡的单位（rounder.display：器械有自己的单位就是它） */
+  /** 这张卡的单位（useCardUnit） */
   unit: PlateUnit;
   bar?: BarChoice;
   /** 改这个动作的杠（库里查不到的动作不传，杠名不可点） */

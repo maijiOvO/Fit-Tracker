@@ -48,7 +48,7 @@ export interface ExRounder {
   info: LoadInfo;
   /** 这个馆的片子单位（ctx 里的数都按它）；没标馆 / 没设过档案＝显示单位 */
   unit: PlateUnit;
-  /** 这张卡的显示单位（器械有自己的单位就是它，见 cardUnitOf）：…D 那几个函数的进出都按它，卡上的数也按它写 */
+  /** 卡面单位（rounderFor 里恒等于 unit，见 makeRounder）：…D 那几个函数的进出都按它 */
   display: PlateUnit;
   ctx: LoadCtx;
   signed: boolean;
@@ -191,7 +191,8 @@ export function tareIn(spec: IncSpec | undefined, unit: PlateUnit): number | und
 
 /**
  * 按画法 / 片子单位 / 这套片和一档造一个取整器（换一档时 withInc 也用它）。
- * u：馆的片子单位（ctx 按它）；du：显示单位。两者不同时，…D 进来先换成片子单位算，出去再换回显示单位。
+ * u：片子单位（ctx 按它）；du：卡面单位，两者不同时 …D 进来先换成片子单位算、出去再换回。
+ * 现在 rounderFor 造出来的两者恒相同（cardUnitOf），不同的那条路和 PlateGlyph.displayConv 的换算只有单元测试走得到。
  */
 export function makeRounder(info: LoadInfo, u: PlateUnit, ctx: LoadCtx, signed: boolean, du: PlateUnit = u): ExRounder {
   const toD = (kg: number) => r2(du === 'lbs' ? kg * K : kg);

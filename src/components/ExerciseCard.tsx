@@ -72,7 +72,7 @@ interface ExerciseCardProps {
   exercise: Exercise;
   exIdx: number;
   lang: Language;
-  /** 顶栏的显示单位；器械有自己的单位时整张卡按器械的（rounder.display，D1） */
+  /** 顶栏单位（只管读）；这张卡按什么单位写见 useCardUnit */
   unit: string;
   exerciseNotes: Record<string, string>;
   getActiveMetrics: (name: string) => string[];
