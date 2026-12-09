@@ -71,7 +71,7 @@ export const AddCustomExerciseModal: React.FC<AddCustomExerciseModalProps> = ({
 }) => {
   const isCn = lang === Language.CN;
   const { appPrefs, unit } = useUserSettingsContext();
-  const { customTags } = useExercisePrefs();
+  const { customTags, customMetricKeys } = useExercisePrefs();
   const equipment = newExerciseEquip.equipment;
   const kind = loadKindOf({ equipment, resistance: effectiveResistance(equipment, newExerciseEquip.resistance, customTags) }, false);
   const listKey = rigListKey(gym, { kind, equipment });
@@ -146,7 +146,7 @@ export const AddCustomExerciseModal: React.FC<AddCustomExerciseModalProps> = ({
       <div className="space-y-2" data-testid="new-exercise-metrics">
         <label className="text-micro font-semibold text-secondary px-1">{isCn ? '记录哪些数' : 'Track'}</label>
         <div className="flex flex-wrap gap-2">
-          {[...STANDARD_METRICS, ...Object.keys(appPrefs.metricDefs)].map(m => {
+          {[...STANDARD_METRICS, ...customMetricKeys].map(m => {
             const on = metrics.includes(m);
             return (
               <button key={m} type="button" aria-pressed={on} onClick={() => onToggleMetric(m)} className={`metric-chip ${on ? 'is-on' : ''}`}>

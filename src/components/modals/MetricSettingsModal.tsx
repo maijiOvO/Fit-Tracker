@@ -21,9 +21,9 @@ import { STANDARD_METRICS } from '../../constants/exercises';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useWorkoutContext } from '../../contexts/WorkoutContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
-import { keyedPatch, METRIC_UNIT_MAX, type MetricDir, addMetricDefPatch } from '../../../services/appPrefs';
+import { addMetricDefPatch, keyedPatch, METRIC_UNIT_MAX, removeMetricDefsPatch, type MetricDir } from '../../../services/appPrefs';
 import { mergeOverride } from '../../utils/exerciseOverride';
-import { customKeyInUse, customKeysIn, recordedNames, typedMetricKey } from '../../utils/metricDefaults';
+import { customKeyInUse, customKeysIn, metricUsers, recordedNames, typedMetricKey } from '../../utils/metricDefaults';
 import { regionList, variantAttrs } from '../../utils/exerciseAttrs';
 import { ExerciseAttrFields, type AttrValue } from '../ExerciseAttrFields';
 import { hasRegionSection } from '../RegionChooser';
@@ -64,6 +64,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
     getActiveMetrics,
     toggleMetric,
     exerciseMetricConfigs,
+    customMetricKeys,
     findExerciseDef,
     exerciseOverrides,
     variantsOf,
@@ -136,15 +137,16 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
   const turnOff = (m: string) => {
     toggleMetric(name, m);
     // 没人用了的自定义项：定义一起删，打错字建的不会永远留在首选项的列表里
-    if (m.startsWith('custom_') && !customInUse(m)) {
-      changeAppPrefs({
-        ...keyedPatch('metricDefs', m, ''),
-        ...(appPrefs.followMetrics.includes(m) ? { followMetrics: appPrefs.followMetrics.filter(x => x !== m) } : {}),
-      });
-    }
+    if (m.startsWith('custom_') && !customInUse(m)) changeAppPrefs(removeMetricDefsPatch([m]));
     // 关掉的不是最后一项（最后一项关不掉，toggleMetric 会留一项）：工作台上藏着的旧值跟着清
     if (activeMetrics.length > 1) onMetricsNarrowed(name, activeMetrics.filter(x => x !== m));
   };
+  /** 正在改的这一项几个动作在用（改单位 / 方向时写明） */
+  const editKeyNow = customForm?.key;
+  const editUsers = useMemo(
+    () => (editKeyNow ? metricUsers(editKeyNow, exerciseMetricConfigs, allWorkouts, resolveName).size : 0),
+    [editKeyNow, exerciseMetricConfigs, allWorkouts, resolveName],
+  );
   const dirLabel = (d: MetricDir) =>
     d === 'up' ? (isCn ? '越大越好' : 'Higher is better') : d === 'down' ? (isCn ? '越小越好' : 'Lower is better') : isCn ? '只记录不比' : 'Just log';
 
@@ -315,7 +317,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
             </button>
           </div>
           <div className="flex flex-wrap gap-2" data-testid="settings-metrics">
-            {Array.from(new Set([...STANDARD_METRICS, ...activeMetrics, ...historyCustoms])).map(m => {
+            {Array.from(new Set([...STANDARD_METRICS, ...activeMetrics, ...historyCustoms, ...customMetricKeys])).map(m => {
               const on = activeMetrics.includes(m);
               return (
                 <button
@@ -350,12 +352,14 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
                   <button
                     key={k}
                     type="button"
-                    className="min-h-[40px] flex items-center gap-2 text-small text-secondary text-left"
+                    // 名字独占一行：单位和方向排在同一行时，大字号英文下名字被挤没（M-17）
+                    className="min-h-[44px] py-1 flex flex-col justify-center text-left"
                     onClick={() => setCustomForm({ key: k, name: metricName(k), unit: d?.unit ?? '', dir: d?.dir ?? null })}
                   >
-                    <span className="truncate text-primary">{metricName(k)}</span>
-                    {d?.unit && <span className="text-tertiary flex-shrink-0">{d.unit}</span>}
-                    <span className={`ml-auto flex-shrink-0 ${d ? 'text-tertiary' : 'text-warning'}`}>{d ? dirLabel(d.dir) : isCn ? '未设方向' : 'No direction'}</span>
+                    <span className="w-full truncate text-small text-primary">{metricName(k)}</span>
+                    <span className={`w-full truncate text-micro ${d ? 'text-tertiary' : 'text-warning'}`}>
+                      {d ? [d.unit, dirLabel(d.dir)].filter(Boolean).join(' · ') : isCn ? '未设方向' : 'No direction'}
+                    </span>
                   </button>
                 );
               })}
@@ -372,7 +376,8 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
                 const key = customForm.key ?? typedMetricKey(n);
                 const u = customForm.unit.trim();
                 const def = { dir: customForm.dir, ...(u ? { unit: u } : {}) };
-                changeAppPrefs(customForm.key ? keyedPatch('metricDefs', key, def) : addMetricDefPatch(key, def));
+                const patch = customForm.key ? keyedPatch('metricDefs', key, def) : addMetricDefPatch(key, def);
+                if (Object.keys(patch).length) changeAppPrefs(patch);
                 if (!customForm.key && !activeMetrics.includes(key)) toggleMetric(name, key);
                 setCustomForm(null);
               }}
@@ -387,8 +392,9 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
                   aria-label={isCn ? '自定义记录项' : 'Custom metric'}
                   autoFocus={!customForm.key}
                 />
+                {/* 定宽用 flex-basis：.ui-input 的 width:100% 压过 w-[92px]，名字框会被挤成 0 宽、拼音逐字上屏倒着存（M-02） */}
                 <input
-                  className="ui-input w-[92px] flex-shrink-0"
+                  className="ui-input flex-[0_0_92px] min-w-0"
                   placeholder={isCn ? '单位，可不填' : 'Unit'}
                   maxLength={METRIC_UNIT_MAX}
                   value={customForm.unit}
@@ -396,6 +402,11 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
                   aria-label={isCn ? '单位' : 'Unit'}
                 />
               </div>
+              {editUsers > 1 && (
+                <p className="text-micro text-tertiary">
+                  {isCn ? `单位和方向是这一项的，记它的 ${editUsers} 个动作一起变` : `Unit and direction belong to the metric: ${editUsers} exercises use it`}
+                </p>
+              )}
               <div className="flex gap-2">
                 {(['up', 'down', 'none'] as const).map(d => (
                   <button

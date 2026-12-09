@@ -197,6 +197,21 @@ t('keyedPatch：在存储里的原表上改（保留墓碑）；原来没有的�
   assert.deepEqual(P.keyedPatch('gymNotes', 'A|y|', ''), { gymNotes: { 'A|x|': '', 'A|y|': '' } });
 });
 
+// 防（X1-01）：在另一个动作上「添加」同名记录项，把它全局的单位和方向改掉
+t('自定义表单新添一项：同名定义已经有了就不写（沿用原单位和方向），删掉过的能重建，内置项不写定义', () => {
+  P.writeAppPrefs({ metricDefs: { custom_RPE: { dir: 'down', unit: 'x' }, custom_旧: '' } }, 5);
+  assert.deepEqual(P.addMetricDefPatch('custom_RPE', { dir: 'up' }), {});
+  assert.deepEqual(P.addMetricDefPatch('custom_旧', { dir: 'up' }).metricDefs.custom_旧, { dir: 'up' });
+  assert.deepEqual(P.addMetricDefPatch('custom_新', { dir: 'none' }).metricDefs.custom_RPE, { dir: 'down', unit: 'x' });
+  assert.deepEqual(P.addMetricDefPatch('weight', { dir: 'up' }), {});
+});
+
+// 防（F-05）：定义清掉了但没写墓碑（另一台设备的旧定义合并回来），或「带动后面的组」里还挂着它
+t('清掉记录项定义：写墓碑、带动开关一起摘掉，别的原样', () => {
+  P.writeAppPrefs({ metricDefs: { custom_a: { dir: 'up' }, custom_b: { dir: 'up' } }, followMetrics: ['weight', 'custom_a'] }, 5);
+  assert.deepEqual(P.removeMetricDefsPatch(['custom_a']), { metricDefs: { custom_a: '', custom_b: { dir: 'up' } }, followMetrics: ['weight'] });
+});
+
 t('馆改名：档案挪到新名字、旧名留墓碑；这个馆每台器械的设置一起挪，别的馆不动', () => {
   const prof = { plateUnit: 'kg', plates: [20, 10, 5, 2.5], cable: { v: 5, u: 'kg' }, machine: { v: 5, u: 'kg' }, dumbbell: { v: 2.5, u: 'kg' } };
   const raw = {

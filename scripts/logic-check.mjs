@@ -3961,6 +3961,28 @@ t('自定义记录项：关掉后没人用了才删定义（别的动作开着�
   assert.equal(L.MD.customKeyInUse('custom_错字', [w], { 划船: ['custom_错字'] }, same, '跑步机'), true, '别的动作开着');
   assert.equal(L.MD.customKeyInUse('custom_坡度', [w], {}, same, '划船'), true, '历史里记过数');
 });
+// 防（X1-01）：打内置项的名字建出一个同名的自定义项，两颗一样的「重量」
+t('「自定义」里打的名字：撞内置记录项（中英文、不分大小写）就是那一项，否则是自定义项', () => {
+  assert.deepEqual(['重量', 'Reps', 'weight', '时长', 'RPE'].map(L.MD.typedMetricKey), ['weight', 'reps', 'weight', 'duration', 'custom_RPE']);
+});
+
+// 防（F-05）两头：恢复默认 / 删动作后没人用的定义删不掉、到处列着；或删过头——记过数、别的动作开着的定义没了，方向和单位丢了
+t('自定义记录项清理与列出：没动作开着、也没记过数的才清；只被已删除动作开着的不列但不清', () => {
+  const w = { id: 'w', userId: 'u', date: ago(1), title: '', exercises: [{ id: 'e1', name: '跑步机', category: 'CARDIO', sets: [{ id: 's1', weight: 0, reps: 0, custom_坡度: 3, custom_握历: 0 }] }] };
+  const keys = ['custom_握历', 'custom_坡度', 'custom_别的'];
+  const configs = { 深蹲: ['weight'], 划船: ['custom_别的'] };
+  assert.deepEqual(L.MD.unusedCustomMetrics(keys, configs, [w]), ['custom_握历']);
+  const listed = L.MD.listedCustomMetrics(['custom_a', 'custom_b', 'custom_c'], { 已删: ['custom_a', 'custom_b'], 在用: ['custom_b'] }, n => n === '已删');
+  assert.deepEqual(listed, ['custom_b', 'custom_c']);
+});
+
+// 防：改单位 / 方向时说错影响几个动作（旧名和现名各算一次、只在历史里记过的漏掉）
+t('这一项几个动作在用：开着的和记过数的合在一起，旧名并到现名', () => {
+  const w = { id: 'w', userId: 'u', date: ago(1), title: '', exercises: [{ id: 'e1', name: '划船', category: 'STRENGTH', sets: [{ id: 's1', weight: 0, reps: 0, custom_x: 5 }] }] };
+  const users = L.MD.metricUsers('custom_x', { Treadmill: ['custom_x'], 跑步机: ['custom_x'], 深蹲: ['weight'] }, [w], n => (n === 'Treadmill' ? '跑步机' : n));
+  assert.deepEqual([...users].sort(), ['划船', '跑步机']);
+});
+
 // 防 gap-5#3：平板支撑、瑜伽第一次加进来只能记重量 × 次数；也防有人把计时默认塞进回落值，把按重量 × 次数记过的历史重读掉
 t('记录项默认：计时 / 自由类第一次给时长，有氧跟首选项，农夫行走不给；回落值不变', () => {
   const byId = id => {

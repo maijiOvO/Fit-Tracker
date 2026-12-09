@@ -162,7 +162,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
   // 工作台上进行中的那场撤销时保留，不算进「会一起丢掉」的条数
   const { workouts, currentWorkout } = useWorkoutContext();
   const liveId = currentWorkout.id;
-  const { pinCardioMetrics, resolveName, exerciseMetricConfigs } = useExercisePrefs();
+  const { pinCardioMetrics, resolveName, customMetricKeys } = useExercisePrefs();
   useEffect(() => {
     if (!open) return;
     let alive = true;
@@ -231,7 +231,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
   ];
   /**
    * 改一组带动后面的组（2026-11-30 用户定）：每个记录项自己开关，规则见 workbench.applySetUpdate。
-   * 自建记录项取定义过的、哪个动作在记的、已经打开的三处的并集。
+   * 自建记录项取「记录哪些数」里列的那些，加上已经打开的（打开着就得能关）。
    */
   const followOpts = [
     { v: 'weight', label: t('重量', 'Weight'), sub: t('保持差值：这组 +5，后面的组都 +5', 'Keeps the gaps: +5 here, +5 on every later set') },
@@ -239,7 +239,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
     { v: 'duration', label: t('时长', 'Time') },
     { v: 'distance', label: t('距离', 'Distance') },
     { v: 'speed', label: t('速度', 'Speed') },
-    ...[...new Set([...Object.keys(appPrefs.metricDefs), ...Object.values(exerciseMetricConfigs).flat(), ...appPrefs.followMetrics])]
+    ...[...new Set([...customMetricKeys, ...appPrefs.followMetrics])]
       .filter(k => k.startsWith('custom_'))
       .map(k => ({ v: k, label: k.slice('custom_'.length) })),
   ];

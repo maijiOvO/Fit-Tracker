@@ -30,6 +30,9 @@ import { useScheduleContext } from '../contexts/ScheduleContext';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useAvatar } from '../contexts/AvatarContext';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
+import { appPrefsNow, removeMetricDefsPatch } from '../../services/appPrefs';
+import { unusedCustomMetrics } from '../utils/metricDefaults';
+import type { WorkoutSession } from '../../types';
 
 export type SyncStatus = 'idle' | 'syncing' | 'error';
 
@@ -142,6 +145,8 @@ export function useFitlogSync(): UseFitlogSyncResult {
           console.error('[fitlog] 续完馆改名失败:', e);
         }
         const remote = isRemoteConfigured();
+        // 拉取没成功时本机的历史可能不全，下面不清记录项定义（清了写墓碑，会同步出去）
+        let historyComplete = true;
         if (remote) {
           if (isLocalAuthoritative()) {
             // 上次恢复 / 导入 / 重置之后还没推上去：先推本机这一份，不拉（拉了会把服务器上的旧数据合并回来，审查 A23）
@@ -154,6 +159,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
             try {
               await pullAndMergeFitlogRemoteDetailed();
             } catch (e) {
+              historyComplete = false;
               console.warn('[fitlog] 启动时远端拉取失败，继续使用本地数据:', e);
             }
             // 上次有改动没推上去（推送失败、App 被杀）：补推。拉取失败的话推送前会再拉一次，不会盖掉服务器
@@ -170,6 +176,19 @@ export function useFitlogSync(): UseFitlogSyncResult {
         if (remote || wrote) {
           handleSnapshotApply(readPrefsFromLocalStorage());
           await loadLocalData();
+        }
+        // 没人用了的自建记录项定义清掉（旧版本的「恢复默认」留下的，F-05）。读库抛错就整步不做
+        if (historyComplete) {
+          try {
+            const drop = unusedCustomMetrics(
+              Object.keys(appPrefsNow().metricDefs),
+              readPrefsFromLocalStorage().exerciseMetricConfigs ?? {},
+              await db.getAll<WorkoutSession>('workouts'),
+            );
+            if (drop.length) settingsCtx.changeAppPrefs(removeMetricDefsPatch(drop));
+          } catch (e) {
+            console.error('[fitlog] 清理记录项定义失败:', e);
+          }
         }
       } catch (e) {
         console.error('[fitlog] 应用初始化失败:', e);

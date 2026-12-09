@@ -79,8 +79,8 @@ import {
   WeightInputModal,
 } from './src/components/modals';
 import type { NoteModalData } from './src/components/modals/NoteModal';
-import { appPrefsNow, gymDropPatch, gymSavePatch, keyedPatch, rigPickPatch } from './services/appPrefs';
-import { fallbackMetricsOf, initialMetricsOf } from './src/utils/metricDefaults';
+import { appPrefsNow, gymDropPatch, gymSavePatch, keyedPatch, removeMetricDefsPatch, rigPickPatch } from './services/appPrefs';
+import { fallbackMetricsOf, initialMetricsOf, unusedCustomMetrics } from './src/utils/metricDefaults';
 import { markGymRename, renameGymRows, unmarkGymRename } from './services/gymRename';
 import type { NewExerciseRig } from './src/components/modals/AddCustomExerciseModal';
 
@@ -784,8 +784,14 @@ const AppWithAuthShell: React.FC = () => {
       message: isCn ? `「${name}」的记录项恢复成默认那组？你勾选过的要重新一个个点回来。` : `Reset what "${name}" tracks to the default? Your picks would need to be made again one by one.`,
       confirmLabel: isCn ? '恢复默认' : 'Reset',
     });
-    if (ok) prefs.resetMetricsToDefault(name);
-  }, [confirm, isCn, prefs, showMetricModal]);
+    if (!ok) return;
+    prefs.resetMetricsToDefault(name);
+    // 没人用了的自建项定义跟着清（design-ink §6.6，F-05）：这个动作的开关按已经删掉算
+    const self = prefs.resolveName(name);
+    const rest = Object.fromEntries(Object.entries(prefs.exerciseMetricConfigs).filter(([n]) => prefs.resolveName(n) !== self));
+    const drop = unusedCustomMetrics(Object.keys(appPrefsNow().metricDefs), rest, [...workouts, currentWorkout]);
+    if (drop.length) settingsCtx.changeAppPrefs(removeMetricDefsPatch(drop));
+  }, [confirm, currentWorkout, isCn, prefs, settingsCtx, showMetricModal, workouts]);
 
   /**
    * 训练中关掉一个记录项：这个动作指针以下、没改过的那一格清掉（上架审查 gap-2#2）。不清的话旧值藏在组里照样入册、

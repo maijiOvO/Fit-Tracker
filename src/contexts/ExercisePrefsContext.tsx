@@ -33,7 +33,7 @@ import {
 import { migrateCableTags } from '../utils/cableTagMigration';
 import { migrateWarmRegions } from '../utils/warmRegionMigration';
 import { buildNameIndex, byDisplayName, ownValue, rawKeysIn } from '../utils/nameIndex';
-import { fallbackMetricsOf, initialMetricsOf } from '../utils/metricDefaults';
+import { fallbackMetricsOf, initialMetricsOf, listedCustomMetrics } from '../utils/metricDefaults';
 import {
   canonicalLiftIdIn,
   renameClashIn,
@@ -207,6 +207,7 @@ interface ExercisePrefsContextValue {
   /** ============ Actions ============ */
   toggleMetric: (exerciseName: string, metricKey: string) => void;
   resetMetricsToDefault: (exerciseName: string) => void;
+  customMetricKeys: string[];
   /** 这个动作还没配置过记录项才写入（有氧动作第一次加进训练时用首选项「有氧默认记录」） */
   seedMetricsIfUnset: (exerciseName: string, metrics: string[]) => void;
   /** 改首选项「有氧默认记录」之前调：names 里类型是有氧、又没配过记录项的，钉在此刻生效的那组上（审查 gap-5#7） */
@@ -385,7 +386,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   children,
 }) => {
   migrateLocalCableTagsOnce();
-  const { lang, changeAppPrefs } = useUserSettingsContext();
+  const { lang, appPrefs, changeAppPrefs } = useUserSettingsContext();
   const { toast } = useUiOverlay();
 
   const [customTags, setCustomTags] = useState<CustomTag[]>(() =>
@@ -753,6 +754,16 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     },
     [rawKeysFor, resolveName, defaultMetricsFor, initialMetricsFor],
   );
+
+  /** 「记录哪些数」和首选项里列的自建项：定义过的和哪个动作开着的（只被已删除动作开着的不列） */
+  const customMetricKeys = useMemo(() => {
+    const keys = [...new Set<string>([...Object.keys(appPrefs.metricDefs), ...(Object.values(exerciseMetricConfigs) as string[][]).flat()])].filter(k => k.startsWith('custom_'));
+    return listedCustomMetrics(keys, exerciseMetricConfigs, name => {
+      const def = findExerciseDef(name);
+      const m = def && mergeOverride(def, exerciseOverrides[def.id]);
+      return !!m?.hidden && !m.mergedInto;
+    });
+  }, [appPrefs.metricDefs, exerciseMetricConfigs, exerciseOverrides, findExerciseDef]);
 
   /**
    * 恢复默认：删掉这个动作的配置。计时 / 自由类再写回第一次的那组（不然落回重量 × 次数），记成自动写的；
@@ -1872,6 +1883,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       getActiveMetrics,
       toggleMetric,
       resetMetricsToDefault,
+      customMetricKeys,
       seedMetricsIfUnset,
       pinCardioMetrics,
       toggleStarExercise,
@@ -1951,6 +1963,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       getActiveMetrics,
       toggleMetric,
       resetMetricsToDefault,
+      customMetricKeys,
       seedMetricsIfUnset,
       pinCardioMetrics,
       toggleStarExercise,

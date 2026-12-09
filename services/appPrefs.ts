@@ -383,9 +383,24 @@ export function keyedPatch<F extends 'gymKinds' | 'gymNotes' | 'gymTares' | 'gym
   return { [field]: next } as Pick<AppPrefs, F>;
 }
 
-/** 动作设置「自定义」表单新添一项时写定义的补丁 */
+/**
+ * 动作设置「自定义」表单新添一项时写定义的补丁。内置项没有定义；同名定义已经有了就不写（X1-01）：
+ * 单位和方向是这一项在所有动作上共用的，改它只走点已有项进去的编辑表单（那里写明影响几个动作）。
+ */
 export function addMetricDefPatch(key: string, def: MetricDef): Pick<AppPrefs, 'metricDefs'> {
-  return keyedPatch('metricDefs', key, def);
+  return !key.startsWith('custom_') || readAppPrefs().appPrefs?.metricDefs?.[key] ? {} : keyedPatch('metricDefs', key, def);
+}
+
+/** 清掉几项自建记录项的定义（写墓碑，另一台设备的旧定义合并不回来），「带动后面的组」里的开关一起摘掉 */
+export function removeMetricDefsPatch(keys: string[]): Pick<AppPrefs, 'metricDefs' | 'followMetrics'> {
+  const stored = readAppPrefs().appPrefs;
+  const defs: Record<string, unknown> = { ...(stored?.metricDefs ?? {}) };
+  for (const k of keys) if (defs[k]) defs[k] = '';
+  const follow = stored?.followMetrics ?? [];
+  return {
+    metricDefs: defs as Record<string, MetricDef>,
+    ...(follow.some(k => keys.includes(k)) ? { followMetrics: follow.filter(k => !keys.includes(k)) } : {}),
+  };
 }
 
 /**
