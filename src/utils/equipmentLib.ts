@@ -7,11 +7,13 @@
  * 历史记录上的 variantName 是当时的快照，不改写。
  *
  * 器材管重量从哪来（取整、选台、馆档案只认它），配件只说明挂的是什么、可以不选（2026-12-08 用户定）。
+ * 所以一个按它们建的做法是什么，要看「生效的器材 + 生效的配件」两样：只有一样相同不算同一个。
  */
 import type { ExerciseDefinition, ExerciseVariant } from '../../types';
-import type { LibState } from './exerciseMerge';
+import { planFoldVariant, planFoldVariantInto, type LibState } from './exerciseMerge';
+import { mergeOverride } from './exerciseOverride';
 import type { Rig } from './loadable';
-import { attrsPatch } from './exerciseAttrs';
+import { attrsPatch, variantAttrs } from './exerciseAttrs';
 
 const same = (a: string | undefined, b: string) => !!a && a.toLowerCase() === b.toLowerCase();
 
@@ -38,57 +40,108 @@ function mapVariants(layer: Layer, f: (v: ExerciseVariant, list: ExerciseVariant
   return changed ? { ...layer, ...(variants ? { variants } : {}), ...(deletedVariants ? { deletedVariants } : {}) } : layer;
 }
 
+type Field = 'equipment' | 'attachment';
+type TagName = (id: string) => string;
+
+/** 做法在列表上叫什么（同 context 的 withVariantNames）：自己的名字，没有就配件名、再没有器材名 */
+const shownName = (v: ExerciseVariant, tagName: TagName) => v.name || tagName(v.attachment || v.equipment || '');
+
+/** 这个名字被占了就在后面加号 */
+function freeName(name: string, taken: Set<string>): string {
+  let out = name;
+  for (let n = 2; taken.has(out); n++) out = `${name} ${n}`;
+  return out;
+}
+
 /**
  * 把器材（field＝'equipment'）或配件（'attachment'）from 并入 to：动作和做法（含墓碑）上指着 from 的全改指 to，
  * 器材的旧版 APK 读的 tags 镜像一起改。动作 / 做法自己写的阻力不动。按 from 建的做法（无名）名字跟着变成 to 的。
- * 同一个动作里本来就有按 to 建的做法、或动作本身就是 to：按 from 建的那个和它是同一个东西，合成一个
- * （并进那个做法 / 并回默认，同 exerciseMerge.planFoldVariantInto / planFoldVariant），不留两个同名做法。
- * 墓碑里撞上的还是落下 from 的名字（墓碑只管显示）。moves：被并做法的馆设置键段，交给 copyMachineKeysIn。
+ * 改完之后器材和配件两样都和默认、或和另一个按 to 建的做法一样的，合成一个（并回默认 / 并进那个做法，
+ * exerciseMerge.planFoldVariant / planFoldVariantInto）；动作本身是 from 时，早就按 to 建的那个也并回默认，两个方向结果一样。
+ * 只有一样相同的各自保留；改指向后和别的做法撞名的落下 from 的名字。墓碑里撞上的同样落名（墓碑只管显示）。
+ * moves：被并做法的馆设置键段，交给 copyMachineKeysIn。
  */
 export function planMergeEquipment(
+  builtins: ExerciseDefinition[],
   st: LibState,
   from: string,
   to: string,
-  fromName: string,
-  field: 'equipment' | 'attachment',
+  field: Field,
+  tagName: TagName,
 ): { state: LibState; moves: [string, string][] } {
-  const moves: [string, string][] = [];
-  const point = <T extends Layer | ExerciseVariant>(x: T): T => (field === 'equipment' ? { ...x, equipment: to, tags: [to] } : { ...x, attachment: to });
-  const state = mapLayers(st, (layer, defId) => {
-    const gone: ExerciseVariant[] = [];
-    let folded: string[] = [];
-    let redirects: Record<string, string> = {};
-    const live = layer.variants;
-    let next = mapVariants(layer, (v, list) => {
-      if (!same(v[field], from)) return v;
-      if (v.name) return point(v);
-      const twin = list.find(x => x !== v && !x.name && same(x[field], to));
-      if (list === live && (twin || same(layer[field], to))) {
-        gone.push(v);
-        if (twin) redirects = { ...redirects, [v.id]: twin.id };
-        else folded = [...folded, v.id];
-        moves.push([`|${defId}|${v.id}`, `|${defId}|${twin?.id ?? ''}`]);
-        return v;
+  const equipOf = (v: ExerciseVariant, d: ExerciseDefinition) => variantAttrs(v)?.equipment || d.equipment || '';
+  const attachOf = (v: ExerciseVariant, d: ExerciseDefinition) => v.attachment ?? d.attachment ?? '';
+  /** 另一维的生效值：做法的、动作自己的 */
+  const other = (v: ExerciseVariant, d: ExerciseDefinition) => (field === 'equipment' ? attachOf(v, d) : equipOf(v, d)).toLowerCase();
+  const otherOfDefault = (d: ExerciseDefinition) => ((field === 'equipment' ? d.attachment : d.equipment) ?? '').toLowerCase();
+
+  // 按改之前的样子定下谁并进谁（into ''＝默认），再记下哪些做法的显示名会跟着变
+  const folds: { defId: string; variantId: string; into: string }[] = [];
+  const renamed: { defId: string; variantId: string }[] = [];
+  for (const raw of [...builtins, ...st.customs]) {
+    const d = mergeOverride(raw, st.overrides[raw.id]);
+    const wasFrom = same(d[field], from);
+    for (const v of d.variants ?? []) {
+      const isFrom = same(v[field], from);
+      if (v.name || !(isFrom || (wasFrom && same(v[field], to)))) continue;
+      if ((wasFrom || same(d[field], to)) && other(v, d) === otherOfDefault(d)) {
+        folds.push({ defId: raw.id, variantId: v.id, into: '' });
+        continue;
       }
-      const clash = same(layer[field], to) || !!twin;
-      return { ...point(v), ...(clash ? { name: fromName } : {}) };
-    });
-    if (gone.length) {
-      next = {
-        ...next,
-        variants: next.variants!.filter(v => !gone.includes(v)),
-        ...(folded.length ? { foldedVariants: [...(layer.foldedVariants ?? []), ...folded] } : {}),
-        ...(Object.keys(redirects).length ? { variantRedirects: { ...(layer.variantRedirects ?? {}), ...redirects } } : {}),
-      };
+      if (!isFrom) continue;
+      const twin = d.variants!.find(x => !x.name && same(x[field], to) && other(x, d) === other(v, d));
+      if (twin) folds.push({ defId: raw.id, variantId: v.id, into: twin.id });
+      else if (shownName(v, tagName) === tagName(from)) renamed.push({ defId: raw.id, variantId: v.id });
     }
+  }
+
+  const point = <T extends Layer | ExerciseVariant>(x: T): T => (field === 'equipment' ? { ...x, equipment: to, tags: [to] } : { ...x, attachment: to });
+  let state = mapLayers(st, layer => {
+    const next = mapVariants(layer, (v, list) => {
+      if (!same(v[field], from)) return v;
+      const buried = !v.name && list === layer.deletedVariants && (same(layer[field], to) || list.some(x => x !== v && !x.name && same(x[field], to)));
+      return { ...point(v), ...(buried ? { name: tagName(from) } : {}) };
+    });
     return same(next[field], from) ? point(next) : next;
   });
+
+  const moves: [string, string][] = [];
+  for (const { defId, variantId, into } of folds) {
+    const next = into ? planFoldVariantInto(builtins, state, defId, variantId, into) : planFoldVariant(builtins, state, defId, variantId, '');
+    if (!next) continue;
+    state = next;
+    moves.push([`|${defId}|${variantId}`, `|${defId}|${into}`]);
+  }
+
+  // 改指向后跟别的做法撞名（带配件的和带器材的同名、起过同样的名字）：落下原来的名字区分
+  for (const { defId, variantId } of renamed) {
+    const raw = builtins.find(d => d.id === defId) ?? state.customs.find(d => d.id === defId)!;
+    const list = mergeOverride(raw, state.overrides[defId]).variants ?? [];
+    const v = list.find(x => x.id === variantId)!;
+    const taken = new Set(list.filter(x => x !== v).map(x => shownName(x, tagName)));
+    if (!taken.has(shownName(v, tagName))) continue;
+    const name = freeName(tagName(from), taken);
+    state = mapLayers(state, (layer, id) => (id === defId ? mapVariants(layer, x => (x.id === variantId ? { ...x, name } : x)) : layer));
+  }
   return { state, moves };
 }
 
-/** 删器材 / 配件之前：按它建的做法（无名）把它当时的名字落下来，不然删完做法就没名字了 */
-export function planBakeEquipmentName(st: LibState, id: string, name: string, field: 'equipment' | 'attachment'): LibState {
-  return mapLayers(st, layer => mapVariants(layer, v => (!v.name && same(v[field], id) ? { ...v, name } : v)));
+/**
+ * 删器材 / 配件之前：名字取自它的做法（无名）把显示名落下来，不然删完就没名字了。带着还在的配件的做法名字取自配件，
+ * 删器材不影响它。落下的名字在这个动作里已经有了就加号。
+ */
+export function planBakeEquipmentName(st: LibState, id: string, field: Field, tagName: TagName): LibState {
+  const bakes = (v: ExerciseVariant) => !v.name && same(v[field], id) && !(field === 'equipment' && !!v.attachment && !!tagName(v.attachment));
+  return mapLayers(st, layer => {
+    const taken = new Set((layer.variants ?? []).filter(v => !bakes(v)).map(v => shownName(v, tagName)));
+    return mapVariants(layer, (v, list) => {
+      if (!bakes(v)) return v;
+      if (list !== layer.variants) return { ...v, name: tagName(id) };
+      const name = freeName(tagName(id), taken);
+      taken.add(name);
+      return { ...v, name };
+    });
+  });
 }
 
 /** 馆里按器材存的那几台（gymRigs 键「馆|器材」「馆|器材~画法」）跟着并过去；id 相同的不重复收 */

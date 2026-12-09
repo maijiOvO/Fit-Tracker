@@ -1343,7 +1343,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
             : live.filter(d => ((tag.category === 'attachment' ? d.attachment : d.equipment) || '').toLowerCase() === id.toLowerCase()).length;
       const name = getTagName(id);
       // 按这件器材 / 配件建的做法（无名）先把名字落下来，不然删完就没名字了
-      if (tag.category === 'equipment' || tag.category === 'attachment') commitLib(planBakeEquipmentName(libState, id, name, tag.category));
+      if (tag.category === 'equipment' || tag.category === 'attachment') commitLib(planBakeEquipmentName(libState, id, tag.category, getTagName));
 
       dropTag(id);
 
@@ -1457,7 +1457,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const kind = customTags.find(t => t.id === from)?.category;
       if ((kind !== 'equipment' && kind !== 'attachment') || from.toLowerCase() === to.toLowerCase()) return;
       const [fromName, toName] = [getTagName(from), getTagName(to)];
-      const { state, moves } = planMergeEquipment(libState, from, to, fromName, kind);
+      const { state, moves } = planMergeEquipment(DEFAULT_EXERCISES, libState, from, to, kind, getTagName);
       commitLib(state);
       const machine = copyMachineKeysIn(readAppPrefs().appPrefs, moves);
       // 馆里按器材存的台跟着并过去；配件不影响重量，没有台
