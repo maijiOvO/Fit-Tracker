@@ -46,7 +46,7 @@ import {
 import { attrsPatch, regionsPatch, type Resistance } from './src/utils/exerciseAttrs';
 import { normalizeGroups } from './src/utils/workbench';
 import { writeDuration } from './src/utils/setWrite';
-import { listGyms } from './src/utils/gyms';
+import { usedGyms } from './src/utils/gyms';
 import { nameClashText, normalizeName, warmPartsFor } from './src/utils/nameIndex';
 import { sessionsBefore } from './src/utils/sessionDate';
 import { mergeOverride } from './src/utils/exerciseOverride';
@@ -309,7 +309,7 @@ const AppWithAuthShell: React.FC = () => {
         toast(done + (isCn ? '，历史训练下次打开时补改' : ", but past workouts weren't updated — will retry next launch"), 'error');
       },
     );
-  const gymOptions = useMemo(() => listGyms(workouts), [workouts]);
+  const gymOptions = useMemo(() => usedGyms(workouts, workoutCtx.getLiveWorkbench()), [workouts, currentWorkout]);
 
   // ============== 业务 hooks ==============
   const { syncStatus, setSyncStatus, lastSyncedAt, pushState, performFullSync, loadLocalData, whenBooted } =

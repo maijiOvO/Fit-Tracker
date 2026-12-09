@@ -33,7 +33,7 @@ export function gymNameIssue(raw: string, current: string, taken: string[]): 'em
  * workouts 由 WorkoutContext 按 date 倒序给出；这里不再排序，直接按遇到的先后去重，
  * 于是列表天然就是「最近用的排最前」——选择器里最常点的那个永远在第一行。
  */
-export function listGyms(workouts: WorkoutSession[]): string[] {
+function listGyms(workouts: WorkoutSession[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const w of workouts) {
@@ -44,6 +44,13 @@ export function listGyms(workouts: WorkoutSession[]): string[] {
     }
   }
   return out;
+}
+
+/**
+ * 练过的馆（删馆时只能并入）：历史训练的，加上正在练、已经有动作的那一场的（首场还没结束，历史里可能还没有它）。
+ */
+export function usedGyms(workouts: WorkoutSession[], live: WorkoutSession | null | undefined): string[] {
+  return listGyms(live && !live.finishedAt && live.exercises?.length ? [live, ...workouts] : workouts);
 }
 
 /**

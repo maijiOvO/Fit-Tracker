@@ -9,8 +9,9 @@
  * 已有的馆可以改名（2026-10-21 用户要的）：馆名记在每一场历史训练和这个馆每台器械的设置上，
  * 改名时一起改（App 的 onSaveProfile + services/appPrefs.ts renameGymIn；历史训练整批写、被杀能续见 services/gymRename.ts），按馆比的纪录照样连得上。
  * 改成已有的另一个馆的名字直接拦下；新名字也不能带半角「|」（gymNameIssue）。
- * 删除（2026-12-01 用户定）：练过的馆只能并入另一个馆（历史训练改记过去，这个馆的档案和器械设置丢弃，先确认）；
- * 一场都没练过的馆直接删。只剩一个练过的馆时没有可并的对象，不给入口。
+ * 删除（2026-12-01 用户定）：练过的馆（含正在练这一场的，gyms.usedGyms）只能并入另一个馆（历史训练改记过去，这个馆的档案、
+ * 器械设置和备注丢弃）；一场都没练过的馆可以删。只剩一个练过的馆时没有可并的对象，不给入口。
+ * 并入、删馆、删台、删加片都先确认；台和加片即改即存，不跟着表单的保存走（确认框里写明）。
  *
  * 开练先选馆（startMode，2026-10-21 用户定）：开新的一场先问「这场在哪个馆练」，选了 / 存了才开；
  * 一个馆都没有就直接进「新建馆」表单（新用户不用先去别处设馆）。关掉＝这次不开练。
@@ -23,7 +24,7 @@ import { Language } from '../../../types';
 import { translations } from '../../../translations';
 import { Modal } from '../Modal';
 import { gymNameIssue, normalizeGym } from '../../utils/gyms';
-import { ADDON_EACH_MAX, ADDON_MAX, addonKey, cablePickKey, DEFAULT_FIXED_BAR_INC, DEFAULT_KETTLEBELL_INC, defaultProfile, distinctRigs, INC_CHOICES, otherRigGroups, RIG_STEPS, rigInUnit, rigsOf, rigsPatch, sameSpec, withPlateUnit, type GymProfile, type IncSpec, type Rig } from '../../utils/loadable';
+import { ADDON_EACH_MAX, ADDON_MAX, addonKey, DEFAULT_FIXED_BAR_INC, DEFAULT_KETTLEBELL_INC, defaultProfile, distinctRigs, INC_CHOICES, otherRigGroups, RIG_STEPS, rigInUnit, rigDeleteImpact, rigsOf, rigsPatch, rigUsers, sameSpec, withPlateUnit, type GymProfile, type IncSpec, type Rig } from '../../utils/loadable';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { useUiOverlay } from '../../contexts/UiOverlayContext';
@@ -269,7 +270,16 @@ const GymAddon: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> =
   const { appPrefs, changeAppPrefs } = useUserSettingsContext();
   const spec = appPrefs.gymAddons[addonKey(gym)];
   const u = spec?.u ?? plateUnit;
-  const write = (v: number, n: number) => changeAppPrefs(keyedPatch('gymAddons', addonKey(gym), v > 0 && n > 0 ? { v: Math.round(v * 100) / 100, u, n } : ''));
+  const { confirmDelete } = useUiOverlay();
+  const write = async (v: number, n: number) => {
+    if (!(v > 0 && n > 0) && spec) {
+      const impact = isCn
+        ? '这个馆所有配重片动作都不再带加片。立即删除，不跟着表单保存。'
+        : "No stack exercise at this gym will have add-on plates. Removed right away, not on Save.";
+      if (!(await confirmDelete({ name: isCn ? '加片' : 'Add-on plates', impact }))) return;
+    }
+    changeAppPrefs(keyedPatch('gymAddons', addonKey(gym), v > 0 && n > 0 ? { v: Math.round(v * 100) / 100, u, n } : ''));
+  };
   const label = isCn ? '加片每块' : 'Add-on plate';
   return (
     <div className="gym-field" data-testid="gym-addon">
@@ -318,16 +328,17 @@ const GymAddon: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> =
 const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> = ({ gym, isCn, plateUnit }) => {
   const { appPrefs, changeAppPrefs } = useUserSettingsContext();
   const { getTagName, equipmentIds } = useExercisePrefs();
-  const { confirm } = useUiOverlay();
+  const { confirmDelete } = useUiOverlay();
   const [open, setOpen] = useState<string | null>(null);
   const pin = { kind: 'pin' as const };
   const stacks = rigsOf(appPrefs.gymRigs, gym, pin, undefined);
   const stackIds = new Set(stacks.map(r => r.id));
-  const pre = `${gym}|`;
   const others = otherRigGroups(appPrefs.gymRigs, gym, stackIds, eq => equipmentIds.some(id => id.toLowerCase() === eq.toLowerCase()));
   if (!stacks.length && !others.length) return null;
-  // 「龙门架上次选的」那个键不是一个动作，不算进去
-  const usedBy = (id: string) => Object.entries(appPrefs.gymRigPick).filter(([k, v]) => v === id && k.startsWith(pre) && k !== cablePickKey(gym, { kind: 'pin', stack: 'cable' })).length;
+  const usedBy = (ids: string[]) => {
+    const each = ids.map(id => rigUsers(appPrefs.gymRigPick, gym, id));
+    return { count: each.reduce((n, u) => n + u.count, 0), cable: each.some(u => u.cable) };
+  };
   const ul = (u: PlateUnit) => (u === 'kg' ? 'kg' : 'lb');
   const presetFn = listStepFn(RIG_STEPS);
   const segBtn = (on: boolean) => `min-h-[34px] px-3 text-label font-semibold ${on ? 'seg-on' : 'text-secondary'}`;
@@ -349,12 +360,12 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
       </div>
     </div>
   );
-  const head = (r: Rig, label: string, n: number, onRemove: () => void) => (
+  const head = (r: Rig, label: string, users: { count: number; cable: boolean }, onRemove: () => void) => (
     <div className="gym-row">
       <button type="button" className="flex-1 min-w-0 text-left text-small text-primary min-h-[44px]" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)} data-testid="gym-rig-edit">
         {label}
         <small className={`block text-micro ${r.u !== plateUnit ? 'text-warning' : 'text-tertiary'}`}>
-          {isCn ? (n ? `${n} 个动作在用` : '没有动作在用') : n ? `${n} in use` : 'Unused'}
+          {isCn ? (users.count ? `${users.count} 个动作在用` : '没有动作在用') : users.count ? `${users.count} in use` : 'Unused'}
           {r.u !== plateUnit && (isCn ? ' · 和片子的单位不一样' : ' · differs from the plates')}
         </small>
       </button>
@@ -362,19 +373,8 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
         type="button"
         className="text-label font-semibold text-secondary px-2 min-h-[44px]"
         onClick={async () => {
-          // 有动作在用才问：删了它们都回到馆默认，要一个个重新设（2026-11-30 用户定：要大量重复操作才能复原的重置留确认）
-          if (
-            n > 0 &&
-            !(await confirm({
-              message: isCn
-                ? `「${label}」有 ${n} 个动作在用。删掉后这些动作回到馆默认的刻度，要再用得一个个重新设。`
-                : `${n} ${n === 1 ? 'exercise uses' : 'exercises use'} "${label}". Deleting it puts them back on the gym default; you'd have to set each one again.`,
-              confirmLabel: isCn ? '删掉' : 'Delete',
-              danger: true,
-            }))
-          )
-            return;
-          onRemove();
+          const impact = rigDeleteImpact(users, false, isCn) + (isCn ? '立即删除，不跟着表单保存。' : ' Removed right away, not on Save.');
+          if (await confirmDelete({ name: label, impact })) onRemove();
         }}
         data-testid="gym-stack-form-remove"
       >
@@ -403,14 +403,13 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
           {distinctRigs(stacks, '').map(r => {
             // 刻度一样、没起名的几份在这里算一种：一起数、一起改、一起删
             const twins = stacks.filter(x => x.id === r.id || (!x.n && !r.n && sameSpec(x, r)));
-            const n = twins.reduce((sum, x) => sum + usedBy(x.id), 0);
             const save = (list: Rig[]) => changeAppPrefs({ gymRigs: rigsPatch(appPrefs.gymRigs, gym, pin, list) });
             // 显式给 undefined 的键（清掉最轻一格）存之前去掉
             const write = (patch: Partial<IncSpec>) =>
               save(stacks.map(x => (twins.includes(x) ? (Object.fromEntries(Object.entries({ ...x, ...patch }).filter(([, v]) => v !== undefined)) as unknown as Rig) : x)));
             return (
               <div key={r.id} className="gym-field">
-                {head(r, rigLabel(r, 'pin', isCn), n, () => save(stacks.filter(x => !twins.includes(x))))}
+                {head(r, rigLabel(r, 'pin', isCn), usedBy(twins.map(x => x.id)), () => save(stacks.filter(x => !twins.includes(x))))}
                 {open === r.id && (
                   <div className="gym-field gym-rig-editor" data-testid="gym-rig-editor">
                     {/* 只改点开的这一份：刻度一样的几份里起了名的那份就不再算同一种 */}
@@ -447,7 +446,7 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
             <span className="text-label text-secondary">{isCn ? `存的「${title}」` : `Saved: ${title}`}</span>
             {g.list.map(r => (
               <div key={r.id} className="gym-field">
-                {head(r, r.n || `${isCn ? '每档' : 'Step'} ${r2(r.v)} ${ul(r.u)}`, usedBy(r.id), () => write(r.id, null))}
+                {head(r, r.n || `${isCn ? '每档' : 'Step'} ${r2(r.v)} ${ul(r.u)}`, usedBy([r.id]), () => write(r.id, null))}
                 {open === r.id && (
                   <div className="gym-field gym-rig-editor" data-testid="gym-rig-editor">
                     {nameRow(r, n => rename(r.id, n))}
@@ -487,7 +486,7 @@ function GymProfileForm({
   taken: string[];
   onBack: () => void;
   onSave: (name: string, p: GymProfile) => void;
-  /** 这个馆有没有历史训练：有＝只能并入另一个馆，没有＝直接删 */
+  /** 这个馆练过没有：练过＝只能并入另一个馆，没有＝能删 */
   hasHistory: boolean;
   onRemove: (into?: string) => void;
   /** 进 / 出核对单位页时报一次：在核对页上给「退回表单」，不在报 null（卸载时也报 null） */
@@ -513,7 +512,9 @@ function GymProfileForm({
     return () => onReview(null);
   }, [review]);
 
-  const { confirm } = useUiOverlay();
+  const { confirm, confirmDelete } = useUiOverlay();
+  const { appPrefs } = useUserSettingsContext();
+  const notes = Object.keys(appPrefs.gymNotes).filter(k => k.startsWith(`${name}|`)).length;
   const setUnit = async (u: PlateUnit) => {
     if (p.plateUnit === u) return;
     // 片子挑过（点掉过、加过自定义片）才问：换单位会清回标准片，重挑得一片片点（2026-11-30 用户定，表单没存也问）
@@ -758,8 +759,8 @@ function GymProfileForm({
                     if (
                       await confirm({
                         message: isCn
-                          ? `把「${name}」并入「${g}」？「${name}」的训练都改记到「${g}」，它的片子和器械设置丢掉。并了就分不回来。`
-                          : `Merge "${name}" into "${g}"? Its workouts move to "${g}" and its plates and machine settings are dropped. This can't be split back.`,
+                          ? `把「${name}」并入「${g}」？「${name}」的训练都改记到「${g}」，它的片子和器械设置丢掉${notes ? `，本馆备注 ${notes} 条会删除` : ''}。并了就分不回来。`
+                          : `Merge "${name}" into "${g}"? Its workouts move to "${g}" and its plates and machine settings are dropped${notes ? `, along with ${notes} gym ${notes === 1 ? 'note' : 'notes'}` : ''}. This can't be split back.`,
                         confirmLabel: isCn ? '并入' : 'Merge',
                         danger: true,
                       })
@@ -779,7 +780,13 @@ function GymProfileForm({
             <button
               type="button"
               className="tap-44 self-end text-label font-semibold text-secondary"
-              onClick={() => (hasHistory ? setMerging(true) : onRemove())}
+              onClick={async () => {
+                if (hasHistory) return setMerging(true);
+                const impact = isCn
+                  ? `这个馆的片子和器械设置一起删掉${notes ? `，本馆备注 ${notes} 条也删除` : ''}。立即删除，不跟着表单保存。`
+                  : `Its plates and machine settings are deleted${notes ? `, along with ${notes} gym ${notes === 1 ? 'note' : 'notes'}` : ''}. Removed right away, not on Save.`;
+                if (await confirmDelete({ name, impact })) onRemove();
+              }}
               data-testid="gym-remove-btn"
             >
               {hasHistory ? (isCn ? '并入另一个馆…' : 'Merge into another gym…') : isCn ? '删除这个馆' : 'Delete this gym'}

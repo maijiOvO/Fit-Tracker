@@ -9,16 +9,17 @@
  */
 import { useEffect, useRef } from 'react';
 import { KG_TO_LBS } from '../constants';
+import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { keyedPatch } from '../../services/appPrefs';
-import type { Exercise, SetLog, SubSetLog } from '../../types';
+import { Language, type Exercise, type SetLog, type SubSetLog } from '../../types';
 import { gymMachineKey, gymSwitchableKind, useLoadInfoOf } from './useLoadKind';
 import { oneSideKey, reRoundPending, snapUntouched, tareIn, useLoadRounder, withInc, withKind, withOneSide, withTare, type ExRounder } from './useLoadRounder';
 import { cardSetsUnit } from '../utils/plates';
-import { ALT_RIG, DEF_RIG, addonKey, cablePickKey, defaultProfile, distinctRigs, dropTwins, gymSpecOf, newRigId, rigInUnit, rigKind, rigListKey, rigPickOf, rigsOf, rigsPatch, sameSpec, type IncSpec, type Rig } from '../utils/loadable';
+import { ALT_RIG, DEF_RIG, addonKey, cablePickKey, defaultProfile, distinctRigs, dropTwins, gymSpecOf, newRigId, rigInUnit, rigDeleteImpact, rigKind, rigListKey, rigPickOf, rigUsers, rigsOf, rigsPatch, sameSpec, type IncSpec, type Rig } from '../utils/loadable';
 import type { PlateUnit } from '../utils/plates';
 import { haptic, H } from '../utils/haptics';
-import type { MachineCtl } from '../components/PlateGlyph';
+import { rigLabel, type MachineCtl } from '../components/PlateGlyph';
 
 /** 以前按动作单独设的那份，在台子列表里占的位置（不是存下来的 id） */
 export const OWN_RIG = '~own';
@@ -34,7 +35,9 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
   // 「杠铃片」§3：这个动作的重量怎么画、怎么拖（带上馆：这台在这个馆是插销还是挂片）
   const loadInfo = useLoadInfoOf()(exercise, signed, gym);
   const loadKind = loadInfo.kind;
-  const { unit, appPrefs, changeAppPrefs } = useUserSettingsContext();
+  const { unit, lang, appPrefs, changeAppPrefs } = useUserSettingsContext();
+  const { confirmDelete } = useUiOverlay();
+  const isCn = lang === Language.CN;
   const gymKey = gymMachineKey(gym, loadInfo);
   // 馆档案取整器：纯数字的动作（含没有重量这一项的）是 null，组行照旧走首选项的步长
   const rounderFor = useLoadRounder();
@@ -84,8 +87,8 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
    * 选中的这种形式别的动作也在用（2026-11-18 用户定：配重片形式全馆共用）：在它上面改刻度＝另存一种、只有这个动作换过去，
    * 别的动作的格子不跟着变（11-13 把固定器械拆成按动作存，防的就是「改一台带动别的器械」）。哑铃 / 壶铃 / 固定杠铃一个馆就那一架，照旧一起变。
    */
-  const sharedPick = !!picked && loadKind === 'pin'
-    && Object.entries(appPrefs.gymRigPick).some(([k, v]) => v === picked.id && k !== incKey && k !== cableKey && k.startsWith(`${gym}|`));
+  const users = picked && gym && incKey ? rigUsers(appPrefs.gymRigPick, gym, picked.id, incKey) : null;
+  const sharedPick = loadKind === 'pin' && !!users?.count;
   /** 眼下的刻度（馆默认 / 旧的按动作设置）。配重片的最轻一格没设过时把显示的那格（＝一档）钉住，免得它跟着每格一起变（2026-10-21 修） */
   const curSpec = (r: ExRounder): IncSpec => ({
     v: r.ctx.inc,
@@ -176,8 +179,13 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
     const next = { ...cur, ...patch };
     commitRigs(rig ? list.map(r => (r.id === cur.id ? next : r)) : [...list, next], cur.id);
   };
-  /** 删掉选中的这种；别的动作还在用的不删，只是这个动作不用了（回到默认） */
-  const removeRig = () => picked && commitRigs(sharedPick ? rigs : rigs.filter(r => r.id !== picked.id), '');
+  /** 删掉选中的这种（先确认，规则 1）；配重片形式别的动作还在用的不删，只是这个动作不用了（回到默认） */
+  const removeRig = async () => {
+    if (!picked || !users) return;
+    if (sharedPick) return commitRigs(rigs, '');
+    if (!(await confirmDelete({ name: picked.n || rigLabel(picked, loadKind, isCn), impact: rigDeleteImpact(users, true, isCn) }))) return;
+    commitRigs(rigs.filter(r => r.id !== picked.id), '');
+  };
   /** 起名只改列表里这一条：刻度没变，不用重新取整 */
   const nameRig = (n: string) => {
     if (!rigKey || !picked || n === (picked.n ?? '')) return;
@@ -211,8 +219,13 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
   /** 最重一格（2026-11-13 用户定）：null＝不设限。在馆默认上设＝另存一台（馆默认那一格存不了它） */
   const setStackEnd = (end: number | null) => editRig({ e: end !== null && end > 0 ? Math.round(end * 100) / 100 : undefined });
   /** 这个馆的加片（2026-11-30 用户定，loadable.AddonSpec）：每块多重、一共几块；0＝没有。全馆的配重片动作共用，按这台的单位存 */
-  const setAddons = (each: number, count: number) => {
+  const setAddons = async (each: number, count: number) => {
     if (!rounder || !gym) return;
+    // 去掉加片是删馆里存着的东西：先确认
+    if (!(each > 0 && count > 0) && appPrefs.gymAddons[addonKey(gym)]) {
+      const impact = isCn ? '这个馆所有配重片动作都不再带加片。' : 'No stack exercise at this gym will have add-on plates.';
+      if (!(await confirmDelete({ name: isCn ? '加片' : 'Add-on plates', impact }))) return;
+    }
     haptic(H.tap);
     changeAppPrefs(keyedPatch('gymAddons', addonKey(gym), each > 0 && count > 0 ? { v: Math.round(each * 100) / 100, u: rounder.unit, n: count } : ''));
   };

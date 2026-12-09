@@ -5577,4 +5577,23 @@ t('计划卡配片和开练同一口径：这一台的杠重 / 单边 / 器械�
   assert.equal(side(60, null), null);
 });
 
+t('删台前数谁在用：别的动作自己选的算数、眼下这张卡不算；龙门架「上次选的」另记（没选过的跟着它）', () => {
+  // 防的错：G-02 只给配重片数「别的动作在用」，哑铃台两个动作在用也直接删、一句话不说
+  const picks = { '铁馆|bp_dumbbell|': 'r1', '铁馆|ohp_dumbbell|': 'r1', '铁馆|~cable': 'c1', '铁馆|fly|': 'c1', '家|bp_dumbbell|': 'r1' };
+  assert.deepEqual(L.LB.rigUsers(picks, '铁馆', 'r1', '铁馆|bp_dumbbell|'), { count: 1, cable: false });
+  assert.deepEqual(L.LB.rigUsers(picks, '铁馆', 'r1'), { count: 2, cable: false });
+  assert.deepEqual(L.LB.rigUsers(picks, '铁馆', 'c1', '铁馆|fly|'), { count: 0, cable: true });
+  assert.deepEqual(L.LB.rigUsers(picks, '铁馆', 'x'), { count: 0, cable: false });
+});
+
+t('练过的馆：正在练的这场的馆也算；空工作台、已结束的不另算', () => {
+  // 防的错：G-03 首场还在练的馆当成没练过，能直接删掉
+  const done = [{ gym: '乙', exercises: [] }];
+  const live = (more = {}) => ({ gym: '甲', exercises: [{ id: 'e' }], ...more });
+  assert.deepEqual(L.GY.usedGyms(done, live()), ['甲', '乙']);
+  assert.deepEqual(L.GY.usedGyms(done, live({ exercises: [] })), ['乙']);
+  assert.deepEqual(L.GY.usedGyms(done, live({ finishedAt: 'x' })), ['乙']);
+  assert.deepEqual(L.GY.usedGyms(done, undefined), ['乙']);
+});
+
 console.log(`\nlogic-check: ${n} passed`);

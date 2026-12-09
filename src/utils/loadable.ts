@@ -225,6 +225,27 @@ export function rigPickOf(picks: Record<string, string>, machineKey: string, cab
   return { id: (cableKey && picks[cableKey]) || '', own: false };
 }
 
+/**
+ * 这一台谁在用（删之前说清）：count＝自己选了它的动作个数（except：眼下这张卡的键，不算它）；
+ * cable＝它是龙门架在这个馆上次选的那台，没单独选过台的龙门架动作跟着它用（这类动作数不出个数）。
+ */
+export function rigUsers(picks: Record<string, string>, gym: string, id: string, except?: string): { count: number; cable: boolean } {
+  const cableKey = cablePickKey(gym, { kind: 'pin', stack: 'cable' })!;
+  const count = Object.entries(picks).filter(([k, v]) => v === id && k.startsWith(`${gym}|`) && k !== cableKey && k !== except).length;
+  return { count, cable: picks[cableKey] === id };
+}
+
+/** 删台确认框里那一句。fromCard：在某个动作的卡上删的（count 里不含这个动作） */
+export function rigDeleteImpact({ count, cable }: { count: number; cable: boolean }, fromCard: boolean, isCn: boolean): string {
+  if (count)
+    return isCn
+      ? `${fromCard ? '另有' : '有'} ${count} 个动作在用，删掉后退回馆默认，要再用得一个个重新设。`
+      : `${count} ${fromCard ? 'other ' : ''}${count === 1 ? 'exercise uses' : 'exercises use'} it. Deleting puts them back on the gym default.`;
+  if (cable) return isCn ? '没单独选过台的龙门架动作在用它，删掉后退回馆默认。' : 'Cable exercises without their own pick use it. Deleting puts them back on the gym default.';
+  if (fromCard) return isCn ? '删掉后这个动作退回馆默认。' : 'This exercise goes back to the gym default.';
+  return isCn ? '没有动作在用。' : 'No exercise uses it.';
+}
+
 /** 这个动作在这个馆实际用的刻度：选中的台 → 以前按动作单独设的（gymOverrides）→ undefined（馆默认）。选的台删了＝没选 */
 export function machineSpecOf(rigs: Rig[] | undefined, pick: string | undefined, own: IncSpec | undefined): IncSpec | undefined {
   return (pick ? rigs?.find(r => r.id === pick) : undefined) ?? own;
