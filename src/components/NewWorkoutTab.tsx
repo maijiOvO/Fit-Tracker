@@ -204,7 +204,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   template = false,
 }) => {
   const planMode = !!onDiscardPlan;
-  const isCn = lang === Language.CN;  const { signedLoadOf, liftKey, variantIdOf, variantTag } = useExercisePrefs();
+  const isCn = lang === Language.CN;  const { signedLoadOf, liftKey, variantIdOf, variantTag, isDeletedName } = useExercisePrefs();
   // 训练中改过日期的场（补录）：和编辑旧训练一样，只看那一场之前的
   const backdated = !editingWorkoutId && isBackdated(currentWorkout);
   // 补加旧训练 / 补录：选动作列表只看那一场之前的（交替搭配、行上的「上次」和点行铺的底稿同一个范围，审查 C102）
@@ -214,7 +214,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   const { appPrefs } = useUserSettingsContext();
   const { templates } = useScheduleContext();
   const altCombos = useMemo(
-    () => (pickerOpen ? altCombosFromItems(comboItems(templates, appPrefs.altCombos, resolveName, variantIdOf), liftKey) : undefined),
+    () => (pickerOpen ? altCombosFromItems(comboItems(templates, appPrefs.altCombos, resolveName, variantIdOf), liftKey, isDeletedName) : undefined),
     [pickerOpen, templates, appPrefs.altCombos, resolveName, liftKey, variantIdOf],
   );
   const rounderFor = useLoadRounder();

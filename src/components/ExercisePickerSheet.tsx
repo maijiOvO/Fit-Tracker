@@ -1433,8 +1433,8 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
               ✓ {sessionAdded}
             </span>
           )}
-          {/* 首选项「连带组合」：动作上次在动作组合里练的，同组搭档一起建出来。往现成的组里加（targetLabel）时不相干，不显示 */}
-          {!arranging && !targetLabel && !pickOne && (
+          {/* 首选项「连带组合」：起了名字的组合里的动作，点它同组搭档一起建出来；一个能连带的组合都没有时不显示。往现成的组里加（targetLabel）时不相干，不显示 */}
+          {!arranging && !targetLabel && !pickOne && !!altCombos?.size && (
             <button
               type="button"
               aria-pressed={appPrefs.inheritAltGroup}

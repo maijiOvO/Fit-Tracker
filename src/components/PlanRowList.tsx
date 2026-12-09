@@ -9,16 +9,21 @@ import { MiniPlates, planSide, plateWords } from './MiniPlates';
 import { barWeight } from '../utils/plates';
 import { EQ_BARBELL } from '../utils/exerciseAttrs';
 import { mergeOverride } from '../utils/exerciseOverride';
+import { removeTapOk } from '../utils/tap';
 
 interface Props {
   rows: ScheduledExercise[];
   lang: Language;
   unit: 'kg' | 'lbs';
+  /** 把一个删掉了的动作移出这一份 */
+  onRemove: (row: ScheduledExercise) => void;
 }
 
-const PlanRowList: React.FC<Props> = ({ rows, lang, unit }) => {
+const PlanRowList: React.FC<Props> = ({ rows, lang, unit, onRemove }) => {
   // 计划里存的是排计划那天的名字；改过名后要显示现名
-  const { resolveName, findExerciseDef, attrsOf, exerciseOverrides, variantTag } = useExercisePrefs();
+  const { resolveName, findExerciseDef, attrsOf, exerciseOverrides, variantTag, isDeletedName, restoreLibraryExercise } = useExercisePrefs();
+  const isCn = lang === Language.CN;
+  const textBtn = 'tap-44 text-small font-medium text-primary active:opacity-60';
   return (
     <ul className="space-y-1.5">
       {rows.map(ex => {
@@ -49,6 +54,27 @@ const PlanRowList: React.FC<Props> = ({ rows, lang, unit }) => {
                 </span>
               </span>
             </div>
+            {isDeletedName(ex.name) && (
+              <div className="mt-1 flex items-center gap-4" data-testid="plan-row-deleted">
+                <span className="mr-auto text-micro font-bold text-tertiary">{isCn ? '已删除' : 'Deleted'}</span>
+                <button
+                  type="button"
+                  className={textBtn}
+                  onClick={() => {
+                    const found = findExerciseDef(resolveName(ex.name));
+                    if (found) restoreLibraryExercise(found.id);
+                  }}
+                >
+                  {isCn ? '恢复' : 'Restore'}
+                </button>
+                {/* 整份只剩删掉了的动作时不给移出：要去掉就删整份 */}
+                {rows.some(r => !isDeletedName(r.name)) && (
+                  <button type="button" className={textBtn} onClick={e => removeTapOk(e) && onRemove(ex)}>
+                    {isCn ? '移出' : 'Remove'}
+                  </button>
+                )}
+              </div>
+            )}
             {side && (
               <div className="mt-0.5 text-micro font-normal text-tertiary">
                 {lang === Language.CN ? '每边：' : 'Per side: '}

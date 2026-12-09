@@ -241,6 +241,7 @@ interface ExercisePrefsContextValue {
   /** 从动作库删除＝隐藏（内置 / 自建一样），不弹确认；可在整理的「已删除」里恢复，或用全局撤销 */
   deleteLibraryExercise: (exerciseId: string) => void;
   restoreLibraryExercise: (exerciseId: string) => void;
+  isDeletedName: (name: string) => boolean;
   addCustomExercise: (ex: ExerciseDefinition) => void;
   /**
    * 新建自建细分，返回新 id；同一部位下重名返回 null（已 toast）。
@@ -755,15 +756,21 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     [rawKeysFor, resolveName, defaultMetricsFor, initialMetricsFor],
   );
 
+  /** 这个名字的动作是不是删掉了（并进别的动作的不算：叫法已经跟到目标上） */
+  const isDeletedName = useCallback(
+    (name: string) => {
+      const def = findExerciseDef(resolveName(name));
+      const m = def && mergeOverride(def, exerciseOverrides[def.id]);
+      return !!m?.hidden && !m.mergedInto;
+    },
+    [exerciseOverrides, findExerciseDef, resolveName],
+  );
+
   /** 「记录哪些数」和首选项里列的自建项：定义过的和哪个动作开着的（只被已删除动作开着的不列） */
   const customMetricKeys = useMemo(() => {
     const keys = [...new Set<string>([...Object.keys(appPrefs.metricDefs), ...(Object.values(exerciseMetricConfigs) as string[][]).flat()])].filter(k => k.startsWith('custom_'));
-    return listedCustomMetrics(keys, exerciseMetricConfigs, name => {
-      const def = findExerciseDef(name);
-      const m = def && mergeOverride(def, exerciseOverrides[def.id]);
-      return !!m?.hidden && !m.mergedInto;
-    });
-  }, [appPrefs.metricDefs, exerciseMetricConfigs, exerciseOverrides, findExerciseDef]);
+    return listedCustomMetrics(keys, exerciseMetricConfigs, isDeletedName);
+  }, [appPrefs.metricDefs, exerciseMetricConfigs, isDeletedName]);
 
   /**
    * 恢复默认：删掉这个动作的配置。计时 / 自由类再写回第一次的那组（不然落回重量 × 次数），记成自动写的；
@@ -1894,6 +1901,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       renameExercise,
       deleteLibraryExercise,
       restoreLibraryExercise,
+      isDeletedName,
       addTag,
       setEquipmentResistance,
       setPartGroup,
@@ -1974,6 +1982,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       renameExercise,
       deleteLibraryExercise,
       restoreLibraryExercise,
+      isDeletedName,
       addTag,
       setEquipmentResistance,
       setPartGroup,

@@ -94,6 +94,12 @@ export function comboRows(t: Pick<ScheduledWorkout, 'id' | 'title' | 'exercises'
   return rows.map(r => (r.warm ? r : { ...r, altGroup: t.id, ...(name ? { altName: name } : {}) }));
 }
 
+/** 开练铺哪些行：动作库里删掉了的跳过（组合和计划里照样列着、标「已删除」）。skipped：跳过的动作名，不重复 */
+export function startableRows(rows: ScheduledExercise[], isDeleted: (name: string) => boolean): { rows: ScheduledExercise[]; skipped: string[] } {
+  const skipped = [...new Set(rows.filter(r => isDeleted(r.name)).map(r => r.name))];
+  return { rows: rows.filter(r => !isDeleted(r.name)), skipped };
+}
+
 /** 存为动作组合之前给人确认的那一份：名字、备注（只有计划带）、来源的馆、能存的行 */
 export interface ComboDraft {
   title: string;

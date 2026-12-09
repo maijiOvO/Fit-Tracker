@@ -42,13 +42,15 @@ const ComboEditor: React.FC<{
   isCn: boolean;
   combo: ScheduledWorkout;
   label: (row: ScheduledExercise) => string;
+  deleted: (row: ScheduledExercise) => boolean;
+  onRestore: (row: ScheduledExercise) => void;
   onRename: (name: string) => void;
   /** 不算热身的成员改成这样（热身的行原样留在前面） */
   onMembers: (rows: ScheduledExercise[]) => void;
   onOpenBench: () => void;
   onDelete: () => void;
   onClose: () => void;
-}> = ({ isCn, combo, label, onRename, onMembers, onOpenBench, onDelete, onClose }) => {
+}> = ({ isCn, combo, label, deleted, onRestore, onRename, onMembers, onOpenBench, onDelete, onClose }) => {
   const members = combo.exercises.filter(r => !r.warm);
   const warm = combo.exercises.length - members.length;
   const [draft, setDraft] = useState(combo.title ?? '');
@@ -100,6 +102,14 @@ const ComboEditor: React.FC<{
             />
             <span className="w-5 flex-shrink-0 font-mono text-label text-tertiary tabular-nums">{i + 1}</span>
             <span className="flex-1 min-w-0 truncate py-3 text-small font-semibold text-primary">{label(m)}</span>
+            {deleted(m) && (
+              <>
+                <span className="flex-shrink-0 text-micro font-bold text-tertiary">{isCn ? '已删除' : 'Deleted'}</span>
+                <button type="button" onClick={() => onRestore(m)} className="tap-44 flex-shrink-0 px-1 text-small font-medium text-primary active:opacity-60">
+                  {isCn ? '恢复' : 'Restore'}
+                </button>
+              </>
+            )}
             {/* 最后一个不给移出：要去掉就删整个组合 */}
             <button
               type="button"
@@ -141,7 +151,7 @@ const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => 
   const isCn = lang === Language.CN;
   const { appPrefs, changeAppPrefs } = useUserSettingsContext();
   const { templates, addSchedule, updateSchedule, deleteSchedule } = useScheduleContext();
-  const { resolveName, variantIdOf, variantTag, findExerciseDef } = useExercisePrefs();
+  const { resolveName, variantIdOf, variantTag, findExerciseDef, isDeletedName, restoreLibraryExercise } = useExercisePrefs();
   const todayKey = useToday();
   const items = useMemo(() => comboItems(templates, appPrefs.altCombos, resolveName, variantIdOf), [templates, appPrefs.altCombos, resolveName, variantIdOf]);
 
@@ -227,7 +237,18 @@ const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => 
               {rows.length === 0 ? (
                 <div className="text-xs text-tertiary">{translations.scheduleNoExercises[lang]}</div>
               ) : (
-                <PlanRowList rows={rows} lang={lang} unit={unit} />
+                <PlanRowList
+                  rows={rows}
+                  lang={lang}
+                  unit={unit}
+                  onRemove={row =>
+                    void saved(item).then(t => {
+                      if (!t) return;
+                      const exercises = t.exercises.filter(r => resolveName(r.name) !== resolveName(row.name));
+                      write(t, { exercises, bodyParts: planBodyParts(exercises) });
+                    })
+                  }
+                />
               )}
               {item.tpl?.notes && <p className="text-xs text-secondary whitespace-pre-line">{item.tpl.notes}</p>}
               <div className="font-mono text-label text-tertiary tabular-nums">
@@ -272,6 +293,11 @@ const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => 
           isCn={isCn}
           combo={editing}
           label={label}
+          deleted={row => isDeletedName(row.name)}
+          onRestore={row => {
+            const def = findExerciseDef(resolveName(row.name));
+            if (def) restoreLibraryExercise(def.id);
+          }}
           onRename={name => write(editing, { title: name || undefined })}
           onMembers={members => {
             const exercises = [...editing.exercises.filter(r => r.warm), ...members];

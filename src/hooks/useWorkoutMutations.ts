@@ -4,7 +4,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Exercise, Language, ScheduledExercise, ScheduledWorkout, SetLog, WorkoutSession } from '../../types';
-import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planCardSets, planDateIso, planDraftKeyOf, planIsTemplate, planRev, planScheduleIdOf, type PlanEntry, planSlot, planVariantOf } from '../utils/planBench';
+import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planCardSets, planDateIso, startableRows, planDraftKeyOf, planIsTemplate, planRev, planScheduleIdOf, type PlanEntry, planSlot, planVariantOf } from '../utils/planBench';
 import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
 import { altCombosFromItems, comboItems, unsavedCombos } from '../utils/altCombos';
 import { dateFormat, localYmd } from '../utils/dateUtils';
@@ -186,7 +186,7 @@ export function useWorkoutMutations({
   const scheduleCtx = useScheduleContext();
   const settingsCtx = useUserSettingsContext();
   const { confirm, confirmDelete, toast } = useUiOverlay();
-  const { resolveName, getActiveMetrics, liftKey, variantsOf, variantIdOf, mergeAliasOf, signedLoadOf, seedMetricsIfUnset, findExerciseDef, exerciseOverrides, exerciseMetricConfigs } = useExercisePrefs();
+  const { resolveName, getActiveMetrics, liftKey, variantsOf, variantIdOf, mergeAliasOf, signedLoadOf, seedMetricsIfUnset, findExerciseDef, exerciseOverrides, exerciseMetricConfigs, isDeletedName } = useExercisePrefs();
   /** 「杠铃片」馆档案：底稿按今天的馆和单位就近取整（docs/design-plates.md §3） */
   const rounderFor = useLoadRounder();
   const cardUnit = useCardUnit();
@@ -1002,6 +1002,7 @@ export function useWorkoutMutations({
       const now = new Date().toISOString();
       // 旧行的做法和动作组合：同名两行对上次的左 / 右，「卧推、深蹲、卧推」不并成一组（审查 gap-4#3）；上次交替做的几个动作这次计划里都有
       // 就照样排成动作组合（planRowPicks 只给对到至少两张旧卡的行），首选项「连带组合」关着就不排。
+      // 这里不看「起没起名」：只把计划里本来就列着的几行框起来，不多带动作进来
       // 做法已经删了就不指定，按上一次（cardSourceFor 退回标准）
       const picks = planRowPicks(
         plan.map(pe => pe.name),
@@ -1278,6 +1279,11 @@ export function useWorkoutMutations({
       const make: StartMaker = (gym, gyms) => {
         const empty = workoutCtx.createNewWorkout();
         const g = gym ?? empty.gym;
+        const { rows, skipped } = startableRows(target.exercises ?? [], isDeletedName);
+        if (skipped.length) {
+          const names = skipped.map(n => (isCn ? `「${resolveName(n)}」` : `"${resolveName(n)}"`)).join(isCn ? '、' : ', ');
+          toast(isCn ? `跳过了已删除的${names}` : `Skipped deleted ${names}`, 'info');
+        }
         return {
           ...empty,
           ...(g ? { gym: g } : {}),
@@ -1287,12 +1293,12 @@ export function useWorkoutMutations({
           ...(target.bodyParts?.length === 1 ? { focusPart: target.bodyParts[0] } : {}),
           notes: target.notes || '',
           ...(tpl ? {} : { fromSchedule: { scheduleId } }),
-          exercises: planCards(tpl ? comboRows(target) : (target.exercises || []), g, gyms, true),
+          exercises: planCards(tpl ? comboRows({ ...target, exercises: rows }) : rows, g, gyms, true),
         };
       };
       return { make, replaces: live?.id ?? null };
     },
-    [isCn, planById, planCards, workoutCtx],
+    [isCn, isDeletedName, planById, planCards, resolveName, toast, workoutCtx],
   );
 
   /**
@@ -1417,7 +1423,7 @@ export function useWorkoutMutations({
       const prefsNow = appPrefsNow();
       const altHit = opts.altGroup || opts.warm || opts.altFrom === null
         ? null
-        : opts.altFrom ?? (prefsNow.inheritAltGroup ? altCombosFromItems(comboItems(scheduleCtx.templates, prefsNow.altCombos, resolveName, variantIdOf), liftKey).get(resolvedTarget)?.[0] ?? null : null);
+        : opts.altFrom ?? (prefsNow.inheritAltGroup ? altCombosFromItems(comboItems(scheduleCtx.templates, prefsNow.altCombos, resolveName, variantIdOf), liftKey, isDeletedName).get(resolvedTarget)?.[0] ?? null : null);
       // 点母行带的是左 ⇄ 右这种同名组：做法跟组里的成员，不按上一次的（altSelfVariant）
       const pickVid = opts.variantId ?? (altHit ? altSelfVariant(altHit, resolvedTarget, resolveName, variantIdOf) : undefined);
       const src = pickSource(
@@ -1515,7 +1521,7 @@ export function useWorkoutMutations({
       onPersist?.();
       return newEx.id;
     },
-    [buildExercise, comboFullMsg, currentWorkout.date, currentWorkout.exercises, currentWorkout.gym, currentWorkout.id, editingWorkoutId, planDraftKey, scheduleCtx.templates, exerciseMetricConfigs, findExerciseDef, isCn, lang, liftKey, onPersist, pickSource, preferGymFor, resolveName, seedMetricsIfUnset, setCurrentWorkout, toast, variantIdOf, workouts],
+    [buildExercise, comboFullMsg, currentWorkout.date, currentWorkout.exercises, currentWorkout.gym, currentWorkout.id, editingWorkoutId, planDraftKey, scheduleCtx.templates, exerciseMetricConfigs, findExerciseDef, isCn, isDeletedName, lang, liftKey, onPersist, pickSource, preferGymFor, resolveName, seedMetricsIfUnset, setCurrentWorkout, toast, variantIdOf, workouts],
   );
 
   /**

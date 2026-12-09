@@ -215,7 +215,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
 }: ExerciseCardProps) {
   const isCn = lang === Language.CN;
   const exerciseName = resolveName(exercise.name);
-  const { variantTag, variantIdOf, findExerciseDef, barOf, setBar } = useExercisePrefs();
+  const { variantTag, variantIdOf, findExerciseDef, barOf, setBar, isDeletedName } = useExercisePrefs();
   const [variantOpen, setVariantOpen] = useState(false);
   // 做法标签：有别的做法时默认做法也带名字（ExercisePrefsContext.variantTag）
   const variantName = variantTag(exercise);
@@ -630,6 +630,10 @@ export const ExerciseCard = React.memo(function ExerciseCard({
         {/* 组数·容量放在眉批行右侧，不和名字抢第一行：360 宽下两者同一行时
             「杠铃平板卧推」会被挤成「杠铃平板卧 / 推」（2026-10 手机排版摸底）。 */}
         <div className="flex items-center gap-4 mt-1.5">
+          {/* 计划 / 组合里还排着删掉了的动作：开练时跳过 */}
+          {plan && isDeletedName(exercise.name) && (
+            <span className="text-label font-bold text-tertiary" data-testid="deleted-mark">{isCn ? '已删除' : 'Deleted'}</span>
+          )}
           {/* 做法（变体第一层）：这个动作有不止一种做法时常驻，点开换。热区用 tap-44 补 */}
           {onSwitchVariant && variantName && (
             <button

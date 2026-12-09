@@ -7,6 +7,7 @@ import { Language, ScheduledWorkout } from '../../types';
 import { translations } from '../../translations';
 import { useScheduleContext } from '../contexts';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
+import { planBodyParts } from '../utils/planBench';
 import PlanRowList from './PlanRowList';
 import { haptic, H } from '../utils/haptics';
 import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
@@ -84,7 +85,7 @@ let keptView: { today: string; viewMonth: Date; selectedDate: string } | null = 
 
 const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartScheduledSession, onEditPlan, onSaveAsTemplate }) => {
   const { schedules, schedulesByDate, updateSchedule, deleteSchedule } = useScheduleContext();
-  const { getTagName } = useExercisePrefs();
+  const { getTagName, resolveName } = useExercisePrefs();
 
   const todayKey = useToday();
   // 接着上次看的那天（同一天之内；隔了天就从今天起）
@@ -429,7 +430,15 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartSchedule
                 {s.exercises.length === 0 ? (
                   <div className="text-xs text-tertiary">{translations.scheduleNoExercises[lang]}</div>
                 ) : (
-                  <PlanRowList rows={s.exercises} lang={lang} unit={unit} />
+                  <PlanRowList
+                    rows={s.exercises}
+                    lang={lang}
+                    unit={unit}
+                    onRemove={row => {
+                      const exercises = s.exercises.filter(r => resolveName(r.name) !== resolveName(row.name));
+                      void updateSchedule({ ...s, exercises, bodyParts: planBodyParts(exercises), updatedAt: new Date().toISOString() });
+                    }}
+                  />
                 )}
 
                 {s.notes && <p className="text-xs text-secondary whitespace-pre-line">{s.notes}</p>}

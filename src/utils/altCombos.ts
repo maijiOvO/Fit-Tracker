@@ -219,20 +219,26 @@ export function hideAltCombosOf(list: List, members: AltMember[], name: string |
  * 组合铺成选动作那边认的样子（键：动作名；每个名字下最近的在前；只有一种时点行连带的就是它，几种时选动作列表让用户在菜单里选）。
  * 成员是只有名字和做法的空卡（没有组、没有类型）：底稿和类型由调用方按它最近一次的记录、按动作库去取。
  * 同名组（左 ⇄ 右）在这个名字下只列一次，挂在排在前面的那个成员上。labelOf：调用方传 liftKey。
+ * 能连带的只有起了名字的（2026-12-08 用户定）；动作库里删掉了的成员跳过，剩不到两个就没有可连带的。
  */
-export function altCombosFromItems(items: ComboItem[], labelOf: (ex: Exercise) => string): Map<string, AltCombo[]> {
+export function altCombosFromItems(
+  items: ComboItem[],
+  labelOf: (ex: Exercise) => string,
+  isDeleted: (name: string) => boolean,
+): Map<string, AltCombo[]> {
   const out = new Map<string, AltCombo[]>();
   for (const { key: sig, entry } of items) {
-    // 只有一个动作的条目（存着的一份里只排了一个）没有可连带的
-    if (entry.members.length < 2) continue;
-    const exercises = entry.members.map(
+    if (!entry.name) continue;
+    const members = entry.members.filter(m => !isDeleted(m.name));
+    if (members.length < 2) continue;
+    const exercises = members.map(
       (m, i): Exercise => ({
         id: `${sig}#${i}`,
         name: m.name,
         category: '',
         sets: [],
         altGroup: sig,
-        ...(entry.name ? { altName: entry.name } : {}),
+        altName: entry.name,
         ...(m.variantId === undefined ? {} : { variantId: m.variantId }),
         ...(m.variantName ? { variantName: m.variantName } : {}),
       }),
