@@ -210,3 +210,23 @@ export function plateLabel(w: number, plateUnit: PlateUnit, display: PlateUnit):
   const k = plateUnit === display ? 100 : 10;
   return (Math.round(v * k) / k).toString();
 }
+
+const TOKEN_CN: Record<PlateToken, string> = { red: '红', blue: '蓝', yellow: '黄', green: '绿', white: '白', chrome: '铬' };
+const TOKEN_EN: Record<PlateToken, string> = { red: 'red', blue: 'blue', yellow: 'yellow', green: 'green', white: 'white', chrome: 'chrome' };
+
+/** 「一片红 25 + 一片白 5」：同重量的合并成「两片蓝 20」 */
+export function plateWords(perSide: number[], unit: PlateUnit, isCn: boolean): string {
+  const groups: { w: number; n: number }[] = [];
+  for (const w of perSide) {
+    const g = groups.find(x => x.w === w);
+    if (g) g.n++;
+    else groups.push({ w, n: 1 });
+  }
+  const num = ['', '一', '两', '三', '四', '五', '六'];
+  return groups
+    .map(({ w, n }) => {
+      const tok = PLATE_SPECS[unit].find(p => Math.abs(p.w - w) < 1e-6)?.token ?? 'chrome';
+      return isCn ? `${num[n] ?? n}片${TOKEN_CN[tok]} ${w}` : `${n} × ${w} ${TOKEN_EN[tok]}`;
+    })
+    .join(' + ');
+}

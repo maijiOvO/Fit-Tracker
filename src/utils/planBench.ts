@@ -13,6 +13,7 @@ import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { roundPrefill, type ExRounder } from '../hooks/useLoadRounder';
 import { planSummary } from './load';
 import { isValueKey, toGhostSets } from './setValues';
+import { formatLoad } from './setWrite';
 import { stripWorkbenchSet } from './workbench';
 
 /** 一组里算「排了什么」的东西：非零的值、单位、正负号；递减档的重量 / 次数 / 正负号 */
@@ -28,6 +29,13 @@ function setValues(s: SetLog): unknown {
 /** 一张卡「排成什么样」的比较键：各组的值和卡上的自重类型。id、底稿标记、登记单位不算 */
 const cardKey = (ex: Pick<Exercise, 'sets' | 'instanceConfig'>): string =>
   JSON.stringify([ex.instanceConfig?.bodyweightMode ?? 'none', (ex.sets ?? []).map(setValues)]);
+
+/** 计划卡右边那一句：组数 × 次数 · 重量（按顶栏单位） */
+export function planRowSummary(ex: ScheduledExercise, unit: 'kg' | 'lbs'): string {
+  return `${ex.targetSets ? `${ex.targetSets}×` : ''}${ex.targetReps ?? ''}${
+    ex.targetWeight ? ` · ${Math.round(Number(formatLoad(ex.targetWeight, unit)) * 10) / 10}${unit === 'lbs' ? 'lb' : 'kg'}` : ''
+  }`;
+}
 
 /** 进计划模式时新建的另两种开法：template＝建一份模板；from＝把这份模板排到某天（一份新计划，卡照模板铺） */
 export interface PlanEntry {

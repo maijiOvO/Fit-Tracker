@@ -6,7 +6,7 @@
  * 「去之前想好挂什么」和「回顾成就」这两处，不回到组行。
  */
 import React from 'react';
-import { PLATE_SPECS, DEFAULT_PLATES, loadBarbell, convert, type PlateUnit, type PlateToken } from '../utils/plates';
+import { PLATE_SPECS, DEFAULT_PLATES, loadBarbell, convert, type PlateUnit } from '../utils/plates';
 
 const specOf = (w: number, unit: PlateUnit) => PLATE_SPECS[unit].find(p => Math.abs(p.w - w) < 1e-6);
 
@@ -28,26 +28,6 @@ export function planSide(
   if (L.underBar || !L.perSide.length) return null;
   const loaded = bar + 2 * L.perSide.reduce((a, b) => a + b, 0);
   return { perSide: L.perSide, approx: L.remainder > 0.05 ? Math.round(loaded * 100) / 100 : null };
-}
-
-const TOKEN_CN: Record<PlateToken, string> = { red: '红', blue: '蓝', yellow: '黄', green: '绿', white: '白', chrome: '铬' };
-const TOKEN_EN: Record<PlateToken, string> = { red: 'red', blue: 'blue', yellow: 'yellow', green: 'green', white: 'white', chrome: 'chrome' };
-
-/** 「一片红 25 + 一片白 5」：同重量的合并成「两片蓝 20」 */
-export function plateWords(perSide: number[], unit: PlateUnit, isCn: boolean): string {
-  const groups: { w: number; n: number }[] = [];
-  for (const w of perSide) {
-    const g = groups.find(x => x.w === w);
-    if (g) g.n++;
-    else groups.push({ w, n: 1 });
-  }
-  const num = ['', '一', '两', '三', '四', '五', '六'];
-  return groups
-    .map(({ w, n }) => {
-      const tok = specOf(w, unit)?.token ?? 'chrome';
-      return isCn ? `${num[n] ?? n}片${TOKEN_CN[tok]} ${w}` : `${n} × ${w} ${TOKEN_EN[tok]}`;
-    })
-    .join(' + ');
 }
 
 export const MiniPlates: React.FC<{ perSide: number[]; unit: PlateUnit }> = ({ perSide, unit }) => (

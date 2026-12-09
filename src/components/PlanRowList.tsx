@@ -4,9 +4,9 @@
 import React from 'react';
 import { Language, ScheduledExercise } from '../../types';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
-import { formatLoad } from '../utils/setWrite';
-import { MiniPlates, planSide, plateWords } from './MiniPlates';
-import { barWeight } from '../utils/plates';
+import { MiniPlates, planSide } from './MiniPlates';
+import { planRowSummary } from '../utils/planBench';
+import { barWeight, plateWords } from '../utils/plates';
 import { EQ_BARBELL } from '../utils/exerciseAttrs';
 import { mergeOverride } from '../utils/exerciseOverride';
 import { removeTapOk } from '../utils/tap';
@@ -47,11 +47,7 @@ const PlanRowList: React.FC<Props> = ({ rows, lang, unit, onRemove }) => {
               </span>
               <span className="flex items-center gap-2 font-mono tabular-nums text-secondary text-xs">
                 {side && <MiniPlates perSide={side.perSide} unit={unit} />}
-                <span>
-                  {ex.targetSets ? `${ex.targetSets}×` : ''}
-                  {ex.targetReps ?? ''}
-                  {ex.targetWeight ? ` · ${Math.round(Number(formatLoad(ex.targetWeight, unit)) * 10) / 10}${unit === 'lbs' ? 'lb' : 'kg'}` : ''}
-                </span>
+                <span>{planRowSummary(ex, unit)}</span>
               </span>
             </div>
             {isDeletedName(ex.name) && (
