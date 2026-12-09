@@ -164,7 +164,7 @@ export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, is
             {name || (isCn ? '动作组合' : 'Combo')}
           </button>
           <p className="mt-0.5 font-mono text-label text-tertiary tabular-nums">
-            <span className="font-sans font-medium text-accent">{isCn ? '组合' : 'Combo'}</span> · {isCn ? `${count} 个动作` : plural(count, 'exercise')} ·{' '}
+            <span className="font-sans font-medium text-accent">{isCn ? '组合' : 'Combo'}</span> · {isCn ? `${count} 个动作` : `${count} ${plural(count, 'exercise')}`} ·{' '}
             <span className="text-primary font-semibold">{plan ? total : done}</span>
             {!plan && done < total && `/${total}`}
             {isCn ? ' 组' : ` ${plural(plan || done < total ? total : done, 'set')}`}

@@ -37,7 +37,7 @@ import { useExercisePickerData, PickerAxis, matchAxis, equipmentsOf, rowLastSess
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { useGymScopedPR } from '../hooks/useLoadKind';
 import { EQ_BARBELL, RESISTANCES, RESISTANCE_NAMES, defaultResistance, resistanceSelectable, variantAttrs, type Resistance } from '../utils/exerciseAttrs';
-import { agoLabel, bestSetText, formatSet } from '../utils/liftDisplay';
+import { agoHead, agoLabel, bestSetText, formatSet } from '../utils/liftDisplay';
 import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useLongPress } from '../hooks/useLongPress';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
@@ -49,7 +49,7 @@ import { EditPartsPanel } from './EditPartsPanel';
 import { VariantModal } from './modals/VariantModal';
 import { OnboardingTip } from './OnboardingTip';
 import { useBackClose } from '../hooks/useBackClose';
-import { NAME_MAX } from '../utils/format';
+import { NAME_MAX, plural } from '../utils/format';
 import { useScrollLock } from '../hooks/useScrollLock';
 
 const NO_EQUIPS: ReadonlySet<string> = new Set();
@@ -942,7 +942,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     const best = bestSetIn(s.cards, s.signed, metrics);
     const set = best ? bestSetText(best, metrics, unit, s.signed, isCn, lang) : s.top ? formatSet(s.top, unit, s.signed, isCn, metrics.includes('weight')) : '';
     const head = [vName, set].filter(Boolean).join(' ');
-    return `${isCn ? '上次' : 'Last'} ${head ? `${head} · ` : ''}${agoLabel(s.ts, isCn)}`;
+    return isCn ? `上次 ${head ? `${head} · ` : ''}${agoLabel(s.ts, isCn)}` : `${head ? `${head} · ` : ''}${agoHead(s.ts, isCn)}`;
   };
 
   /** 默认做法的 ×N：App 按动作数全部卡片（含各做法），减掉各做法自己的。没有别的做法的动作，母行写的就是它 */
@@ -1375,7 +1375,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                   >
                     <span className="flex-1 min-w-0 truncate text-small font-semibold text-primary">{nv.name}</span>
                     <span className="flex-shrink-0 text-xs tabular-nums text-tertiary">
-                      {isCn ? `${nv.uses.length} 个做法` : `${nv.uses.length} variant(s)`}
+                      {isCn ? `${nv.uses.length} 个做法` : `${nv.uses.length} ${plural(nv.uses.length, 'variant')}`}
                     </span>
                     <ChevronRight size={15} className="flex-shrink-0 text-tertiary" />
                   </button>
@@ -1650,7 +1650,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                       key={l.id}
                       name={l.name}
                       isStarred={false}
-                      meta={`${isCn ? '上次' : 'Last'} ${agoLabel(l.lastTs, isCn)}`}
+                      meta={isCn ? `上次 ${agoLabel(l.lastTs, isCn)}` : agoHead(l.lastTs, isCn)}
                       right={pickOne?.current === l.id ? 'on' : 'more'}
                       added={0}
                       isCn={isCn}

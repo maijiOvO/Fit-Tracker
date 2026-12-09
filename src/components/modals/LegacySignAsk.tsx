@@ -49,7 +49,7 @@ export const LegacySignAsk: React.FC<{
       toast(
         isCn
           ? `${actions.size} 个动作改成分辅助和负重记了，以前的组没动（按负重算）`
-          : `${actions.size} exercises now record assisted / added. Earlier sets are unchanged (counted as added)`,
+          : `${actions.size} exercises now record assisted / weighted. Earlier sets are unchanged (counted as weighted)`,
         'info',
       );
       return;
@@ -90,7 +90,7 @@ export const LegacySignAsk: React.FC<{
           <p className="text-body text-secondary">
             {isCn
               ? `「${ask.name}」以前记的这些重量没写是辅助还是负重，不改就按负重算。`
-              : `These ${ask.name} sets don't say assisted or added. Left as is, they count as added weight.`}
+              : `These ${ask.name} sets don't say assisted or weighted. Left as is, they count as weighted.`}
           </p>
           <button type="button" className={panelBtn} onClick={() => answer('assisted')} data-testid="legacy-sign-assisted">
             {loadWord(-1, isCn)}

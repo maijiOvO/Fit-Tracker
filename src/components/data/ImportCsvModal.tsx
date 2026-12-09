@@ -301,7 +301,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
               </label>
               <label className="flex items-center gap-2">
                 <input type="radio" name="import-overlap" checked={mode === 'replace'} onChange={() => setMode('replace')} />
-                {inLocal + sameMinute > 0 ? t(`用文件覆盖这 ${overlap} 场`, `Replace these ${overlap} with the file`) : t(`导回这 ${tombstoned} 场`, `Bring ${tombstoned === 1 ? 'it' : 'them'} back`)}
+                {inLocal + sameMinute > 0 ? t(`用文件覆盖这 ${overlap} 场`, `Replace ${overlap === 1 ? 'this workout' : `these ${overlap} workouts`} with the file`) : t(`导回这 ${tombstoned} 场`, `Bring ${tombstoned === 1 ? 'it' : 'them'} back`)}
               </label>
             </div>
           )}

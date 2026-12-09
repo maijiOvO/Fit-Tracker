@@ -44,7 +44,7 @@ export function recordLabel(kind: RecordKind, lang: Language): string {
     case 'e1rm': return metricLabel(E1RM, lang);
     case 'volume': return isCn ? '单组容量' : 'Set volume';
     case 'reps': return isCn ? '次数' : 'Reps';
-    case 'distance': return isCn ? '最远' : 'Longest';
+    case 'distance': return isCn ? '最远' : 'Farthest';
     case 'speed': return isCn ? '最快' : 'Fastest';
     case 'duration': return isCn ? '最长' : 'Longest';
     default: return metricLabel(kind, lang);
@@ -162,6 +162,12 @@ export function shortDate(ts: number, isCn: boolean): string {
 
 /** 按馆看器械时的馆名；没标馆的旧训练归在一起 */
 export const gymLabel = (gym: string | undefined, isCn: boolean) => gym || (isCn ? '未标馆' : 'No gym');
+
+/** 英文句首 / 单独一行用的相对时间：首字母大写（Today / Yesterday / 9d ago） */
+export const agoHead = (ts: number, isCn: boolean): string => {
+  const s = agoLabel(ts, isCn);
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
 
 /** 上次练是多久之前：今天 / 昨天 / 5 天前 / 3 周前 / 2 个月前 */
 export function agoLabel(ts: number, isCn: boolean, now = Date.now()): string {

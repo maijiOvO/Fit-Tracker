@@ -32,7 +32,7 @@ export function altLoadLabel(kg: number, cardUnit: string, shownUnit: string, wo
  * sign 只看正负。
  */
 export const loadWord = (sign: number, isCn: boolean): string =>
-  sign < 0 ? (isCn ? '辅助' : 'Assisted') : sign > 0 ? (isCn ? '负重' : 'Added') : isCn ? '自重' : 'Bodyweight';
+  sign < 0 ? (isCn ? '辅助' : 'Assisted') : sign > 0 ? (isCn ? '负重' : 'Weighted') : isCn ? '自重' : 'Bodyweight';
 
 /** shown＝显示单位下的带符号数：「辅助 30 kg」。不给 unit 就不带单位 */
 export function signedLoadText(shown: number, isCn: boolean, unit?: string): string {

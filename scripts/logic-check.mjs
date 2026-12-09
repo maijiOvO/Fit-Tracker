@@ -593,7 +593,7 @@ t('带正负的重量用文字写：辅助 / 负重 / 自重，不用 ± 号；�
   assert.equal(L.SW.signedLoadText(10, true, 'kg'), '负重 10 kg');
   assert.equal(L.SW.signedLoadText(0, true, 'kg'), '自重');
   assert.equal(L.SW.signedLoadText(-66.14, false, 'lbs'), 'Assisted 66.14 lb');
-  assert.equal(L.SW.signedLoadText(22.5, false), 'Added 22.5');
+  assert.equal(L.SW.signedLoadText(22.5, false), 'Weighted 22.5');
   assert.equal(L.SW.signedLoadText(0, false, 'lbs'), 'Bodyweight');
   assert.equal(L.metricUnitLabel('weight', 'kg', true, 'assisted'), 'kg');
   assert.equal(L.metricUnitLabel('weight', 'lbs', false), 'lb');

@@ -12,7 +12,7 @@ import { Search, Star, X } from 'lucide-react';
 import { Language } from '../../types';
 import { E1RM, type LiftSummary, chartMetricsFor, gymChoices, latestGymView, metricBest, sessionMetric } from '../utils/liftHistory';
 import { metricDirOf } from '../utils/exerciseConfig';
-import { agoLabel, formatMetric, formatSet, gymLabel, metricUnit } from '../utils/liftDisplay';
+import { agoHead, agoLabel, formatMetric, formatSet, gymLabel, metricUnit } from '../utils/liftDisplay';
 
 /** 搜索词和选中的部位：换页 / 切到「按时间」再回来，列表是重挂的，回到走之前筛的那一栏 */
 const kept: { query: string; pick: string | null } = { query: '', pick: null };
@@ -208,8 +208,7 @@ export const LiftList: React.FC<LiftListProps> = ({
                   <span className="mx-1">·</span>
                 </>
               )}
-              {isCn ? '上次 ' : 'Last '}
-              {agoLabel(lift.lastTs, isCn)}
+              {isCn ? `上次 ${agoLabel(lift.lastTs, isCn)}` : agoHead(lift.lastTs, isCn)}
               <span className="mx-1">·</span>
               {lift.sessions.length} {isCn ? '场' : lift.sessions.length === 1 ? 'session' : 'sessions'}
             </span>

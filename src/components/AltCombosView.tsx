@@ -142,7 +142,7 @@ const ComboEditor: React.FC<{
       </div>
       {warm > 0 && (
         <p className="px-2 text-xs text-tertiary">
-          {isCn ? `另有 ${warm} 个热身动作，在「添加动作、排每组的目标」里改` : `Plus ${warm} warm-up exercise(s); edit them under "Add exercises, set targets"`}
+          {isCn ? `另有 ${warm} 个热身动作，在「添加动作、排每组的目标」里改` : `Plus ${warm} ${plural(warm, 'warm-up exercise')}; edit them under "Add exercises, set targets"`}
         </p>
       )}
       <button type="button" className={panelBtn} onClick={onDelete} data-testid="combo-delete">

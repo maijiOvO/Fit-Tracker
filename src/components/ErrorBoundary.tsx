@@ -16,6 +16,7 @@ import { openDataFlow } from '../hooks/useDataSafety';
 import { overwriteFailedText, overwriteNote, saveOutcomeText, setFlash, undoImportWarning } from './data/flash';
 import { translations } from '../../translations';
 import { localYmd } from '../utils/dateUtils';
+import { plural } from '../utils/format';
 import { Language } from '../../types';
 
 /** 导出完了就是 saveTextFile 的结局（下载 / 已交给 / 没能确认 / 取消），文案和首选项里同一份 */
@@ -164,7 +165,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
                   ? undoImportWarning(rollback.newer, live, cn)
                   : cn
                     ? `副本 · ${rollback.workouts} 场训练 · ${localYmd(new Date(rollback.createdAt))}`
-                    : `Copy · ${rollback.workouts} workouts · ${localYmd(new Date(rollback.createdAt))}`}
+                    : `Copy · ${rollback.workouts} ${plural(rollback.workouts, 'workout')} · ${localYmd(new Date(rollback.createdAt))}`}
               </p>
               {undoState === 'confirm' && (
                 <button

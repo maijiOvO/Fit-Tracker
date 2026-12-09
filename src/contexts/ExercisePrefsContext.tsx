@@ -22,6 +22,7 @@ import { nextTagOverrides, systemTagName } from '../utils/tagRename';
 import { BODY_PARTS, BODY_REGIONS, DEFAULT_EXERCISES } from '../constants/exercises';
 import { signedLoadIn } from '../utils/load';
 import { mergeOverride, mergedName, mergedVariants } from '../utils/exerciseOverride';
+import { plural } from '../utils/format';
 import {
   BUILTIN_EQUIPMENT,
   attrsPatch,
@@ -87,8 +88,8 @@ const TAG_DELETE_TEXT: Record<DeletableTag, { noun: [string, string]; then: [str
 /** 「N 个动作、M 个做法」，为零的不写；都是零返回 '' */
 function usedText(impact: TagImpact, cn: boolean): string {
   return [
-    impact.exercises ? (cn ? `${impact.exercises} 个动作` : `${impact.exercises} exercise(s)`) : '',
-    impact.variants ? (cn ? `${impact.variants} 个做法` : `${impact.variants} variant(s)`) : '',
+    impact.exercises ? (cn ? `${impact.exercises} 个动作` : `${impact.exercises} ${plural(impact.exercises, 'exercise')}`) : '',
+    impact.variants ? (cn ? `${impact.variants} 个做法` : `${impact.variants} ${plural(impact.variants, 'variant')}`) : '',
   ]
     .filter(Boolean)
     .join(cn ? '、' : ' and ');
@@ -1467,7 +1468,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         impact: sentence(
           [
             used ? (cn ? `${used}会${then[0]}` : `${used} will ${then[1]}`) : cn ? '没有动作在用它' : 'No exercise uses it',
-            impact.rigs ? (cn ? `各馆给它存的 ${impact.rigs} 台不再列出` : `${impact.rigs} saved rig(s) will no longer be listed`) : '',
+            impact.rigs ? (cn ? `各馆给它存的 ${impact.rigs} 台不再列出` : `${impact.rigs} ${plural(impact.rigs, 'saved rig')} will no longer be listed`) : '',
           ],
           cn,
         ),
@@ -1533,7 +1534,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         commitLib(gear.state);
         const machine = copyMachineKeysIn(readAppPrefs().appPrefs, gear.moves);
         if (Object.keys(machine).length) changeAppPrefs(machine);
-        toast(cn ? `已改名，${gear.merged} 个同名做法合成了一个` : `Renamed; ${gear.merged} same-named variant(s) merged`, 'info');
+        toast(cn ? `已改名，${gear.merged} 个同名做法合成了一个` : `Renamed; ${gear.merged} ${plural(gear.merged, 'same-named variant')} merged`, 'info');
       }
       // 改回内置名＝恢复默认：覆盖删掉，两种语言都回各自的默认名
       const systemName = customTags.some(ct => ct.id.toLowerCase() === id.toLowerCase()) ? undefined : systemTagName(id, lang);
@@ -1672,7 +1673,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       if (!id) return;
       commitLib(planVariantsToAttachment(libState, uses, id));
       toast(
-        lang === Language.CN ? `「${name}」已转成配件，${uses.length} 个做法改用它` : `"${name}" is now an attachment, used by ${uses.length} variant(s)`,
+        lang === Language.CN ? `「${name}」已转成配件，${uses.length} 个做法改用它` : `"${name}" is now an attachment, used by ${uses.length} ${plural(uses.length, 'variant')}`,
         'info',
       );
     },
@@ -1739,7 +1740,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const cn = lang === Language.CN;
       const msg = cn
         ? `「${from}」已改成「${n}」${r.merged ? `，${r.merged} 个动作里和原有的「${n}」合成一个` : ''}${r.skipped.length ? `；${r.skipped.length} 个动作两边都是并入来的，没动` : ''}${r.blocked.length ? `；${r.blocked.length} 个动作里这个名字用不了（删过的做法或别的动作占着），没动` : ''}`
-        : `"${from}" renamed to "${n}"${r.merged ? `; merged in ${r.merged} exercise(s)` : ''}${r.skipped.length ? `; ${r.skipped.length} skipped` : ''}${r.blocked.length ? `; name unavailable in ${r.blocked.length}` : ''}`;
+        : `"${from}" renamed to "${n}"${r.merged ? `; merged in ${r.merged} ${plural(r.merged, 'exercise')}` : ''}${r.skipped.length ? `; ${r.skipped.length} skipped` : ''}${r.blocked.length ? `; name unavailable in ${r.blocked.length}` : ''}`;
       toast(msg, 'info');
       return true;
     },
@@ -2034,7 +2035,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const cn = lang === Language.CN;
       const ok = await confirmDelete({
         name,
-        impact: sentence([n ? (cn ? `${n} 个动作会回到未细分` : `${n} exercise(s) will go back to unassigned`) : '', cn ? '系统细分删了能在下面恢复' : 'Built-in regions can be restored below'], cn),
+        impact: sentence([n ? (cn ? `${n} 个动作会回到未细分` : `${n} ${plural(n, 'exercise')} will go back to unassigned`) : '', cn ? '系统细分删了能在下面恢复' : 'Built-in regions can be restored below'], cn),
       });
       if (!ok) return;
       writeLayout(part, { hidden: [...new Set([...(layoutOf(part)?.hidden ?? []), id])] });

@@ -92,18 +92,18 @@ type LocalSummary = ReturnType<typeof localDataSummary>;
 
 /** 本机各类数据非零的条数：「12 场训练、3 条体重」 */
 function summaryText(s: LocalSummary, isCn: boolean): string {
-  const parts: [number, string, string][] = [
-    [s.workouts, '场训练', 'workouts'],
-    [s.weightLogs, '条体重', 'weight entries'],
-    [s.customMetrics, '条身体指标', 'body measurements'],
-    [s.goals, '个目标', 'goals'],
-    [s.scheduledWorkouts, '个计划', 'plans'],
-    [s.customExercises, '个自建动作', 'custom exercises'],
-    [s.gyms, '个馆档案', 'gym profiles'],
+  const parts: [number, string, string, string?][] = [
+    [s.workouts, '场训练', 'workout'],
+    [s.weightLogs, '条体重', 'weight entry', 'weight entries'],
+    [s.customMetrics, '条身体指标', 'body measurement'],
+    [s.goals, '个目标', 'goal'],
+    [s.scheduledWorkouts, '个计划', 'plan'],
+    [s.customExercises, '个自建动作', 'custom exercise'],
+    [s.gyms, '个馆档案', 'gym profile'],
   ];
   return parts
     .filter(([n]) => n > 0)
-    .map(([n, cn, en]) => (isCn ? `${n} ${cn}` : `${n} ${en}`))
+    .map(([n, cn, one, many]) => (isCn ? `${n} ${cn}` : `${n} ${plural(n, one, many)}`))
     .join(isCn ? '、' : ', ');
 }
 
