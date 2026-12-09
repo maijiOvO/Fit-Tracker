@@ -39,6 +39,7 @@ import {
   type IncSpec,
   type LoadCtx,
 } from '../utils/loadable';
+import { EQ_MACHINE } from '../utils/exerciseAttrs';
 import type { ResolvedAppPrefs } from '../../services/appPrefs';
 import { fromSignedKg, setSign, signedKg, usesSignedLoad } from '../utils/load';
 
@@ -102,7 +103,7 @@ export function useLoadRounder(): RounderFor {
       // 这一台的刻度：选中的台（这件器材在这个馆存的几台之一）→ 以前按动作单独设的 → 龙门架在这个馆上次选的 → 馆默认
       const pick = okey ? rigPickOf(gymRigPick, okey, cablePickKey(gym, info), !!overrides[okey]).id : undefined;
       const ov = okey ? machineSpecOf(rigsOf(gymRigs, gym, info, pick), pick, overrides[okey]) : undefined;
-      const u = cardUnitOf(info, profile, ov, ex.sets, du);
+      const u = cardUnitOf(info, profile, ov, ex, du);
       // 挂片式器械的自重（gymTares）：这一台选了「算进记录」才当空杠算进总重（2026-11-08 用户定），按馆的片子单位换算
       const tspec = okey ? gymTares[okey] : undefined;
       const tare = tspec?.counted ? tareIn(tspec, u) : undefined;
@@ -140,7 +141,7 @@ export function useLoadRounder(): RounderFor {
  * 一档就是这件器械本身的器材（配重片 / 哑铃 / 壶铃 / 固定杠铃）：一台器械只有一种片，格子按它自己的单位算
  * （2026-10-25 用户定：同一个馆里可以一台 lb 的龙门架、一台 kg 的）——这一台单独设过就是它设的单位，
  * 否则是馆档案里这一类的单位。没设档案＝null。
- * 杠铃、挂片、带正负的负荷挂的是馆的片子，按馆的片子单位。
+ * 杠铃、挂片挂的是馆的片子，按馆的片子单位；带正负的见 assistUnitOf。
  */
 export function ownUnitOf(
   info: Pick<LoadInfo, 'kind' | 'stack'>,
@@ -153,19 +154,37 @@ export function ownUnitOf(
 }
 
 /**
- * 这张卡按什么单位写（2026-12-08 作者定的单位总原则：写跟器械和馆，读跟顶栏）：器械自己的单位（ownUnitOf）→
- * 这个馆的片子单位（杠铃、挂片、带正负的）→ 没标馆时组上记的片子（cardSetsUnit）→ 顶栏。
+ * 带正负的动作辅助那一半是器械上的插销，单位跟这一台单独设的一档、否则这个馆这类器械的一档（上架审查 G-10：
+ * 按片子单位建格时，kg 片馆里 10 lb 一档的辅助器械被吸到 5 kg 格上）。负重那一半挂的是片子：卡上有一组负重就回到片子单位。
+ * 还没填数的只有固定器械算辅助（辅助引体机），免得第一下 − 按完单位当场换。
+ */
+function assistUnitOf(
+  info: Pick<LoadInfo, 'kind' | 'stack' | 'equipment'>,
+  profile: GymProfile | undefined,
+  ov: IncSpec | undefined,
+  card: Pick<Exercise, 'sets' | 'instanceConfig'>,
+): PlateUnit | null {
+  if (info.kind !== 'signed') return null;
+  const kgs = (card.sets ?? []).map(s => signedKg(s, card as Exercise));
+  if (kgs.some(v => v > 0) || (!kgs.some(v => v < 0) && info.equipment !== EQ_MACHINE)) return null;
+  if (ov) return ov.u;
+  return profile ? (info.stack === 'cable' ? profile.cable : profile.machine).u : null;
+}
+
+/**
+ * 这张卡按什么单位写（2026-12-08 作者定的单位总原则：写跟器械和馆，读跟顶栏）：器械自己的单位（ownUnitOf、辅助的 assistUnitOf）→
+ * 这个馆的片子单位（杠铃、挂片、负重）→ 没标馆时组上记的片子（cardSetsUnit）→ 顶栏。
  * 组行、插销、配片、± 键、上次参考都按它，格子也按它算；存储照旧是精确 kg。
  * 顶栏是另一种单位时，组行重量下面标一个换算预览（setWrite.altLoadLabel，2026-11-16 用户定）。
  */
 export function cardUnitOf(
-  info: Pick<LoadInfo, 'kind' | 'stack'>,
+  info: Pick<LoadInfo, 'kind' | 'stack' | 'equipment'>,
   profile: GymProfile | undefined,
   ov: IncSpec | undefined,
-  sets: Parameters<typeof cardSetsUnit>[0],
+  card: Pick<Exercise, 'sets' | 'instanceConfig'>,
   du: PlateUnit,
 ): PlateUnit {
-  return ownUnitOf(info, profile, ov) ?? profile?.plateUnit ?? cardSetsUnit(sets, du);
+  return ownUnitOf(info, profile, ov) ?? assistUnitOf(info, profile, ov, card) ?? profile?.plateUnit ?? cardSetsUnit(card.sets, du);
 }
 
 /** 同一个口径给没有取整器的卡（纯数字的动作）：它没有器械，写这个馆的单位 */

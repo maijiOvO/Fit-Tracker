@@ -50,7 +50,7 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
    * 列表存 gymRigs（配重片的形式全馆一份，哑铃等按器材共用，见 rigListKey），每个动作记住上次用的哪一种（gymRigPick）。
    * 以前按动作单独设的（gymOverrides）不迁移、照常生效，在这里显示成选中的一台；
    * 一旦切走或改它，就收进列表（刻度一样的并成一台）并删掉旧键——不收的话切走就找不回来了。
-   * 带正负的辅助没有自己的单位，照旧按动作存 gymOverrides。
+   * 带正负的辅助不进台的列表，一档（连单位）按动作存 gymOverrides；单位默认跟馆的固定器械一档（useLoadRounder.cardUnitOf）。
    */
   const rigKey = incKey ? rigListKey(gym, loadInfo) : null;
   /** 龙门架：这个动作自己没选过台时跟这个馆上次选的那台（rigPickOf），选台时顺带记进这个键 */

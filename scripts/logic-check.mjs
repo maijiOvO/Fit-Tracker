@@ -1719,15 +1719,15 @@ t('卡面单位（规则 8）：器械自己的 → 这个馆的片子 → 没�
   const lbGym = { ...kgGym, plateUnit: 'lbs' };
   const cable = { kind: 'pin', stack: 'cable' };
   const lbSet = [{ weight: 135 / K, plateUnit: 'lbs' }];
-  assert.equal(L.cardUnitOf(cable, kgGym, { v: 5, u: 'lbs' }, [], 'kg'), 'lbs', '这一台设的是 lb');
-  assert.equal(L.cardUnitOf(cable, kgGym, undefined, lbSet, 'lbs'), 'kg', 'kg 器械在 lb 顶栏下仍写 kg');
-  assert.equal(L.cardUnitOf({ kind: 'plates' }, lbGym, undefined, [], 'kg'), 'lbs', 'kg 顶栏在 lb 馆练杠铃写 lb');
-  assert.equal(L.cardUnitOf({ kind: 'plates' }, kgGym, undefined, lbSet, 'lbs'), 'kg', '有馆时按馆，不按组上记的');
-  assert.equal(L.cardUnitOf({ kind: 'signed' }, kgGym, undefined, [], 'lbs'), 'kg');
-  assert.equal(L.cardUnitOf({ kind: 'plates' }, undefined, undefined, lbSet, 'kg'), 'lbs', '没馆按组上记的片子');
-  assert.equal(L.cardUnitOf(cable, undefined, undefined, [], 'lbs'), 'lbs', '没馆没组跟顶栏');
+  assert.equal(L.cardUnitOf(cable, kgGym, { v: 5, u: 'lbs' }, { sets: [] }, 'kg'), 'lbs', '这一台设的是 lb');
+  assert.equal(L.cardUnitOf(cable, kgGym, undefined, { sets: lbSet }, 'lbs'), 'kg', 'kg 器械在 lb 顶栏下仍写 kg');
+  assert.equal(L.cardUnitOf({ kind: 'plates' }, lbGym, undefined, { sets: [] }, 'kg'), 'lbs', 'kg 顶栏在 lb 馆练杠铃写 lb');
+  assert.equal(L.cardUnitOf({ kind: 'plates' }, kgGym, undefined, { sets: lbSet }, 'lbs'), 'kg', '有馆时按馆，不按组上记的');
+  assert.equal(L.cardUnitOf({ kind: 'signed' }, kgGym, undefined, { sets: [] }, 'lbs'), 'kg');
+  assert.equal(L.cardUnitOf({ kind: 'plates' }, undefined, undefined, { sets: lbSet }, 'kg'), 'lbs', '没馆按组上记的片子');
+  assert.equal(L.cardUnitOf(cable, undefined, undefined, { sets: [] }, 'lbs'), 'lbs', '没馆没组跟顶栏');
   // 换成 kg 显示时键上在 2.26 / 2.27 之间跳（审查 B9 核实）；按器械单位就是整数
-  const r = L.makeRounder(cable, 'lbs', lbCtx(5, 10), false, L.cardUnitOf(cable, kgGym, { v: 5, u: 'lbs' }, [], 'kg'));
+  const r = L.makeRounder(cable, 'lbs', lbCtx(5, 10), false, L.cardUnitOf(cable, kgGym, { v: 5, u: 'lbs' }, { sets: [] }, 'kg'));
   let d = 110;
   for (let i = 0; i < 4; i++) {
     assert.equal(L.SS.stepShown(d, 1, r, 5, false, 'lbs'), 5, `${d} lb 上键写 5`);
@@ -5405,6 +5405,30 @@ t('改成带正负：旧组补号只动命中的动作，底稿 / 已有号 / 0 
   assert.equal(got[4].subSets[0].bodyweightMode, 'assisted');
   assert.equal(got[0].weight, 20, '数本身不动');
   assert.deepEqual(L.LD.signLegacySets(out.rows, hit, 'weighted'), { rows: [], sets: 0 });
+});
+
+// 防 G-10：kg 片馆里 lb 刻度的辅助器械，一档被换成 4.54 kg 再吸到 5 kg 格上
+t('辅助器械的单位跟这个馆固定器械一档：辅助卡按它建格，负重卡照旧按片子单位', () => {
+  const gym = { ...L.LB.defaultProfile('kg'), machine: { v: 10, u: 'lbs' } };
+  const info = { kind: 'signed', stack: 'machine', equipment: 'tagMachine' };
+  const set = (weight, bodyweightMode) => ({ id: 's', weight, reps: 8, bodyweightMode });
+  const unit = (sets, more = {}, i = info, ov) => L.cardUnitOf(i, gym, ov, { sets, ...more }, 'kg');
+  const lbKg = 0.45359237;
+  assert.equal(unit([set(80 * lbKg, 'assisted')]), 'lbs');
+  assert.equal(unit([set(20, undefined)], { instanceConfig: { bodyweightMode: 'assisted' } }), 'lbs', '旧记录整卡一个号');
+  assert.equal(unit([set(0, 'normal')]), 'lbs', '辅助器械还没填数');
+  assert.equal(unit([set(0, 'normal')], {}, { kind: 'signed', stack: 'machine' }), 'kg', '单杠引体没填数');
+  assert.equal(unit([set(10, 'weighted')]), 'kg');
+  assert.equal(unit([set(20, 'assisted'), set(5, 'weighted')]), 'kg', '过了自重那一头挂的是片子');
+  assert.equal(unit([set(20, 'assisted')], {}, info, { v: 2.5, u: 'kg' }), 'kg', '这一台单独设的优先');
+
+  const u = unit([set(80 * lbKg, 'assisted')]);
+  const prof = L.LB.profileIn(gym, u);
+  const r = L.makeRounder(info, u, { unit: u, plates: prof.plates, bar: 0, inc: prof.machine, start: 0 }, true);
+  assert.equal(r.stepD(-80), 10);
+  assert.equal(r.stepToD(-80, 1), -70);
+  assert.ok(r.loadableD(-80));
+  assert.ok(Math.abs(r.toD(r.snapKg(r.kgOfD(-80))) + 80) < 0.01, '−80 lb 在格子上，取整不动');
 });
 
 console.log(`\nlogic-check: ${n} passed`);
