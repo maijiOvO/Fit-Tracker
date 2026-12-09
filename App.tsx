@@ -46,6 +46,7 @@ import {
 import { attrsPatch, regionsPatch, type Resistance } from './src/utils/exerciseAttrs';
 import { applySetUpdate, normalizeGroups } from './src/utils/workbench';
 import { listGyms } from './src/utils/gyms';
+import { warmPartsFor } from './src/utils/nameIndex';
 import { sessionsBefore } from './src/utils/sessionDate';
 import { mergeOverride } from './src/utils/exerciseOverride';
 import { usesSignedLoad } from './src/utils/load';
@@ -1193,7 +1194,8 @@ const AppWithAuthShell: React.FC = () => {
             setNewExerciseName('');
             return;
           }
-          const clash = prefs.findExerciseDef(newExerciseName.trim());
+          const found = prefs.nameClashOf(newExerciseName);
+          const clash = found?.def;
           // 撞上的是删掉（隐藏）的动作：把它恢复出来接着用，历史、PR 都还挂在它身上（hidden-builtin-name-locked）
           if (clash && prefs.exerciseOverrides[clash.id]?.hidden) {
             prefs.restoreLibraryExercise(clash.id);
@@ -1203,14 +1205,14 @@ const AppWithAuthShell: React.FC = () => {
             setNewExerciseName('');
             return;
           }
-          if (clash) {
-            const clashName = prefs.resolveName(newExerciseName.trim());
+          if (found) {
+            const clashName = found.name;
             toast(
               isCn
-                ? clashName === newExerciseName.trim()
+                ? found.kind === 'current'
                   ? `已经有「${clashName}」了`
                   : `「${newExerciseName.trim()}」是「${clashName}」以前的名字`
-                : clashName === newExerciseName.trim()
+                : found.kind === 'current'
                   ? `"${clashName}" already exists`
                   : `"${newExerciseName.trim()}" is a former name of "${clashName}"`,
               'error',
@@ -1244,7 +1246,7 @@ const AppWithAuthShell: React.FC = () => {
             category: currentCat,
             ...(newExerciseRegions.length ? regionsPatch(newExerciseRegions) : {}),
             // 热身栏里建的：挂在选的部位上（没选部位时同动作面板打开热身的默认），训练用途照留
-            ...(newExerciseWarm ? { warmParts: [newExerciseBodyPart || BODY_PARTS[0]] } : {}),
+            ...(newExerciseWarm ? { warmParts: warmPartsFor(newExerciseBodyPart, BODY_PARTS) } : {}),
           };
           prefs.addCustomExercise(ex);
           // 弹窗里选过就按选的；没动过时有氧按首选项「有氧默认记录」、自由类按时长先定好（不然交给计划的、动作库里看的都还是重量 × 次数）

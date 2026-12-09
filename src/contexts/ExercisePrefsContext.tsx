@@ -33,7 +33,7 @@ import {
 } from '../utils/exerciseAttrs';
 import { migrateCableTags } from '../utils/cableTagMigration';
 import { migrateWarmRegions } from '../utils/warmRegionMigration';
-import { buildNameIndex, byDisplayName, ownValue, rawKeysIn } from '../utils/nameIndex';
+import { buildNameIndex, byDisplayName, findNameClash, ownValue, rawKeysIn, type NameClash } from '../utils/nameIndex';
 import { fallbackMetricsOf, initialMetricsOf, listedCustomMetrics } from '../utils/metricDefaults';
 import {
   canonicalLiftIdIn,
@@ -147,6 +147,8 @@ interface ExercisePrefsContextValue {
   resolveName: (storedName: string) => string;
   /** 任意一个名字（原名 / 现名 / 曾用名，中英皆可）→ 它属于的动作定义；库里没有返回 undefined */
   findExerciseDef: (name: string) => ExerciseDefinition | undefined;
+  /** 新建动作撞没撞名（口径见 utils/nameIndex.findNameClash） */
+  nameClashOf: (name: string) => NameClash | null;
   /** 部位下的细分：按用户排的列顺序（没排过：系统在前、自建在后），删掉的系统细分不在内 */
   regionsOf: (part: string) => { id: string; custom: boolean }[];
   /** 动作的做法（变体第一层，原练法）；不在库里的名字返回 [] */
@@ -455,6 +457,22 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   const findExerciseDef = useCallback(
     (name: string) => nameIndex.get((name || '').trim()),
     [nameIndex],
+  );
+
+  const nameClashOf = useCallback(
+    (name: string) =>
+      findNameClash(
+        {
+          index: nameIndex,
+          builtins: DEFAULT_EXERCISES,
+          customs: customExercises,
+          overrides: exerciseOverrides,
+          tagNames: () => [],
+          lang,
+        },
+        name,
+      ),
+    [customExercises, exerciseOverrides, lang, nameIndex],
   );
 
   /** 存的名字（原名 / 曾用名 / 另一语言名）→ 当前语言下的现名。库里没有的名字原样返回。 */
@@ -1933,6 +1951,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       setCustomTags,
       resolveName,
       findExerciseDef,
+      nameClashOf,
       regionsOf,
       hiddenRegionsOf,
       variantsOf,
@@ -2014,6 +2033,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       tagRenameOverrides,
       resolveName,
       findExerciseDef,
+      nameClashOf,
       regionsOf,
       hiddenRegionsOf,
       variantsOf,

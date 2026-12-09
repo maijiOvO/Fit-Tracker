@@ -2,6 +2,7 @@
  * 动作名字索引：一个动作认得的全部名字 → 定义（ExercisePrefsContext 的 findExerciseDef / resolveName 都查它）。
  */
 import type { ExerciseDefinition } from '../../types';
+import { mergedName } from './exerciseOverride';
 
 /**
  * 自建动作的稳定次序：id 从新到旧。id 是 Date.now() 的十进制串，按数值比；
@@ -108,4 +109,37 @@ export function rawKeysIn(
 ): string[] {
   const d = resolveName(name);
   return Object.keys(raw).filter(k => !isAlias(k) && (k === name || resolveName(k) === d));
+}
+
+export interface NameClashInput {
+  index: Map<string, ExerciseDefinition>;
+  builtins: ExerciseDefinition[];
+  customs: ExerciseDefinition[];
+  overrides: Record<string, Partial<ExerciseDefinition>>;
+  /** 器材 / 配件标签在两种语言里的名字（按器材建的做法没有自己的名字） */
+  tagNames: (id: string) => string[];
+  lang: 'cn' | 'en';
+}
+
+export interface NameClash {
+  def: ExerciseDefinition;
+  kind: 'current' | 'otherLang' | 'former' | 'merged' | 'label';
+  /** 撞上的那个动作在当前语言下的现名 */
+  name: string;
+  otherName?: string;
+  variant?: string;
+}
+
+/** 新建动作撞没撞名 */
+export function findNameClash(i: NameClashInput, typed: string): NameClash | null {
+  const t = typed.trim();
+  const def = i.index.get(t);
+  if (!def) return null;
+  const name = mergedName(def, i.overrides[def.id])[i.lang] || t;
+  return { def, kind: name === t ? 'current' : 'former', name };
+}
+
+/** 热身栏里建的动作挂在哪些部位 */
+export function warmPartsFor(bodyPart: string, allParts: string[]): string[] {
+  return [bodyPart || allParts[0]];
 }
