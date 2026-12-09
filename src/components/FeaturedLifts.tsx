@@ -26,7 +26,8 @@ import {
   latestGymView,
 } from '../utils/liftHistory';
 import { E1RM_MAX_REPS } from '../utils/prRecords';
-import { agoLabel, formatLoad, formatMetric, formatSet, formatShown, gymLabel, metricLabel, metricUnit, roundShown, shortDate, toDisplay, trimNum } from '../utils/liftDisplay';
+import { metricDirOf, roundShown } from '../utils/exerciseConfig';
+import { agoLabel, formatLoad, formatMetric, formatSet, formatShown, gymLabel, metricLabel, metricUnit, shortDate, toDisplay, trimNum } from '../utils/liftDisplay';
 import { KG_TO_LBS } from '../constants';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { unitText } from '../utils/format';
@@ -207,7 +208,8 @@ export const FeaturedLifts: React.FC<FeaturedLiftsProps> = ({
         const isE1rm = stats.metric === E1RM;
         const isLoad = stats.metric === 'weight' || isE1rm;
         // 按写出来的精度取整再相减：100.0172 和 100 都写成 100，不能出「+0 lbs」（审查 C83）
-        const gain = roundShown(stats.metric, toDisplay(stats.metric, stats.best, unit)) - roundShown(stats.metric, toDisplay(stats.metric, stats.first, unit));
+        // 越小越好的项，最好成绩比起步小：进步量取差的绝对值，写「−」
+        const gain = Math.abs(roundShown(stats.metric, toDisplay(stats.metric, stats.best, unit)) - roundShown(stats.metric, toDisplay(stats.metric, stats.first, unit)));
         const hot = stats.lastPrTs != null && Date.now() - stats.lastPrTs <= HOT_DAYS * DAY;
         const big = isLoad
           ? formatLoad(stats.best, unit, lift.signed, isCn)
@@ -224,7 +226,7 @@ export const FeaturedLifts: React.FC<FeaturedLiftsProps> = ({
         const firstLabel = isLoad ? formatLoad(stats.first, unit, lift.signed, isCn) : formatMetric(stats.metric, stats.first, unit);
         const gainUnit = stats.metric === 'reps' ? (isCn ? '次' : 'reps') : metricUnit(stats.metric, unit);
         // gain 已是显示单位：时长写「+5:00」，距离「+0.5 km」
-        const gainLabel = `+${formatShown(stats.metric, gain)}${gainUnit ? ` ${gainUnit}` : ''}`;
+        const gainLabel = `${metricDirOf(stats.metric) === 'down' ? '−' : '+'}${formatShown(stats.metric, gain)}${gainUnit ? ` ${gainUnit}` : ''}`;
 
         return (
           <button

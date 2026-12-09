@@ -48,7 +48,8 @@ type Prefs = ReturnType<typeof useExercisePrefs>;
 /**
  * 汇总真正用到的首选项：只拿这几样的身份当缓存键，点星、存备注、特别关注这类改动不触发重算（审查 scale-perf#2）。
  * 不能拿组件里现建的闭包当键：每个组件各有一个 useCallback 实例，跨页永远命中不了。
- * getActiveMetrics 还读 appPrefsNow().cardioMetrics，它的身份不跟着变：有氧的记录项决定比哪几种有氧纪录（prRuleFor），所以另拼进键里。
+ * getActiveMetrics 还读 appPrefsNow().cardioMetrics，它的身份不跟着变：有氧的记录项决定比哪几种有氧纪录（prRuleFor），所以另拼进键里；
+ * 自建记录项的方向（metricDirOf）同理。
  */
 const KEY_FIELDS = [
   'findExerciseDef',
@@ -66,7 +67,8 @@ let lastLifts: { done: WorkoutSession[]; key: unknown[]; out: LiftSummary[] } | 
 
 /** 做完的训练 → 逐场汇总。全 App 一格缓存：done 是同一个数组、KEY_FIELDS 逐个相同就返回上一次的 */
 export function liftSummariesFor(done: WorkoutSession[], prefs: Pick<Prefs, (typeof KEY_FIELDS)[number]>): LiftSummary[] {
-  const key = [...KEY_FIELDS.map(k => prefs[k]), appPrefsNow().cardioMetrics.join()];
+  const { cardioMetrics, metricDefs } = appPrefsNow();
+  const key = [...KEY_FIELDS.map(k => prefs[k]), cardioMetrics.join(), Object.entries(metricDefs).map(([m, d]) => `${m}:${d.dir}`).join()];
   if (lastLifts && lastLifts.done === done && lastLifts.key.every((v, i) => v === key[i])) return lastLifts.out;
   const out = buildLiftSummaries({
     workouts: done,

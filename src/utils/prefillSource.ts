@@ -8,7 +8,7 @@
  * 加动作（useWorkoutMutations.findLast）、换做法、换馆重新挑底稿（useGymSwitch）共用这一份。
  */
 import type { Exercise, SetLog, WorkoutSession } from '../../types';
-import { prRuleFor, prSetsOf, type PRRule, type PRSet } from './prRecords';
+import { customBeats, customOf, prRuleFor, prSetsOf, type PRRule, type PRSet } from './prRecords';
 import { setActedOn } from './setValues';
 import { memberKeys } from './workbench';
 
@@ -246,18 +246,27 @@ export interface VsSet {
   duration?: number;
   distance?: number;
   speed?: number;
+  /** 只记自建项的动作：挑中那组的自建项 */
+  [custom: `custom_${string}`]: number | undefined;
 }
 
 /**
  * 几张卡做完的组里最好的一组；递减 / 递增档各算一组（同 prRecords / liftHistory 的口径）。
  * 记重量或次数的：最重（带符号），同重取次数多的；记次数的动作跳过次数为 0 的组（审查 C81：120×0 不能当成这场最好的一组）。
  * 只记有氧的：按纪录先后的第一项（距离 / 速度 / 时长）挑，同值取均速快的（审查 C85）
+ * 只记自建项的：按第一个分得出好坏的项、照它的方向挑（审查 J-03）
  */
 function bestOfCards(cards: Exercise[], signed: boolean, rule: PRRule): VsSet | null {
   const k = rule.tracksWeight || rule.tracksReps ? null : rule.cardio[0];
   const val = (s: PRSet) => (k === 'distance' ? s.km : k === 'speed' ? s.kmh : s.sec);
+  const own = !rule.tracksWeight && !rule.tracksReps && !rule.cardio.length ? rule.custom[0] : undefined;
   let top: PRSet | null = null;
   for (const s of cards.flatMap(c => prSetsOf(c, undefined, signed))) {
+    if (own) {
+      const v = customOf(s, own);
+      if (v !== undefined && (!top || customBeats(v, customOf(top, own)!, own))) top = s;
+      continue;
+    }
     if (k) {
       if (val(s) > 0 && (!top || val(s) > val(top) || (val(s) === val(top) && s.kmh > top.kmh))) top = s;
       continue;
@@ -272,6 +281,7 @@ function bestOfCards(cards: Exercise[], signed: boolean, rule: PRRule): VsSet | 
     ...(top.sec ? { duration: top.sec } : {}),
     ...(top.km ? { distance: top.km } : {}),
     ...(top.kmh ? { speed: top.kmh } : {}),
+    ...(own ? top.custom : {}),
   };
 }
 

@@ -11,6 +11,8 @@
  *   4. 单组容量：重量 × 次数
  *   5. 有氧 / 计时（按记录项，见 prRuleFor）：最远（距离）> 最快（均速＝距离 ÷ 时长，打了速度就用打的）> 最长（时长，只在不记距离、或一次距离都没填过时）——
  *      定时长跑更远上「最远」，定距离跑更快上「最快」；记了距离的动作时长变长不算进步（多半只是跑慢了，审查 C85 / gap-5#4，2026-11-24 用户定）
+ *      距离、速度按写出来的精度比（distAsShown）：看着是同一个数就不是纪录
+ *   6. 自建记录项按它的方向比（越大越好 / 越小越好），只记录不比的不判；越小越好的记 0 也算数（组上有没有这个键区分记没记）
  * 自重（没有重量这一项）：单组最多次数。
  * 带正负的负荷（辅助为负、负重为正）：最大重量只看加了负重的组（自重算 0）；
  *   辅助的组走次数纪录 —— 少用一点辅助做一样多次、同样的辅助做更多次都算。估算 1RM、容量不算（自重那部分不在数里）。
@@ -27,13 +29,21 @@
  * 所以三处仍走同一份代码。改口径时 logic-check「逐场纪录：累计判定和逐场重判一模一样」里冻结的朴素版要跟着改。
  */
 import type { Exercise } from '../../types';
+import { distAsShown, metricDirOf, roundShown } from './exerciseConfig';
 import { signedKg } from './load';
 
 type CardioKind = 'distance' | 'speed' | 'duration';
-export type RecordKind = 'weight' | 'e1rm' | 'reps' | 'volume' | CardioKind;
+type CustomKind = `custom_${string}`;
+export type RecordKind = 'weight' | 'e1rm' | 'reps' | 'volume' | CardioKind | CustomKind;
 
 /** 同时破了几种时上牌的先后 */
-export const RECORD_PRIORITY: RecordKind[] = ['weight', 'e1rm', 'reps', 'volume', 'distance', 'speed', 'duration'];
+const RECORD_PRIORITY: RecordKind[] = ['weight', 'e1rm', 'reps', 'volume', 'distance', 'speed', 'duration'];
+
+/** 排上牌先后用的名次：自建项排在固定几种后面 */
+export function recordRank(kind: RecordKind): number {
+  const i = RECORD_PRIORITY.indexOf(kind);
+  return i < 0 ? RECORD_PRIORITY.length : i;
+}
 
 /** 比重量时的容差（kg）：挡 kg ⇄ lb 各打一位小数的换算差，见头注释 */
 const TOL_KG = 0.1;
@@ -47,7 +57,7 @@ export function e1rmOf(kg: number, reps: number): number | null {
   return reps === 1 ? kg : kg * (1 + reps / 30);
 }
 
-/** 有氧三项的容差：距离 km、速度 km/h、时长秒（挡浮点和两位小数的取整） */
+/** 有氧三项的容差：距离 km、速度 km/h、时长秒（挡浮点） */
 const CARDIO_TOL: Record<CardioKind, number> = { distance: 0.005, speed: 0.005, duration: 0.5 };
 
 /** 拿来比纪录的一组：带符号的 kg、次数、时长（秒）、距离（km）、速度（km/h）、在哪个馆（'' = 没标馆）；at＝这一组在卡上的下标（递减档算母组的） */
@@ -59,9 +69,28 @@ export interface PRSet {
   kmh: number;
   gym: string;
   at?: number;
+  /** 组上填过数的自建记录项（没有这个键＝没记） */
+  custom?: Record<CustomKind, number>;
 }
 
-const cardioOf = (s: PRSet, k: CardioKind) => (k === 'distance' ? s.km : k === 'speed' ? s.kmh : s.sec);
+const cardioOf = (s: PRSet, k: CardioKind) => (k === 'duration' ? s.sec : distAsShown(k, k === 'distance' ? s.km : s.kmh));
+
+interface CustomRule {
+  key: CustomKind;
+  dir: 'up' | 'down';
+}
+
+/** 这一组在这个自建项上能拿来比的数。越大越好的 0 当没记（清空输入框也写 0） */
+export function customOf(s: PRSet, { key, dir }: CustomRule): number | undefined {
+  const v = s.custom?.[key];
+  return v !== undefined && (v !== 0 || dir === 'down') ? v : undefined;
+}
+
+/** a 比 b 好（按写出来的精度） */
+export function customBeats(a: number, b: number, { key, dir }: CustomRule): boolean {
+  const [x, y] = [roundShown(key, a), roundShown(key, b)];
+  return dir === 'down' ? x < y : x > y;
+}
 
 /** 一组的速度（km/h）：打了速度就用打的，没打按距离 ÷ 时长算；算不出是 0 */
 export function setSpeedKmh(set: { distance?: number; duration?: number; speed?: number }): number {
@@ -84,6 +113,8 @@ export interface PRRule {
   machine: boolean;
   /** 有氧 / 计时比哪几项，按上牌先后排（prRuleFor 定） */
   cardio: CardioKind[];
+  /** 分得出好坏的自建记录项 */
+  custom: CustomRule[];
 }
 
 /**
@@ -99,7 +130,11 @@ export function prRuleFor(metrics: string[], signed: boolean, machine: boolean, 
   if (has('distance')) cardio.push('distance');
   if (has('speed') || (has('distance') && has('duration'))) cardio.push('speed');
   if (has('duration') && !has('distance')) cardio.push('duration');
-  return { tracksWeight: has('weight'), tracksReps: has('reps'), signed, machine, cardio };
+  const custom = metrics.flatMap(m => {
+    const dir = metricDirOf(m);
+    return m.startsWith('custom_') && dir !== 'none' ? [{ key: m as CustomKind, dir }] : [];
+  });
+  return { tracksWeight: has('weight'), tracksReps: has('reps'), signed, machine, cardio, custom };
 }
 
 /** 一张卡上做完的组（递减 / 递增档各算一组，at 指回母组）；底稿行不算，热身区的卡整张不算（types.Exercise.warm） */
@@ -109,15 +144,18 @@ export function prSetsOf(ex: Exercise, gym: string | undefined, signed: boolean)
   if (ex.warm) return out;
   (ex.sets ?? []).forEach((s, i) => {
     if (s.ghost) return;
+    const own = Object.entries(s).filter(([k, v]) => k.startsWith('custom_') && typeof v === 'number' && Number.isFinite(v));
     // 不带正负的动作照样看组上的号：辅助算 0、负重照算（同 setVolumeKg）。改器材前记的辅助 40 不能当成 40 kg 的纪录（审查 gap-2#5）
     out.push({
       kg: signed ? signedKg(s, ex) : Math.max(0, signedKg(s, ex)),
       reps: Number(s.reps) || 0,
       sec: Number(s.duration) || 0,
       km: Number(s.distance) || 0,
-      kmh: setSpeedKmh(s),
+      // 均速从写出来的那个距离算：不然同一个 3.11 mi / 30:00，存的零头不同就差出一个「最快」
+      kmh: setSpeedKmh({ ...s, distance: distAsShown('distance', Number(s.distance) || 0) }),
       gym: g,
       at: i,
+      ...(own.length ? { custom: Object.fromEntries(own) as Record<CustomKind, number> } : {}),
     });
     for (const sub of s.subSets ?? []) {
       out.push({ kg: signed ? signedKg(sub, ex, s) : Math.max(0, signedKg(sub, ex, s)), reps: Number(sub.reps) || 0, sec: 0, km: 0, kmh: 0, gym: g, at: i });
@@ -142,7 +180,7 @@ export interface RecordHit {
   at?: number;
 }
 
-const byPriority = (a: RecordHit, b: RecordHit) => RECORD_PRIORITY.indexOf(a.kind) - RECORD_PRIORITY.indexOf(b.kind);
+const byPriority = (a: RecordHit, b: RecordHit) => recordRank(a.kind) - recordRank(b.kind);
 
 const maxBy = <T,>(xs: T[], f: (x: T) => number): T | undefined =>
   xs.reduce<T | undefined>((b, x) => (b === undefined || f(x) > f(b) ? x : b), undefined);
@@ -164,11 +202,14 @@ interface Part {
   front: { kg: number; reps: number }[];
   /** 有氧三项各自的最大（没记过是 0） */
   cardio: Record<CardioKind, number>;
+  /** 自建项各自最好的一次（没记过没有这个键） */
+  custom: Record<CustomKind, number>;
 }
 
 const newPart = (): Part => ({
   n: 0, maxReps: -Infinity, nW: 0, maxLoad: -Infinity, nE: 0, maxE: -Infinity, maxVol: -Infinity, front: [],
   cardio: { distance: 0, speed: 0, duration: 0 },
+  custom: {},
 });
 
 function frontAdd(front: Part['front'], kg: number, reps: number): void {
@@ -232,6 +273,10 @@ export function createRecordTracker(rule: PRRule): RecordTracker {
         p.maxVol = Math.max(p.maxVol, vol(s));
         frontAdd(p.front, s.kg, s.reps);
         for (const k of rule.cardio) p.cardio[k] = Math.max(p.cardio[k], cardioOf(s, k));
+        for (const c of rule.custom) {
+          const v = customOf(s, c);
+          if (v !== undefined && (p.custom[c.key] === undefined || customBeats(v, p.custom[c.key], c))) p.custom[c.key] = v;
+        }
       }
     },
 
@@ -239,7 +284,7 @@ export function createRecordTracker(rule: PRRule): RecordTracker {
       const parts = [global, byGym.get(gym ?? '')].filter((p): p is Part => !!p);
       const has = (f: (p: Part) => number) => parts.some(p => f(p) > 0);
       const max = (f: (p: Part) => number) => Math.max(...parts.map(f));
-      const now = current.filter(s => s.reps > 0 || s.kg !== 0 || s.sec > 0 || s.km > 0 || s.kmh > 0);
+      const now = current.filter(s => s.reps > 0 || s.kg !== 0 || s.sec > 0 || s.km > 0 || s.kmh > 0 || rule.custom.some(c => customOf(s, c) !== undefined));
       if (!has(p => p.n) || !now.length) return [];
       const hits: RecordHit[] = [];
 
@@ -248,6 +293,21 @@ export function createRecordTracker(rule: PRRule): RecordTracker {
         const prev = max(p => p.cardio[k]);
         const best = maxBy(now, s => cardioOf(s, k))!;
         if (prev > 0 && cardioOf(best, k) > prev + CARDIO_TOL[k]) hits.push({ kind: k, prev, next: cardioOf(best, k), at: best.at });
+      }
+
+      // 6. 自建项：以前没记过这一项不算
+      for (const c of rule.custom) {
+        let prev: number | undefined;
+        for (const p of parts) {
+          const v = p.custom[c.key];
+          if (v !== undefined && (prev === undefined || customBeats(v, prev, c))) prev = v;
+        }
+        let best: { v: number; at?: number } | undefined;
+        for (const s of now) {
+          const v = customOf(s, c);
+          if (v !== undefined && (!best || customBeats(v, best.v, c))) best = { v, at: s.at };
+        }
+        if (prev !== undefined && best && customBeats(best.v, prev, c)) hits.push({ kind: c.key, prev, next: best.v, at: best.at });
       }
 
       if (!rule.tracksWeight) {

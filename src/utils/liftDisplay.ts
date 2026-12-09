@@ -5,9 +5,10 @@
 import { Language, type SetLog } from '../../types';
 import { translations } from '../../translations';
 import { KG_TO_LBS } from '../constants';
-import { distToDisplay, metricUnitLabel } from './exerciseConfig';
+import { digitsOf, distToDisplay, metricDirOf, metricUnitLabel } from './exerciseConfig';
 import { pad2, unitText } from './format';
 import { E1RM, type ChartRange, type SetRef } from './liftHistory';
+import type { RecordKind } from './prRecords';
 
 /** 图表时间范围的四档与分段按钮文案（首页体重图 / 力量史同一套） */
 export const CHART_RANGES: ChartRange[] = ['3m', '6m', '1y', 'all'];
@@ -19,9 +20,6 @@ export function trimNum(v: number, digits = 1): string {
   const p = 10 ** digits;
   return String(Math.round(v * p) / p);
 }
-
-/** 距离 / 速度留两位（0.05 km 不能写成 0.1，同只读历史 SetCapsule），其余一位（审查 gap-5#9） */
-const digitsOf = (metric: string) => (metric === 'distance' || metric === 'speed' ? 2 : 1);
 
 const isLoadMetric = (metric: string) => metric === 'weight' || metric === E1RM;
 
@@ -36,6 +34,21 @@ export function metricLabel(metric: string, lang: Language): string {
   if (metric === E1RM) return isCn ? '估算 1RM' : 'Est. 1RM';
   const t = translations[metric as keyof typeof translations] as Record<string, string> | undefined;
   return t?.[lang] || metric.replace('custom_', '');
+}
+
+/** 纪录的种类名（刊末页的牌、动作详情逐场的 PR 标）；自建项写它自己的名字 */
+export function recordLabel(kind: RecordKind, lang: Language): string {
+  const isCn = lang === Language.CN;
+  switch (kind) {
+    case 'weight': return isCn ? '最大重量' : 'Heaviest';
+    case 'e1rm': return metricLabel(E1RM, lang);
+    case 'volume': return isCn ? '单组容量' : 'Set volume';
+    case 'reps': return isCn ? '次数' : 'Reps';
+    case 'distance': return isCn ? '最远' : 'Longest';
+    case 'speed': return isCn ? '最快' : 'Fastest';
+    case 'duration': return isCn ? '最长' : 'Longest';
+    default: return metricLabel(kind, lang);
+  }
 }
 
 /**
@@ -60,11 +73,6 @@ export function clockOf(sec: number): string {
 /** 已经换成显示单位的数怎么写：时长写成时:分:秒，距离 / 速度最多两位小数，其余一位 */
 export function formatShown(metric: string, v: number): string {
   return metric === 'duration' ? clockOf(v) : trimNum(v, digitsOf(metric));
-}
-
-/** 显示单位的数按写出来的精度取整：先取整再相减，100.0172 lbs 和 100 lbs 写出来一样，差就是 0（审查 C83「+0 lbs」） */
-export function roundShown(metric: string, v: number): number {
-  return metric === 'duration' ? Math.round(v) : Number(trimNum(v, digitsOf(metric)));
 }
 
 /** 存储单位的一个指标值 → 显示（换单位 + 写法） */
@@ -96,8 +104,10 @@ export function metricsTail(set: Pick<SetLog, 'duration' | 'distance' | 'speed'>
   return metrics
     .filter(m => m !== 'weight' && m !== 'reps')
     .flatMap(m => {
-      const v = Number((set as unknown as Record<string, unknown>)[m]) || 0;
-      if (!v) return [];
+      const raw = (set as unknown as Record<string, unknown>)[m];
+      const v = Number(raw) || 0;
+      // 越小越好的项记了 0 是个成绩，要写出来
+      if (!v && !(raw === 0 && metricDirOf(m) === 'down')) return [];
       if (m === 'duration') return [formatMetric(m, v, unit)];
       if (m === 'distance' || m === 'speed') return [`${formatMetric(m, v, unit)} ${metricUnit(m, unit)}`];
       return [`${metricLabel(m, lang)} ${trimNum(v)}${metricUnit(m, unit) && ` ${metricUnit(m, unit)}`}`];

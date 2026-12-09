@@ -21,12 +21,11 @@ import {
   hasBest,
   inGym,
   metricBest,
-  prSessionIds,
   sessionMetric,
   sessionMetricSet,
 } from '../utils/liftHistory';
 import { metricDirOf } from '../utils/exerciseConfig';
-import { CHART_RANGES, formatLoad, formatMetric, formatSet, gymLabel, metricLabel, metricUnit, rangeLabel, shortDate, toDisplay, trimNum } from '../utils/liftDisplay';
+import { CHART_RANGES, formatLoad, formatMetric, formatSet, gymLabel, metricLabel, metricUnit, rangeLabel, shortDate, toDisplay, trimNum, recordLabel } from '../utils/liftDisplay';
 import { E1RM_MAX_REPS } from '../utils/prRecords';
 import { plural, unitText } from '../utils/format';
 import { storage } from '../../services/appStorage';
@@ -138,7 +137,6 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
   const metrics = l ? chartMetricsFor(l, activeMetrics) : [];
   const metric = preferred && metrics.includes(preferred) ? preferred : metrics[0];
   const dir = metricDirOf(metric ?? '');
-  const prIds = useMemo(() => (l && metric ? prSessionIds(l.sessions, metric, dir) : new Set<string>()), [l, metric, dir]);
   const newestFirst = useMemo(() => (l ? [...l.sessions].reverse() : []), [l]);
 
   if (!l) return null;
@@ -181,8 +179,8 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
     }
   }
 
-  // 逐场一行写的是「决定当前图表指标的那一组」：和图上的点、PR 标记是同一组
-  // （看估算 1RM 时写 87.5×10，看重量时写 92.5×3），否则 PR 标在一个看起来不像纪录的数上
+  // 逐场一行写的是「决定当前图表指标的那一组」：和图上的点是同一组（看估算 1RM 时写 87.5×10，看重量时写 92.5×3）。
+  // PR 标不跟指标走：这一场破了任何一种纪录就标，并写是哪一种（审查 J-06）
   const rowSummary = (s: LiftSummary['sessions'][number]) => {
     const set = sessionMetricSet(s, metric) ?? (l.rule.tracksWeight ? s.top : null);
     if (set) return formatSet(set, unit, l.signed, isCn);
@@ -287,7 +285,7 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
         {newestFirst.map(s => {
           const id = `${s.workoutId}-${s.exerciseId}`;
           const open = expanded === id;
-          const isPr = prIds.has(s.workoutId);
+          const record = s.records[0];
           return (
             <div key={id} className="border-b border-divider last:border-0" data-testid="lift-session">
               <button
@@ -300,8 +298,8 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
                 <span className="flex-1 min-w-0 font-mono font-semibold text-primary tabular-nums truncate">
                   {rowSummary(s)}
                 </span>
-                {isPr && (
-                  <span className="text-micro font-bold px-1.5 py-0.5 rounded-chip bg-chalk text-on-chalk border border-on-chalk">PR</span>
+                {record && (
+                  <span className="text-micro font-bold px-1.5 py-0.5 rounded-chip bg-chalk text-on-chalk border border-on-chalk whitespace-nowrap">PR {recordLabel(record, lang)}</span>
                 )}
                 <span className="text-xs text-tertiary tabular-nums whitespace-nowrap">
                   {s.sets.length} {isCn ? '组' : plural(s.sets.length, 'set')}

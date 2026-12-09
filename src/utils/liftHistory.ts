@@ -8,6 +8,7 @@
  */
 import type { Exercise, WorkoutSession } from '../../types';
 import type { MetricDir } from '../../services/appPrefs';
+import { metricDirOf } from './exerciseConfig';
 import { signedKg } from './load';
 import { createRecordTracker, e1rmOf, prRuleFor, prSetsOf, setSpeedKmh, type PRRule, type RecordKind } from './prRecords';
 
@@ -93,7 +94,12 @@ export function sessionMetric(s: LiftSession, metric: string, dir: MetricDir = '
   if (metric === E1RM) return s.e1rm?.value ?? null;
   if (metric === 'weight') return s.top?.kg ?? null;
   if (metric === 'reps') return s.mostReps?.reps ?? null;
-  const vs = s.sets.map(set => (metric === 'speed' ? setSpeedKmh(set) : Number(set[metric]) || 0)).filter(v => v > 0);
+  // 自建项可以是负数；越小越好的记 0 也算数（同 prRecords.customOf）
+  const custom = metric.startsWith('custom_');
+  const vs = s.sets
+    .filter(set => !(custom && dir === 'down') || typeof set[metric] === 'number')
+    .map(set => (metric === 'speed' ? setSpeedKmh(set) : Number(set[metric]) || 0))
+    .filter(v => (custom ? v !== 0 || dir === 'down' : v > 0));
   return vs.length ? (dir === 'down' ? Math.min(...vs) : Math.max(...vs)) : null;
 }
 
@@ -346,7 +352,7 @@ export interface TrendPoint {
 /**
  * 这一场在这个指标上算不算破纪录：重量 / 估算 1RM / 次数 / 距离 / 速度 / 时长按 utils/prRecords 判出来的那几种
  * （和刊末页、训练中的 PB 标一个口径，分馆也一样）；带号动作的重量图上，少用辅助的次数纪录也算（数往上走了）。
- * 自建项按它的方向比（rose＝往好的方向走了）；只记录不比的不标。
+ * 自建项同样看判出来的种类，另要图上的点真往好的方向走了（rose）；只记录不比的不标。
  */
 function isRecordOn(s: LiftSession, metric: string, rose: boolean): boolean {
   if (metric === 'weight') return s.records.includes('weight') || (s.signed && rose && s.records.includes('reps'));
@@ -354,7 +360,7 @@ function isRecordOn(s: LiftSession, metric: string, rose: boolean): boolean {
   // 次数图上的点是全场最多次数：只有它真涨了才标（80×9 胜过 80×8 是次数纪录，但点还是那组 40×15，审查 Gm0）
   if (metric === 'reps') return rose && s.records.includes('reps');
   if (metric === 'distance' || metric === 'speed' || metric === 'duration') return s.records.includes(metric);
-  return rose;
+  return rose && s.records.includes(metric as RecordKind);
 }
 
 /** 逐场的值 + 阶梯纪录线（越小越好的往下走）。阈值很小，只挡浮点噪声。dir 只对自建项有意义，别的都是 'up' */
@@ -373,11 +379,6 @@ export function trendPoints(sessions: LiftSession[], metric: string, dir: Metric
     seen = true;
   }
   return out;
-}
-
-/** workoutId → 这一场在该指标上刷新了纪录 */
-export function prSessionIds(sessions: LiftSession[], metric: string, dir: MetricDir): Set<string> {
-  return new Set(trendPoints(sessions, metric, dir).filter(p => p.pr).map(p => p.workoutId!));
 }
 
 export type ChartRange = '3m' | '6m' | '1y' | 'all';
@@ -399,10 +400,12 @@ export const BIG_THREE = ['sq_barbell|', 'bp_barbell|', 'dl_barbell|'];
  * 再在每组出现过的全部键里找。找不到原样返回（编辑器打开时会把它滤掉）。
  */
 export function featuredIds(lifts: LiftSummary[], canonical: (key: string) => string, ids: string[]): string[] {
-  return ids.map(id => {
+  const live = ids.map(id => {
     const c = canonical(id);
     return lifts.find(l => l.ids.includes(c) || l.ids.includes(id))?.stableId ?? id;
   });
+  // 两个键并成了一个（做法并回默认、动作并入）：只留前面那个（审查 J-05）
+  return [...new Set(live)];
 }
 
 /** 截至某一刻（含）的历史最好；那时还没练过返回 null */
@@ -434,10 +437,16 @@ export interface FeaturedStats {
 }
 
 export function featuredStats(lift: LiftSummary, metric: string): FeaturedStats | null {
-  const pts = trendPoints(lift.sessions, metric);
+  const dir = metricDirOf(metric);
+  const pts = trendPoints(lift.sessions, metric, dir);
   if (!pts.length) return null;
+  // 只记录不比的自建项没有「最好」：写最近一场的，不算涨跌、不报纪录（同列表右边的数）
+  if (dir === 'none') {
+    const last = pts[pts.length - 1];
+    return { metric, best: last.val!, bestSet: null, bestTs: last.ts, first: last.val!, firstTs: pts[0].ts, prCount: 0, lastPrTs: null, steps: [] };
+  }
   let bestPt = pts[0];
-  for (const p of pts) if (p.val != null && p.val > (bestPt.val ?? -Infinity)) bestPt = p;
+  for (const p of pts) if (dir === 'down' ? p.val! < bestPt.val! : p.val! > bestPt.val!) bestPt = p;
   const prs = pts.filter(p => p.pr);
   return {
     metric,

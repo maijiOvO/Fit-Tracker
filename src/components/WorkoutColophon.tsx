@@ -13,11 +13,11 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Language } from '../../types';
-import { PRHit, isCardio } from '../utils/prDetect';
+import { PRHit, isMetricKind } from '../utils/prDetect';
 import { useCountUp } from '../hooks/useCountUp';
 import { haptic, H } from '../utils/haptics';
 import { plural, unitText } from '../utils/format';
-import { bestSetText, formatMetric, gymLabel, metricUnit } from '../utils/liftDisplay';
+import { bestSetText, formatMetric, gymLabel, metricUnit, recordLabel } from '../utils/liftDisplay';
 import type { ColophonState } from '../hooks/useWorkoutMutations';
 import { useBackClose } from '../hooks/useBackClose';
 
@@ -45,16 +45,6 @@ interface Props {
 
 /** 「比上次」最多列几个动作：1.9 秒的页，多了读不完 */
 const VS_LAST_MAX = 3;
-
-const KIND_LABEL: Record<PRHit['kind'], { cn: string; en: string }> = {
-  weight: { cn: '最大重量', en: 'Heaviest' },
-  e1rm: { cn: '估算 1RM', en: 'Est. 1RM' },
-  volume: { cn: '单组容量', en: 'Set volume' },
-  reps: { cn: '次', en: 'reps' },
-  distance: { cn: '最远', en: 'Longest' },
-  speed: { cn: '最快', en: 'Fastest' },
-  duration: { cn: '最长', en: 'Longest' },
-};
 
 /** 次数纪录在多重的时候做的：「· 60 kg」，辅助的写「· 辅助 30 kg」 */
 function atLoad(s: PRHit, isCn: boolean): string {
@@ -87,7 +77,7 @@ export const WorkoutColophon: React.FC<Props> = ({
   const hasPR = stamps.length > 0;
   // 有氧的牌：数是存储单位（km、km/h、秒），按指标写（距离跟首选项换 mi，时长写 1:00 → 1:30）
   const wu = unitLabel === 'lbs' ? 'lbs' : 'kg';
-  const cardioNum = (s: PRHit, v: number) => (isCardio(s.kind) ? formatMetric(s.kind, v, wu) : trim(v));
+  const cardioNum = (s: PRHit, v: number) => (isMetricKind(s.kind) ? formatMetric(s.kind, v, wu) : trim(v));
   const cardioUnit = (kind: PRHit['kind']) => (metricUnit(kind, wu) ? ` ${metricUnit(kind, wu)}` : '');
   const firedRef = useRef(false);
 
@@ -233,8 +223,9 @@ export const WorkoutColophon: React.FC<Props> = ({
                 <span className="font-mono text-primary tabular-nums">
                   {cardioNum(s, s.prev)} → {cardioNum(s, s.next)}
                 </span>{' '}
-                {KIND_LABEL[s.kind][isCn ? 'cn' : 'en']}
-                {s.kind === 'reps' ? atLoad(s, isCn) : isCardio(s.kind) ? cardioUnit(s.kind) : s.unitLabel ? ` ${unitText(s.unitLabel)}` : ''}
+                {/* 次数纪录接在两个数后面，写量词；别的写种类名 */}
+                {s.kind === 'reps' ? (isCn ? '次' : 'reps') : recordLabel(s.kind, lang)}
+                {s.kind === 'reps' ? atLoad(s, isCn) : isMetricKind(s.kind) ? cardioUnit(s.kind) : s.unitLabel ? ` ${unitText(s.unitLabel)}` : ''}
               </span>
             </div>
           ))}

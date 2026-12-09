@@ -51,6 +51,7 @@ import { nameClashText, normalizeName, warmPartsFor } from './src/utils/nameInde
 import { sessionsBefore } from './src/utils/sessionDate';
 import { mergeOverride } from './src/utils/exerciseOverride';
 import { usesSignedLoad } from './src/utils/load';
+import { metricDirOf } from './src/utils/exerciseConfig';
 import { prSetsOf } from './src/utils/prRecords';
 import type { PRPool } from './src/components/ExerciseCard';
 
@@ -939,8 +940,8 @@ const AppWithAuthShell: React.FC = () => {
       const group = peerGroups.get(key);
       const at = group ? group.findIndex(c => c.id === ex.id) : -1;
       // 本场还有同项目别的卡的：peers 各张不同，pool 各一份
-      // 键带上记录项：训练中改了记录项，PB 标要按新规则判
-      const pk = `${key}\n${signed}\n${metrics.join()}\n${machine}${at >= 0 ? `\n${ex.id}` : ''}`;
+      // 键带上记录项和自建项的方向：训练中改了，PB 标要按新规则判
+      const pk = `${key}\n${signed}\n${metrics.map(m => `${m}:${metricDirOf(m)}`).join()}\n${machine}${at >= 0 ? `\n${ex.id}` : ''}`;
       const cached = pools.get(pk);
       if (cached) return cached;
       const hk = `${key}\n${signed}`;

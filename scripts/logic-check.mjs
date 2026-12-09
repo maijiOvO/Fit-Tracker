@@ -51,7 +51,7 @@ await build({
       "export { detectPRs } from './src/utils/prDetect.ts';",
       "export * as R from './src/utils/prRecords.ts';",
       "export * as LDS from './src/utils/liftDisplay.ts';",
-      "export { buildLiftSummaries, trendPoints, prSessionIds, gymChoices, inGym, latestGymView, chartMetricsFor, featuredStats, featuredIds, hasBest, sessionMetric, metricBest } from './src/utils/liftHistory.ts';",
+      "export { buildLiftSummaries, trendPoints, gymChoices, inGym, latestGymView, chartMetricsFor, featuredStats, featuredIds, hasBest, sessionMetric, metricBest } from './src/utils/liftHistory.ts';",
       "export { doneWorkoutsOf, liftSummariesFor } from './src/hooks/useLiftSummaries.ts';",
       "export * as G from './src/utils/goalProgress.ts';",
       "export * as PL from './src/utils/plates.ts';",
@@ -78,7 +78,7 @@ await build({
       "export { metricUnitLabel } from './src/utils/exerciseConfig.ts';",
       "export { formatVolume } from './src/utils/format.ts';",
       "export { applySetUpdate } from './src/utils/workbench.ts';",
-      "export { distFromDisplay } from './src/utils/exerciseConfig.ts';",
+      "export { distFromDisplay, roundShown } from './src/utils/exerciseConfig.ts';",
       "export * as MD from './src/utils/metricDefaults.ts';",
       "export { parseTypedNum } from './src/utils/format.ts';",
       "export * as LD from './src/utils/load.ts';",
@@ -1172,7 +1172,7 @@ t('en-duplicate-renamed：中英原名相同的自建动作，旧覆盖层只写
     assert.deepEqual(bench.sessions.map(s => [s.workoutId, s.exerciseIds, s.records[0] ?? null]), [['h', ['h1'], null], ['w1', ['a', 'b'], 'weight']]);
     assert.equal(bench.sessions[1].sets.length, 2);
     assert.deepEqual(bench.sessions[1].top, { kg: 105, reps: 3 });
-    assert.deepEqual([...L.prSessionIds(bench.sessions, 'weight')], ['w1']);
+    assert.deepEqual(L.trendPoints(bench.sessions, 'weight').filter(p => p.pr).map(p => p.workoutId), ['w1']);
     assert.deepEqual(lifts.find(l => l.key === '卧推（哑铃）').sessions.map(s => s.exerciseIds), [['c']]);
     const w0 = W('w0', ago(1), '', [C('a', '卧推', [st(100, 5), st(100, 5)]), C('b', '卧推', [st(105, 3)])]);
     const first = buildMulti([w0])[0];
@@ -1264,6 +1264,7 @@ t('en-duplicate-renamed：中英原名相同的自建动作，旧覆盖层只写
   t('自建记录项按方向比：越小越好取最小、纪录线往下走；只记录不比的没有最好、不标纪录', () => {
     // 防的错：自建项一律按越大越好 —— 配速、心率这类数变大了反倒标 PR、「最佳」卡写着最差的一次
     const M = ['custom_配速'];
+    L.AP.writeAppPrefs({ metricDefs: { custom_配速: { dir: 'down' } } }, 1);
     const run = (wid, d, ...vs) => W(wid, ago(d), '', [exOf('跑步', vs.map(v => st(0, 0, { custom_配速: v })), { category: 'CARDIO' })]);
     const lift = sumOf([run('a', 30, 6, 5.8), run('b', 20, 5.5), run('c', 10, 5.9)], M);
     const k = 'custom_配速';
@@ -1277,6 +1278,86 @@ t('en-duplicate-renamed：中英原名相同的自建动作，旧覆盖层只写
     assert.equal(L.metricBest(lift.sessions, k, 'up').v, 6);
     assert.equal(L.metricBest(lift.sessions, k, 'none'), null);
     assert.deepEqual([L.hasBest(lift, k, 'down'), L.hasBest(lift, k, 'none')], [true, false]);
+    L.AP.writeAppPrefs(undefined, 0);
+  });
+
+  const withDef = (dir, fn) => {
+    L.AP.writeAppPrefs({ metricDefs: { custom_用时: { dir, unit: '秒' } } }, 1);
+    try {
+      fn();
+    } finally {
+      L.AP.writeAppPrefs(undefined, 0);
+    }
+  };
+  const timed = (wid, d, ...vs) => W(wid, ago(d), '', [exOf('腿屈伸', vs.map(v => st(0, 0, { custom_用时: v })))]);
+  const UT = { getActiveMetrics: () => ['custom_用时'] };
+
+  t('PR：只开自建项的动作按方向判 —— 越小越好 30 → 26 → 22 后两场落牌、32 不落；只记录不比的不判；记 0 算有值、没记不算', () => {
+    // 防的错：J-03 详情按方向标 PR，组行 / 刊末页 / 热力图都不认；越小越好的项把「没记」当 0 就永远是纪录
+    withDef('down', () => {
+      const a = timed('a', 30, 30), b = timed('b', 20, 26), c = timed('c', 10, 22);
+      const hit = pr([a], b, UT).stamps[0];
+      assert.deepEqual([hit?.kind, hit?.prev, hit?.next, hit?.unitLabel], ['custom_用时', 30, 26, '']);
+      assert.equal(pr([a, b], c, UT).stamps[0]?.kind, 'custom_用时');
+      assert.equal(pr([a, b], timed('c', 10, 32), UT).stamps.length, 0);
+      assert.deepEqual(sumOf([a, b, c], ['custom_用时']).sessions.map(s => s.records), [[], ['custom_用时'], ['custom_用时']]);
+      assert.equal(pr([a], timed('z', 5, 0), UT).stamps[0]?.next, 0, '记了 0');
+      assert.equal(pr([a], W('n', ago(5), '', [exOf('腿屈伸', [st(0, 8)])]), UT).stamps.length, 0, '没记这一项');
+      assert.equal(L.stampsInUnit([hit], 'lbs', K)[0].next, 26, '不是重量，不换算');
+      assert.equal(L.R.recordAtAmong(L.R.prRuleFor(['custom_用时'], false, false, []), L.R.prSetsOf(a.exercises[0], '', false), L.R.prSetsOf(b.exercises[0], '', false), undefined, ''), 0, '训练中组行');
+      const vs = L.vsLastSession(c.exercises, {
+        keyOf: e => e.name, findLast: () => ({ ex: b.exercises[0], workout: b }),
+        ruleOf: () => L.R.prRuleFor(['custom_用时'], false, false, []), gym: '',
+      });
+      assert.equal(vs.length, 1, '刊末页「比上次」列得出来');
+      assert.equal(L.LDS.metricsTail(vs[0].now, ['custom_用时'], 'kg', 'cn'), '用时 22 秒');
+      assert.equal(L.LDS.recordLabel('custom_用时', 'cn'), '用时');
+    });
+    withDef('up', () => {
+      assert.equal(pr([timed('a', 30, 30)], timed('b', 20, 32), UT).stamps[0]?.kind, 'custom_用时');
+      assert.equal(pr([timed('a', 30, 30)], timed('b', 20, 26), UT).stamps.length, 0);
+    });
+    withDef('none', () => {
+      assert.equal(pr([timed('a', 30, 30)], timed('b', 20, 26), UT).stamps.length, 0);
+      assert.equal(pr([timed('a', 30, 30)], timed('b', 20, 36), UT).stamps.length, 0);
+    });
+  });
+
+  t('特别关注：自建项按方向出最好成绩；只记录不比的写最近一次、不报破纪录', () => {
+    // 防的错：J-01 越小越好的项把最差的一次当「最好成绩」，还报「刚破纪录」
+    const ws = [timed('a', 30, 30), timed('b', 20, 26), timed('c', 10, 32)];
+    withDef('down', () => {
+      const f = L.featuredStats(sumOf(ws, ['custom_用时']), 'custom_用时');
+      assert.deepEqual([f.best, f.first, f.prCount, f.bestTs === f.lastPrTs], [26, 30, 1, true]);
+    });
+    withDef('none', () => {
+      const f = L.featuredStats(sumOf(ws, ['custom_用时']), 'custom_用时');
+      assert.deepEqual([f.best, f.first, f.prCount, f.lastPrTs], [32, 32, 0, null]);
+    });
+  });
+
+  t('PR：距离、速度按显示精度比 —— mi 下原样重打的换算零头不算纪录，km 下 5.0 → 5.1 仍算', () => {
+    // 防的错：M-01 mi 显示下把 3.11 原样打一遍，库里的 km 从 5 变 5.00506，落「3.11 → 3.11 最远 mi」的牌
+    const M = ['duration', 'distance'];
+    const run = (km, d) => W(`r${d}`, ago(d), '', [exOf('跑步机', [st(0, 0, { distance: km, duration: 1800 })], { category: 'CARDIO' })]);
+    const kinds = (a, b) => pr([run(a, 9)], run(b, 0), { getActiveMetrics: () => M }).stamps.map(s => s.kind);
+    L.AP.writeAppPrefs({ distUnit: 'mi' }, 1);
+    try {
+      const back = L.distFromDisplay('distance', 3.11);
+      assert.ok(back > 5.005);
+      assert.deepEqual(kinds(5, back), []);
+      assert.deepEqual(kinds(5, L.distFromDisplay('distance', 3.12)), ['distance']);
+    } finally {
+      L.AP.writeAppPrefs(undefined, 0);
+    }
+    assert.deepEqual(kinds(5, 5.1), ['distance']);
+  });
+
+  t('特别关注：并回 / 并入之后两个键指到同一个动作，只剩一张卡', () => {
+    // 防的错：J-05 同一个动作两张一模一样的卡，白占一个名额
+    const lifts = [{ stableId: 'sq|', ids: ['sq|'] }, { stableId: 'bp|', ids: ['bp|'] }];
+    const canon = k => (k === 'sq|v_pause' ? 'sq|' : k);
+    assert.deepEqual(L.featuredIds(lifts, canon, ['sq|', 'bp|', 'sq|v_pause']), ['sq|', 'bp|']);
   });
 
   t('PR：跑步机定 5 km 越跑越快落「最快」、定 30 分钟跑更远落「最远」；跑慢了、跑短了不算，时长变长不再标纪录', () => {
@@ -1338,7 +1419,7 @@ t('显示：距离 / 速度留两位小数、重量仍一位；按写出来的�
   // 防的错：gap-5#9 0.05 km 写成 0.1、0.025 写成 0、1.25 写成 1.3；C83 特别关注 lbs 下 100.0172 比起步 100 写「+0 lbs」
   const F = (m, v) => L.LDS.formatMetric(m, v, 'kg');
   assert.deepEqual([F('distance', 0.05), F('distance', 0.025), F('distance', 1.25), F('speed', 11.538), F('weight', 1.25)], ['0.05', '0.03', '1.25', '11.54', '1.3']);
-  const R = L.LDS.roundShown;
+  const R = L.roundShown;
   assert.equal(R('weight', 100.0172) - R('weight', 100), 0);
   assert.equal(R('weight', 102.5) - R('weight', 100), 2.5);
   assert.equal(R('duration', 89.6), 90);
@@ -4343,14 +4424,15 @@ t('种子记录项：任何一场记过数就不种（含那一场自己和之�
     const now = current.filter(s => s.reps > 0 || s.kg !== 0 || s.sec > 0 || s.km > 0 || s.kmh > 0);
     if (!past.length || !now.length) return [];
     const hits = [];
-    const cv = (s, k) => (k === 'distance' ? s.km : k === 'speed' ? s.kmh : s.sec);
+    // 距离、速度按写出来的两位小数比（默认公里）
+    const cv = (s, k) => (k === 'duration' ? s.sec : L.roundShown(k, k === 'distance' ? s.km : s.kmh));
     const tolC = { distance: 0.005, speed: 0.005, duration: 0.5 };
     for (const k of rule.cardio) {
       const prev = Math.max(0, ...past.map(s => cv(s, k)));
       const best = maxBy(now, s => cv(s, k));
       if (prev > 0 && cv(best, k) > prev + tolC[k]) hits.push({ kind: k, prev, next: cv(best, k), at: best.at });
     }
-    const sorted = () => hits.sort((a, b) => L.R.RECORD_PRIORITY.indexOf(a.kind) - L.R.RECORD_PRIORITY.indexOf(b.kind));
+    const sorted = () => hits.sort((a, b) => L.R.recordRank(a.kind) - L.R.recordRank(b.kind));
     if (!rule.tracksWeight) {
       if (rule.tracksReps) {
         const prev = Math.max(...past.map(s => s.reps));

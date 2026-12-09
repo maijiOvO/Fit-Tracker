@@ -4,17 +4,17 @@
  * 这里管的是刊末页上牌的那几条规矩：
  *   - 历史为空不算 PR —— 否则第一次训练全是 PR，签名时刻当场作废
  *   - 编辑旧训练不触发 —— 在改历史，语义混乱
- *   - 每个动作只上一种纪录（最大重量 > 估算 1RM > 次数纪录 > 单组容量 > 最远 > 最快 > 最长）；本场同项目的几张卡合起来判一次（审查 C84：原来按卡判，一个动作出两枚牌）
+ *   - 每个动作只上一种纪录（最大重量 > 估算 1RM > 次数纪录 > 单组容量 > 最远 > 最快 > 最长 > 自建项）；本场同项目的几张卡合起来判一次（审查 C84：原来按卡判，一个动作出两枚牌）
  *   - 最多 2 枚牌，再多合成「另 N 项刷新」—— 满屏印章就不是签名时刻了
  */
 import { WorkoutSession, Exercise } from '../../types';
 import { setVolumeKg } from './load';
-import { RECORD_PRIORITY, findRecords, prRuleFor, prSetsOf, type PRSet, type RecordKind } from './prRecords';
+import { findRecords, prRuleFor, prSetsOf, recordRank, type PRSet, type RecordKind } from './prRecords';
 
 export type PRKind = RecordKind;
 
-/** 距离 / 速度 / 时长三种：数不是重量 */
-export const isCardio = (k: PRKind) => k === 'distance' || k === 'speed' || k === 'duration';
+/** 距离 / 速度 / 时长 / 自建项：数不是重量，按指标自己的单位写 */
+export const isMetricKind = (k: PRKind) => k === 'distance' || k === 'speed' || k === 'duration' || k.startsWith('custom_');
 
 export interface PRHit {
   kind: PRKind;
@@ -110,8 +110,8 @@ export function detectPRs({
       prev: top.prev,
       next: top.next,
       delta: top.next - top.prev,
-      // 有氧三种不带重量单位：刊末页按指标自己写（km / mi、km/h、时:分:秒）
-      unitLabel: (top.kind === 'reps' && !rule.tracksWeight) || isCardio(top.kind) ? '' : unitLabel,
+      // 有氧和自建项不带重量单位：刊末页按指标自己写（km / mi、km/h、时:分:秒、自定的单位）
+      unitLabel: (top.kind === 'reps' && !rule.tracksWeight) || isMetricKind(top.kind) ? '' : unitLabel,
       ...(top.atKg !== undefined ? { atKg: top.atKg } : {}),
       ...(rule.machine ? { gym: session.gym ?? '' } : {}),
     });
@@ -123,8 +123,8 @@ export function detectPRs({
   // >2 时第一枚取最前面那个，第二枚合并为「另 N 项刷新」。
   const sorted = [...hits].sort(
     (a, b) =>
-      RECORD_PRIORITY.indexOf(a.kind) - RECORD_PRIORITY.indexOf(b.kind) ||
-      b.delta / Math.max(Math.abs(b.prev), 1) - a.delta / Math.max(Math.abs(a.prev), 1),
+      recordRank(a.kind) - recordRank(b.kind) ||
+      Math.abs(b.delta) / Math.max(Math.abs(b.prev), 1) - Math.abs(a.delta) / Math.max(Math.abs(a.prev), 1),
   );
   if (sorted.length <= 2) return { stamps: sorted, extraCount: 0 };
   return { stamps: [sorted[0]], extraCount: sorted.length - 1 };
@@ -134,12 +134,12 @@ export function detectPRs({
  * 印章上的数按显示单位换算（pr-stamp-kg-labeled-lbs）。
  * detectPRs 只管判定，prev / next / delta 一律是库里存的 kg（容量是 kg×次）；
  * 刊末页后面又标着当前单位，lbs 下不换算就成了「83.9 → 90.7 lbs」。
- * 次数类（reps）不是重量，不换算；有氧三种（距离 / 速度 / 时长）保持存储单位，刊末页按距离首选项自己换（审查 C85）。
+ * 次数类（reps）不是重量，不换算；有氧三种（距离 / 速度 / 时长）保持存储单位，刊末页按距离首选项自己换（审查 C85）；自建项本来就不是重量。
  */
 export function stampsInUnit(stamps: PRHit[], unit: 'kg' | 'lbs', kgToLbs: number): PRHit[] {
   if (unit === 'kg') return stamps;
   return stamps.map(s =>
-    isCardio(s.kind)
+    isMetricKind(s.kind)
       ? s
       : s.kind === 'reps'
       ? s.atKg !== undefined ? { ...s, atKg: s.atKg * kgToLbs } : s
