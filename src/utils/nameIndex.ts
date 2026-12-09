@@ -174,7 +174,7 @@ export function findNameClash(i: NameClashInput, typed: string, exceptId?: strin
   if (!def) {
     // 归一后同名的不止一个（旧版建出过只差大小写的）：还在库里的优先，不去恢复删掉的那个
     for (const [k, d] of i.index) {
-      if (d.id === exceptId || normalizeName(k) !== key) continue;
+      if (d.id === exceptId || (normalizeName(k) !== key && labelKey(k) !== labelKey(t))) continue;
       if (!def || (hidden(def) && !hidden(d))) def = d;
       if (!hidden(def)) break;
     }

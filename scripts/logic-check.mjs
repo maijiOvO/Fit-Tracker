@@ -3885,8 +3885,8 @@ t('同名新建做法：接回墓碑里最后删的那条（带回器材）；�
   assert.equal(r.list[0].equipment, 'tagDumbbell');
   assert.deepEqual(r.tombstones.map(v => v.id), ['v_older']);
   assert.equal(L.EM.planAddVariant([], tomb, [], '窄握', 'v_new').id, 'v_new');
-  assert.equal(L.EM.variantRenameBlocked(tomb, '宽握'), true);
-  assert.equal(L.EM.variantRenameBlocked(tomb, '窄握'), false);
+  assert.equal(L.EM.variantNameStatus({ name: '宽握', variants: [], deleted: tomb }).kind, 'deleted');
+  assert.equal(L.EM.variantNameStatus({ name: '窄握', variants: [], deleted: tomb }).kind, 'ok');
   // 删一个自己的做法 → 进墓碑；接回后墓碑里摘掉
   const st0 = { customs: [idDef('C', '划船', [{ id: 'v1', name: '宽握', equipment: 'tagCable' }])], overrides: {} };
   const del = L.EM.withVariantsIn([], st0, 'C', []);
@@ -5120,6 +5120,70 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
   t('热身栏新建：没选部位挂到全部部位，选了就只挂那一个', () => {
     assert.deepEqual(L.warmPartsFor('', ['subChest', 'subLegs']), ['subChest', 'subLegs']);
     assert.deepEqual(L.warmPartsFor('subLegs', ['subChest', 'subLegs']), ['subLegs']);
+  });
+}
+
+// ── 做法名唯一（utils/exerciseMerge，上架审查 F-03 / F-06）────────────────────────
+{
+  const status = o => L.EM.variantNameStatus({ variants: [], deleted: [], ...o });
+  const gearNames = { dbell: '哑铃', smith: '史密斯', rope: '绳索' };
+  const named = l => (l ?? []).map(v => (v.name ? v : { ...v, name: gearNames[v.attachment || v.equipment] ?? v.id }));
+  const defOf = (st, id) => st.customs.find(d => d.id === id);
+
+  // 防：两个做法都叫「默认」；活的做法和删掉的做法同名；按器材建的做法原样保存后名字被写死
+  t('做法名：「默认 / Default」两种语言都占着，删掉的同名要接回，和现在的名字一样什么都不写', () => {
+    for (const name of ['默认', 'Default', 'default']) assert.equal(status({ name }).kind, 'taken', name);
+    const variants = [{ id: 'a', name: 'Wide' }, { id: 'g', name: '哑铃' }];
+    assert.equal(status({ name: 'wide ', variants }).kind, 'taken');
+    assert.deepEqual(status({ name: '窄握', deleted: [{ id: 'x', name: '窄握' }] }), { kind: 'deleted', id: 'x' });
+    assert.equal(status({ name: '哑铃', variants, exceptId: 'g' }).kind, 'same');
+    assert.equal(status({ name: '直杆', variants, standardName: '直杆' }).kind, 'taken');
+    assert.deepEqual(status({ name: '宽握', labelTaken: n => (n === '宽握' ? '下拉（宽握）' : undefined) }), { kind: 'label', label: '下拉（宽握）' });
+    assert.equal(status({ name: '宽握', variants }).kind, 'ok');
+  });
+
+  // 防：删掉手打的「哑铃」再打「哑铃」走器材路径生成新 id，旧记录接不回
+  t('按器材建做法：删过手打的同名做法就接回它的 id；删过按同一件器材建的优先', () => {
+    const plan = tombstones => L.EM.planGearVariant({ list: [], tombstones, gear: { equipment: 'dbell' }, name: '哑铃', newId: 'v_new' });
+    const back = plan([{ id: 'old', name: '哑铃', region: 'r1' }]);
+    assert.deepEqual([back.id, back.list[0].equipment, back.list[0].region], ['old', 'dbell', 'r1']);
+    assert.equal(plan([{ id: 'old', name: '哑铃' }, { id: 'gear', name: '', equipment: 'dbell' }]).id, 'gear');
+    assert.equal(plan([{ id: 'other', name: '杠铃' }]).id, 'v_new');
+  });
+
+  // 防：跨动作改做法名改成「默认」出两个「默认」；改成删过的名字，记录分成两条同名的线
+  t('跨动作改做法名：改成「默认」并回默认做法；撞删掉的做法的动作不动并计数', () => {
+    const st = {
+      customs: [idDef('D', '下压', [{ id: 'd1', name: '直杆' }]), { ...idDef('E', '划船', [{ id: 'e1', name: '直杆' }]), deletedVariants: [{ id: 'eX', name: '宽握' }] }],
+      overrides: {},
+    };
+    const toStd = L.EM.planRenameVariantsNamed([], st, [{ defId: 'D', variantId: 'd1' }], '默认', named);
+    assert.deepEqual(defOf(toStd.state, 'D').variants, []);
+    assert.deepEqual(defOf(toStd.state, 'D').foldedVariants, ['d1']);
+    assert.equal(defOf(toStd.state, 'D').standardName, undefined);
+    const dead = L.EM.planRenameVariantsNamed([], st, [{ defId: 'D', variantId: 'd1' }, { defId: 'E', variantId: 'e1' }], '宽握', named);
+    assert.deepEqual([dead.blocked, defOf(dead.state, 'E').variants[0].name, defOf(dead.state, 'D').variants[0].name], [['E'], '直杆', '宽握']);
+  });
+
+  // 防：器材改名后同一个动作里出现两个「史密斯」，纪录按名字混算、底稿按 id 分开
+  t('器材 / 配件改名撞上同名做法：合成一个（跟器材走的那条留下），删掉的同名记录一起归过来；默认做法占着就不让改', () => {
+    const st = {
+      customs: [
+        idDef('A', '卧推', [{ id: 'g', name: '', equipment: 'smith' }, { id: 'h', name: '史密斯' }]),
+        { ...idDef('B', '深蹲', [{ id: 'g2', name: '', equipment: 'smith' }]), deletedVariants: [{ id: 'dead', name: '史密斯' }] },
+        idDef('C', '弯举', [{ id: 'k', name: '史密斯' }]),
+      ],
+      overrides: {},
+    };
+    const r = L.EM.planTagRenamed([], st, 'smith', '史密斯', named);
+    assert.equal(r.blocked, undefined);
+    assert.deepEqual(defOf(r.state, 'A').variants.map(v => v.id), ['g']);
+    assert.deepEqual(defOf(r.state, 'A').variantRedirects, { h: 'g' });
+    assert.deepEqual([defOf(r.state, 'B').variantRedirects, defOf(r.state, 'B').deletedVariants], [{ dead: 'g2' }, []]);
+    assert.equal(defOf(r.state, 'C'), st.customs[2], '没用这件器材的动作不动');
+    assert.deepEqual([r.merged, r.moves], [2, [['|A|h', '|A|g'], ['|B|dead', '|B|g2']]]);
+    const std = { customs: [{ ...idDef('A', '卧推', [{ id: 'g', name: '', equipment: 'smith' }]), standardName: '史密斯' }], overrides: {} };
+    assert.equal(L.EM.planTagRenamed([], std, 'smith', '史密斯', named).blocked, 'A');
   });
 }
 

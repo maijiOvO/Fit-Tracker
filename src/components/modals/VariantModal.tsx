@@ -17,7 +17,7 @@
  * 单独成一张小卡、落在那一列。点行展开它的细分 / 器材，不切换；并入生成的做法展开后还能拆回成独立动作。
  */
 import React, { useState } from 'react';
-import { Check, ChevronDown, PencilLine, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, PencilLine, Plus, Trash2, X } from 'lucide-react';
 import { Language } from '../../../types';
 import { ExerciseAttrFields } from '../ExerciseAttrFields';
 import { regionList, regionsPatch, variantAttrs } from '../../utils/exerciseAttrs';
@@ -164,6 +164,15 @@ export const VariantModal: React.FC<VariantModalProps> = ({
               className="flex-shrink-0 px-4 rounded-control bg-accent text-on-accent font-semibold disabled:opacity-40"
             >
               {isCn ? '保存' : 'Save'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="flex-shrink-0 w-11 flex items-center justify-center rounded-control bg-btn text-secondary active:bg-card-hover"
+              aria-label={isCn ? '取消改名' : 'Cancel rename'}
+              data-testid="variant-rename-cancel"
+            >
+              <X size={18} />
             </button>
           </div>
           {/* 并入：同一个东西起了两个名字时合成一个，被并的记录以后都算到目标名下 */}

@@ -8,7 +8,7 @@
 import type { ExerciseDefinition, ExerciseVariant } from '../../types';
 import { mergeOverride } from './exerciseOverride';
 import { attrsPatch, regionList, regionsPatch, type Resistance } from './exerciseAttrs';
-import { ownValue } from './nameIndex';
+import { normalizeName, ownValue } from './nameIndex';
 
 export interface LibState {
   customs: ExerciseDefinition[];
@@ -74,6 +74,23 @@ function stripUndef<T extends object>(o: T): T {
   return out as T;
 }
 
+/** 做法名算不算同一个（和动作查重同一口径） */
+const sameName = (a: string, b: string): boolean => normalizeName(a) === normalizeName(b);
+
+/** 默认做法没起名时叫的两个词：两种语言都占着 */
+export const isStandardWord = (name: string): boolean => sameName(name, '默认') || sameName(name, 'Default');
+
+/**
+ * 不在表上、历史记录还按名字认的做法：墓碑，加上被删掉的内置做法。
+ * 并回默认 / 并进别的做法的不算（它们的记录已经归到那边了）。
+ */
+export function goneVariantsOf(builtins: ExerciseDefinition[], t: ExerciseDefinition): ExerciseVariant[] {
+  const removed = (builtins.find(d => d.id === t.id)?.variants ?? []).filter(
+    v => !(t.variants ?? []).some(x => x.id === v.id) && !t.foldedVariants?.includes(v.id) && !t.variantRedirects?.[v.id],
+  );
+  return [...removed, ...(t.deletedVariants ?? [])];
+}
+
 /**
  * 新建做法：名字撞上墓碑里的做法就接回它（同名不止一条取最后删的那条），带回器材和细分；
  * 撞上被删的内置做法就把它放回表上（removedVariants 由 withVariantsIn 重算）。都没有才用 newId。
@@ -88,18 +105,13 @@ export function planAddVariant(
 ): { list: ExerciseVariant[]; tombstones: ExerciseVariant[]; id: string } {
   const tomb = [...(tombstones ?? [])];
   for (let i = tomb.length - 1; i >= 0; i--) {
-    if (tomb[i].name !== name) continue;
+    if (!sameName(tomb[i].name, name)) continue;
     const [back] = tomb.splice(i, 1);
     return { list: [...own, back], tombstones: tomb, id: back.id };
   }
-  const builtin = builtinRemoved.find(v => v.name === name);
+  const builtin = builtinRemoved.find(v => sameName(v.name, name));
   if (builtin) return { list: [...own, { ...builtin, name: '' }], tombstones: tomb, id: builtin.id };
   return { list: [...own, { id: newId, name }], tombstones: tomb, id: newId };
-}
-
-/** 改名改成墓碑里的名字：拒绝（要接回旧记录就新建同名做法；改过去会和墓碑里那条分成两个同名的） */
-export function variantRenameBlocked(tombstones: ExerciseVariant[] | undefined, name: string): boolean {
-  return !!tombstones?.some(v => v.name === name);
 }
 
 /** 拆回若干个并入的动作：一次算完，目标的 variantAliases 去掉它们全部的名字 */
@@ -198,7 +210,8 @@ export function planFoldVariantInto(
 /**
  * 跨动作按做法名改名（器材库「做法名」，2026-12-08）：uses 里的做法都改叫 to。
  * 某个动作里已经有叫 to 的做法 → 在这个动作里两个合成一个（planFoldVariantInto），不留两个同名的；
- * 默认做法就叫 to → 并回默认。被并的是并入生成的（旧记录靠别名认、还要能拆回）就反过来：把另一个并进它、它改名。
+ * to 是默认做法的名字（起过的，或「默认 / Default」）→ 并回默认。删掉的做法叫 to、或「动作名（to）」撞了别的动作 → 这个动作不动，记进 blocked。
+ * 被并的是并入生成的（旧记录靠别名认、还要能拆回）就反过来：把另一个并进它、它改名。
  * 两个都是并入生成的：这个动作跳过，记进 skipped。
  * named：补好名字的做法表（内置做法、按器材 / 配件建的做法，名字是读时补的）。
  * moves：要把馆设置复制过去的键段（同 planMerge），调用方交给 copyMachineKeysIn。
@@ -209,7 +222,10 @@ export function planRenameVariantsNamed(
   uses: { defId: string; variantId: string }[],
   to: string,
   named: (list: ExerciseVariant[] | undefined) => ExerciseVariant[],
-): { state: LibState; moves: [string, string][]; merged: number; skipped: string[] } {
+  labelTaken?: (defId: string, name: string) => string | undefined,
+): { state: LibState; moves: [string, string][]; merged: number; skipped: string[]; blocked: string[] } {
+  const blocked: string[] = [];
+  const toStandard = isStandardWord(to);
   let cur = st;
   const moves: [string, string][] = [];
   let merged = 0;
@@ -221,10 +237,17 @@ export function planRenameVariantsNamed(
   for (const { defId, variantId } of uses) {
     const t = mergedDef(builtins, cur, defId);
     if (!t || !(t.variants ?? []).some(v => v.id === variantId)) continue;
-    const hit = named(t.variants).find(v => v.id !== variantId && v.name === to);
+    const hit = toStandard ? undefined : named(t.variants).find(v => v.id !== variantId && sameName(v.name, to));
     const isMergeMade = (vid: string) => mergedSourcesIn(builtins, cur, defId, vid).length > 0;
-    if (!hit && t.standardName !== to) {
-      rename(defId, variantId);
+    if (!hit && !toStandard && !(t.standardName && sameName(t.standardName, to))) {
+      const free = variantNameStatus({
+        name: to,
+        variants: [],
+        deleted: named(goneVariantsOf(builtins, t)),
+        labelTaken: labelTaken && (n => labelTaken(defId, n)),
+      });
+      if (free.kind === 'ok') rename(defId, variantId);
+      else blocked.push(defId);
       continue;
     }
     if (!hit) {
@@ -232,7 +255,8 @@ export function planRenameVariantsNamed(
         skipped.push(defId);
         continue;
       }
-      cur = planFoldVariant(builtins, cur, defId, variantId, to) ?? cur;
+      // 「默认」是没起名时的显示，不当名字存（存了切语言不跟着变）
+      cur = planFoldVariant(builtins, cur, defId, variantId, toStandard ? '' : to) ?? cur;
       moves.push([`|${defId}|${variantId}`, `|${defId}|`]);
     } else if (!isMergeMade(variantId)) {
       cur = planFoldVariantInto(builtins, cur, defId, variantId, hit.id) ?? cur;
@@ -247,7 +271,7 @@ export function planRenameVariantsNamed(
     }
     merged++;
   }
-  return { state: cur, moves, merged, skipped };
+  return { state: cur, moves, merged, skipped, blocked };
 }
 
 /**
@@ -322,25 +346,39 @@ export function orphanMergesIn(builtins: ExerciseDefinition[], st: LibState): st
     .map(d => d.id);
 }
 
-export type VariantNameStatus = { kind: 'ok' } | { kind: 'taken' } | { kind: 'deleted'; id: string } | { kind: 'label'; label: string };
+export type VariantNameStatus =
+  | { kind: 'ok' | 'same' | 'taken' }
+  | { kind: 'deleted'; id: string }
+  | { kind: 'label'; label: string };
 
-/** 一个动作里这个做法名能不能用。variants / deleted 是补好名字的做法表和墓碑 */
+/**
+ * 一个动作里这个做法名能不能用（新建、改名、跨动作改名共用）。同一动作里做法名唯一：默认、墓碑都算。
+ * variants / deleted 是补好名字的做法表和 goneVariantsOf；exceptId 是改名的那条：和它现在的名字一字不差
+ * → same（什么都不写，按器材建的做法不被写死成器材名）。labelTaken：「动作名（做法名）」撞了别的动作时给出那个标签。
+ */
 export function variantNameStatus(o: {
   name: string;
   variants: ExerciseVariant[];
   deleted: ExerciseVariant[];
   standardName?: string;
   exceptId?: string;
-  lang: 'cn' | 'en';
+  labelTaken?: (name: string) => string | undefined;
 }): VariantNameStatus {
   const n = o.name.trim();
-  const std = o.lang === 'cn' ? '默认' : 'Default';
-  if (n === std || n === o.standardName || o.variants.some(v => v.id !== o.exceptId && v.name === n)) return { kind: 'taken' };
-  const gone = o.deleted.filter(v => v.name === n).pop();
-  return gone ? { kind: 'deleted', id: gone.id } : { kind: 'ok' };
+  if (o.exceptId && o.variants.some(v => v.id === o.exceptId && v.name === n)) return { kind: 'same' };
+  if (isStandardWord(n) || (o.standardName && sameName(n, o.standardName)) || o.variants.some(v => v.id !== o.exceptId && sameName(v.name, n))) {
+    return { kind: 'taken' };
+  }
+  const gone = o.deleted.filter(v => sameName(v.name, n)).pop();
+  if (gone) return { kind: 'deleted', id: gone.id };
+  const label = o.labelTaken?.(n);
+  return label ? { kind: 'label', label } : { kind: 'ok' };
 }
 
-/** 按器材（或配件）建一条无名做法：同一件建过又删了就接回旧 id */
+/**
+ * 按器材（或配件）建一条无名做法。同一件建过又删了就接回旧 id；删过一个手打的同名做法也接回
+ * （底稿 / 馆设置 / 稳定键都接回旧记录），它没挂器材的话顺手挂上。
+ */
 export function planGearVariant(o: {
   list: ExerciseVariant[];
   tombstones: ExerciseVariant[];
@@ -353,10 +391,58 @@ export function planGearVariant(o: {
     'attachment' in gear
       ? (v: ExerciseVariant) => !v.name && v.attachment === gear.attachment
       : (v: ExerciseVariant) => !v.name && (v.equipment ?? '').toLowerCase() === gear.equipment.toLowerCase();
-  const fresh: ExerciseVariant =
-    'attachment' in gear
-      ? { id: o.newId, name: '', attachment: gear.attachment }
-      : { id: o.newId, name: '', ...attrsPatch(gear.equipment, gear.resistance) };
-  const v = o.tombstones.filter(same).pop() ?? fresh;
+  const attrs = 'attachment' in gear ? { attachment: gear.attachment } : attrsPatch(gear.equipment, gear.resistance);
+  const typed = o.tombstones.filter(v => v.name && sameName(v.name, o.name)).pop();
+  const back = o.tombstones.filter(same).pop() ?? (typed && (typed.equipment || typed.attachment ? typed : { ...typed, ...attrs, name: '' }));
+  const v: ExerciseVariant = back ?? { id: o.newId, name: '', ...attrs };
   return { list: [...o.list, v], id: v.id };
+}
+
+/**
+ * 器材 / 配件改名：按它建的做法（无名、名字跟它走）改完会和同动作里别的做法同名的，合成一个 ——
+ * 跟器材走的那条留下（并入生成的并不掉，就反过来并进它）；删掉的同名做法的记录一起归过来。
+ * 撞上默认做法的名字不合（并进默认会换掉这些记录的器材和阻力）：blocked 给出那个动作，调用方拒绝改名。
+ * named：按改名之后的叫法补好名字。moves 同 planMerge。
+ */
+export function planTagRenamed(
+  builtins: ExerciseDefinition[],
+  st: LibState,
+  tagId: string,
+  name: string,
+  named: (list: ExerciseVariant[] | undefined) => ExerciseVariant[],
+): { state: LibState; moves: [string, string][]; merged: number; blocked?: string } {
+  let cur = st;
+  const moves: [string, string][] = [];
+  let merged = 0;
+  const tied = (v: ExerciseVariant) => !v.name && (v.attachment || v.equipment || '').toLowerCase() === tagId.toLowerCase();
+  for (const { id: defId } of [...builtins, ...st.customs]) {
+    if (st.overrides[defId]?.mergedInto) continue;
+    const t = mergedDef(builtins, st, defId);
+    const keep = t?.variants?.find(tied);
+    if (!t || !keep) continue;
+    if (isStandardWord(name) || (t.standardName && sameName(t.standardName, name))) return { state: st, moves: [], merged: 0, blocked: defId };
+    const isMergeMade = (vid: string) => mergedSourcesIn(builtins, cur, defId, vid).length > 0;
+    let kept = keep.id;
+    const fold = (from: string, into: string) => {
+      const next = planFoldVariantInto(builtins, cur, defId, from, into);
+      if (!next) return;
+      cur = next;
+      moves.push([`|${defId}|${from}`, `|${defId}|${into}`]);
+      merged++;
+    };
+    for (const dup of named(t.variants).filter(v => v.id !== keep.id && sameName(v.name, name))) {
+      if (!isMergeMade(dup.id)) fold(dup.id, kept);
+      else if (!isMergeMade(kept)) {
+        fold(kept, dup.id);
+        kept = dup.id;
+      }
+    }
+    const gone = goneVariantsOf(builtins, t);
+    for (const g of named(gone).filter(v => sameName(v.name, name))) {
+      const back = gone.find(v => v.id === g.id)!;
+      cur = withVariantsIn(builtins, cur, defId, [...(mergedDef(builtins, cur, defId)!.variants ?? []), back]);
+      fold(g.id, kept);
+    }
+  }
+  return { state: cur, moves, merged };
 }
