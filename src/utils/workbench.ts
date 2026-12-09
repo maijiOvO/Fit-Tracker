@@ -1097,6 +1097,9 @@ export const isDefaultTitle = (title: string | undefined): boolean =>
 export const retitleForDate = (title: string, date: Date): string =>
   isDefaultTitle(title) ? defaultWorkoutTitle(DEFAULT_TITLE_CN.test(title), date) : title;
 
+/** 入册的标题：没写的补兜底「训练 日期」 */
+export const recordedTitle = (title: string, isCn: boolean, date: string): string => title || defaultWorkoutTitle(isCn, new Date(date));
+
 /**
  * 一场要入册的样子（不含 status / finishedAt，由写库的一方补）：只留 willRecord 的组、补缺省标题和日期、挂上计划。
  * 一组可入册的都没有就是 null。手动结束和自动收尾（WorkoutContext.settle*）共用这一份，口径不会分叉。
@@ -1108,7 +1111,7 @@ export function toRecorded(w: WorkoutSession, opts: { isCn: boolean; scheduleId?
   return {
     ...w,
     exercises,
-    title: w.title || defaultWorkoutTitle(opts.isCn, new Date(date)),
+    title: recordedTitle(w.title, opts.isCn, date),
     date,
     ...(opts.scheduleId ? { fromSchedule: { scheduleId: opts.scheduleId } } : {}),
   };
