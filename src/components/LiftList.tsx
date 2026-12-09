@@ -104,7 +104,8 @@ export const LiftList: React.FC<LiftListProps> = ({
 
   return (
     <div className="ui-card px-4 py-1" data-testid="lift-list">
-      {lifts.length > SEARCH_THRESHOLD && (
+      {/* 词还在时框不收：删记录把动作数压到门槛下，收了框就没处清词，列表一直是筛过的 */}
+      {(lifts.length > SEARCH_THRESHOLD || query) && (
         <div className="relative pt-3 pb-1">
           <Search size={15} strokeWidth={1.75} className="absolute left-3 top-1/2 mt-1 -translate-y-1/2 text-tertiary pointer-events-none" />
           <input
@@ -135,7 +136,9 @@ export const LiftList: React.FC<LiftListProps> = ({
       )}
 
       {shown.length === 0 && (
-        <p className="py-6 text-center text-small text-tertiary">{isCn ? '没有匹配的动作' : 'No matching exercises'}</p>
+        <p className="py-6 text-center text-small text-tertiary">
+          {lifts.length === 0 ? (isCn ? '还没有训练记录' : 'No workouts yet') : isCn ? '没有匹配的动作' : 'No matching exercises'}
+        </p>
       )}
 
       {q
