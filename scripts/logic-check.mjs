@@ -4331,16 +4331,55 @@ t('读计划行：逐组目标的摘要和 target* 对不上（旧客户端改�
 t('有逐组目标的行开练：组数就是计划的、全是待做、id 不撞；按今天的馆取整并标成计划来的；不取整（进编辑页）时原样', () => {
   const plan = [{ id: 'p0', weight: 22 * LB, reps: 9, subSets: [{ id: 'p0_sub0', weight: 16.6 * LB, reps: 6 }] }, { id: 'p1', weight: 22 * LB, reps: 8 }, { id: 'p2', weight: 0, reps: 12 }];
   const card = { ...ex1, id: 'card' };
-  const raw = L.PB.planCardSets(plan, card, null, undefined);
+  const raw = L.PB.planCardSets(plan, card, null, undefined, ['weight', 'reps']);
   assert.deepEqual(raw.map(s => [s.id, s.ghost, s.weight, s.reps]), [['card_p0', true, 22 * LB, 9], ['card_p1', true, 22 * LB, 8], ['card_p2', true, 0, 12]]);
   assert.equal(raw[0].subSets[0].id, 'card_p0_sub0');
   assert.ok(raw.every(s => !s.prefillRef));
-  const snapped = L.PB.planCardSets(plan, card, L.makeRounder(pinInfo, 'lbs', lbCtx(10), false), 'G');
+  const snapped = L.PB.planCardSets(plan, card, L.makeRounder(pinInfo, 'lbs', lbCtx(10), false), 'G', ['weight', 'reps']);
   assert.equal(snapped.length, 3);
   assert.ok(snapped.every(s => s.ghost && s.prefillRef?.plan === true), '计划来的：切单位从计划的数重算，眉批写「计划 x」');
   assert.equal(new Set(snapped.map(s => s.id)).size, 3);
   assert.equal(lbsOf(snapped[0])[0] % 10, 0, '按这个馆的格子取整');
   assert.equal(snapped[0].subSets[0].prefillRef.plan, true);
+});
+
+// 防（C-01）：做法并进别的做法 / 并回默认之后，计划和组合行上还存着旧 id，被当成「已删」改按上一次铺，保存一次组合指定的做法就丢了
+t('计划行的做法 id：并进别的做法的跟过去、并回默认的算标准、真删了的才不指定；旧动作名算目标上那个做法', () => {
+  const known = [{ id: 'v_wide' }, { id: 'v_pause' }, { id: 'va' }, { id: 'v_gone' }, { id: 'v_std' }];
+  const variantIdOf = ex => L.LI.variantIdIn(ex, { 旧卧推: 'va' }, known, { folded: ['v_std'], redirects: { v_wide: 'v_pause' } });
+  const live = id => id === 'v_pause' || id === 'va';
+  const of = (variantId, name = '卧推') => L.PB.planVariantOf({ name, variantId }, variantIdOf, live);
+  assert.equal(of('v_wide'), 'v_pause', '并进另一个做法');
+  assert.equal(of('v_std'), '', '并回默认');
+  assert.equal(of('v_gone'), undefined, '真删了');
+  assert.equal(of(''), '', '标准');
+  assert.equal(of(undefined), undefined, '旧行没写做法：照历史推');
+  assert.equal(of('', '旧卧推'), 'va', '旧动作并进来了：它的标准现在是那个做法');
+});
+
+// 防（J-04）：同名热身行占了序号，两张正式卡都抄上一场第二张卡（100×5×3 那张没了）
+t('计划里同名行：热身和正式各数各的，正式第 k 行抄上一场第 k 张同项目卡', () => {
+  const rows = [{ name: '卧推', warm: true }, { name: '卧推' }, { name: '深蹲' }, { name: '卧推' }];
+  const slot = i => L.PB.planSlot(rows, i, n => n, () => '');
+  assert.deepEqual([slot(0), slot(1), slot(3)], [{ index: 0, count: 1 }, { index: 0, count: 2 }, { index: 1, count: 2 }]);
+  const hit = { ex: { id: 'a' }, exs: [{ id: 'a' }, { id: 'b' }], workout: {} };
+  assert.deepEqual(L.sourceCards(hit, slot(1).index, slot(1).count).map(x => x.id), ['a']);
+  // 热身 + 一行正式：正式那行抄那场合起来的全部组
+  const two = L.PB.planSlot([rows[0], rows[1]], 1, n => n, () => '');
+  assert.deepEqual(L.sourceCards(hit, two.index, two.count).map(x => x.id), ['a', 'b']);
+});
+
+// 防（H-05）：关掉的记录项照计划里的数铺进组、结束时看不见地入册，打开记录项后冒出来
+t('逐组目标只铺开着的记录项：关了重量，母组和递减档的重量、正负号都不带；两项全关递减档也不要', () => {
+  const plan = [{ id: 'p0', weight: 10, reps: 8, bodyweightMode: 'weighted', plateUnit: 'kg', duration: 30, subSets: [{ id: 'p0_sub0', weight: 5, reps: 4, bodyweightMode: 'weighted' }] }];
+  const card = { ...ex1, id: 'card' };
+  const [reps] = L.PB.planCardSets(plan, card, null, undefined, ['reps']);
+  assert.deepEqual([reps.weight, reps.reps, reps.bodyweightMode, reps.plateUnit, reps.duration, reps.ghost], [0, 8, undefined, undefined, undefined, true]);
+  assert.deepEqual([reps.subSets[0].weight, reps.subSets[0].reps, reps.subSets[0].bodyweightMode], [0, 4, undefined]);
+  const [timed] = L.PB.planCardSets(plan, card, null, undefined, ['duration']);
+  assert.deepEqual([timed.weight, timed.reps, timed.duration, 'subSets' in timed], [0, 0, 30, false]);
+  const [all] = L.PB.planCardSets(plan, card, null, undefined, ['weight', 'reps']);
+  assert.deepEqual([all.weight, all.bodyweightMode, all.subSets[0].weight, all.subSets[0].bodyweightMode], [10, 'weighted', 5, 'weighted']);
 });
 
 // 防：计划编辑沿用编辑旧训练的比较键（只看会入册的组）—— 刚加的没练过的动作只有一行空组，被当成没改，保存键灰着存不了

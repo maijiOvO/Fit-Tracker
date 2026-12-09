@@ -201,7 +201,6 @@ export function useWorkoutMutations({
   const { workouts, currentWorkout, setCurrentWorkout, deleteWorkout, refreshFromDb, finishWorkout: ctxFinishWorkout } =
     workoutCtx;
   /** 今天这一场记的馆：底稿 / 换做法按它的档案取整 */
-  const gymNow = currentWorkout.gym;
 
   const [colophon, setColophon] = useState<ColophonState | null>(null);
   const [comboAsk, setComboAsk] = useState<ReturnType<typeof unsavedCombos> | null>(null);
@@ -785,10 +784,14 @@ export function useWorkoutMutations({
       category: string,
       last: LastHit | null,
       exerciseTime: string,
-      defConfig?: any,
-      variant?: { id: string; name?: string },
-      /** 按哪个馆取整（默认今天这一场的馆）；gyms：刚存的馆档案（选馆开练那一刻 context 还没刷新） */
-      gym: string | undefined = gymNow,
+      defConfig: any,
+      variant: { id: string; name?: string } | undefined,
+      /**
+       * 按哪个馆取整，没有馆（排计划）传 undefined。不给默认值：默认参数遇显式 undefined 也生效，
+       * 进计划编辑页时拿到上一场的馆取整，保存时重铺却按无馆，没动过的卡就被钉成逐组目标（H-01）。
+       */
+      gym: string | undefined,
+      /** 刚存的馆档案（选馆开练那一刻 context 还没刷新） */
       gyms?: Record<string, GymProfile>,
     ): Exercise => {
       const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -838,7 +841,7 @@ export function useWorkoutMutations({
         instanceConfig,
       } as Exercise;
     },
-    [variantIdOf, variantsOf, rounderFor, gymNow, signedLoadOf],
+    [variantIdOf, variantsOf, rounderFor, signedLoadOf],
   );
 
   /**
@@ -1013,19 +1016,19 @@ export function useWorkoutMutations({
         // 「第一次加」按不分做法判（审查 cardio-default-metrics）：指定了做法、那个做法没记过，不等于这个动作没记过
         const initial = seedMetricsOf({ id: def?.id ?? '', category }, pe.name, workouts, resolveName, exerciseMetricConfigs, appPrefsNow().cardioMetrics);
         if (initial) seedMetricsIfUnset(pe.name, initial);
+        // 和上面 seed 的是同一份：没练过的按第一次的默认（seed 写进状态要等下一次渲染）；配置过的 initial 是 null，按配置
+        const metrics = initial ?? getActiveMetrics(pe.name);
         const variant = src.variantId ? { id: src.variantId } : undefined;
         const meta = { ...(pe.bodyPart ? { bodyPart: pe.bodyPart } : {}), tags: pe.tags ?? [], ...(pe.warm ? { warm: true } : {}), ...(pe.altName ? { altName: pe.altName } : {}) };
         if (pe.sets?.length) {
           const blank = buildExercise(src.name, category, null, now, def?.exerciseConfig, variant, g, gyms);
           const card = { ...blank, ...(pe.instanceConfig ? { instanceConfig: pe.instanceConfig } : {}) };
-          return { ex: { ...card, id: `${card.id}_${i}`, ...meta, sets: planCardSets(pe.sets, card, round ? rounderFor(card, g, undefined, gyms) : null, g) }, group: pick.group };
+          return { ex: { ...card, id: `${card.id}_${i}`, ...meta, sets: planCardSets(pe.sets, card, round ? rounderFor(card, g, undefined, gyms) : null, g, metrics) }, group: pick.group };
         }
         // 计划里同一项目（名字 + 做法）排了几行：第 k 行抄上一场第 k 张同项目卡（sourceCards）；只有一行就抄那场合起来的全部组。
         // 不对应的话，没写组数的两行会各铺出全部组
         const slot = planSlot(plan, i, resolveName, (_, j) => picks[j].variantId);
         const last = src.last ? { ...src.last, exs: sourceCards(src.last, slot.index, slot.count) } : null;
-        // 和上面 seed 的是同一份：没练过的按第一次的默认（seed 写进状态要等下一次渲染）；配置过的 initial 是 null，按配置
-        const metrics = initial ?? getActiveMetrics(pe.name);
         const ex = buildExercise(src.name, category, last, now, def?.exerciseConfig, variant, g, gyms);
         const r = rounderFor(ex, g, undefined, gyms);
         // 目标重量也按这个馆就近取整；记一份 plan 参考（标「计划 x」，切单位从它重算，不会越换越漂）
@@ -1065,7 +1068,7 @@ export function useWorkoutMutations({
         }),
       );
     },
-    [buildExercise, exerciseMetricConfigs, exerciseOverrides, findExerciseDef, findLast, liftKey, pickSource, preferGymFor, resolveName, rounderFor, seedMetricsIfUnset, variantIdOf, variantsOf, workouts],
+    [buildExercise, exerciseMetricConfigs, exerciseOverrides, findExerciseDef, findLast, getActiveMetrics, liftKey, pickSource, preferGymFor, resolveName, rounderFor, seedMetricsIfUnset, variantIdOf, variantsOf, workouts],
   );
 
   /**
@@ -1398,6 +1401,7 @@ export function useWorkoutMutations({
         exerciseTime,
         ex.exerciseConfig,
         src.variantId ? { id: src.variantId } : undefined,
+        currentWorkout.gym,
       );
       const newEx: Exercise = opts.warm ? { ...built, warm: true } : built;
 
@@ -1435,7 +1439,7 @@ export function useWorkoutMutations({
           }
           // 搭档的底稿抄它自己最近一次的数；没练过（清单里手动搭的）就是一行空的待做。清单成员不带类型，按动作库的来
           const mSrc = pickSource(m.name, vid ?? undefined, currentWorkout.id || undefined, preferGymFor(mName, vid || undefined, currentWorkout.gym), before);
-          const p = buildExercise(mSrc.name, findExerciseDef(mName)?.category || 'STRENGTH', mSrc.last, exerciseTime, undefined, mSrc.variantId ? { id: mSrc.variantId } : undefined);
+          const p = buildExercise(mSrc.name, findExerciseDef(mName)?.category || 'STRENGTH', mSrc.last, exerciseTime, undefined, mSrc.variantId ? { id: mSrc.variantId } : undefined, currentWorkout.gym);
           ordered.push(p);
           order.push(p.id);
           // 提示条「已连带加入 X」：同名搭档写明做法

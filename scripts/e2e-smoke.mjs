@@ -1310,7 +1310,7 @@ const SEEDED = {
   // 排计划走训练页的计划模式：连续选动作、新建动作进计划不进训练；重量按当前单位（lbs）填、存 kg，改过的卡带逐组目标；
   // 保存的是计划：远端快照的 workouts 里没有计划工作台那一场（往下走到结束训练那条路就会写进去）；
   // 开练底稿按今天的馆就近取整：137 lb 杠铃 → 135（原来的 bug 是把 lb 当 kg 再换一次：135 → 297.62）
-  'seeded-plan-target-unit': async ({ page, remoteSnap, startWorkout, addExercise }) => {
+  'seeded-plan-target-unit': async ({ page, remote, remoteSnap, quiesce, relaunch, startWorkout, addExercise }) => {
     // 先留一场在练的（加了动作、一组没做）：下面排计划时它被换下工作台，排到一半进程被杀，它得还在
     await startWorkout();
     await addExercise('哑铃弯举');
@@ -1412,6 +1412,24 @@ const SEEDED = {
     if ((snap.workouts || []).some(w => String(w.id).startsWith('plan:'))) throw new Error('the plan bench was saved as a workout');
     if ((snap.workouts || []).some(w => (w.exercises || []).some(e => e.name === newName))) throw new Error('created exercise leaked into a workout');
 
+    // 有一场在练时回来改计划、只改名：没动过的卡仍然只存「排了这个动作」。进编辑页和保存时按哪个馆取整是 hook 接线（H-01），下层测不到。
+    // 在练这个馆里练过 44 lb（无馆的格子上取整是 45）：按错了馆进编辑页，这张卡就和保存时的重铺对不上
+    await quiesce();
+    const hist = seedWorkout('seed_plan_hist', torontoAt(torontoYmd(1), 8, 0), 'E2E 计划底稿', '哑铃平板卧推', [[44 / LBS, 10]]);
+    hist.gym = 'E2E Gym';
+    hist.exercises[0].sets[0].plateUnit = 'lbs';
+    remote.snapshot = { ...remote.snapshot, workouts: [...(remote.snapshot.workouts ?? []), hist] };
+    await relaunch();
+    await page.locator('[data-testid="tab-plan"]').click();
+    await page.locator(`[data-testid="schedule-edit-${scheduleId}"]`).click();
+    await editor.waitFor({ state: 'visible' });
+    await page.locator('[data-testid="workout-title-input"]').fill('E2E 计划改名');
+    await page.locator('[data-testid="finish-button"]').click();
+    await editor.waitFor({ state: 'detached', timeout: 5_000 });
+    const renamed = ((await remoteSnap())?.scheduledWorkouts || []).find(s => s.id === scheduleId);
+    const untouched = renamed?.exercises.find(e => e.name === '哑铃平板卧推');
+    if (renamed?.title !== 'E2E 计划改名' || !untouched || 'sets' in untouched) throw new Error(`renaming a plan pinned per-set targets on an untouched card: ${JSON.stringify(untouched)}`);
+
     await page.locator(`[data-testid="schedule-start-${scheduleId}"]`).click();
     await pickStartGym(page);
     const w0 = await card(BENCH).locator('.ledger-row').first().locator('[data-testid="ledger-field-weight"] input').inputValue();
@@ -1435,6 +1453,10 @@ const SEEDED = {
     const tpl = (after.scheduledWorkouts || []).find(s => s.id === T_PULLED.id);
     if (tpl?.status !== 'template' || tpl.linkedWorkoutId || tpl.date) throw new Error(`the template should stay a template, got ${JSON.stringify(tpl)}`);
     // 这一场别留给同片后面的用例
+    const histCard = page.locator('[data-testid="timeline-session-seed_plan_hist"]');
+    await sessionMenu(page, histCard, /^(删除|Delete)$/);
+    await acceptAppConfirm(page);
+    await histCard.waitFor({ state: 'detached', timeout: 3_000 });
     const doneCard = page.locator(`[data-testid="timeline-session-${done.id}"]`);
     await sessionMenu(page, doneCard, /^(删除|Delete)$/);
     await acceptAppConfirm(page);

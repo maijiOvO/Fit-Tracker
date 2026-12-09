@@ -105,7 +105,8 @@ export function toGhostSets(sets: SetLog[] | undefined, idPrefix: string, metric
                 id: `${idPrefix}_${j}_sub${k}`,
                 weight: metrics.includes('weight') ? sub.weight ?? 0 : 0,
                 reps: metrics.includes('reps') ? sub.reps ?? 0 : 0,
-                ...(signed && sub.bodyweightMode ? { bodyweightMode: sub.bodyweightMode } : {}),
+                // 重量没开时号也不带（和母组 copyValues 一样）
+                ...(signed && metrics.includes('weight') && sub.bodyweightMode ? { bodyweightMode: sub.bodyweightMode } : {}),
                 // 递减档的登记单位也抄（原先只抄了母组的，子组下一场又得靠推断）
                 ...(sub.plateUnit ?? s.plateUnit ? { plateUnit: sub.plateUnit ?? s.plateUnit } : {}),
               })),

@@ -12,7 +12,7 @@ import type { Exercise, ExerciseCategory, ScheduledExercise, ScheduledWorkout, S
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { roundPrefill, type ExRounder } from '../hooks/useLoadRounder';
 import { planSummary } from './load';
-import { isValueKey } from './setValues';
+import { isValueKey, toGhostSets } from './setValues';
 import { stripWorkbenchSet } from './workbench';
 
 /** 一组里算「排了什么」的东西：非零的值、单位、正负号；递减档的重量 / 次数 / 正负号 */
@@ -170,16 +170,21 @@ export function benchToPlan(cards: Exercise[], fresh: Exercise[] | null): Schedu
   });
 }
 
-/** 计划行存着的做法现在指哪个：'' ＝标准，undefined＝不指定（按上一次） */
+/**
+ * 计划行存着的做法现在指哪个（C-01）：并进别的做法的跟过去、并回默认的是 ''（标准）、真删了的是 undefined（不指定，按上一次）。
+ * 行上的名字是并进来的旧动作时，它的「标准」就是目标上那个做法（variantIdOf 认得）。没写做法的行（旧客户端存的）原样 undefined。
+ */
 export function planVariantOf(
   row: { name: string; variantId?: string },
-  _variantIdOf: (ex: { name: string; variantId?: string }) => string | undefined,
+  variantIdOf: (ex: { name: string; variantId?: string }) => string | undefined,
   live: (vid: string) => boolean,
 ): string | undefined {
-  return row.variantId && !live(row.variantId) ? undefined : row.variantId;
+  if (row.variantId === undefined) return undefined;
+  const now = variantIdOf(row) ?? '';
+  return !now || live(now) ? now : undefined;
 }
 
-/** 同一项目（名字 + 做法）在这些行里排了几张、这是第几张 */
+/** 同一项目（名字 + 做法，热身和正式各算各的）在这些行里排了几张、这是第几张 */
 export function planSlot<T extends { name: string; warm?: boolean }>(
   rows: T[],
   i: number,
@@ -188,19 +193,21 @@ export function planSlot<T extends { name: string; warm?: boolean }>(
 ): { index: number; count: number } {
   const name = resolveName(rows[i].name);
   const vid = variantAt(rows[i], i);
-  const same = rows.map((_, j) => j).filter(j => resolveName(rows[j].name) === name && variantAt(rows[j], j) === vid);
+  const warm = !!rows[i].warm;
+  const same = rows.map((_, j) => j).filter(j => !!rows[j].warm === warm && resolveName(rows[j].name) === name && variantAt(rows[j], j) === vid);
   return { index: same.indexOf(i), count: same.length };
 }
 
 /**
  * 计划行的逐组目标 → 卡上的组：一律待做（点组号才算做完），组数就是计划的，不叠历史底稿。
+ * 只铺 metrics 里开着的记录项（和底稿同一套 toGhostSets）：关掉的项不能看不见地跟着入册（H-05）。组上的正负号照计划的。
  * r：今天这个馆的取整（开练）——就近取整、记成计划来的参考（眉批「计划 x」，切单位从计划的数重算）；
  * 进编辑页不取整（传 null）：排的是多少就显示多少，存回去不会越存越漂。
  */
-export function planCardSets(planSets: SetLog[], ex: Exercise, r: ExRounder | null, gym: string | undefined): SetLog[] {
-  const ghosts = planSets.map((s, j): SetLog => {
+export function planCardSets(planSets: SetLog[], ex: Exercise, r: ExRounder | null, gym: string | undefined, metrics: string[]): SetLog[] {
+  const ghosts = toGhostSets(planSets, ex.id, metrics, true).map((s, j): SetLog => {
     const id = `${ex.id}_p${j}`;
-    return { ...s, id, ghost: true, ...(s.subSets?.length ? { subSets: s.subSets.map((sub, k) => ({ ...sub, id: `${id}_sub${k}` })) } : {}) };
+    return { ...s, id, ...(s.subSets ? { subSets: s.subSets.map((sub, k) => ({ ...sub, id: `${id}_sub${k}` })) } : {}) };
   });
   if (!r) return ghosts;
   const { prefillGym: _pg, ...card } = ex;

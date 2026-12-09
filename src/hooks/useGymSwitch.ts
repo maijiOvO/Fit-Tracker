@@ -18,6 +18,7 @@ import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { reRoundPending, roundPrefill, useLoadRounder } from './useLoadRounder';
+import { planSlot } from '../utils/planBench';
 import { toGhostSets } from '../utils/setValues';
 import { usesSignedLoad } from '../utils/load';
 import { findLastIn, isPristineDraftCard, sourceCards } from '../utils/prefillSource';
@@ -52,8 +53,8 @@ export function useGymSwitch() {
           if (hit && hit.workout.date !== e.prefillFrom) {
             const { prefillGym: _pg, ...rest } = e;
             // 这场里同项目有几张卡：第 k 张抄新来源那场的第 k 张（sourceCards），只有一张就抄那场合起来的全部组
-            const same = (w.exercises ?? []).filter(x => resolveName(x.name) === resolveName(e.name) && !!x.warm === !!e.warm && (variantIdOf(x) || undefined) === (variantIdOf(e) || undefined));
-            const src = sourceCards(hit, same.indexOf(e), same.length);
+            const slot = planSlot(w.exercises ?? [], i, resolveName, x => variantIdOf(x) || undefined);
+            const src = sourceCards(hit, slot.index, slot.count);
             const sets = roundPrefill(toGhostSets(src.flatMap(x => x.sets ?? []), `${Date.now()}_${i}`, getActiveMetrics(e.name), usesSignedLoad(e, signedLoadOf(e))), { ...rest, prefillGym: hit.workout.gym } as Exercise, r, gym);
             return {
               ...rest,
