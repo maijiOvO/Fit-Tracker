@@ -817,6 +817,11 @@ export async function rollbackImport(live?: WorkoutSession): Promise<'pushed' | 
   return overwriteLocal({ ...snap, workouts }, current, 'consume');
 }
 
+/** 崩溃兜底页那条撤销：它不拉 context，从存储里直接撤 */
+export function rollbackFromCrash(): Promise<'pushed' | 'not-configured' | 'failed'> {
+  return rollbackImport();
+}
+
 /**
  * 启动时（挂 React 之前）收尾上一次没写完的整份改写（上架审查 C60，见 writeSnapshotLocally）：
  *   - 标记行的 token 已经落进 localStorage：上次写完了，删掉标记行；

@@ -8,7 +8,7 @@
  * 恢复了坏备份之后崩的，撤销入口原来挂在已经崩掉的「我的」页里，够不着（上架审查 C08 / gap-r3-2#1）：这里有 7 天内的副本就直接给。
  */
 import React from 'react';
-import { backupFileName, buildBackupFile, readRollback, rollbackImport, type RollbackInfo } from '../../services/fitlogBackup';
+import { backupFileName, buildBackupFile, readRollback, rollbackFromCrash, type RollbackInfo } from '../../services/fitlogBackup';
 import { saveTextFile, type SaveOutcome } from '../../services/fitlogSaveFile';
 import { resolveLang } from '../../services/appPrefs';
 import { folderSupported } from '../../services/fitlogFolder';
@@ -73,7 +73,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
     }
     this.setState({ undoState: 'busy' });
     try {
-      const note = overwriteNote(await rollbackImport(), cn);
+      const note = overwriteNote(await rollbackFromCrash(), cn);
       if (note) setFlash((cn ? '已撤销' : 'Undone') + note, 'info');
       window.location.reload();
     } catch (e) {
