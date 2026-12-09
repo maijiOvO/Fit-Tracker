@@ -33,6 +33,7 @@ import { afterRemoveTap } from '../utils/tap';
 import { heroFocus } from '../utils/scrubFeel';
 import { carrySign } from '../utils/workbench';
 import { useBackClose } from '../hooks/useBackClose';
+import { useMenuDismiss } from '../hooks/useMenuDismiss';
 import { ExerciseHistorySheet } from './LiftDetailSheet';
 import { lastSetLine } from '../utils/liftDisplay';
 
@@ -333,19 +334,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
     // currentIds 每次渲染都是新数组，用它的内容当依赖
   }, [currentIds.join('|')]);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDown = (e: PointerEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
-    document.addEventListener('pointerdown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [menuOpen]);
+  useMenuDismiss(menuOpen, menuRef, () => setMenuOpen(false));
 
   const [lastOpen, setLastOpen] = useState(false);
   // 带正负的动作带上号（辅助 −30、负重 +10），否则辅助和负重读起来一样（审查 C）

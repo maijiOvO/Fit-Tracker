@@ -3,6 +3,8 @@
  *
  * - 触屏在 touchend 上判：手指滑出浏览器的触摸容差后 pointer 事件会被 pointercancel 掐断，touch 事件不会。
  * - 鼠标按下就捕获指针：36px 的组号上，抬起时移出元素的那一下也收得回来。
+ * - 页面还在惯性滚动时按下的那一下是用来止滚的（浏览器给的 touchstart 不可取消），整串不算点击
+ *   （上架审查 X3-09：甩停时手指落在组号上，把一串组描实了）。
  * - 浏览器随后补发的 click 一律不再执行（这一下已经判过了）；只有前面没有指针序列的 click（键盘、读屏）才执行。
  *
  * 和 useLongPress 摊在同一个元素上时，maxMs 传长按的总时长：按满了归长按，这里不再算点击。
@@ -39,6 +41,10 @@ export function useTap(onTap: () => void, maxMs: number) {
           /* 捕获不了就退回「抬起时还在元素上才算」 */
         }
       }
+    },
+    // 在 pointerdown 之后到
+    onTouchStart: (e: React.TouchEvent) => {
+      if (!e.cancelable) down.current = null;
     },
     onPointerUp: (e: React.PointerEvent) => {
       if (e.pointerType !== 'touch') finish(e.clientX, e.clientY);

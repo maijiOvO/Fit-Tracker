@@ -86,6 +86,7 @@ await build({
       "export * as PD from './src/utils/planDrafts.ts';",
       "export * as PB from './src/utils/planBench.ts';",
       "export * as AC from './src/utils/altCombos.ts';",
+      "export { placeCardMenu, MENU_INSET } from './src/utils/cardMenu.ts';",
       "export * as FR from './services/fitlogRemote.ts';",
       "export * as FB from './services/fitlogBackup.ts';",
       "export * as FS from './services/fitlogSyncScheduler.ts';",
@@ -5252,6 +5253,33 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
     assert.equal(viewOf(goalOf({ targetValue: 0 }), { lifts: [], inLibrary: () => true, signedUnlogged: () => false }).resign, true, '还没练过的同样');
     assert.equal(viewOf(goalOf({ targetValue: 0 }), { lifts: [], inLibrary: () => true, signedUnlogged: () => true }).resign, undefined);
     assert.equal(viewOf(goalOf({ targetValue: 10 }), { lifts }).resign, undefined, '正数目标两种记法下是同一个意思');
+  });
+}
+
+// ── 时间线卡片菜单开在哪（utils/cardMenu）─────────────
+{
+  // 顶栏底 117、底栏顶 779（390×844 实测），各让 8
+  const top = 125, bottom = 771;
+  /** 菜单实际落在视口的哪儿 */
+  const viewTop = (card, h, s) => (s.top !== undefined ? card.top + s.top : s.up ? card.bottom - L.MENU_INSET - h : card.top + L.MENU_INSET - s.scrollBy);
+  const place = (card, h, anchorY) => ({ card, h, s: L.placeCardMenu(card, h, top, bottom, anchorY) });
+
+  t('卡片菜单：下方放得下往下长；放不下往上长；两头都挤就滚页面', () => {
+    assert.deepEqual(place({ top: 200, bottom: 400 }, 234, 220).s, { up: false, scrollBy: 0 });
+    assert.deepEqual(place({ top: 600, bottom: 700 }, 234, 620).s, { up: true, scrollBy: 0 });
+    assert.deepEqual(place({ top: 600, bottom: 700 }, 580, 620).s, { up: false, scrollBy: 600 + 12 + 580 - 771 });
+  });
+
+  // 防 X3-01：长卡片顶部滚出了屏幕，菜单还贴着卡片右上角长，前几项在屏外点不到
+  t('卡片菜单：卡片顶部已滚到顶栏之上，菜单以点的地方为锚、整份落在看得见的范围里', () => {
+    for (const anchorY of [569, 140, 760]) {
+      const { card, h, s } = place({ top: -729, bottom: 599 }, 234, anchorY);
+      const y = viewTop(card, h, s);
+      assert.ok(y >= top && y + h <= bottom, `anchor ${anchorY}: 菜单在 ${y}…${y + h}`);
+      assert.equal(s.scrollBy, 0);
+    }
+    const mid = place({ top: -729, bottom: 599 }, 234, 569);
+    assert.equal(viewTop(mid.card, mid.h, mid.s) + mid.h, 569, '放得下就从锚点往上长');
   });
 }
 

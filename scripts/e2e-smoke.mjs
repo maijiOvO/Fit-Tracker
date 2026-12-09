@@ -2460,6 +2460,23 @@ async function mainFlow(browser, escapedRemoteCalls) {
       const card = page.locator('.ui-card').filter({ has: page.locator('[data-testid="ledger-field-weight"]') }).first();
       const title = card.locator('h3').first();
       const before = (await title.textContent())?.trim();
+      // 菜单开着时点菜单外：只收菜单，这一下不落到底下的删组键（X3-03；吞事件在 node 层测不到）
+      const kept = await rows.count();
+      await card.getByRole('button', { name: /动作菜单|Exercise menu/ }).click();
+      const openMenu = card.getByRole('menu');
+      await openMenu.waitFor({ state: 'visible', timeout: 3_000 });
+      const bare = await page.evaluate(() =>
+        [...document.querySelectorAll('[data-testid="set-remove"]')].findIndex(b => {
+          const r = b.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return !!hit && b.contains(hit);
+        }),
+      );
+      if (bare < 0) throw new Error('no delete-set button left uncovered by the card menu');
+      await page.locator('[data-testid="set-remove"]').nth(bare).click();
+      await openMenu.waitFor({ state: 'detached', timeout: 3_000 });
+      if ((await rows.count()) !== kept) throw new Error(`tapping outside the open card menu deleted a set (${kept} → ${await rows.count()})`);
+
       // 改名走 ⋯ → 动作设置 → 名称输入框（就地改，回车或失焦就存；重名被拒、输入框留着草稿）
       await card.getByRole('button', { name: /动作菜单|Exercise menu/ }).click();
       await card.getByRole('menuitem', { name: /动作设置|Settings/ }).click();

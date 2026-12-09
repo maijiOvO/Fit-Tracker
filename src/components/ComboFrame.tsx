@@ -6,10 +6,11 @@
  * 动作在组合里的先后、拖进拖出，走成员卡自己刊头上的长按（按动作排的位置条，NewWorkoutTab）。
  * 行序和指针的规则在 utils/workbench 文件头。
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ListOrdered, MoreHorizontal, Pencil, Plus, Repeat, Scissors } from 'lucide-react';
 import { useBackClose } from '../hooks/useBackClose';
+import { useMenuDismiss } from '../hooks/useMenuDismiss';
 import { LongPressAffordance } from './LongPressAffordance';
 import { revealMenu } from './ExerciseCard';
 import { COMBO_MAX } from '../utils/workbench';
@@ -137,14 +138,7 @@ export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, is
   const [naming, setNaming] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   useBackClose(menuOpen, () => setMenuOpen(false));
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDown = (e: PointerEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
-    document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
-  }, [menuOpen]);
+  useMenuDismiss(menuOpen, menuRef, () => setMenuOpen(false));
   const menuItem = 'w-full min-h-[44px] px-4 flex items-center gap-3 text-left text-body text-primary active:bg-card-hover';
   const pick = (fn: () => void) => () => {
     setMenuOpen(false);

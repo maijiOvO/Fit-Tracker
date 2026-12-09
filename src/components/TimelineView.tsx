@@ -27,6 +27,7 @@ import { sessionDurationMin } from '../utils/sessionDuration';
 import { mergeableIds } from '../utils/sessionMerge';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useBackClose } from '../hooks/useBackClose';
+import { useMenuDismiss } from '../hooks/useMenuDismiss';
 import { placeCardMenu } from '../utils/cardMenu';
 
 export type TimelineGranularity = 'day' | 'week' | 'month' | 'year';
@@ -254,27 +255,17 @@ const SessionCard: React.FC<SessionCardProps> = ({
     fn();
   };
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDown = (e: PointerEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
-    document.addEventListener('pointerdown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [menuOpen]);
+  useMenuDismiss(menuOpen, menuRef, () => setMenuOpen(false));
   // 安卓返回键先关菜单（审查 D3），不然首页上会直接把 App 收到后台
   useBackClose(menuOpen, () => setMenuOpen(false));
 
   // 打开时量一次开在哪（utils/cardMenu）。「挡住视线的栏」按 data-chrome="top|bottom" 认（AppHeader / TabNavigation）
-  const [menuUp, setMenuUp] = useState(false);
+  const [menuSpot, setMenuSpot] = useState<{ up: boolean; top?: number }>({ up: false });
+  /** 菜单是从哪儿叫出来的（视口 y）：长按＝手指，「更多」＝按钮上沿 */
+  const menuAnchorY = useRef(0);
   useLayoutEffect(() => {
     if (!menuOpen) {
-      setMenuUp(false);
+      setMenuSpot({ up: false });
       return;
     }
     const menu = menuRef.current;
@@ -288,8 +279,8 @@ const SessionCard: React.FC<SessionCardProps> = ({
       });
     const bottomLimit = Math.min(window.innerHeight, ...edges('bottom')) - GAP;
     const topLimit = Math.max(0, ...edges('top')) + GAP;
-    const spot = placeCardMenu(card.getBoundingClientRect(), menu.offsetHeight, topLimit, bottomLimit);
-    if (spot.up) setMenuUp(true);
+    const spot = placeCardMenu(card.getBoundingClientRect(), menu.offsetHeight, topLimit, bottomLimit, menuAnchorY.current);
+    setMenuSpot(spot);
     if (spot.scrollBy) window.scrollBy({ top: spot.scrollBy });
   }, [menuOpen]);
 
@@ -326,7 +317,10 @@ const SessionCard: React.FC<SessionCardProps> = ({
       }${menuOpen ? ' z-30 shadow-overlay' : ''}`}
       {...pressHandlers}
       // 捕获阶段：动作名按钮在冒泡阶段 stopPropagation，挂在 pressHandlers 上收不到它的按下
-      onPointerDownCapture={() => disarmSwallow(swallow.current)}
+      onPointerDownCapture={e => {
+        disarmSwallow(swallow.current);
+        menuAnchorY.current = e.clientY;
+      }}
     >
       {/* 点按有自己的意思（展开详情），所以不闪「按住出菜单」的提示 —— 原来每次点击都闪 1.4 秒（2026-10-11） */}
       <LongPressAffordance
@@ -435,7 +429,8 @@ const SessionCard: React.FC<SessionCardProps> = ({
           ref={menuRef}
           role="menu"
           data-testid="timeline-session-menu"
-          className={`anim-reveal absolute right-3 ${menuUp ? 'bottom-3' : 'top-3'} z-20 w-48 py-1 bg-card border border-divider rounded-card shadow-overlay`}
+          className={`anim-reveal absolute right-3 ${menuSpot.up ? 'bottom-3' : 'top-3'} z-20 w-48 py-1 bg-card border border-divider rounded-card shadow-overlay`}
+          style={menuSpot.top === undefined ? undefined : { top: menuSpot.top }}
         >
           {canResume && (
             <button
@@ -561,6 +556,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
               onPointerDown={e => e.stopPropagation()}
               onClick={e => {
                 e.stopPropagation();
+                menuAnchorY.current = e.currentTarget.getBoundingClientRect().top;
                 setMenuOpen(true);
               }}
               className="min-h-[40px] px-3 inline-flex items-center gap-1.5 rounded-control text-label font-semibold text-secondary active:bg-card-hover"
