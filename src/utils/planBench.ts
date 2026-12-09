@@ -196,6 +196,19 @@ export function newTemplate(src: { title?: string; notes?: string; gym?: string 
   };
 }
 
+/**
+ * 保存计划时「写成哪一行、状态和关联训练怎么带」。target 是要写回的那一份（没有＝新建一份）。
+ * 模板固定 'template'、不带关联；跳过的计划改了日期＝改天再练，回到「计划中」；其余照旧。
+ */
+export function planSaveOf(
+  existing: Pick<ScheduledWorkout, 'date' | 'status' | 'linkedWorkoutId'> | undefined,
+  date: string,
+  tpl: boolean,
+): { status: ScheduledWorkout['status']; linkedWorkoutId: string | undefined } {
+  const status = tpl ? 'template' : existing?.status === 'skipped' && date !== existing.date ? 'planned' : (existing?.status ?? 'planned');
+  return { status, linkedWorkoutId: tpl ? undefined : existing?.linkedWorkoutId };
+}
+
 /** 计划的本地日期 'YYYY-MM-DD' → 工作台上那一场的 date（当地正午，哪个时区读回来都是同一天） */
 export const planDateIso = (ymd: string): string => {
   const [y, m, d] = ymd.split('-').map(Number);

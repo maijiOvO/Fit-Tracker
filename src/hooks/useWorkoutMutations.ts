@@ -4,7 +4,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Exercise, Language, ScheduledExercise, ScheduledWorkout, SetLog, WorkoutSession } from '../../types';
-import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planCardSets, planDateIso, startableRows, planDraftKeyOf, planIsTemplate, planRev, planScheduleIdOf, type PlanEntry, planSlot, planVariantOf } from '../utils/planBench';
+import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planCardSets, planDateIso, startableRows, planDraftKeyOf, planIsTemplate, planRev, planSaveOf, planScheduleIdOf, type PlanEntry, planSlot, planVariantOf } from '../utils/planBench';
 import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
 import { altCombosFromItems, comboItems, comboNameClash, frameItems, unsavedCombos } from '../utils/altCombos';
 import { dateFormat, localYmd } from '../utils/dateUtils';
@@ -1223,9 +1223,7 @@ export function useWorkoutMutations({
         bodyParts: planBodyParts(rows),
         exercises: rows,
         notes: currentWorkout.notes?.trim() || undefined,
-        // 跳过的计划改了日期＝改天再练（审查 A21）：回到「计划中」
-        status: tpl ? 'template' : existing?.status === 'skipped' && date !== existing.date ? 'planned' : (existing?.status ?? 'planned'),
-        linkedWorkoutId: tpl ? undefined : existing?.linkedWorkoutId,
+        ...planSaveOf(existing, date, tpl),
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };
