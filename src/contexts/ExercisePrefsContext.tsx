@@ -18,6 +18,7 @@ import React, {
 } from 'react';
 import { ExerciseDefinition, ExerciseVariant, Language } from '../../types';
 import { translations } from '../../translations';
+import { nextTagOverrides, systemTagName } from '../utils/tagRename';
 import { BODY_PARTS, BODY_REGIONS, DEFAULT_EXERCISES } from '../constants/exercises';
 import { signedLoadIn } from '../utils/load';
 import { mergeOverride, mergedName, mergedVariants } from '../utils/exerciseOverride';
@@ -519,10 +520,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       );
       if (customTag) return customTag.name;
 
-      const systemKey = Object.keys(translations).find(k => k.toLowerCase() === lowerId);
-      if (systemKey) {
-        return (translations as any)[systemKey][lang];
-      }
+      const system = systemTagName(tid, lang);
+      if (system !== undefined) return system;
       if (/^\d{10,13}$/.test(tid)) return '';
       // 已删除的自建部位 / 器材 / 细分：动作上的引用还在，不能把原始 id「CT_…」露出来
       if (/^(ct|rg)_/i.test(tid)) return '';
@@ -1536,8 +1535,10 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         if (Object.keys(machine).length) changeAppPrefs(machine);
         toast(cn ? `已改名，${gear.merged} 个同名做法合成了一个` : `Renamed; ${gear.merged} same-named variant(s) merged`, 'info');
       }
+      // 改回内置名＝恢复默认：覆盖删掉，两种语言都回各自的默认名
+      const systemName = customTags.some(ct => ct.id.toLowerCase() === id.toLowerCase()) ? undefined : systemTagName(id, lang);
       setTagRenameOverrides(prev => {
-        const updated = { ...prev, [id]: name };
+        const updated = nextTagOverrides(prev, id, name, systemName);
         writeJSON(LS_KEYS.tagRenameOverrides, updated);
         return updated;
       });

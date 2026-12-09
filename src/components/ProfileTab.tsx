@@ -10,7 +10,6 @@ import type { SyncStatus } from '../hooks/useFitlogSync';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { Measurement, Language } from '../../types';
 import type { MetricGlance } from '../utils/measurementLog';
-import { FITLOG_SOLO_USER } from '../../services/fitlogSolo';
 import { hasWorkSets } from '../utils/workbench';
 import { unitText } from '../utils/format';
 import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
@@ -95,6 +94,8 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   onOpenLibrary,
 }) => {
   const isCn = lang === Language.CN;
+  // 单机只有一个人：名字随语言（存的 username 只是占位）
+  const myName = isCn ? '我' : 'Me';
   const { unit, appPrefs } = useUserSettingsContext();
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [avatarMenu, setAvatarMenu] = useState(false);
@@ -122,7 +123,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
             ) : (
               <span className="text-data-md font-display text-on-accent">
-                {FITLOG_SOLO_USER.username.charAt(0).toUpperCase()}
+                {myName.charAt(0).toUpperCase()}
               </span>
             )}
           </div>
@@ -131,7 +132,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           </div>
         </div>
         <div className="flex-1 min-w-0">
-          <h2 className="font-display text-display-sm text-primary truncate">{FITLOG_SOLO_USER.username}</h2>
+          <h2 className="font-display text-display-sm text-primary truncate">{myName}</h2>
         </div>
         <div className="flex-shrink-0 text-right">
           {/* 空场和只做了热身的场不算一次训练（规则 13） */}

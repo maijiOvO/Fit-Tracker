@@ -15,6 +15,7 @@ import {
   followTitle,
   goalMetricsFor,
   goalMetricsForUnlogged,
+  isLangAutoTitle,
   targetFromShown,
   type GoalDraft,
 } from '../../utils/goalProgress';
@@ -76,12 +77,6 @@ export function GoalFormModal({
   const { canonicalLiftId, getActiveMetrics } = useExercisePrefs();
   const libraryLiftOf = useLibraryLift();
   const autoNames = { weight: String(translations.goalWeight[lang]), frequency: String(translations.goalAutoFrequency[lang]) };
-  const [draft, setDraft] = useState(() => draftOf(goal, autoNames.weight));
-  const [assist, setAssist] = useState((goal?.targetValue ?? 0) < 0);
-  /** 连点保存、退场中再点：只存一次 */
-  const state = useRef<'idle' | 'saving' | 'saved'>('idle');
-  const isCn = lang === Language.CN;
-
   /** 绑的动作：练过的看记录（whole），没练过的看动作库；两头都没有＝还没绑上 */
   const boundOf = (key: string | undefined) => {
     const whole = key ? lifts.find(l => l.ids.includes(canonicalLiftId(key)) || l.ids.includes(key)) : undefined;
@@ -89,6 +84,17 @@ export function GoalFormModal({
     const lib = key ? libraryLiftOf(key) : undefined;
     return { whole, name: lib?.label, signed: !!lib?.signed, metrics: lib ? goalMetricsForUnlogged(lib.metrics, lib.signed) : [] };
   };
+  const autoOf = (d: GoalDraft) => autoGoalTitle(d, d.type === 'strength' ? boundOf(d.lift).name : undefined, autoNames);
+  // 体重 / 每周场数没自己起过名的存的是空：表单里先填当前语言的自动名，存的时候没改就仍存空
+  const [draft, setDraft] = useState(() => {
+    const d = draftOf(goal, autoNames.weight);
+    return d.title ? d : { ...d, title: autoOf(d) };
+  });
+  const [assist, setAssist] = useState((goal?.targetValue ?? 0) < 0);
+  /** 连点保存、退场中再点：只存一次 */
+  const state = useRef<'idle' | 'saving' | 'saved'>('idle');
+  const isCn = lang === Language.CN;
+
   const bound = boundOf(draft.type === 'strength' ? draft.lift : undefined);
   const { whole, metrics } = bound;
   const view = whole && latestGymView(whole);
@@ -106,7 +112,6 @@ export function GoalFormModal({
         : (draft.measure?.unit ?? '');
   const sign = signedWeight && assist ? -1 : 1;
 
-  const autoOf = (d: GoalDraft) => autoGoalTitle(d, d.type === 'strength' ? boundOf(d.lift).name : undefined, autoNames);
   /** 换了类别 / 动作 / 哪一项：名字没自己改过就跟着换 */
   const rebind = (next: GoalDraft) => setDraft({ ...next, title: followTitle(draft.title, autoOf(draft), autoOf(next)) });
   const pickLift = (key: string) => {
@@ -125,7 +130,7 @@ export function GoalFormModal({
   const save = async () => {
     if (state.current !== 'idle' || !canSaveGoal(draft, signedWeight)) return;
     state.current = 'saving';
-    await saveGoal(buildGoal(draft, goal, { id: Date.now().toString(), userId: FITLOG_SOLO_USER_ID, now: new Date().toISOString() }));
+    await saveGoal(buildGoal({ ...draft, title: isLangAutoTitle(draft.type, draft.title) ? '' : draft.title }, goal, { id: Date.now().toString(), userId: FITLOG_SOLO_USER_ID, now: new Date().toISOString() }));
     state.current = 'saved';
     onClose();
   };
@@ -281,7 +286,7 @@ export function GoalFormModal({
             onClick={async () => {
               haptic(H.tap);
               const ok = await confirmDelete({
-                name: goal.title || goalTypeLabel(goal.type, lang) || '',
+                name: draft.title.trim() || goalTypeLabel(goal.type, lang) || '',
                 impact: isCn ? '只删这个目标，训练和身体记录不受影响。' : 'Only the goal is removed. Your workouts and body logs stay.',
               });
               if (!ok) return;

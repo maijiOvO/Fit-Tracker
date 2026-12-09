@@ -9,7 +9,7 @@ import { useCardReorder } from '../hooks/useCardReorder';
 import { useLibraryLift } from '../hooks/useLibraryLift';
 import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 import { useToday } from '../hooks/useToday';
-import { goalMetricsFor, goalMetricsForUnlogged, goalProgress, goalView, liftKeyForPick, orderGoals, progressBase, type GoalView } from '../utils/goalProgress';
+import { goalMetricsFor, goalMetricsForUnlogged, goalProgress, goalTitleOf, goalView, liftKeyForPick, orderGoals, progressBase, type GoalView } from '../utils/goalProgress';
 import type { LiftSummary } from '../utils/liftHistory';
 import { formatLoad, gymLabel, metricLabel, shortDate, toDisplay, trimNum } from '../utils/liftDisplay';
 import { LongPressAffordance } from './LongPressAffordance';
@@ -122,7 +122,7 @@ export function GoalsTab({ lang }: { lang: Language }) {
           />
         )}
         <div className="flex items-start gap-2">
-          <h3 className="flex-1 min-w-0 title-face text-h2 text-primary leading-tight break-words">{g.title || translations.goalUntitled[lang]}</h3>
+          <h3 className="flex-1 min-w-0 title-face text-h2 text-primary leading-tight break-words">{goalTitleOf(g, lang) || translations.goalUntitled[lang]}</h3>
           {v.done && (
             <span
               className="flex-shrink-0 text-micro font-bold px-1.5 py-0.5 rounded-chip bg-chalk text-on-chalk border border-on-chalk tabular-nums"
@@ -187,7 +187,7 @@ export function GoalsTab({ lang }: { lang: Language }) {
           {translations.goalEmpty[lang]}
         </div>
       )}
-      <ReorderStrip strip={reorder.strip} rows={active.map(g => ({ kind: 'item' as const, label: g.title || translations.goalUntitled[lang] }))} />
+      <ReorderStrip strip={reorder.strip} rows={active.map(g => ({ kind: 'item' as const, label: goalTitleOf(g, lang) || translations.goalUntitled[lang] }))} />
       {active.map((g, i) => card(g, i))}
       {achieved.map(g => card(g, null))}
       <Fragment key={form.n}>

@@ -54,6 +54,7 @@ await build({
       "export { buildLiftSummaries, trendPoints, gymChoices, inGym, latestGymView, chartMetricsFor, featuredStats, featuredIds, hasBest, sessionMetric, metricBest } from './src/utils/liftHistory.ts';",
       "export { doneWorkoutsOf, liftSummariesFor } from './src/hooks/useLiftSummaries.ts';",
       "export * as G from './src/utils/goalProgress.ts';",
+      "export * as TR from './src/utils/tagRename.ts';",
       "export * as PL from './src/utils/plates.ts';",
       "export { stripWorkbenchSet, toRecorded, settledSession, editKey, userTitle } from './src/utils/workbench.ts';",
       "export * as S from './src/utils/exerciseSearch.ts';",
@@ -1512,6 +1513,37 @@ t('选动作弹层的「上次」：挑法、写法同刊末页 —— 平板写
   assert.equal(line([ex([{ duration: 1500, distance: 4 }, { duration: 1800, distance: 5 }])], false, ['duration', 'distance']), '30:00 5 km');
   assert.equal(line([ex([{ weight: 90, reps: 8 }]), ex([{ weight: 100, reps: 3 }, { weight: 100, reps: 5 }])], false, ['weight', 'reps']), '100×5');
   assert.equal(line([ex([{ weight: 30, duration: 60 }, { weight: 20, duration: 90 }])], false, ['weight', 'duration']), '30 1:00');
+});
+
+// 防 M-06：内置部位改名后填回默认名，覆盖还留着 —— 「胸」改成「胸部」再改回「胸」，英文界面还是写「胸」
+t('内置标签改名：改成别的名字两种语言共用；改回当前语言的默认名＝删掉这条覆盖；别的 id 的覆盖不动；自建标签没有默认名', () => {
+  assert.equal(L.TR.systemTagName('chestUpper', 'cn'), '上胸');
+  assert.equal(L.TR.systemTagName('CHESTUPPER', 'en'), 'Upper', 'id 不分大小写，按语言取');
+  assert.equal(L.TR.systemTagName('ct_123', 'cn'), undefined);
+  const other = { chestLower: '胸下沿' };
+  const renamed = L.TR.nextTagOverrides(other, 'chestUpper', '上胸部', '上胸');
+  assert.deepEqual(renamed, { chestLower: '胸下沿', chestUpper: '上胸部' });
+  assert.deepEqual(L.TR.nextTagOverrides(renamed, 'chestUpper', '上胸', '上胸'), { chestLower: '胸下沿' }, '填回默认名：覆盖删掉');
+  assert.deepEqual(L.TR.nextTagOverrides({}, 'ct_1', '自建', undefined), { ct_1: '自建' });
+  assert.equal(Object.keys(renamed).length, 2, '没改原对象');
+});
+
+// 防 I-09：目标的自动名按建时的语言存死 —— 英文界面里「体重」被当成自己起的名字、换类别时标题不跟着换
+t('目标自动名：旧目标里任一语言的自动名读成「没起过名」，显示按当前语言；自己起的名、力量目标的名字不动', () => {
+  const goal = (type, title) => ({ id: 'g', userId: 'u', type, title, targetValue: 70, unit: type === 'weight' ? 'kg' : type === 'frequency' ? 'times/week' : 'kg', startDate: ago(5), createdAt: ago(5), updatedAt: ago(5) });
+  assert.equal(L.G.migrateGoal(goal('weight', '体重')).title, '');
+  assert.equal(L.G.migrateGoal(goal('weight', 'Body weight')).title, '');
+  assert.equal(L.G.migrateGoal(goal('frequency', '每周训练')).title, '');
+  assert.equal(L.G.migrateGoal(goal('weight', '减到 70')).title, '减到 70');
+  assert.equal(L.G.migrateGoal(goal('weight', '每周训练')).title, '每周训练', '别的类别的自动名不算');
+  assert.equal(L.G.migrateGoal(goal('strength', '体重')).title, '体重', '力量目标的名字是动作名，不碰');
+  const auto = L.G.migrateGoal(goal('weight', '体重'));
+  assert.equal(L.G.goalTitleOf(auto, 'en'), 'Body weight');
+  assert.equal(L.G.goalTitleOf(auto, 'cn'), '体重');
+  assert.equal(L.G.goalTitleOf(goal('weight', '减到 70'), 'en'), '减到 70');
+  assert.equal(L.G.goalTitleOf(goal('measure', ''), 'en'), '', '身体指标没有语言相关的自动名');
+  assert.equal(L.G.isLangAutoTitle('weight', 'Body weight'), true);
+  assert.equal(L.G.isLangAutoTitle('weight', ''), false);
 });
 
 // ── 目标：迁移、现算、达成、排序（2026-12-07 改造）──────────────────────────

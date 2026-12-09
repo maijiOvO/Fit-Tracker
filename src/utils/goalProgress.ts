@@ -7,7 +7,8 @@
  *   带号的动作按带号的数轴（辅助 −30 → 自重 0 → 负重 +10 一路往上），不估 1RM。和刊末页「最大重量只看加了负重的组」不是一回事。
  * - 达成是「建目标之后第一次到过目标值」，到过就算，之后掉回去也不取消；删掉那条记录它会跟着消失。
  */
-import type { Goal, GoalMetric, GoalType, Measurement, WeightEntry, WorkoutSession } from '../../types';
+import { Language, type Goal, type GoalMetric, type GoalType, type Measurement, type WeightEntry, type WorkoutSession } from '../../types';
+import { translations } from '../../translations';
 import { KG_TO_LBS } from '../constants';
 import { dayOfWeekIndex } from './dateUtils';
 import { bestAsOf, chartMetricsFor, gymChoices, latestGymView, sessionMetric, type LiftSummary } from './liftHistory';
@@ -44,6 +45,8 @@ type LegacyGoal = Goal & {
 export function migrateGoal(raw: Goal): Goal {
   const { label, category, dataSource, currentValue, autoUpdateRule, ...g } = raw as LegacyGoal;
   g.title = (g.title || label || '').trim();
+  // 旧版把自动名存死了（任一语言）：改成没起过名，显示时现算
+  if (isLangAutoTitle(g.type, g.title)) g.title = '';
   if (g.type === 'strength') {
     if (!g.lift && autoUpdateRule?.exerciseName) g.lift = autoUpdateRule.exerciseName;
     // 旧口径就是最重一组
@@ -62,6 +65,23 @@ export function migrateGoal(raw: Goal): Goal {
   const same = Object.keys(before).length === Object.keys(after).length && Object.keys(after).every(k => before[k] === after[k]);
   return same ? raw : g;
 }
+
+/**
+ * 体重 / 每周场数的自动名随语言走：没自己改过名的目标 title 存空，显示时按当前语言现算（goalTitleOf）。
+ * 存死的话切语言之后还是旧语言的字，还会被当成自己起的名字。
+ */
+export function langAutoTitle(type: GoalType, lang: Language): string {
+  return type === 'weight' ? String(translations.goalWeight[lang]) : type === 'frequency' ? String(translations.goalAutoFrequency[lang]) : '';
+}
+
+/** title 是不是这个类别在某种语言下的自动名（旧版存死的、表单里没改过的） */
+export function isLangAutoTitle(type: GoalType, title: string): boolean {
+  const t = title.trim();
+  return !!t && (t === langAutoTitle(type, Language.CN) || t === langAutoTitle(type, Language.EN));
+}
+
+/** 目标卡 / 列表上写的名字：自己起的名字，没起过的体重 / 每周场数按当前语言 */
+export const goalTitleOf = (g: Pick<Goal, 'type' | 'title'>, lang: Language): string => g.title || langAutoTitle(g.type, lang);
 
 /** 这个动作能设哪几种力量目标，第一个是默认（和图表默认看什么同一份规则：从没加过负重的自重动作先比次数） */
 export function goalMetricsFor(lift: LiftSummary, activeMetrics: string[]): GoalMetric[] {
