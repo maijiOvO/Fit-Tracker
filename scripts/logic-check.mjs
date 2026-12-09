@@ -34,6 +34,7 @@ const stubContexts = {
   },
 };
 
+globalThis.__logicEnv = {};
 await build({
   stdin: {
     contents: [
@@ -107,7 +108,8 @@ await build({
   outfile: out,
   logLevel: 'silent',
   plugins: [stubContexts],
-  define: { 'import.meta.env': '{}' },
+  // 构建开关做成运行时可改的对象：要测单机发行版分支的用例临时往里塞
+  define: { 'import.meta.env': 'globalThis.__logicEnv' },
 });
 
 /** 内存版 localStorage（appPrefs 顶层会读） */
@@ -2875,6 +2877,31 @@ t('单位、语言只认合法值：存储里已有的坏值读出来自愈，�
   assert.equal(L.storage.getItem('fitlog_unit'), 'lbs');
   assert.equal(L.storage.getItem('fitlog_lang'), 'cn', '认不出的语言不写，沿用当前值');
   localStorage.clear();
+});
+
+t('默认单位（G-04）：存过的照用；单机发行版第一次打开看系统地区，用磅的给磅；推断值不写回', () => {
+  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const lang = l => Object.defineProperty(globalThis, 'navigator', { value: { language: l }, configurable: true });
+  localStorage.clear();
+  try {
+    globalThis.__logicEnv.VITE_FITLOG_SOLO = 'true';
+    for (const [l, want] of [['en-US', 'lbs'], ['es-US', 'lbs'], ['en-LR', 'lbs'], ['my-MM', 'lbs'], ['en-GB', 'kg'], ['zh-CN', 'kg'], ['en', 'kg'], ['', 'kg']]) {
+      lang(l);
+      assert.equal(L.AP.resolveUnit(), want, `solo、没存过、${l || '没有地区'}`);
+    }
+    lang('en-US');
+    L.AP.resolveUnit();
+    assert.equal(L.storage.getItem('fitlog_unit'), null, '推断的不写回存储');
+    L.storage.setItem('fitlog_unit', 'kg');
+    assert.equal(L.AP.resolveUnit(), 'kg', '存过就用存的');
+    localStorage.clear();
+    delete globalThis.__logicEnv.VITE_FITLOG_SOLO;
+    assert.equal(L.AP.resolveUnit(), 'kg', '不是单机发行版：公斤');
+  } finally {
+    delete globalThis.__logicEnv.VITE_FITLOG_SOLO;
+    Object.defineProperty(globalThis, 'navigator', nav);
+    localStorage.clear();
+  }
 });
 
 // ── 后台推送失败的提示（审查 E1）：没网时一次离线期间只报一次，推上去之后再失败才再报；配置错误每次都报 ──

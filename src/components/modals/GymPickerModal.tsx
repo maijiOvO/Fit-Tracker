@@ -146,6 +146,7 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
             reviewBackRef.current = back;
           }}
           starting={formOnly}
+          first={noGyms}
           onSave={(name, p) => {
             onSaveProfile(name, p, !editing, editing && name !== editing ? editing : undefined);
             onClose();
@@ -477,6 +478,7 @@ function GymProfileForm({
   hasHistory,
   onRemove,
   starting = false,
+  first,
 }: {
   isCn: boolean;
   /** ''＝新的馆（要起名） */
@@ -492,7 +494,12 @@ function GymProfileForm({
   onReview: (back: (() => void) | null) => void;
   /** 开练前一个馆都没有、直接进的这张表：存好就开练，退出就是这次先不练 */
   starting?: boolean;
+  /**
+   * 一个馆都还没有（2026-12-08 用户定）：只问馆名和片子单位，其余折进「更多器材设置」，不过核对单位页。
+   */
+  first: boolean;
 }) {
+  const [more, setMore] = useState(false);
   const [p, setP] = useState<GymProfile>(() => JSON.parse(JSON.stringify(initial)));
   const [nm, setNm] = useState(name);
   const [err, setErr] = useState('');
@@ -596,7 +603,8 @@ function GymProfileForm({
       setErr(isCn ? '馆名里不能有「|」' : "Gym names can't contain |");
       return;
     }
-    setReview(true);
+    if (first) onSave(n, p);
+    else setReview(true);
   };
   /** 单位和片子不一样的档。可以是有意的（kg 馆里一台 lb 的龙门架），所以只标出来、不拦 */
   const offKeys = INC_ROWS.filter(k => incOf(k).u !== p.plateUnit);
@@ -790,6 +798,13 @@ function GymProfileForm({
           </button>
         </span>
       </div>
+      {first && (
+        <button type="button" className="tap-44 self-start text-label font-semibold text-secondary" aria-expanded={more} onClick={() => setMore(!more)} data-testid="gym-more">
+          {isCn ? '更多器材设置' : 'More gear settings'} {more ? '▴' : '▾'}
+        </button>
+      )}
+      {(!first || more) && (
+      <>
       <div className="gym-field">
         <span className="text-label text-secondary">{isCn ? '这个馆有哪些片（点掉没有的）' : 'Plates this gym has (tap to remove)'}</span>
         <div className="gym-chips">
@@ -874,9 +889,11 @@ function GymProfileForm({
       {inc('dumbbell', isCn ? '哑铃一档' : 'Dumbbell step')}
       {inc('kettlebell', isCn ? '壶铃一档' : 'Kettlebell step')}
       {inc('fixedBar', isCn ? '固定杠铃一档' : 'Fixed barbell step')}
+      </>
+      )}
       {err && <p className="text-label text-warning">{err}</p>}
       <button type="button" className="ui-btn-primary w-full min-h-[48px] mt-2" onClick={save} data-testid="gym-profile-save">
-        {isCn ? '下一步' : 'Next'}
+        {!first ? (isCn ? '下一步' : 'Next') : starting ? (isCn ? '保存并开练' : 'Save and start') : isCn ? '保存并使用' : 'Save and use'}
       </button>
       <button type="button" className="w-full min-h-[44px] text-label text-secondary" onClick={onBack}>
         {starting ? (isCn ? '取消' : 'Cancel') : isCn ? '← 回到馆列表' : '← Back to gyms'}

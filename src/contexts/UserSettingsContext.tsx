@@ -10,7 +10,7 @@ import {
   invalidateAppPrefsCache,
   recordAppPrefs,
   resolveLang,
-  unitOf,
+  resolveUnit,
 } from '../../services/appPrefs';
 
 interface UserSettingsContextType {
@@ -48,19 +48,16 @@ interface UserSettingsContextType {
 
 export const UserSettingsContext = createContext<UserSettingsContextType | undefined>(undefined);
 
-// 存储里是认不出的单位（手改的备份恢复进来的 'lb' 之类）就当 kg：原样套用每次启动都进错误页（上架审查 i18n-settings#1）
-const readUnit = (): 'kg' | 'lbs' => unitOf(storage.getItem('fitlog_unit')) ?? 'kg';
-
 export const UserSettingsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   // 演示版英文、单机发行版第一次按系统语言、自用版中文（resolveLang，崩溃兜底页同一套）
   const [lang, setLangState] = useState<Language>(resolveLang);
 
-  const [unit, setUnitState] = useState<'kg' | 'lbs'>(readUnit);
+  const [unit, setUnitState] = useState<'kg' | 'lbs'>(resolveUnit);
 
   // 撤回第一次切语言 / 单位时键已经不在了：同步拉取「缺字段不覆盖本机」的规则在这里不对，要回到首帧的值（上架审查 C80）
   const reloadLangUnit = useCallback(() => {
     setLangState(resolveLang());
-    setUnitState(readUnit());
+    setUnitState(resolveUnit());
   }, []);
 
   const [appPrefs, setAppPrefsState] = useState<ResolvedAppPrefs>(appPrefsNow);

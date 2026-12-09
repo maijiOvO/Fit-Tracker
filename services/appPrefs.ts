@@ -207,6 +207,18 @@ export function resolveLang(): Language {
   }
   return Language.CN;
 }
+
+/**
+ * 顶栏单位：存过合法值就用它；单机发行版第一次打开看系统地区（美国、利比里亚、缅甸用磅），其余公斤。
+ * 新建第一个馆的片子默认跟它。推断的不写回存储：写了就成了「用户选过」，还会进备份和同步。
+ */
+export function resolveUnit(): 'kg' | 'lbs' {
+  // 认不出的值（手改的备份恢复进来的怪东西）当没存过：原样套用每次启动都进错误页（上架审查 i18n-settings#1）
+  const saved = unitOf(storage.getItem('fitlog_unit'));
+  if (saved) return saved;
+  const nav = typeof navigator !== 'undefined' ? navigator.language || '' : '';
+  return isSolo() && /[-_](US|LR|MM)\b/i.test(nav) ? 'lbs' : 'kg';
+}
 const isInc = (c: unknown): c is IncSpec =>
   !!c && typeof c === 'object' && typeof (c as IncSpec).v === 'number' && (c as IncSpec).v > 0 && isUnit((c as IncSpec).u);
 /**

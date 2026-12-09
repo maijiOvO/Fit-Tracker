@@ -142,9 +142,9 @@ async function pickStartGym(page, name = 'E2E Gym') {
   const form = page.locator('[data-testid="gym-profile-form"]');
   await ready.or(picker).or(form).first().waitFor({ timeout: 5_000 });
   if (await form.isVisible().catch(() => false)) {
+    // 第一个馆只问名字和片子单位，保存即开练（没有核对单位页）
     await page.locator('[data-testid="gym-profile-name"]').fill(name);
     await page.locator('[data-testid="gym-profile-save"]').click();
-    await page.locator('[data-testid="gym-review-confirm"]').click();
     await form.waitFor({ state: 'detached', timeout: 3_000 });
   } else if (await picker.isVisible().catch(() => false)) {
     await picker.locator('[data-testid^="gym-option-"]').first().click();

@@ -102,7 +102,6 @@ async function firstFinishPrompt(page) {
   await page.getByRole('button', { name: /开始训练|Start Workout/ }).first().click();
   await page.locator('[data-testid="gym-profile-name"]').fill('E2E Gym');
   await page.locator('[data-testid="gym-profile-save"]').click();
-  await page.locator('[data-testid="gym-review-confirm"]').click();
   await page.locator('[data-testid="open-picker-sheet"]').click();
   const sheet = page.locator('[data-testid="picker-sheet"]');
   await sheet.locator('input[type="text"]').fill('杠铃平板卧推');
