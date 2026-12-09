@@ -82,6 +82,7 @@ import {
   ResetAccountModal,
   WeightInputModal,
 } from './src/components/modals';
+import { LegacySignAsk } from './src/components/modals/LegacySignAsk';
 import type { NoteModalData } from './src/components/modals/NoteModal';
 import { appPrefsNow, gymDropPatch, gymSavePatch, keyedPatch, removeMetricDefsPatch, rigPickPatch } from './services/appPrefs';
 import { fallbackMetricsOf, initialMetricsOf, unusedCustomMetrics } from './src/utils/metricDefaults';
@@ -1494,6 +1495,16 @@ const AppWithAuthShell: React.FC = () => {
             }
           }
           setNoteModalData(null);
+        }}
+      />
+
+      <LegacySignAsk
+        lang={lang}
+        bench={currentWorkout}
+        mapBench={fn => {
+          setCurrentWorkout(fn);
+          mapStashedBench(fn);
+          window.setTimeout(() => workoutCtx.persistCurrentWorkout(), 0);
         }}
       />
 

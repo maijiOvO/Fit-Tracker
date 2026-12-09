@@ -12,7 +12,7 @@ import React, {
   createContext,
   useCallback,
   useContext,
-  useMemo,
+  useMemo, useRef,
   useState,
   ReactNode,
 } from 'react';
@@ -265,6 +265,8 @@ interface ExercisePrefsContextValue {
   setPartGroup: (id: string, broadPart: string) => void;
   /** 改自建器材的默认阻力 */
   setEquipmentResistance: (id: string, resistance: Resistance) => void;
+  /** 上一次改器材 / 阻力之前的 signedLoadOf，取走就清掉；没改过是 null（LegacySignAsk 拿它比出哪些记录刚变成带正负） */
+  takeSignEdit: () => ((ex: { name: string; variantId?: string }) => boolean) | null;
   /** 删自建标签：先确认；返回删没删 */
   deleteTag: (id: string) => Promise<boolean>;
   /** 返回 false = 没改成（重名 / 空名），调用方别关弹窗 */
@@ -941,6 +943,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       },
       recorded: boolean,
     ) => {
+      signEditRef.current = signedLoadRef.current;
       const isCustom = customExercises.some(c => c.id === exerciseId);
       // 有记录又没配过记录项的动作，改类型之前先按旧类型落定：没配置时记录项跟类型现算，不落定历史就按新类型重读（审查 C105）
       const def = [...DEFAULT_EXERCISES, ...customExercises].find(d => d.id === exerciseId);
@@ -1050,7 +1053,17 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     scheduleDebouncedFitlogPush();
   }, []);
 
+  // 三个改器材 / 阻力的入口动手前记下旧的 signedLoadOf（它定义在后面，经 ref 拿）
+  const signedLoadRef = useRef<((ex: { name: string; variantId?: string }) => boolean) | null>(null);
+  const signEditRef = useRef<((ex: { name: string; variantId?: string }) => boolean) | null>(null);
+  const takeSignEdit = useCallback(() => {
+    const before = signEditRef.current;
+    signEditRef.current = null;
+    return before;
+  }, []);
+
   const setEquipmentResistance = useCallback((id: string, resistance: Resistance) => {
+    signEditRef.current = signedLoadRef.current;
     setCustomTags(prev => {
       const next = prev.map(t => (t.id === id && t.category === 'equipment' ? { ...t, resistance } : t));
       writeJSON(LS_KEYS.customTags, next);
@@ -1793,6 +1806,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 
   const setVariantAttrs = useCallback(
     (exerciseName: string, id: string, equipment: string, resistance?: Resistance) => {
+      signEditRef.current = signedLoadRef.current;
       // '' = 跟动作走：不留 equipment 键，旧 tags 也清掉（不然旧标签又被换算回来）
       updateVariant(exerciseName, id, { ...attrsPatch(equipment, resistance), ...(equipment ? {} : { equipment: undefined }) });
     },
@@ -1843,6 +1857,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     },
     [attrsOf, exerciseOverrides, findExerciseDef, variantIdOf, withVariantNames],
   );
+  signedLoadRef.current = signedLoadOf;
 
   const clearSignedLoad = useCallback(
     (exerciseName: string) => {
@@ -2059,6 +2074,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       isDeletedName,
       addTag,
       setEquipmentResistance,
+      takeSignEdit,
       setPartGroup,
       addCustomExercise,
       addRegionTag,
@@ -2141,6 +2157,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       isDeletedName,
       addTag,
       setEquipmentResistance,
+      takeSignEdit,
       setPartGroup,
       addCustomExercise,
       addRegionTag,

@@ -237,6 +237,7 @@ const R = await bundle(
     "export { storage } from './services/appStorage.ts';",
     "export { deleteMetric } from './services/metricDelete.ts';",
     "export { renameGymRows } from './services/gymRename.ts';",
+    "export { signLegacySets } from './src/utils/load.ts';",
     "export { collectLocalSnapshot, mergeLocalWithRemote } from './services/fitlogRemote.ts';",
   ].join('\n'),
 );
@@ -2367,6 +2368,19 @@ await t('撤销馆改名：训练行落地前就按撤销，等它落下再整�
   await rows;
   await undone;
   assert.deepEqual(await renamed(), ['{"gym":"旧馆"}', '旧馆']);
+});
+
+// 防 F-13：旧组补号分成几次写，撤销一次只退得回一部分
+await t('旧组补号整批是一步：撤销一次全部回到没号', async () => {
+  const rows = ['p1', 'p2'].map((id, i) => seedWorkout(id, i + 1, '背', '引体向上', [[20, 5]]));
+  await R.db.saveMany('workouts', rows);
+  const modes = async () => (await R.db.getAll('workouts')).map(w => w.exercises[0].sets[0].bodyweightMode ?? '').sort();
+  R.undoJournal.beginStep('补号');
+  await R.db.saveMany('workouts', R.signLegacySets(rows, () => true, 'assisted').rows);
+  R.undoJournal.beginStep('');
+  assert.deepEqual(await modes(), ['assisted', 'assisted']);
+  await R.undoJournal.undo();
+  assert.deepEqual(await modes(), ['', '']);
 });
 
 console.log(`\ndata-check: ${n} passed`);

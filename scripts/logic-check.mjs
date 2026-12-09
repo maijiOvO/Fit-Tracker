@@ -5380,4 +5380,31 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
   });
 }
 
+// 防 F-13：动作改成带正负后补记旧组的号 —— 只动这个动作做过的、没号的、有重量的组
+t('改成带正负：旧组补号只动命中的动作，底稿 / 已有号 / 0 重量不动，再跑一次没有变化', () => {
+  const s = (id, weight, more = {}) => ({ id, weight, reps: 5, ...more });
+  const w = (id, name, sets, more = {}) => ({ id, exercises: [{ id: `${id}e`, name, sets, ...more }] });
+  const rows = [
+    w('a', '引体向上', [
+      s('1', 20, { subSets: [s('d', 10), s('z', 0), s('w', 5, { bodyweightMode: 'weighted' })] }),
+      s('2', 0),
+      s('3', 15, { bodyweightMode: 'weighted' }),
+      s('4', 15, { ghost: true }),
+      s('5', 0, { subSets: [s('d5', 10)] }),
+    ]),
+    w('b', '卧推', [s('6', 60)]),
+    w('c', '引体向上', [s('7', 20)], { instanceConfig: { bodyweightMode: 'assisted' } }),
+  ];
+  const hit = ex => ex.name === '引体向上';
+  const out = L.LD.signLegacySets(rows, hit, 'assisted');
+  assert.deepEqual(out.rows.map(r => r.id), ['a']);
+  assert.equal(out.sets, 2);
+  const got = out.rows[0].exercises[0].sets;
+  assert.deepEqual(got.map(x => x.bodyweightMode), ['assisted', undefined, 'weighted', undefined, undefined]);
+  assert.deepEqual(got[0].subSets.map(x => x.bodyweightMode), ['assisted', undefined, 'weighted']);
+  assert.equal(got[4].subSets[0].bodyweightMode, 'assisted');
+  assert.equal(got[0].weight, 20, '数本身不动');
+  assert.deepEqual(L.LD.signLegacySets(out.rows, hit, 'weighted'), { rows: [], sets: 0 });
+});
+
 console.log(`\nlogic-check: ${n} passed`);

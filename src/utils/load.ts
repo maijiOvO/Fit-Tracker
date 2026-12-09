@@ -7,7 +7,7 @@
  * 存储不动：weight 仍是非负的 kg，号记在组上的 bodyweightMode（'assisted' / 'weighted' / 'normal'）。
  * 旧数据只在动作实例上有 instanceConfig.bodyweightMode（整场一个号），组上没写时按它算 —— 不用迁移。
  */
-import type { Exercise, ExerciseDefinition, SetLog, SubSetLog } from '../../types';
+import type { Exercise, ExerciseDefinition, SetLog, SubSetLog, WorkoutSession } from '../../types';
 import { layerAttrs, type Resistance } from './exerciseAttrs';
 import { getLoadMode } from './exerciseConfig';
 
@@ -63,6 +63,37 @@ export function signedSetsOf(ex: Pick<Exercise, 'sets' | 'instanceConfig'>): Set
   const mode = getLoadMode(ex as Exercise);
   if (mode === 'none') return ex.sets;
   return (ex.sets ?? []).map(s => (Number(s.weight) > 0 && s.bodyweightMode !== 'assisted' && s.bodyweightMode !== 'weighted' ? { ...s, bodyweightMode: mode } : s));
+}
+
+/**
+ * 动作改成带正负以后给旧组补号（规则 9：问一次辅助还是负重）。只补 hit 认的卡上做过的（不是底稿）、没号、有重量的组，
+ * 卡上带旧「辅助 / 负重」标记的整张不碰（它已经有号）；递减档跟母组一起补。只返回改动过的场次，sets＝补了几组。
+ */
+export function signLegacySets(workouts: WorkoutSession[], hit: (ex: Exercise) => boolean, mode: 'assisted' | 'weighted'): { rows: WorkoutSession[]; sets: number } {
+  const bare = (s: AnySet) => s.bodyweightMode !== 'assisted' && s.bodyweightMode !== 'weighted';
+  const lacks = (s: AnySet) => bare(s) && Number(s.weight) > 0;
+  let sets = 0;
+  const rows: WorkoutSession[] = [];
+  for (const w of workouts) {
+    let changed = false;
+    const exercises = (w.exercises ?? []).map(ex => {
+      if (getLoadMode(ex) !== 'none' || !hit(ex)) return ex;
+      const next = (ex.sets ?? []).map(s => {
+        // 母组已经有号：没号的递减档本来就跟着它读
+        if (s.ghost || !bare(s) || !(lacks(s) || s.subSets?.some(lacks))) return s;
+        sets++;
+        changed = true;
+        return {
+          ...s,
+          ...(lacks(s) ? { bodyweightMode: mode } : {}),
+          ...(s.subSets ? { subSets: s.subSets.map(d => (lacks(d) ? { ...d, bodyweightMode: mode } : d)) } : {}),
+        };
+      });
+      return { ...ex, sets: next };
+    });
+    if (changed) rows.push({ ...w, exercises });
+  }
+  return { rows, sets };
 }
 
 /* ── 上限（2026-11-13 用户定）：多按一个 0 就是一条假纪录，按显示单位夹，边界才是整数 ── */
