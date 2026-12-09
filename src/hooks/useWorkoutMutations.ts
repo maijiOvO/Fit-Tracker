@@ -29,10 +29,10 @@ import { prRuleFor, prSetsOf } from '../utils/prRecords';
 import { KG_TO_LBS } from '../constants';
 import { COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, isDefaultTitle, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, toRecorded } from '../utils/workbench';
 import { setActedOn, toGhostSets } from '../utils/setValues';
-import { useLoadRounder, roundPrefill, useCardUnit } from './useLoadRounder';
+import { useLoadRounder, roundPrefill, snapForNewVariant, useCardUnit } from './useLoadRounder';
 import { plateUnitOf } from '../utils/plates';
 import { useGymScopedPR } from './useLoadKind';
-import { cleanPlanExercise, fromSignedKg, linkPlanRow, signedKg, signedSetsOf, usesSignedLoad } from '../utils/load';
+import { cleanPlanExercise, linkPlanRow, signedSetsOf, usesSignedLoad } from '../utils/load';
 import { altPartners, altSelfVariant, findLastIn, isPristineDraftCard, planRowPicks, sourceCards, vsLastSession, type LastHit, type VsSet } from '../utils/prefillSource';
 import { sessionDurationMin } from '../utils/sessionDuration';
 import { cardSourceFor, switchedCardIdentity } from '../utils/liftIdentity';
@@ -1642,24 +1642,7 @@ export function useWorkoutMutations({
           prefillGym = undefined;
           prefillIds = undefined;
         } else if (r) {
-          sets = ex.sets.map(st => {
-            if (setActedOn(st)) return st;
-            const snapOne = <T extends { weight: number; bodyweightMode?: SetLog['bodyweightMode'] }>(x: T, parent?: SetLog): T => {
-              const kg = signedKg(x, nextEx, parent);
-              const v = r.snapKg(kg);
-              return r.signed ? { ...x, ...fromSignedKg(v) } : { ...x, weight: Math.max(0, v) };
-            };
-            // 旧做法的「上次」对新器材没有参考意义（杠铃的 60 不是哑铃的 60）：去掉，标「换了做法，确认一下重量」
-            const { prefillRef: _pr, ...base } = snapOne(st);
-            return {
-              ...base,
-              draftAuto: false,
-              checkWeight: true,
-              ...(st.subSets?.length
-                ? { subSets: st.subSets.map(sub => { const { prefillRef: _spr, ...b } = snapOne(sub, st); return { ...b, draftAuto: false }; }) }
-                : {}),
-            };
-          });
+          sets = snapForNewVariant(ex.sets, nextEx, r);
         }
         const { variantId: _v, variantName: _n, prefillFrom: _pf, prefillGym: _pg, prefillIds: _pi, ...rest } = ex;
         const next: Exercise = {

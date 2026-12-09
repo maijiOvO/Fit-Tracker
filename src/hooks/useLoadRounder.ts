@@ -42,6 +42,7 @@ import {
 import { EQ_MACHINE } from '../utils/exerciseAttrs';
 import type { ResolvedAppPrefs } from '../../services/appPrefs';
 import { fromSignedKg, setSign, signedKg, usesSignedLoad } from '../utils/load';
+import { setActedOn } from '../utils/setValues';
 
 const K = KG_TO_LBS;
 
@@ -409,6 +410,30 @@ export function reRoundPending(sets: SetLog[], ex: Exercise, r: ExRounder | null
       next.subSets = keepSubOrder(subs, orig, base, signedKg(next, ex), ex, next, r);
     }
     return next;
+  });
+}
+
+/**
+ * 换了做法、新做法没练过：没做完 / 没改过的底稿按新器材硬取整。旧做法的「上次」对新器材没有参考意义
+ *（杠铃的 60 不是哑铃的 60）：去掉 prefillRef，标「换了做法，确认一下重量」。做完 / 改过的组原样。
+ */
+export function snapForNewVariant(sets: SetLog[], nextEx: Exercise, r: ExRounder): SetLog[] {
+  return sets.map(st => {
+    if (setActedOn(st)) return st;
+    const snapOne = <T extends { weight: number; bodyweightMode?: SetLog['bodyweightMode'] }>(x: T, parent?: SetLog): T => {
+      const kg = signedKg(x, nextEx, parent);
+      const v = r.snapKg(kg);
+      return r.signed ? { ...x, ...fromSignedKg(v) } : { ...x, weight: Math.max(0, v) };
+    };
+    const { prefillRef: _pr, ...base } = snapOne(st);
+    return {
+      ...base,
+      draftAuto: false,
+      checkWeight: true,
+      ...(st.subSets?.length
+        ? { subSets: st.subSets.map(sub => { const { prefillRef: _spr, ...b } = snapOne(sub, st); return { ...b, draftAuto: false }; }) }
+        : {}),
+    };
   });
 }
 
