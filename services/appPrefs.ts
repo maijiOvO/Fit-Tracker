@@ -92,6 +92,11 @@ export interface AppPrefs {
    * 按条目的 at 合并（mergeAppPrefs），不跟容器时间戳走：自动收录不是用户改首选项，不能借它赢下整块。
    */
   altCombos?: Record<string, AltComboEntry>;
+  /**
+   * 只出一次的新手指引看过了没有（2026-12-09，src/components/OnboardingTip.tsx 的清单）：键是指引 id，值是点「知道了」的时刻。
+   * 按键合并、没有删除：哪台设备上看过，另一台就不再出。
+   */
+  seenTips?: Record<string, number>;
 }
 
 /** 清单里的一个成员。做法只在组里有同名成员时写（§12.10 左右分记，''＝标准）：不同名的搭档关系跟做法无关 */
@@ -147,6 +152,7 @@ const APP_PREF_DEFAULTS = {
   metricDefs: {},
   altCombos: {},
   goalOrder: [],
+  seenTips: {},
 } as const satisfies Omit<Required<AppPrefs>, 'unit' | 'lang' | 'featuredLifts'>;
 
 export type ResolvedAppPrefs = {
@@ -176,6 +182,7 @@ export type ResolvedAppPrefs = {
   metricDefs: Record<string, MetricDef>;
   /** 删掉的（gone）还在里面：收录要靠它压住旧历史，列出来给人看的走 utils/altCombos.liveAltCombos */
   altCombos: Record<string, AltComboEntry>;
+  seenTips: Record<string, number>;
 };
 
 const isUnit = (u: unknown): u is 'kg' | 'lbs' => u === 'kg' || u === 'lbs';
@@ -276,6 +283,7 @@ function cleanKeyed<T>(raw: unknown, ok: (v: unknown) => v is T): Record<string,
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([, v]) => v !== '' && ok(v))) as Record<string, T>;
 }
+const isStamp = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 const isGymKind = (v: unknown): v is GymKind => v === 'pin' || v === 'loaded';
 const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 /** 加片：每块的上限按它自己的单位（设置的框用同一个数，框里填得进的这里都留得住，上架审查 gap-3#5） */
@@ -336,6 +344,7 @@ export function resolveAppPrefs(raw: AppPrefs | undefined): ResolvedAppPrefs {
     inheritAltGroup: p?.inheritAltGroup !== false,
     metricDefs: cleanKeyed(p?.metricDefs, isMetricDef),
     altCombos: cleanKeyed(p?.altCombos, isAltCombo),
+    seenTips: cleanKeyed(p?.seenTips, isStamp),
   };
 }
 
@@ -383,7 +392,7 @@ export function invalidateAppPrefsCache(): void {
  * 改按键表（gymKinds / gymNotes / gymTares / gymRigPick / gymAddons / gymAddonPick / metricDefs）里的一条：在**存储里的原表**上改（保留墓碑），value 为 '' 表示删除。
  * 原来没有这个键、又要删 → 不写墓碑（另一边也没有）。返回给 changeAppPrefs 的补丁。
  */
-export function keyedPatch<F extends 'gymKinds' | 'gymNotes' | 'gymTares' | 'gymRigPick' | 'gymAddons' | 'gymAddonPick' | 'metricDefs'>(
+export function keyedPatch<F extends 'gymKinds' | 'gymNotes' | 'gymTares' | 'gymRigPick' | 'gymAddons' | 'gymAddonPick' | 'metricDefs' | 'seenTips'>(
   field: F,
   key: string,
   value: string | number | TareSpec | AddonSpec | MetricDef,
@@ -596,7 +605,7 @@ export function mergeAppPrefs(
   // 器械形式、本馆备注、空载同理按键合并（2026-10-20）；它们有删除，删除写成墓碑 ''，按键比时照样压住旧的一边。
   // 存的几台、选的哪一台也一样（2026-11-10）：台子按「馆|器材」整张列表取新的一边，删光是空数组。
   // 自建记录项的定义同理（两台设备各定义了一个，不能互相盖掉）
-  for (const f of ['gymKinds', 'gymNotes', 'gymTares', 'gymRigs', 'gymRigPick', 'gymAddons', 'gymAddonPick', 'metricDefs'] as const) {
+  for (const f of ['gymKinds', 'gymNotes', 'gymTares', 'gymRigs', 'gymRigPick', 'gymAddons', 'gymAddonPick', 'metricDefs', 'seenTips'] as const) {
     if (!local?.[f] && !remote?.[f]) continue;
     const older = remoteWins ? local?.[f] : remote?.[f];
     const newer = remoteWins ? remote?.[f] : local?.[f];

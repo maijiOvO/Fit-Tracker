@@ -50,6 +50,7 @@ export const PREFS_SENTINEL = {
     featuredMode: 'e1rm',
     goalOrder: ['goal_sentinel_b', 'goal_sentinel_a'],
     inheritAltGroup: false,
+    seenTips: { 哨兵指引: 1700000000008 },
     metricDefs: { custom_哨兵项: { dir: 'down', unit: '分' } },
     altCombos: {
       '哨兵动作\n哨兵搭档': { members: [{ name: '哨兵搭档' }, { name: '哨兵动作' }], at: 1700000000006 },

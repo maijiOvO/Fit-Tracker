@@ -1,0 +1,64 @@
+/**
+ * 只出一次的新手指引（2026-12-09，作者定的规则 10）。
+ *
+ * 界面不写常驻教学文字；几处关键操作没有别的自教学，就在第一次用到的地方出一条，点「知道了」后永不再出。
+ * 「看过」记在首选项 seenTips 里（跟着首选项同步、进备份），所以换设备也不重复。
+ * 指引的清单和文字都维护在 TIPS 这一处；位置由用到它的组件决定（排在行流里，不盖在组行上）。
+ */
+import React, { useCallback } from 'react';
+import { keyedPatch } from '../../services/appPrefs';
+import { Language } from '../../types';
+import { useUserSettingsContext } from '../contexts/UserSettingsContext';
+
+export const TIPS = {
+  /** A-11：做完一组没有单独的键，点组号就是 */
+  setNumber: { cn: '点组号＝这一组做完了。', en: 'Tap a set number to mark that set done.' },
+  /** A-11 / A-12：组行的 ≡ 把手 */
+  dragSet: { cn: '按住 ≡ 拖动，换这一组的先后。', en: 'Hold ≡ and drag to change the order of sets.' },
+  /** N-02：体重只在首页记 */
+  weightCard: { cn: '体重在这里记，不在「我的 → 身体指标」里。', en: 'Log body weight here, not under Profile → Body metrics.' },
+  /** N-06：长按 ＋ 的加速手势 */
+  plusHold: { cn: '按住底栏的 ＋ 滑到部位，可直接选部位开练。', en: 'Hold the + button and slide to a body part to start a workout on it.' },
+  /** G-11：馆是干什么的、± 的步长从哪来 */
+  gymIntro: {
+    cn: '馆记着这里有哪些片和器械，± 一档加多少、取整都按它来。步长不对就到「我的 → 首选项 → 馆」里点亮缺的片（比如 1.25）。',
+    en: 'A gym remembers its plates and machines; ± steps and rounding follow it. If the step is off, light up the missing plates (like 1.25) in Profile → Preferences → Gyms.',
+  },
+  /** E-09：第一次进整理 */
+  arrangeIntro: { cn: '改名、删除、并入、做法都在这里。', en: 'Rename, delete, merge and variants all live here.' },
+} as const;
+
+export type TipId = keyof typeof TIPS;
+
+/** 某条指引还没看过？点「知道了」写进首选项；toast 类的一次性提示也用 mark 记 */
+export function useTips() {
+  const { appPrefs, changeAppPrefs } = useUserSettingsContext();
+  const unseen = useCallback((id: TipId) => !appPrefs.seenTips[id], [appPrefs.seenTips]);
+  const mark = useCallback((id: TipId) => changeAppPrefs(keyedPatch('seenTips', id, Date.now())), [changeAppPrefs]);
+  return { unseen, mark };
+}
+
+/** 一条气泡：看过了就什么都不画。class 只管外边距（位置由调用处定） */
+export const OnboardingTip: React.FC<{ id: TipId; className?: string }> = ({ id, className = '' }) => {
+  const { lang } = useUserSettingsContext();
+  const { unseen, mark } = useTips();
+  if (!unseen(id)) return null;
+  const isCn = lang === Language.CN;
+  return (
+    <div
+      role="note"
+      className={`flex items-start gap-3 rounded-card bg-accent-soft px-3.5 py-2.5 ${className}`}
+      data-testid={`tip-${id}`}
+    >
+      <p className="flex-1 min-w-0 text-label leading-snug text-primary">{isCn ? TIPS[id].cn : TIPS[id].en}</p>
+      <button
+        type="button"
+        onClick={() => mark(id)}
+        className="flex-shrink-0 min-h-[32px] px-1 text-label font-semibold text-accent active:opacity-60"
+        data-testid={`tip-${id}-ok`}
+      >
+        {isCn ? '知道了' : 'Got it'}
+      </button>
+    </div>
+  );
+};

@@ -147,6 +147,20 @@ t('器械形式 / 本馆备注按键合并：另一台设备只是后切了单�
   assert.deepEqual(m.appPrefs.gymNotes, { 'A|leg_press|': '凳子 3', 'B|leg_press|': '挂钩 5' });
 });
 
+t('新手指引看过的标记：另一台设备只是后改了别的首选项，这边看过的不会丢；读出来坏值丢掉、点过的才算看过（只出一次）', () => {
+  const local = { unit: 'kg', seenTips: { setNumber: 111 } };
+  const remote = { unit: 'lbs', seenTips: { weightCard: 222 } };
+  const m = P.mergeAppPrefs(local, 100, remote, 200);
+  assert.deepEqual(m.appPrefs.seenTips, { setNumber: 111, weightCard: 222 });
+  const r = P.resolveAppPrefs({ seenTips: { a: 5, b: 'x', c: 0, d: null } });
+  assert.deepEqual(r.seenTips, { a: 5 });
+  assert.deepEqual(P.resolveAppPrefs(undefined).seenTips, {});
+  // 在存储里的原表上加一条：之前的不丢
+  P.writeAppPrefs({ seenTips: { setNumber: 111 } }, 5);
+  const patch = P.keyedPatch('seenTips', 'dragSet', 333);
+  assert.deepEqual(patch.seenTips, { setNumber: 111, dragSet: 333 });
+});
+
 t('器械形式 / 本馆备注删除写墓碑：新的一边删了，旧的一边的值不复活；读出来当作没有', () => {
   const older = { gymKinds: { 'A|x|': 'loaded' }, gymNotes: { 'A|x|': '旧备注' } };
   const newer = { gymKinds: { 'A|x|': '' }, gymNotes: { 'A|x|': '' } };
