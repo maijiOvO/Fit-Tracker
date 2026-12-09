@@ -651,8 +651,10 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
       const setId = (e.target as HTMLElement).closest('[data-row-drag]')?.closest<HTMLElement>('[data-set-id]')?.dataset.setId;
       if (!setId) return;
       const scope = scopeOf(ex);
-      const i = scopeRows(scope).findIndex(r => r.setId === setId);
-      if (i < 0) return;
+      const rows = scopeRows(scope);
+      const i = rows.findIndex(r => r.setId === setId);
+      // 范围里只有一组没有先后可换：不起长按（不画进度线、不浮「拖动」）
+      if (i < 0 || rows.length < 2) return;
       setDragScope(scope);
       setReorder.handleProps(i).onPointerDown(e);
     },

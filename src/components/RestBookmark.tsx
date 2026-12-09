@@ -106,6 +106,8 @@ export const RestBookmark: React.FC<Props> = ({ lang, onMove }) => {
     }
 
     const seams = scanSeams(isCn);
+    // 只认按下这根手指：第二根手指碰屏的 move / up / cancel 不能接管或提前松手
+    const pid = e.pointerId;
     const startY = e.clientY;
     // 手指按在丝带上的哪一点：浮起的丝带跟着手指走时保持这个偏移，别跳
     const grabOffset = startY - seam.getBoundingClientRect().top;
@@ -171,6 +173,7 @@ export const RestBookmark: React.FC<Props> = ({ lang, onMove }) => {
     };
 
     const onMoveEv = (ev: PointerEvent) => {
+      if (ev.pointerId !== pid) return;
       const dy = ev.clientY - startY;
       if (!moved && Math.abs(dy) < DRAG_TOL) return;
       if (!moved) {
@@ -196,9 +199,13 @@ export const RestBookmark: React.FC<Props> = ({ lang, onMove }) => {
         onMove(pick.exId, pick.gap);
       }
     };
-    const onUpEv = () => finish(true);
+    const onUpEv = (ev: PointerEvent) => {
+      if (ev.pointerId === pid) finish(true);
+    };
     // 被系统打断（边缘返回手势、来电）：只收浮层，不落定 —— 被打断的手势不该改组的状态（§12.5 通则 4，审查 A9）
-    const onCancelEv = () => finish(false);
+    const onCancelEv = (ev: PointerEvent) => {
+      if (ev.pointerId === pid) finish(false);
+    };
 
     window.addEventListener('pointermove', onMoveEv);
     window.addEventListener('pointerup', onUpEv);

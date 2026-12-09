@@ -31,29 +31,7 @@ import { haptic, H } from '../utils/haptics';
 
 /** 长按总时长。与全站默认一致（120 + 380）。 */
 const HOLD_MS = 500;
-/** 长按满之前移动超过它 = 用户想滚动，取消手势 */
-const CANCEL_PX = 10;
-/** 位置条的行距：手指挪这么多换一个位置。行多到一屏放不下时压到 MIN_PITCH_PX 为止 */
-const PITCH_PX = 40;
-const MIN_PITCH_PX = 26;
-/** 位置条离视口上下缘至少留这么多 */
-const EDGE_PX = 16;
-
-/** 第 0 行中心在 top 处、行距 pitch 时，手指 y 对应的位置（夹在 0…n-1） */
-function slotAt(y: number, top: number, n: number, pitch: number): number {
-  return Math.max(0, Math.min(n - 1, Math.round((y - top) / pitch)));
-}
-
-/**
- * 抬起时第 0 行中心放哪：被拖那张卡的那一行正好在手指下；整条放不下时往视口里推
- *（推过之后手指不在那一行上，第一下挪动会就近落到手指下那一格——位置条整个都看得见更要紧）。
- */
-function stripTopFor(y: number, idx: number, n: number, vh: number, pitch: number): number {
-  const top = y - idx * pitch;
-  const min = EDGE_PX + pitch / 2;
-  const max = vh - EDGE_PX - pitch / 2 - (n - 1) * pitch;
-  return max < min ? min : Math.max(min, Math.min(max, top));
-}
+import { CANCEL_PX, dragEngaged, scrollStripTop, slotAt, stripPitch, stripTopFor } from '../utils/reorderTrail';
 
 export interface CardReorderHandle {
   onPointerDown: (e: React.PointerEvent) => void;
@@ -113,7 +91,19 @@ export function useCardReorder({ count, onReorder }: Options): Result {
   } | null>(null);
   /** 拖完之后这一刻之前的 click 吞掉（按在按钮上起的拖，松手会带出一次 click） */
   const swallowUntilRef = useRef(0);
-  const dragRef = useRef<{ pid: number; from: number; to: number; top: number; n: number; pitch: number; onButton: boolean } | null>(null);
+  const dragRef = useRef<{
+    pid: number;
+    from: number;
+    to: number;
+    top: number;
+    n: number;
+    pitch: number;
+    onButton: boolean;
+    /** 抬起时手指的 y 和最新的 y：位置条放不下时贴边自动滚、没挪过 CANCEL_PX 落点不动 */
+    y0: number;
+    y: number;
+    raf: number;
+  } | null>(null);
   const hintTimerRef = useRef<number | null>(null);
 
   const countRef = useRef(count);
@@ -158,9 +148,9 @@ export function useCardReorder({ count, onReorder }: Options): Result {
     const n = countRef.current;
     if (n < 2) return;
     const vh = window.innerHeight;
-    const pitch = Math.max(MIN_PITCH_PX, Math.min(PITCH_PX, Math.floor((vh - 2 * EDGE_PX) / n)));
+    const pitch = stripPitch(n, vh);
     const top = stripTopFor(p.y0, p.idx, n, vh, pitch);
-    dragRef.current = { pid: p.pid, from: p.idx, to: p.idx, top, n, pitch, onButton: p.onButton };
+    dragRef.current = { pid: p.pid, from: p.idx, to: p.idx, top, n, pitch, onButton: p.onButton, y0: p.y0, y: p.y0, raf: 0 };
     try {
       p.el.setPointerCapture(p.pid);
     } catch {
@@ -170,20 +160,46 @@ export function useCardReorder({ count, onReorder }: Options): Result {
     haptic(H.longpress);
   }, []);
 
-  const moveTo = useCallback((y: number) => {
+  /** 手指在 d.y、位置条在 d.top：重算落点、重画（落点没换、位置条也没滚就不重画） */
+  const place = useCallback((scrolled = false) => {
     const d = dragRef.current;
     if (!d) return;
-    const to = slotAt(y, d.top, d.n, d.pitch);
-    if (to === d.to) return;
+    const to = dragEngaged(d.y0, d.y) ? slotAt(d.y, d.top, d.n, d.pitch) : d.from;
+    const changed = to !== d.to;
     d.to = to;
-    setStrip({ from: d.from, to, top: d.top, n: d.n, pitch: d.pitch });
+    if (changed || scrolled) setStrip({ from: d.from, to, top: d.top, n: d.n, pitch: d.pitch });
     // 每换一格一记「点击感」；回到原位用抬起那一下的震感＝又回到刚抬起的样子
-    haptic(to === d.from ? H.longpress : H.tap);
+    if (changed) haptic(to === d.from ? H.longpress : H.tap);
   }, []);
+
+  /** 位置条放不下时手指贴着上下缘就逐帧滚，手指不动也滚（和书签贴边滚页一个路数） */
+  const autoScroll = useCallback(() => {
+    const d = dragRef.current;
+    if (!d) return;
+    d.raf = 0;
+    if (!dragEngaged(d.y0, d.y)) return;
+    const top = scrollStripTop(d.top, d.y, d.n, window.innerHeight, d.pitch);
+    if (top === d.top) return;
+    d.top = top;
+    place(true);
+    d.raf = requestAnimationFrame(autoScroll);
+  }, [place]);
+
+  const moveTo = useCallback(
+    (y: number) => {
+      const d = dragRef.current;
+      if (!d) return;
+      d.y = y;
+      place();
+      if (!d.raf) d.raf = requestAnimationFrame(autoScroll);
+    },
+    [autoScroll, place],
+  );
 
   const settle = useCallback(() => {
     const d = dragRef.current;
     if (!d) return;
+    cancelAnimationFrame(d.raf);
     dragRef.current = null;
     setStrip(null);
     // 只吞按钮上起的拖带出的那次 click：从刊头空白处起的拖松手不带 click，别把之后的点按吞掉
@@ -202,6 +218,7 @@ export function useCardReorder({ count, onReorder }: Options): Result {
   const abort = useCallback(() => {
     const d = dragRef.current;
     if (!d) return;
+    cancelAnimationFrame(d.raf);
     dragRef.current = null;
     setStrip(null);
     if (d.onButton) swallowUntilRef.current = performance.now() + 400;

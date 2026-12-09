@@ -686,7 +686,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
             data-row-drag=""
             role="img"
             aria-label={isCn ? '按住拖动，改这一组的先后' : 'Hold and drag to reorder'}
-            className="relative w-9 h-11 justify-self-center flex items-center justify-center text-tertiary"
+            className="relative w-full h-11 justify-self-center flex items-center justify-center text-tertiary"
           >
             <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
               <path d="M1 1.5h14M1 6h14M1 10.5h14" />

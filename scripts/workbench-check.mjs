@@ -1102,6 +1102,24 @@ t('位置条的原位线：缝在原来上下家之间，另一头在被拖行�
   assert.equal(W.RT.originTrail(2, 2), null, '回到原位不画');
 });
 
+t('位置条放不下（45 行、屏高 844）：手指停在下缘几帧后落得到最后一格；没挪过 10px 落点不变（B39 A-01）', () => {
+  // 防的错：位置条溢出时钉在顶端不滚，行距压到 26px 也只够得着前 32 格；手指抖 3px 就换了位置
+  const n = 45;
+  const vh = 844;
+  const pitch = W.RT.stripPitch(n, vh);
+  assert.equal(pitch, 26);
+  const y0 = 300;
+  let top = W.RT.stripTopFor(y0, 20, n, vh, pitch);
+  assert.equal(W.RT.slotAt(vh - 5, top, n, pitch) < n - 1, true, '不滚的话下缘够不着最后一格');
+  for (let f = 0; f < 200; f++) top = W.RT.scrollStripTop(top, vh - 5, n, vh, pitch);
+  assert.equal(W.RT.slotAt(vh - 5, top, n, pitch), n - 1);
+  for (let f = 0; f < 400; f++) top = W.RT.scrollStripTop(top, 5, n, vh, pitch);
+  assert.equal(W.RT.slotAt(5, top, n, pitch), 0, '回到上缘够得着第一格');
+  assert.equal(W.RT.scrollStripTop(100, vh - 5, 10, vh, 40), 100, '放得下的不滚');
+  assert.equal(W.RT.dragEngaged(300, 303), false);
+  assert.equal(W.RT.dragEngaged(300, 311), true);
+});
+
 /* ── 动作组合里做的顺序（2026-12-07：组合里的组按做的先后排成一条线，卡按线切成一段一段画） ── */
 const lineOf = exs => W.flatRows(exs).map(r => r.setId).join(' ');
 const pairAB = () => W.groupExercises([ex('A', [[1, 1], [2, 2], [3, 3]]), ex('B', [[4, 4], [5, 5]])], ['A', 'B']);
