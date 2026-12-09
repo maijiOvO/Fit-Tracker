@@ -21,7 +21,7 @@ import {
 import { H, haptic } from '../../utils/haptics';
 import { E1RM, latestGymView, type LiftSummary } from '../../utils/liftHistory';
 import { formatLoad, metricLabel, trimNum } from '../../utils/liftDisplay';
-import { latestByMetric } from '../../utils/measurementLog';
+import { latestByMetric, sameUnit } from '../../utils/measurementLog';
 import { Modal, ModalFooter } from '../Modal';
 import { Seg } from '../prefsRows';
 import { ScrubNumber } from '../ScrubNumber';
@@ -137,7 +137,7 @@ export function GoalFormModal({
       : draft.type === 'weight'
         ? weightEntries.reduce<(typeof weightEntries)[number] | null>((a, e) => (!a || new Date(e.date).getTime() > new Date(a.date).getTime() ? e : a), null)?.weight
         : draft.type === 'measure'
-          ? measures.find(m => m.name.toLowerCase() === draft.measure?.name.toLowerCase() && m.unit === draft.measure.unit)?.value
+          ? measures.find(m => m.name.toLowerCase() === draft.measure?.name.toLowerCase() && sameUnit(m.unit, draft.measure.unit))?.value
           : undefined;
   return (
     <Modal
@@ -198,7 +198,7 @@ export function GoalFormModal({
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {measures.map(m => {
-                  const on = draft.measure?.name.toLowerCase() === m.name.toLowerCase() && draft.measure.unit === m.unit;
+                  const on = draft.measure?.name.toLowerCase() === m.name.toLowerCase() && sameUnit(draft.measure.unit, m.unit);
                   return (
                     <button
                       key={m.name}

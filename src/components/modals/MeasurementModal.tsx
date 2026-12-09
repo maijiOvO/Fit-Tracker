@@ -98,6 +98,7 @@ export const MeasurementModal: React.FC<MeasurementModalProps> = ({
               value={measureForm.unit}
               onChange={e => setMeasureForm({ ...measureForm, unit: e.target.value })}
               placeholder="cm"
+              autoCapitalize="off"
             />
           </div>
         </div>

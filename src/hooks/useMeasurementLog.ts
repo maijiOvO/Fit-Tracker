@@ -8,6 +8,7 @@ import { recordTombstone } from '../../services/fitlogTombstones';
 import { deleteMetric as deleteMetricRows } from '../../services/metricDelete';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
+import { useGoalsContext } from '../contexts/GoalsContext';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { localYmd } from '../utils/dateUtils';
@@ -37,7 +38,7 @@ export interface UseMeasurementLogResult {
   /** 删掉正在改的那一条（入口只在「修改记录」弹窗里），先确认 */
   handleDeleteMeasurement: () => Promise<void>;
   triggerEditMeasurement: (item: Measurement) => void;
-  /** 整项改名（新名字已有就并进去）；改成同名不写库 */
+  /** 整项改名（绑它的目标跟着改指；新名字已有就是并进去，先确认）；改成同名不写库 */
   renameMetric: (from: string, to: string) => Promise<void>;
   /** 整项删除：先弹确认框（§12.5 例外），确定后删掉这个名字下的全部记录 */
   deleteMetric: (name: string) => Promise<void>;
@@ -48,6 +49,7 @@ export interface UseMeasurementLogResult {
 export function useMeasurementLog(): UseMeasurementLogResult {
   const settingsCtx = useUserSettingsContext();
   const { confirm, confirmDelete, toast } = useUiOverlay();
+  const { goals, refreshFromDb: refreshGoals } = useGoalsContext();
 
   const lang = settingsCtx.lang;
   const isCn = lang === Language.CN;
@@ -112,15 +114,27 @@ export function useMeasurementLog(): UseMeasurementLogResult {
 
   const renameMetric = useCallback(
     async (from: string, to: string) => {
-      const { rows } = metricRename(measurements, [], from, to, new Date().toISOString());
+      const { rows, goals: moved, merge } = metricRename(measurements, goals, from, to, new Date().toISOString());
       if (rows.length === 0) return;
-      // 一次发出全部写入：都落在这一次点按里，全局撤销记成一步、一下撤回。id 不变，不用墓碑
-      await Promise.all(rows.map(r => db.save('custom_metrics', r)));
-      await settingsCtx.reloadFromIndexedDb();
+      // 撞名＝两项并成一项，记录混在一起分不回来：先问（§12.5 例外）
+      if (merge) {
+        const ok = await confirm({
+          title: isCn ? `把「${from}」并入「${merge.into}」？` : `Merge "${from}" into "${merge.into}"?`,
+          message: isCn
+            ? `「${from}」${merge.fromCount} 条和「${merge.into}」${merge.intoCount} 条合成一项，并了就分不回来。`
+            : `${merge.fromCount} from "${from}" and ${merge.intoCount} from "${merge.into}" become one metric. This can't be split back.`,
+          confirmLabel: isCn ? '并入' : 'Merge',
+          danger: true,
+        });
+        if (!ok) return;
+      }
+      // 记录和绑它的目标同一个事务写：全局撤销记成一步、一下撤回。id 不变，不用墓碑
+      await db.saveMany('custom_metrics', rows, moved.map(g => ({ store: 'goals', id: g.id, row: { ...g } })));
+      await Promise.all([settingsCtx.reloadFromIndexedDb(), refreshGoals()]);
       scheduleDebouncedFitlogPush();
       setExpandedMetric(rows[0].name);
     },
-    [measurements, settingsCtx],
+    [confirm, goals, isCn, measurements, refreshGoals, settingsCtx],
   );
 
   /**

@@ -37,7 +37,7 @@ interface ProfileTabProps {
   onToggleMetric: (metricName: string | null) => void;
   onEditMeasurement: (measurement: Measurement) => void;
   onAddMeasurementEntry: (name: string) => void;
-  /** 整项改名（新名字已有就并进去） */
+  /** 整项改名（新名字已有就并进去，先弹确认框） */
   onRenameMetric: (from: string, to: string) => Promise<void>;
   /** 整项删除（先弹确认框） */
   onDeleteMetric: (name: string) => Promise<void>;

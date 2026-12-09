@@ -2932,6 +2932,54 @@ t('身体指标名字：只差大小写 / 空白的并到已有那项；整项�
   assert.deepEqual(rename('腰围', '   '), [], '空名字不写');
 });
 
+// 防 I-07：卡面把 cm / CM 都写成 CM，曲线、变化量、目标却当成两种单位，一条大小写不同整段历史就从图上消失
+t('身体指标单位：比较不分大小写和首尾空白（变化量、曲线、目标三处同一口径），存下来的字符串不动', () => {
+  const m = (id, value, unit, day) => ({ id, userId: 'u', name: '腰围', value, unit, date: `2026-06-0${day}T00:00:00Z` });
+  const ms = [m('a', 86, 'cm', 1), m('b', 85, ' cm', 2), m('c', 84, 'CM', 3)];
+  const [glance] = L.ML.latestByMetric(ms);
+  assert.deepEqual([glance.delta, glance.unit], [-1, 'CM']);
+  assert.deepEqual(L.ML.metricSeries(ms, '腰围').points.map(p => p.value), [86, 85, 84]);
+  const goal = { id: 'g', userId: 'u', type: 'measure', title: '腰围', measure: { name: '腰围', unit: 'cm' }, targetValue: 84, unit: 'cm', startDate: '2026-06-01T12:00:00Z' };
+  assert.deepEqual([viewOf(goal, { measurements: ms }).current, viewOf(goal, { measurements: ms }).done], [84, true]);
+  // 表单里点回同一项（现在最新一条写的是 CM）不算换了绑定，起点不重算
+  const saved = L.G.buildGoal({ ...L.G.draftOf(goal, ''), measure: { name: '腰围', unit: 'CM' } }, goal, { id: 'x', userId: 'u', now: '2026-07-01T00:00:00Z' });
+  assert.equal(saved.startDate, goal.startDate);
+});
+
+// 防 I-04 / I-11：改名、并入只改记录不改目标，卡上变成「还没有记录」、已达成也没了；并入拆不回却不问
+t('身体指标整项改名：绑这一项的目标同一步改指过去（自动名跟着换、起点不动）；撞上已有指标报出并入的两边条数', () => {
+  const m = (id, name, value, day) => ({ id, userId: 'u', name, value, unit: 'cm', date: `2026-06-0${day}T00:00:00Z` });
+  const goal = (id, name, title) => ({ id, userId: 'u', type: 'measure', title, measure: { name, unit: 'cm' }, targetValue: 84, unit: 'cm', startDate: '2026-06-01T12:00:00Z', updatedAt: '2026-06-01T12:00:00Z' });
+  const ms = [m('1', '腰围', 86, 1), m('2', '腰围', 84, 2), m('3', '臂围', 39, 1)];
+  const goals = [goal('g1', '腰围', '腰围'), goal('g2', '腰围', '夏天前'), goal('g3', '臂围', '臂围'), { id: 'g4', type: 'weight', title: '腰围', targetValue: 70 }];
+  const now = '2026-12-08T00:00:00.000Z';
+
+  const renamed = L.ML.metricRename(ms, goals, '腰围', '腰', now);
+  assert.deepEqual(renamed.goals.map(g => [g.id, g.measure.name, g.title, g.startDate, g.updatedAt]), [
+    ['g1', '腰', '腰', '2026-06-01T12:00:00Z', now],
+    ['g2', '腰', '夏天前', '2026-06-01T12:00:00Z', now],
+  ]);
+  assert.equal(renamed.merge, null);
+  const after = ms.map(x => renamed.rows.find(r => r.id === x.id) ?? x);
+  assert.deepEqual([viewOf(renamed.goals[0], { measurements: after }).current, viewOf(renamed.goals[0], { measurements: after }).done], [84, true]);
+
+  const merged = L.ML.metricRename(ms, goals, '腰围', ' 臂围', now);
+  assert.deepEqual(merged.merge, { into: '臂围', fromCount: 2, intoCount: 1 });
+  assert.deepEqual(merged.goals.map(g => g.measure.name), ['臂围', '臂围']);
+
+  // 历史数据里「Waist」「waist」是两项：改一项不把绑另一项的目标带走
+  const two = [m('1', 'Waist', 86, 1), m('2', 'waist', 84, 2)];
+  assert.deepEqual(L.ML.metricRename(two, [goal('a', 'Waist', 'x'), goal('b', 'waist', 'y')], 'waist', 'Hip', now).goals.map(g => g.id), ['b']);
+});
+
+// 防 I-04：指标整项删掉后目标卡写「还没有记录」，让人以为再记一条就好
+t('身体指标目标：那一项一条记录都没有了报 missing；有记录只是单位对不上的仍是「还没有记录」', () => {
+  const goal = { id: 'g', userId: 'u', type: 'measure', title: '腰围', measure: { name: '腰围', unit: 'cm' }, targetValue: 84, unit: 'cm', startDate: '2026-06-01T12:00:00Z' };
+  assert.equal(viewOf(goal, { measurements: [] }).missing, true);
+  const inch = viewOf(goal, { measurements: [{ id: '1', name: '腰围', value: 33, unit: 'in', date: '2026-06-02T00:00:00Z' }] });
+  assert.deepEqual([inch.missing, inch.current], [undefined, null]);
+});
+
 t('自判点击：随手点带出的几像素滑动仍算点击；滑远了、按到长按那么久不算', () => {
   const { judgeTap, TAP_SLOP_PX, isLostTap } = L.TAP;
   assert.equal(judgeTap(0, 0, 80, 500), 'tap');

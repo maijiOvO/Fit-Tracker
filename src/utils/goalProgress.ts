@@ -12,6 +12,7 @@ import { KG_TO_LBS } from '../constants';
 import { dayOfWeekIndex } from './dateUtils';
 import { bestAsOf, chartMetricsFor, gymChoices, latestGymView, sessionMetric, type LiftSummary } from './liftHistory';
 import { stableIdIn } from './liftIdentity';
+import { sameUnit } from './measurementLog';
 import { hasWorkSets } from './workbench';
 
 const GOAL_TYPES: readonly GoalType[] = ['weight', 'strength', 'frequency', 'measure'];
@@ -169,7 +170,10 @@ export function goalView(g: Goal, data: GoalData): GoalView {
   if (g.type === 'measure' && g.measure) {
     const name = g.measure.name.toLowerCase();
     const unit = g.measure.unit;
-    const rows = data.measurements.filter(m => m.name.toLowerCase() === name && m.unit === unit);
+    const named = data.measurements.filter(m => m.name.toLowerCase() === name);
+    // 这一项整个没了（删掉了）：让人重选，写「还没有记录」会以为再记一条就好
+    if (!named.length) return MISSING;
+    const rows = named.filter(m => sameUnit(m.unit, unit));
     return seriesView(rows.map(m => ({ ts: new Date(m.date).getTime(), v: m.value })), startTs, g.targetValue);
   }
   if (g.type === 'frequency') {
@@ -296,7 +300,7 @@ export function buildGoal(d: GoalDraft, prev: Goal | null, fresh: { id: string; 
     prev.lift !== lift ||
     prev.metric !== metric ||
     prev.measure?.name !== measure?.name ||
-    prev.measure?.unit !== measure?.unit;
+    !sameUnit(prev.measure?.unit ?? '', measure?.unit ?? '');
   return {
     id: prev?.id ?? fresh.id,
     userId: prev?.userId ?? fresh.userId,
