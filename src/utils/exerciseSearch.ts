@@ -136,7 +136,8 @@ function isSubsequence(needle: string, hay: string): boolean {
 }
 
 export function tokenize(query: string): string[] {
-  return normalizeSearch(query).trim().split(/\s+/).filter(Boolean);
+  // 括号也算分隔：照纪录列表上的「名字（做法）」整串搜得到那个做法
+  return normalizeSearch(query).split(/[\s()]+/).filter(Boolean);
 }
 
 function scoreToken(entry: ExerciseSearchEntry, tok: string): number {

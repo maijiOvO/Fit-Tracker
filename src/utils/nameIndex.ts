@@ -2,7 +2,8 @@
  * 动作名字索引：一个动作认得的全部名字 → 定义（ExercisePrefsContext 的 findExerciseDef / resolveName 都查它）。
  */
 import type { ExerciseDefinition } from '../../types';
-import { mergedName } from './exerciseOverride';
+import { mergeOverride, mergedName } from './exerciseOverride';
+import { normalizeSearch } from './exerciseSearch';
 
 /**
  * 自建动作的稳定次序：id 从新到旧。id 是 Date.now() 的十进制串，按数值比；
@@ -130,16 +131,107 @@ export interface NameClash {
   variant?: string;
 }
 
-/** 新建动作撞没撞名 */
-export function findNameClash(i: NameClashInput, typed: string): NameClash | null {
-  const t = typed.trim();
-  const def = i.index.get(t);
-  if (!def) return null;
-  const name = mergedName(def, i.overrides[def.id])[i.lang] || t;
-  return { def, kind: name === t ? 'current' : 'former', name };
+/**
+ * 查重认「同名」的写法（和搜索同一口径：全半角、大小写、撇号不算，空白合并）。
+ * 只给新建 / 改名查重和按名恢复用：历史记录仍按原样的名字解析（buildNameIndex）。
+ */
+export const normalizeName = (s: string): string => normalizeSearch(s || '').replace(/\s+/g, ' ').trim();
+
+/** 「名字（做法）」标签：括号两边的空格不算 */
+const labelKey = (s: string): string => normalizeName(s).replace(/ ?([()]) ?/g, '$1');
+
+/** 一个动作的全部做法（连删掉的：历史记录还带着它们的名字），每个做法给出两种语言里叫什么 */
+function variantNamesOf(i: NameClashInput, d: ExerciseDefinition): string[][] {
+  const m = mergeOverride(d, i.overrides[d.id]);
+  return [...(m.variants ?? []), ...(m.deletedVariants ?? [])]
+    .map(v => (v.name ? [v.name] : i.tagNames(v.attachment || v.equipment || '')))
+    .filter(names => names.length);
 }
 
-/** 热身栏里建的动作挂在哪些部位 */
+/**
+ * 新建 / 改名撞没撞名（exceptId＝改名的那个动作自己，改成自己的另一种写法放行）。两层：
+ *   1. 别的动作认得的任何名字（现名、另一语言名、曾用名、并进来的名字）；改名时还有并进自己的旧名（拆回后会同名）。
+ *   2. 别的动作的「名字（做法）」标签 —— 纪录和 PB 按这个标签分项目，同名会混算（上架审查 E-02）。
+ *      改名时反过来也查：自己的做法在新名字下拼出的标签不能是别人的动作名。
+ */
+export function findNameClash(i: NameClashInput, typed: string, exceptId?: string): NameClash | null {
+  const t = typed.trim();
+  const key = normalizeName(t);
+  if (!key) return null;
+  const other = i.lang === 'cn' ? 'en' : 'cn';
+  const namesOf = (d: ExerciseDefinition) => mergedName(d, i.overrides[d.id]);
+  const hidden = (d: ExerciseDefinition) => !!mergeOverride(d, i.overrides[d.id]).hidden;
+  const aliasesOf = (d: ExerciseDefinition) => i.overrides[d.id]?.variantAliases ?? d.variantAliases ?? {};
+  const clash = (def: ExerciseDefinition, kind: NameClash['kind'], extra?: Partial<NameClash>): NameClash => ({
+    def,
+    kind,
+    name: namesOf(def)[i.lang] || t,
+    ...extra,
+  });
+
+  const exact = i.index.get(t);
+  let def = exact && exact.id !== exceptId ? exact : undefined;
+  if (!def) {
+    // 归一后同名的不止一个（旧版建出过只差大小写的）：还在库里的优先，不去恢复删掉的那个
+    for (const [k, d] of i.index) {
+      if (d.id === exceptId || normalizeName(k) !== key) continue;
+      if (!def || (hidden(def) && !hidden(d))) def = d;
+      if (!hidden(def)) break;
+    }
+  }
+  if (def) {
+    const names = namesOf(def);
+    if (normalizeName(names[i.lang]) === key) return clash(def, 'current');
+    if (normalizeName(names[other]) === key) return clash(def, 'otherLang', { otherName: names[other] });
+    return clash(def, Object.keys(aliasesOf(def)).some(n => normalizeName(n) === key) ? 'merged' : 'former');
+  }
+
+  const all = [...i.builtins, ...i.customs];
+  const self = exceptId ? all.find(d => d.id === exceptId) : undefined;
+  if (self) {
+    const names = namesOf(self);
+    const isOwnName = [names.cn, names.en].some(n => normalizeName(n) === key);
+    if (!isOwnName && Object.keys(aliasesOf(self)).some(n => normalizeName(n) === key)) return clash(self, 'merged');
+  }
+
+  const want = labelKey(t);
+  for (const d of all) {
+    if (d.id === exceptId || i.overrides[d.id]?.mergedInto) continue;
+    const names = namesOf(d);
+    for (const v of variantNamesOf(i, d)) {
+      if (![names.cn, names.en].some(n => v.some(x => labelKey(`${n}(${x})`) === want))) continue;
+      return clash(d, 'label', { variant: i.lang === 'cn' ? v[0] : v[v.length - 1] });
+    }
+  }
+
+  if (self) {
+    const labels = new Set(variantNamesOf(i, self).flatMap(v => v.map(x => labelKey(`${t}(${x})`))));
+    for (const [k, d] of i.index) {
+      if (d.id !== exceptId && labels.has(labelKey(k))) return clash(d, 'current');
+    }
+  }
+  return null;
+}
+
+/** 撞名时的提示 */
+export function nameClashText(c: NameClash, typed: string, lang: 'cn' | 'en'): string {
+  const t = typed.trim();
+  const cn = lang === 'cn';
+  switch (c.kind) {
+    case 'current':
+      return cn ? `已经有「${c.name}」了` : `"${c.name}" already exists`;
+    case 'otherLang':
+      return cn ? `已经有「${c.name}」（英文名 ${c.otherName}）` : `"${c.name}" already exists (Chinese name: ${c.otherName})`;
+    case 'former':
+      return cn ? `「${t}」是「${c.name}」以前的名字` : `"${t}" is a former name of "${c.name}"`;
+    case 'merged':
+      return cn ? `「${t}」已并进「${c.name}」当做法` : `"${t}" was merged into "${c.name}" as a variant`;
+    case 'label':
+      return cn ? `「${t}」就是「${c.name}」的「${c.variant}」做法` : `"${t}" is the "${c.variant}" variant of "${c.name}"`;
+  }
+}
+
+/** 热身栏里建的动作挂在哪些部位：没选部位就全挂上（只挂一个，练别的部位那天找不到它） */
 export function warmPartsFor(bodyPart: string, allParts: string[]): string[] {
-  return [bodyPart || allParts[0]];
+  return bodyPart ? [bodyPart] : [...allParts];
 }

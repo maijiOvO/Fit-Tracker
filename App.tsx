@@ -46,7 +46,7 @@ import {
 import { attrsPatch, regionsPatch, type Resistance } from './src/utils/exerciseAttrs';
 import { applySetUpdate, normalizeGroups } from './src/utils/workbench';
 import { listGyms } from './src/utils/gyms';
-import { warmPartsFor } from './src/utils/nameIndex';
+import { nameClashText, normalizeName, warmPartsFor } from './src/utils/nameIndex';
 import { sessionsBefore } from './src/utils/sessionDate';
 import { mergeOverride } from './src/utils/exerciseOverride';
 import { usesSignedLoad } from './src/utils/load';
@@ -1184,9 +1184,10 @@ const AppWithAuthShell: React.FC = () => {
         }}
         onConfirm={() => {
           if (!newExerciseName.trim()) return;
-          // 与库里动作的现名 / 曾用名重名就拒绝（第 7 条同一条规矩），弹窗留着改
+          // 撞名就拒绝（口径见 utils/nameIndex.findNameClash），弹窗留着改
           // 撞上已成孤儿的并入动作（它的做法在目标上被删了）：拆回成独立动作交出去，历史还挂在它身上（审查 C29）
-          const orphan = prefs.orphanMerges.find(d => [d.name.cn, d.name.en, ...(d.aliases ?? [])].includes(newExerciseName.trim()));
+          const typedKey = normalizeName(newExerciseName);
+          const orphan = prefs.orphanMerges.find(d => [d.name.cn, d.name.en, ...(d.aliases ?? [])].some(n => normalizeName(n) === typedKey));
           if (orphan) {
             prefs.unmergeExercise(orphan.id);
             setUnmergedToDeliver({ ...orphan, hidden: false, mergedInto: undefined });
@@ -1197,7 +1198,7 @@ const AppWithAuthShell: React.FC = () => {
           const found = prefs.nameClashOf(newExerciseName);
           const clash = found?.def;
           // 撞上的是删掉（隐藏）的动作：把它恢复出来接着用，历史、PR 都还挂在它身上（hidden-builtin-name-locked）
-          if (clash && prefs.exerciseOverrides[clash.id]?.hidden) {
+          if (clash && found.kind !== 'label' && prefs.exerciseOverrides[clash.id]?.hidden) {
             prefs.restoreLibraryExercise(clash.id);
             const restored = mergeOverride(clash, { ...prefs.exerciseOverrides[clash.id], hidden: false });
             deliverCreatedExercise(restored);
@@ -1206,17 +1207,7 @@ const AppWithAuthShell: React.FC = () => {
             return;
           }
           if (found) {
-            const clashName = found.name;
-            toast(
-              isCn
-                ? found.kind === 'current'
-                  ? `已经有「${clashName}」了`
-                  : `「${newExerciseName.trim()}」是「${clashName}」以前的名字`
-                : found.kind === 'current'
-                  ? `"${clashName}" already exists`
-                  : `"${newExerciseName.trim()}" is a former name of "${clashName}"`,
-              'error',
-            );
+            toast(nameClashText(found, newExerciseName, lang), 'error');
             return;
           }
           const currentCat = newExerciseCategory;
@@ -1245,8 +1236,8 @@ const AppWithAuthShell: React.FC = () => {
             ...(newExerciseEquip.attachment ? { attachment: newExerciseEquip.attachment } : {}),
             category: currentCat,
             ...(newExerciseRegions.length ? regionsPatch(newExerciseRegions) : {}),
-            // 热身栏里建的：挂在选的部位上（没选部位时同动作面板打开热身的默认），训练用途照留
-            ...(newExerciseWarm ? { warmParts: warmPartsFor(newExerciseBodyPart, BODY_PARTS) } : {}),
+            // 热身栏里建的：挂在选的部位上（没选部位就全部部位），训练用途照留
+            ...(newExerciseWarm ? { warmParts: warmPartsFor(newExerciseBodyPart, [...BODY_PARTS, ...prefs.customTags.filter(t => t.category === 'bodyPart').map(t => t.id)]) } : {}),
           };
           prefs.addCustomExercise(ex);
           // 弹窗里选过就按选的；没动过时有氧按首选项「有氧默认记录」、自由类按时长先定好（不然交给计划的、动作库里看的都还是重量 × 次数）

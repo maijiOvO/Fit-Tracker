@@ -58,7 +58,7 @@ await build({
       "export * as S from './src/utils/exerciseSearch.ts';",
       "export { trackScrub, scrubGate, ENGAGE_PX } from './src/utils/scrubFeel.ts';",
       "export { buildHeatmapDays, heatmapCells } from './src/utils/heatmapDays.ts';",
-      "export { buildNameIndex, byDisplayName, ownValue, rawKeysIn } from './src/utils/nameIndex.ts';",
+      "export { buildNameIndex, byDisplayName, findNameClash, ownValue, rawKeysIn, warmPartsFor } from './src/utils/nameIndex.ts';",
       "export * as LI from './src/utils/liftIdentity.ts';",
       "export * as EM from './src/utils/exerciseMerge.ts';",
       "export { DEFAULT_EXERCISES } from './src/constants/exercises.ts';",
@@ -4184,8 +4184,14 @@ t('换做法与改名：并入别名的卡切到标准后名字换成目标名�
   assert.equal(card.name, '高位下拉');
   assert.equal(I.vid(card), undefined);
   const T = st.customs.find(d => d.id === 'T');
-  assert.equal(L.LI.renameClashIn('窄距高位下拉', 'T', I.def('窄距高位下拉').id, I.aliases(T)), true);
-  assert.equal(L.LI.renameClashIn('坐姿下拉', 'T', I.def('坐姿下拉')?.id, I.aliases(T)), false);
+  const clash = name =>
+    L.findNameClash(
+      { index: L.buildNameIndex([], st.customs, st.overrides), builtins: [], customs: st.customs, overrides: st.overrides, tagNames: () => [], lang: 'cn' },
+      name,
+      T.id,
+    );
+  assert.equal(clash('窄距高位下拉')?.kind, 'merged');
+  assert.equal(clash('坐姿下拉'), null);
 });
 
 // ── 记录项落定要用的查询（utils/metricDefaults）────────────────────────────
@@ -5038,6 +5044,82 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
     const r = L.LD.cleanPlanRow({ id: 't', date: '', status: 'template', createdAt: 'x', updatedAt: 'x' });
     assert.deepEqual([r.bodyParts, r.exercises], [[], []]);
     assert.deepEqual(L.LD.cleanPlanRow({ id: 't', bodyParts: ['chest'], exercises: [{ id: 'e', name: '卧推', targetSets: 0 }] }).bodyParts, ['chest']);
+  });
+}
+
+// ── 新建 / 改名动作查重（utils/nameIndex.findNameClash，上架审查 E-01 ~ E-04）──────────
+{
+  const clashIn = (o = {}) => {
+    const customs = o.customs ?? [];
+    const overrides = o.overrides ?? {};
+    const tags = { tagMachine: ['固定器械', 'Machine'], tagDumbbell: ['哑铃', 'Dumbbell'] };
+    const input = {
+      index: L.buildNameIndex(L.DEFAULT_EXERCISES, customs, overrides),
+      builtins: L.DEFAULT_EXERCISES,
+      customs,
+      overrides,
+      tagNames: id => tags[id] ?? [],
+      lang: o.lang ?? 'cn',
+    };
+    return (name, exceptId) => L.findNameClash(input, name, exceptId);
+  };
+  const custom = (id, name, extra) => ({ id, name: { cn: name, en: name }, bodyPart: 'subBack', category: 'STRENGTH', ...extra });
+
+  // 防：删掉的 Deadlift 用小写重建成第二个动作；中文界面搜 deadlift 建出和硬拉重复的
+  t('查重：大小写、全角、多余空格都认得出同一个动作（删掉的也认）', () => {
+    for (const overrides of [{}, { dl_barbell: { hidden: true } }]) {
+      const c = clashIn({ overrides });
+      for (const typed of ['Deadlift', 'deadlift', '  DEADLIFT ', 'Ｄｅａｄｌｉｆｔ', 'romanian   deadlift']) {
+        assert.equal(c(typed)?.def.id, typed.includes('romanian') ? 'romanian_deadlift' : 'dl_barbell', typed);
+      }
+      assert.equal(c('Deadliftt'), null);
+    }
+    // 只差大小写的两个都在（旧版留下的）：认还在库里的那个，不去恢复删掉的
+    assert.equal(clashIn({ customs: [custom('1', 'deadlift')], overrides: { dl_barbell: { hidden: true } } })('DEADLIFT')?.def.id, '1');
+  });
+
+  // 防：自建「提踵（固定器械）」和提踵的这个做法算成同一个项目（纪录、PB 按显示名分组）
+  t('查重：别的动作的「名字（做法）」标签算占用，两种语言、全半角括号、删掉的做法都算', () => {
+    const c = clashIn({
+      customs: [custom('1', '高位下拉甲', { variants: [{ id: 'v1', name: '宽握' }], deletedVariants: [{ id: 'v2', name: '窄握' }] })],
+    });
+    for (const typed of ['Calf Raise (Machine)', 'calf raise(machine)', '提踵（固定器械）', '提踵 (固定器械)', '高位下拉甲（宽握）', '高位下拉甲(窄握)']) {
+      assert.equal(c(typed)?.kind, 'label', typed);
+    }
+    assert.deepEqual([c('Calf Raise (Machine)').def.id, c('高位下拉甲（宽握）').variant], ['calf_raise', '宽握']);
+    assert.equal(c('提踵（宽握）'), null, '没有这个做法就不占');
+  });
+
+  // 防：中文界面把英文名说成「以前的名字」；并进来的名字也说成曾用名
+  t('查重：撞的是现名 / 另一语言名 / 曾用名 / 并入名，分得开', () => {
+    const overrides = {
+      dl_barbell: { aliases: ['老硬拉'] },
+      2: { mergedInto: '1', hidden: true },
+      1: { variants: [{ id: 'vm', name: '窄距' }], variantAliases: { 窄距高位下拉甲: 'vm' } },
+    };
+    const c = clashIn({ customs: [custom('1', '高位下拉甲'), custom('2', '窄距高位下拉甲')], overrides });
+    assert.deepEqual([c('硬拉').kind, c('Deadlift').kind, c('老硬拉').kind, c('窄距高位下拉甲').kind], ['current', 'otherLang', 'former', 'merged']);
+    assert.deepEqual([c('Deadlift').name, c('Deadlift').otherName], ['硬拉', 'Deadlift']);
+    assert.equal(c('窄距高位下拉甲').name, '高位下拉甲');
+    assert.equal(clashIn({ lang: 'en' })('硬拉').kind, 'otherLang');
+  });
+
+  // 防：改名查重连自己的另一种写法也拦（Squat → squat 改不了）；改成并进自己的旧名放行
+  t('改名查重（exceptId）：改成自己的另一种写法放行，别人的名字和标签、并进自己的名字照拦', () => {
+    const overrides = { 2: { mergedInto: '1', hidden: true }, 1: { variantAliases: { 'Narrow Pull': 'vm' } } };
+    const c = clashIn({ customs: [custom('1', '高位下拉甲'), custom('2', 'Narrow Pull'), custom('3', 'Zed Row', { variants: [{ id: 'z', name: 'Wide' }] })], overrides });
+    assert.equal(c('deadlift', 'dl_barbell'), null);
+    assert.equal(c('narrow pull', '1')?.kind, 'merged');
+    assert.equal(c('DEADLIFT', '1')?.def.id, 'dl_barbell');
+    assert.equal(c('zed row (wide)', '1')?.kind, 'label');
+    // 改过去以后，自己的做法拼出来的标签撞上别人的动作名，也拦
+    assert.equal(clashIn({ customs: [custom('1', '甲', { variants: [{ id: 'v', name: '宽握' }] }), custom('2', '乙（宽握）')] })('乙', '1')?.def.id, '2');
+  });
+
+  // 防：热身栏里没选部位新建的动作只挂在胸，练腿那天找不到
+  t('热身栏新建：没选部位挂到全部部位，选了就只挂那一个', () => {
+    assert.deepEqual(L.warmPartsFor('', ['subChest', 'subLegs']), ['subChest', 'subLegs']);
+    assert.deepEqual(L.warmPartsFor('subLegs', ['subChest', 'subLegs']), ['subLegs']);
   });
 }
 

@@ -229,17 +229,3 @@ export function switchedCardIdentity(
   const name = aliasOf(ex.name) ? resolveName(ex.name) : ex.name;
   return variantId ? { name, variantId } : { name };
 }
-
-/**
- * 改名查重（审查 gap-2#1③）：和别的动作的现名 / 曾用名重名；或者是并进自己的旧动作的名字
- * —— 名字索引认它是自己，可改过去以后拆回，那个旧动作就和它同名了。
- */
-export function renameClashIn(
-  next: string,
-  exerciseId: string,
-  clashId: string | undefined,
-  ownAliases: Record<string, string> | undefined,
-): boolean {
-  if (clashId && clashId !== exerciseId) return true;
-  return !!(ownAliases && ownValue(ownAliases, next));
-}

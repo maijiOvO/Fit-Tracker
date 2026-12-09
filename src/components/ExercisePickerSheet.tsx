@@ -31,6 +31,8 @@ import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useExerciseStats } from '../hooks/useFilteredExercises';
 import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 import { normalizeSearch } from '../utils/exerciseSearch';
+import { mergeOverride } from '../utils/exerciseOverride';
+import { normalizeName } from '../utils/nameIndex';
 import { useExercisePickerData, PickerAxis, matchAxis, equipmentsOf, rowLastSession, browseRank } from '../hooks/useExercisePickerData';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { useGymScopedPR } from '../hooks/useLoadKind';
@@ -348,6 +350,9 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     variantLabel,
     standardNameOf,
     getActiveMetrics,
+    nameClashOf,
+    exerciseOverrides,
+    orphanMerges,
   } = useExercisePrefs();
   const { dismissToasts } = useUiOverlay();
   const { lang, unit, appPrefs, changeAppPrefs } = useUserSettingsContext();
@@ -826,8 +831,13 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     if (axis?.kind !== 'part') return equipment || warm ? { equipment, warm } : undefined;
     return { bodyPart: axis.v, regions: g?.region ? [g.key] : undefined, equipment, warm };
   };
-  // 被器材挡住的同名动作也算「已有」，不然会再建一个同名的（C99）
-  const hasExactMatch = q.length > 0 && [...results, ...blocked].some(r => normalizeSearch(resolveName(r.ex.name[lang])) === normalizeSearch(q));
+  // 按整个动作库查，和保存时同一口径（被器材挡住的同名动作也算「已有」，C99）。
+  // 撞上删掉的、并入孤儿的照给「新建」：保存时是把它恢复出来
+  const clash = q ? nameClashOf(q) : null;
+  const hasExactMatch =
+    !!clash &&
+    !mergeOverride(clash.def, exerciseOverrides[clash.def.id]).hidden &&
+    !orphanMerges.some(d => [d.name.cn, d.name.en, ...(d.aliases ?? [])].some(n => normalizeName(n) === normalizeName(q)));
   const selectedEquipNames = equipIds.filter(id => equips.has(id.toLowerCase())).map(getTagName).filter(Boolean);
 
   // ===== 添加 =====

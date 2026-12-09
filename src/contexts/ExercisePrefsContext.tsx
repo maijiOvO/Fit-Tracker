@@ -33,11 +33,10 @@ import {
 } from '../utils/exerciseAttrs';
 import { migrateCableTags } from '../utils/cableTagMigration';
 import { migrateWarmRegions } from '../utils/warmRegionMigration';
-import { buildNameIndex, byDisplayName, findNameClash, ownValue, rawKeysIn, type NameClash } from '../utils/nameIndex';
+import { buildNameIndex, byDisplayName, findNameClash, nameClashText, ownValue, rawKeysIn, type NameClash } from '../utils/nameIndex';
 import { fallbackMetricsOf, initialMetricsOf, listedCustomMetrics } from '../utils/metricDefaults';
 import {
   canonicalLiftIdIn,
-  renameClashIn,
   stableIdIn,
   variantEntryIn,
   mergedSourcesByName,
@@ -147,8 +146,8 @@ interface ExercisePrefsContextValue {
   resolveName: (storedName: string) => string;
   /** 任意一个名字（原名 / 现名 / 曾用名，中英皆可）→ 它属于的动作定义；库里没有返回 undefined */
   findExerciseDef: (name: string) => ExerciseDefinition | undefined;
-  /** 新建动作撞没撞名（口径见 utils/nameIndex.findNameClash） */
-  nameClashOf: (name: string) => NameClash | null;
+  /** 新建 / 改名动作撞没撞名（口径见 utils/nameIndex.findNameClash） */
+  nameClashOf: (name: string, exceptId?: string) => NameClash | null;
   /** 部位下的细分：按用户排的列顺序（没排过：系统在前、自建在后），删掉的系统细分不在内 */
   regionsOf: (part: string) => { id: string; custom: boolean }[];
   /** 动作的做法（变体第一层，原练法）；不在库里的名字返回 [] */
@@ -459,20 +458,34 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     [nameIndex],
   );
 
+  /** 器材 / 配件标签在两种语言里的名字，先中后英；改过名 / 自建的只有一个 */
+  const tagNamesBoth = useCallback(
+    (tid: string): string[] => {
+      const lower = tid.toLowerCase();
+      const own = tagRenameOverrides[tid] || customTags.find(t => t.id.toLowerCase() === lower)?.name;
+      if (own) return [own];
+      const key = Object.keys(translations).find(k => k.toLowerCase() === lower);
+      const t = key ? (translations as any)[key] : null;
+      return t ? [t.cn, t.en] : [];
+    },
+    [customTags, tagRenameOverrides],
+  );
+
   const nameClashOf = useCallback(
-    (name: string) =>
+    (name: string, exceptId?: string) =>
       findNameClash(
         {
           index: nameIndex,
           builtins: DEFAULT_EXERCISES,
           customs: customExercises,
           overrides: exerciseOverrides,
-          tagNames: () => [],
+          tagNames: tagNamesBoth,
           lang,
         },
         name,
+        exceptId,
       ),
-    [customExercises, exerciseOverrides, lang, nameIndex],
+    [customExercises, exerciseOverrides, lang, nameIndex, tagNamesBoth],
   );
 
   /** 存的名字（原名 / 曾用名 / 另一语言名）→ 当前语言下的现名。库里没有的名字原样返回。 */
@@ -1092,13 +1105,9 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const oldName = mergedName(def, current)[lang];
       if (next === oldName) return true;
 
-      if (renameClashIn(next, exerciseId, findExerciseDef(next)?.id, variantAliasesOf(def))) {
-        toast(
-          lang === Language.CN
-            ? `「${next}」已经是另一个动作的名字（或曾用名）`
-            : `"${next}" is already the name (or a former name) of another exercise`,
-          'error',
-        );
+      const clash = nameClashOf(next, exerciseId);
+      if (clash) {
+        toast(nameClashText(clash, next, lang), 'error');
         return false;
       }
 
