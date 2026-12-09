@@ -31,7 +31,7 @@ import { setActedOn, toGhostSets } from '../utils/setValues';
 import { useLoadRounder, roundPrefill, useCardUnit } from './useLoadRounder';
 import { plateUnitOf } from '../utils/plates';
 import { useGymScopedPR } from './useLoadKind';
-import { cleanPlanExercise, fromSignedKg, linkPlanRow, signedKg, usesSignedLoad } from '../utils/load';
+import { cleanPlanExercise, fromSignedKg, linkPlanRow, signedKg, signedSetsOf, usesSignedLoad } from '../utils/load';
 import { altPartners, altSelfVariant, findLastIn, isPristineDraftCard, planRowPicks, sourceCards, vsLastSession, type LastHit, type VsSet } from '../utils/prefillSource';
 import { sessionDurationMin } from '../utils/sessionDuration';
 import { cardSourceFor, switchedCardIdentity } from '../utils/liftIdentity';
@@ -171,7 +171,7 @@ export interface UseWorkoutMutationsResult {
    * opts.warm：加进热身区（从弹层的「热身」栏点的）。
    */
   addExerciseToWorkout: (
-    ex: { id: string; name: { en: string; cn: string }; category?: ExerciseCategory; exerciseConfig?: any },
+    ex: { id: string; name: { en: string; cn: string }; category?: ExerciseCategory },
     opts?: { altGroup?: string | null; variantId?: string; warm?: boolean; altFrom?: LastHit | null; onCreated?: (ids: string[], partnerNames: string[]) => void },
   ) => string;
   /** 拖动排序落定：from / to 是位置条的行号，拖过分界线就换区。byRow＝按动作排的那条（workbench.moveRow，能进出动作组合），否则按卡排（workbench.moveCard） */
@@ -787,7 +787,6 @@ export function useWorkoutMutations({
       category: string,
       last: LastHit | null,
       exerciseTime: string,
-      defConfig: any,
       variant: { id: string; name?: string } | undefined,
       /**
        * 按哪个馆取整，没有馆（排计划）传 undefined。不给默认值：默认参数遇显式 undefined 也生效，
@@ -801,30 +800,20 @@ export function useWorkoutMutations({
       // 上一场这个项目有几张卡（并入、计划排两行）：合起来按卡序铺（gap-4#1：原来只抄第一张，热身卡顶掉了正式组）。
       // 要一一对应的（计划开练）由调用方用 sourceCards 先挑好 exs 传进来
       const srcCards = last ? (last.exs ?? [last.ex]) : [];
-      const srcSets = srcCards.flatMap(e => e.sets ?? []);
+      const srcSets = srcCards.flatMap(e => signedSetsOf(e) ?? []);
       // 借来的底稿（last.borrowed）只抄数：没指定做法＝标准，不跟来源那条的做法走
       const own = last && !last.borrowed ? last : null;
       const vid = variant ? variant.id : own ? variantIdOf(own.ex) : undefined;
       const vname = variant
         ? variant.name || variantsOf(name).find(v => v.id === variant.id)?.name
         : own?.ex.variantName || (vid ? variantsOf(name).find(v => v.id === vid)?.name : undefined);
-      // 只抄号（旧记录上的递增递减配置不再往下带，见 types.Exercise.instanceConfig）
-      const instanceConfig = last?.ex.instanceConfig
-        ? { bodyweightMode: last.ex.instanceConfig.bodyweightMode }
-        : {
-            // 只保留负重/辅助两个有语义的标记；'bodyweight' 折叠为标准
-            bodyweightMode:
-              defConfig?.bodyweightType === 'weighted' || defConfig?.bodyweightType === 'assisted'
-                ? defConfig.bodyweightType
-                : 'none',
-          };
       // 只抄开着的记录项：关掉的次数 / 重量不再藏在底稿里入册（上架审查 gap-2#2）；不带正负的卡不抄旧号
-      const signed = usesSignedLoad({ instanceConfig } as Exercise, signedLoadOf({ name, variantId: vid }));
+      const signed = signedLoadOf({ name, variantId: vid });
       const ghosts = srcSets.length ? toGhostSets(srcSets, stamp, getActiveMetrics(name), signed) : null;
       const rawGhosts = ghosts && last?.borrowed ? ghosts.map(st => ({ ...st, checkWeight: true })) : ghosts;
       // 「杠铃片」：底稿按今天的馆和单位就近取整，记下上一次的原值当参考（递减档一起）
       // 带上来源那场的馆：同馆同片的原样抄（useLoadRounder.keepOf）
-      const draftEx = { id: '', name, category, sets: rawGhosts, instanceConfig, ...(vid ? { variantId: vid } : {}), ...(last?.workout.gym ? { prefillGym: last.workout.gym } : {}) } as Exercise;
+      const draftEx = { id: '', name, category, sets: rawGhosts, ...(vid ? { variantId: vid } : {}), ...(last?.workout.gym ? { prefillGym: last.workout.gym } : {}) } as Exercise;
       const ghostSets = rawGhosts ? roundPrefill(rawGhosts, draftEx, rounderFor(draftEx, gym, gyms), gym) : null;
       return {
         id: `exercise_${stamp}`,
@@ -841,7 +830,6 @@ export function useWorkoutMutations({
         // §12.11：记下底稿来源那一场的场地，**无条件记**。
         ...(ghostSets && ghostSets.length > 0 && last?.workout.gym ? { prefillGym: last.workout.gym } : {}),
         exerciseTime,
-        instanceConfig,
       } as Exercise;
     },
     [variantIdOf, variantsOf, rounderFor, signedLoadOf],
@@ -890,9 +878,8 @@ export function useWorkoutMutations({
             const vid = variantIdOf(ex);
             const live = !!vid && variantsOf(ex.name).some(v => v.id === vid);
             const std = vid && !live ? findLast(ex.name, '') : null;
-            // 新卡带不带正负：号沿用这张卡的 instanceConfig，名字 / 做法按新卡
-            const signed = usesSignedLoad(ex, signedLoadOf(live ? { name, variantId: vid } : name));
-            const copied = toGhostSets(ex.sets, `${stamp}_${i}`, getActiveMetrics(ex.name), signed);
+            const signed = signedLoadOf(live ? { name, variantId: vid } : name);
+            const copied = toGhostSets(signedSetsOf(ex), `${stamp}_${i}`, getActiveMetrics(ex.name), signed);
             const from = std ? std.workout : src;
             return {
               id: `exercise_${stamp}_${i}`,
@@ -901,7 +888,7 @@ export function useWorkoutMutations({
               ...(ex.bodyPart ? { bodyPart: ex.bodyPart } : {}),
               tags: ex.tags ?? [],
               sets: std
-                ? toGhostSets(std.ex.sets, `${stamp}_${i}`, getActiveMetrics(ex.name), signed)
+                ? toGhostSets(signedSetsOf(std.ex), `${stamp}_${i}`, getActiveMetrics(ex.name), signed)
                 : vid && !live
                   ? copied.map(st => ({ ...st, checkWeight: true }))
                   : copied,
@@ -910,7 +897,6 @@ export function useWorkoutMutations({
               ...(from.date ? { prefillFrom: from.date, prefillIds: [std ? std.ex.id : ex.id] } : {}),
               // 来源那一场的馆：和今天不是一个馆时眉批写明（「换馆重量」A）
               ...(from.date && from.gym ? { prefillGym: from.gym } : {}),
-              ...(ex.instanceConfig ? { instanceConfig: { bodyweightMode: ex.instanceConfig.bodyweightMode } } : {}),
               ...(ex.altGroup ? { altGroup: regroup(ex.altGroup) } : {}),
               ...(ex.altGroup && ex.altName ? { altName: ex.altName } : {}),
               ...(ex.warm ? { warm: true } : {}),
@@ -1025,15 +1011,16 @@ export function useWorkoutMutations({
         const variant = src.variantId ? { id: src.variantId } : undefined;
         const meta = { ...(pe.bodyPart ? { bodyPart: pe.bodyPart } : {}), tags: pe.tags ?? [], ...(pe.warm ? { warm: true } : {}), ...(pe.altName ? { altName: pe.altName } : {}) };
         if (pe.sets?.length) {
-          const blank = buildExercise(src.name, category, null, now, def?.exerciseConfig, variant, g, gyms);
-          const card = { ...blank, ...(pe.instanceConfig ? { instanceConfig: pe.instanceConfig } : {}) };
-          return { ex: { ...card, id: `${card.id}_${i}`, ...meta, sets: planCardSets(pe.sets, card, round ? rounderFor(card, g, gyms) : null, g, metrics) }, group: pick.group };
+          const card = buildExercise(src.name, category, null, now, variant, g, gyms);
+          const planned = signedSetsOf({ sets: pe.sets, instanceConfig: pe.instanceConfig });
+          const sets = planCardSets(planned, card, round ? rounderFor(card, g, gyms) : null, g, metrics, signedLoadOf(card));
+          return { ex: { ...card, id: `${card.id}_${i}`, ...meta, sets }, group: pick.group };
         }
         // 计划里同一项目（名字 + 做法）排了几行：第 k 行抄上一场第 k 张同项目卡（sourceCards）；只有一行就抄那场合起来的全部组。
         // 不对应的话，没写组数的两行会各铺出全部组
         const slot = planSlot(plan, i, resolveName, (_, j) => picks[j].variantId);
         const last = src.last ? { ...src.last, exs: sourceCards(src.last, slot.index, slot.count) } : null;
-        const ex = buildExercise(src.name, category, last, now, def?.exerciseConfig, variant, g, gyms);
+        const ex = buildExercise(src.name, category, last, now, variant, g, gyms);
         const r = round ? rounderFor(ex, g, gyms) : null;
         // 开练：目标重量按这个馆就近取整，记一份 plan 参考（标「计划 x」，换馆从它重算，不会越换越漂）。
         // 编辑页（r＝null）原值照放，底稿的参考一并摘掉：排的是多少就显示多少、存多少
@@ -1354,7 +1341,6 @@ export function useWorkoutMutations({
         id: string;
         name: { en: string; cn: string };
         category?: ExerciseCategory;
-        exerciseConfig?: any;
       },
       opts: {
         altGroup?: string | null;
@@ -1444,7 +1430,6 @@ export function useWorkoutMutations({
         ex.category || 'STRENGTH',
         src.last,
         exerciseTime,
-        ex.exerciseConfig,
         src.variantId ? { id: src.variantId } : undefined,
         currentWorkout.gym,
       );
@@ -1484,7 +1469,7 @@ export function useWorkoutMutations({
           }
           // 搭档的底稿抄它自己最近一次的数；没练过（清单里手动搭的）就是一行空的待做。清单成员不带类型，按动作库的来
           const mSrc = pickSource(m.name, vid ?? undefined, currentWorkout.id || undefined, preferGymFor(mName, vid || undefined, currentWorkout.gym), before);
-          const p = buildExercise(mSrc.name, findExerciseDef(mName)?.category || 'STRENGTH', mSrc.last, exerciseTime, undefined, mSrc.variantId ? { id: mSrc.variantId } : undefined, currentWorkout.gym);
+          const p = buildExercise(mSrc.name, findExerciseDef(mName)?.category || 'STRENGTH', mSrc.last, exerciseTime, mSrc.variantId ? { id: mSrc.variantId } : undefined, currentWorkout.gym);
           ordered.push(p);
           order.push(p.id);
           // 提示条「已连带加入 X」：同名搭档写明做法
@@ -1540,7 +1525,7 @@ export function useWorkoutMutations({
           if (was.get(e.id) === !!e.warm || !isPristineDraftCard(e.sets)) return e;
           const vid = variantIdOf(e);
           const hit = findLast(e.name, vid ?? '', p.id, preferGymFor(e.name, vid, p.gym), before, !!e.warm);
-          const fresh = buildExercise(e.name, e.category, hit, e.exerciseTime ?? p.date, undefined, vid ? { id: vid } : undefined, p.gym);
+          const fresh = buildExercise(e.name, e.category, hit, e.exerciseTime ?? p.date, vid ? { id: vid } : undefined, p.gym);
           const { prefillFrom: _pf, prefillGym: _pg, prefillIds: _pi, ...rest } = e;
           return {
             ...rest,
@@ -1606,7 +1591,7 @@ export function useWorkoutMutations({
         if (hit) {
           // 做完 / 改过的组留在原来的位置（审查 A6：原来全挪到最前面），其余位置换成新做法上一次同位置的那组（refillDraft）
           // 新做法上一场这个项目的全部卡合起来（同 buildExercise）
-          const fill = roundPrefill(toGhostSets(hit.exs.flatMap(e => e.sets ?? []), `${stamp}`, getActiveMetrics(ex.name), usesSignedLoad(nextEx, signedLoadOf(nextEx))), { ...nextEx, prefillGym: hit.workout.gym }, r, p.gym);
+          const fill = roundPrefill(toGhostSets(hit.exs.flatMap(e => signedSetsOf(e) ?? []), `${stamp}`, getActiveMetrics(ex.name), usesSignedLoad(nextEx, signedLoadOf(nextEx))), { ...nextEx, prefillGym: hit.workout.gym }, r, p.gym);
           sets = refillDraft(ex.sets, lent ? fill.map(st => ({ ...st, checkWeight: true })) : fill);
           if (!sets.length) sets = [{ id: `${stamp}`, weight: 0, reps: 0, ghost: true }];
           prefillFrom = hit.workout.date;

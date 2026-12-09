@@ -54,10 +54,11 @@ import {
   splitGroup,
   tapSetNum as tapSetNumPure,
   tapSetNumEditing,
+  reghostForSign,
 } from '../utils/workbench';
 import { appPrefsNow } from '../../services/appPrefs';
 import { usesSignedLoad } from '../utils/load';
-import { useCardUnit, useLoadRounder } from '../hooks/useLoadRounder';
+import { reRoundPending, useCardUnit, useLoadRounder } from '../hooks/useLoadRounder';
 import { haptic, H } from '../utils/haptics';
 import { ExercisePickerSheet, type NewExercisePreset } from './ExercisePickerSheet';
 import { type LastHit } from '../utils/prefillSource';
@@ -332,6 +333,18 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
 
   // 渲染卡时就调它：身份只跟 signedLoadOf 变（卡包了 memo，见下面 cardFn）
   const isSigned = useCallback((ex: Exercise) => usesSignedLoad(ex, signedLoadOf(ex)), [signedLoadOf]);
+
+  // 卡带不带正负变了（改器材 / 阻力、换做法）：没动过的底稿跟着改，按这台现在的格子重铺（计划编辑页不取整）
+  useEffect(() => {
+    const list = currentWorkout.exercises ?? [];
+    const next = list.map(e => {
+      const sets = reghostForSign(e.sets ?? [], isSigned(e));
+      if (sets === e.sets || !sets.length) return e;
+      const card = { ...e, sets };
+      return planMode ? card : { ...card, sets: reRoundPending(sets, card, rounderFor(card, currentWorkout.gym), null) };
+    });
+    if (next.some((e, i) => e !== list[i])) setCurrentWorkout(w => (w.exercises === list ? { ...w, exercises: next } : w));
+  }, [currentWorkout.exercises, isSigned]);
 
   /**
    * 两种卡都包了 memo（审查 F4：录一组 / 拖一档原来整页每张卡都重渲染）。传给卡的回调每次渲染都是新闭包，memo 就白包了：

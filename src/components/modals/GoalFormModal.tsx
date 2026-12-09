@@ -248,7 +248,8 @@ export function GoalFormModal({
           )}
           <label className="ledger-field flex-1 min-w-0 justify-start gap-3 px-4 py-3 bg-inset border border-divider rounded-control">
             <ScrubNumber
-              value={draft.target == null ? null : Math.abs(draft.target) * f}
+              // 原来是辅助 / 自重的目标、动作现在不带正负了：空着让人重填，不能写个 10 却存不了
+              value={draft.target == null || (load && !signedWeight && draft.target <= 0) ? null : Math.abs(draft.target) * f}
               onCommit={commitTarget}
               allowEmpty
               live

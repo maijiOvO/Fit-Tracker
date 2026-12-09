@@ -118,6 +118,7 @@ export const translations: TranslationStrings = {
   goalAchieved: { en: 'Achieved', cn: '已达成' },
   goalWeekDone: { en: 'Done this week', cn: '本周已达成' },
   goalNeedsReset: { en: 'Tap Edit to choose what this goal tracks', cn: '点编辑选一下这个目标看什么' },
+  goalSignChanged: { en: 'Needs a new target: this exercise no longer records assisted / added weight', cn: '需要重设：这个动作现在不分辅助和负重了，点编辑改目标' },
   goalNoMeasures: { en: 'Measurements you have logged show up here.', cn: '记过的身体指标会出现在这里。' },
   goalNoRecord: { en: 'Nothing logged yet', cn: '还没有记录' },
   goalStart: { en: 'from', cn: '起点' },

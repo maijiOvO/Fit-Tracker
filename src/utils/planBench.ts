@@ -212,12 +212,12 @@ export function planSlot<T extends { name: string; warm?: boolean }>(
 
 /**
  * 计划行的逐组目标 → 卡上的组：一律待做（点组号才算做完），组数就是计划的，不叠历史底稿。
- * 只铺 metrics 里开着的记录项（和底稿同一套 toGhostSets）：关掉的项不能看不见地跟着入册（H-05）。组上的正负号照计划的。
+ * 只铺 metrics 里开着的记录项（和底稿同一套 toGhostSets）：关掉的项不能看不见地跟着入册（H-05）。signed＝开练这张卡带不带正负：带的照计划的号，不带的不抄（看到 50 就记 50）。
  * r：今天这个馆的取整（开练）——就近取整、记成计划来的参考（眉批「计划 x」，切单位从计划的数重算）；
  * 进编辑页不取整（传 null）：排的是多少就显示多少，存回去不会越存越漂。
  */
-export function planCardSets(planSets: SetLog[], ex: Exercise, r: ExRounder | null, gym: string | undefined, metrics: string[]): SetLog[] {
-  const ghosts = toGhostSets(planSets, ex.id, metrics, true).map((s, j): SetLog => {
+export function planCardSets(planSets: SetLog[], ex: Exercise, r: ExRounder | null, gym: string | undefined, metrics: string[], signed: boolean): SetLog[] {
+  const ghosts = toGhostSets(planSets, ex.id, metrics, signed).map((s, j): SetLog => {
     const id = `${ex.id}_p${j}`;
     return { ...s, id, ...(s.subSets ? { subSets: s.subSets.map((sub, k) => ({ ...sub, id: `${id}_sub${k}` })) } : {}) };
   });

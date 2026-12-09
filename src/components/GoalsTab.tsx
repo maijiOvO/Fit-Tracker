@@ -63,7 +63,7 @@ export function GoalsTab({ lang }: { lang: Language }) {
   );
 
   const views = useMemo(() => {
-    const data = { lifts, workouts, weightEntries, measurements, canonical: canonicalLiftId, inLibrary: (k: string) => !!libraryLiftOf(k), now: new Date() };
+    const data = { lifts, workouts, weightEntries, measurements, canonical: canonicalLiftId, inLibrary: (k: string) => !!libraryLiftOf(k), signedUnlogged: (k: string) => !!libraryLiftOf(k)?.signed, now: new Date() };
     return new Map(goals.map(g => [g.id, goalView(g, data)]));
     // today：日期变了要重算
   }, [goals, lifts, workouts, weightEntries, measurements, canonicalLiftId, libraryLiftOf, today]);
@@ -146,6 +146,10 @@ export function GoalsTab({ lang }: { lang: Language }) {
         {v.missing ? (
           <p className="text-small text-secondary" data-testid="goal-lift-missing">
             {translations.goalNeedsReset[lang]}
+          </p>
+        ) : v.resign ? (
+          <p className="text-small text-secondary" data-testid="goal-sign-changed">
+            {translations.goalSignChanged[lang]}
           </p>
         ) : (
           v.current == null && <p className="text-small text-secondary">{translations.goalNoRecord[lang]}</p>
@@ -238,7 +242,8 @@ function shownOf(
   if (g.type === 'measure') return plain(g.measure?.unit ?? '');
   if (g.type === 'strength' && g.metric === 'reps') return plain(String(translations.goalUnitReps[lang]));
   if (g.type !== 'weight' && g.type !== 'strength') return { ...plain(''), start: null };
-  const signed = (v.lift ? v.lift.signed : unloggedSigned) && g.metric === 'weight';
+  // 要重设的目标照它建时的写法（辅助 / 自重）写出来
+  const signed = (!!v.resign || (v.lift ? v.lift.signed : unloggedSigned)) && g.metric === 'weight';
   const fmt = (kg: number, digits: number) => (signed ? formatLoad(kg, unit, true, isCn) : trimNum(toDisplay('weight', kg, unit), digits));
   return {
     current: v.current == null ? null : fmt(v.current, 1),

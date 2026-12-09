@@ -8,7 +8,7 @@
  * 旧数据只在动作实例上有 instanceConfig.bodyweightMode（整场一个号），组上没写时按它算 —— 不用迁移。
  */
 import type { Exercise, ExerciseDefinition, SetLog, SubSetLog } from '../../types';
-import type { Resistance } from './exerciseAttrs';
+import { layerAttrs, type Resistance } from './exerciseAttrs';
 import { getLoadMode } from './exerciseConfig';
 
 type AnySet = Pick<SetLog, 'weight' | 'bodyweightMode'>;
@@ -36,22 +36,33 @@ export function fromSignedKg(v: number): Pick<SetLog, 'weight' | 'bodyweightMode
 }
 
 /**
- * 按动作库里的定义，这个动作（这个做法）带不带正负。def＝叠过覆盖层的定义；own＝做法自己设的器材 / 阻力（utils/exerciseAttrs.variantAttrs）；
- * resistance＝实际生效的阻力。
+ * 按动作库里的定义，这个动作（这个做法）带不带正负：看实际生效的阻力，自重才带。
+ * def＝叠过覆盖层的定义；own＝做法自己设的器材 / 阻力（utils/exerciseAttrs.variantAttrs）。
  */
 export function signedLoadIn(def: ExerciseDefinition, own: unknown, resistance: Resistance): boolean {
   // 做法自己设了器材 / 阻力：只看它的阻力
   if (own) return resistance === 'bodyweight';
   // 跟动作走：旧的「负荷记法」开关拨过的照旧（读时兼容，不写迁移；在动作设置里改器材 / 阻力时清掉）
   if (typeof def.signedLoad === 'boolean') return def.signedLoad;
-  // 默认：内置的自重类（自重 / 辅助 / 负重），或阻力类型是自重的（含「器械 + 自重」：罗马椅、辅助器械）
+  if (resistance === 'bodyweight') return true;
+  // 定义上的自重类型只给从没选过器材的（旧自建动作）当默认
   const bt = def.exerciseConfig?.bodyweightType;
-  return (!!bt && bt !== 'none') || resistance === 'bodyweight';
+  return !!bt && bt !== 'none' && !layerAttrs(def)?.equipment;
 }
 
-/** 动作在这场是不是按带正负记：动作设置开了，或者这张卡沿用了旧的负重 / 辅助标记 */
+/**
+ * 动作在这场是不是按带正负记：定义说带，或这张卡带着旧记录的「辅助」标记（读旧数据，新卡不再写它）。
+ * 旧的「负重」标记不算：数本来就是正的，阻力改过以后按普通重量读。
+ */
 export function usesSignedLoad(ex: Exercise, signedByDef: boolean): boolean {
-  return signedByDef || getLoadMode(ex) !== 'none';
+  return signedByDef || getLoadMode(ex) === 'assisted';
+}
+
+/** 旧记录整场一个号（记在卡上）：抄进新卡之前落到每一组上 */
+export function signedSetsOf(ex: Pick<Exercise, 'sets' | 'instanceConfig'>): SetLog[] {
+  const mode = getLoadMode(ex as Exercise);
+  if (mode === 'none') return ex.sets;
+  return (ex.sets ?? []).map(s => (Number(s.weight) > 0 && s.bodyweightMode !== 'assisted' && s.bodyweightMode !== 'weighted' ? { ...s, bodyweightMode: mode } : s));
 }
 
 /* ── 上限（2026-11-13 用户定）：多按一个 0 就是一条假纪录，按显示单位夹，边界才是整数 ── */

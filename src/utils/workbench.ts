@@ -1125,8 +1125,36 @@ export function settledSession(w: WorkoutSession, lastChange: number, opts: { is
 /** 结束训练：剥掉工作台标记；只剩一个成员的动作组合拆掉 */
 export function stripWorkbenchSet<T extends SetLog>(s: T): T {
   // prefillRef / draftAuto 只服务工作台上的「上次 x」与切单位重算，movedKg 只服务改记往返，不进历史（递减档上的也剥）
-  const { skipped: _sk, seq: _q, ord: _o, added: _ad, prefillRef: _pr, draftAuto: _da, checkWeight: _cw, want: _wa, movedKg: _mk, ...rest } = s;
+  const { skipped: _sk, seq: _q, ord: _o, added: _ad, prefillRef: _pr, draftAuto: _da, checkWeight: _cw, want: _wa, movedKg: _mk, signWas: _sw, ...rest } = s;
   return (rest.subSets?.length
-    ? { ...rest, subSets: rest.subSets.map(({ prefillRef: _spr, draftAuto: _sda, checkWeight: _scw, want: _swa, movedKg: _smk, ...sub }) => sub) }
+    ? { ...rest, subSets: rest.subSets.map(({ prefillRef: _spr, draftAuto: _sda, checkWeight: _scw, want: _swa, movedKg: _smk, signWas: _ssw, ...sub }) => sub) }
     : rest) as T;
+}
+
+/**
+ * 这张卡带不带正负变了（训练中改了器材 / 阻力、换了做法）：没做完、重量没手改过的组（递减档一起）跟着改。
+ * 不带了：号收进 signWas、prefillRef 取绝对值，看到 50 就记 50；改回带正负时原样拿回来
+ * —— 设置里换器材、再把阻力点回自重是两下，中间那一下不能把辅助变成加重。没有可改的返回原数组。
+ */
+export function reghostForSign(sets: SetLog[], signed: boolean): SetLog[] {
+  let changed = false;
+  const flip = <T extends SetLog | SubSetLog>(x: T): T => {
+    if (x.touched?.weight) return x;
+    const from = signed ? x.signWas : x.bodyweightMode;
+    if (!from) return x;
+    changed = true;
+    const { bodyweightMode: _b, signWas: _w, ...rest } = x;
+    const dir = signed && from === 'assisted' ? -1 : 1;
+    return {
+      ...rest,
+      ...(signed ? { bodyweightMode: from } : { signWas: from }),
+      ...(x.prefillRef ? { prefillRef: { ...x.prefillRef, kg: dir * Math.abs(x.prefillRef.kg) } } : {}),
+    } as T;
+  };
+  const next = sets.map(s => {
+    if (!s.ghost) return s;
+    const row = flip(s);
+    return row.subSets?.length ? { ...row, subSets: row.subSets.map(flip) } : row;
+  });
+  return changed ? next : sets;
 }

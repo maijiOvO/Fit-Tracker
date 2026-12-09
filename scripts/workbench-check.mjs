@@ -1294,4 +1294,23 @@ t('组合成员的标记：字母按位置 A B C…，颜色五种循环', () =>
   assert.deepEqual(W.memberMark(14), { letter: 'O', slot: 5 });
 });
 
+// 防（F-07）：训练中把阻力改成配重片，底稿还记着辅助 50，不改数描实后按 0 入册；改回自重时辅助又变成加重
+t('带号口径变了：没动过的底稿和递减档清号按看到的数记，改回来号还在；描实过的、手改过的不动', () => {
+  const sets = [
+    { id: 'a', weight: 50, reps: 8, bodyweightMode: 'assisted' },
+    { id: 'b', weight: 50, reps: 8, bodyweightMode: 'assisted', ghost: true, draftAuto: true, prefillRef: { kg: -50, unit: 'kg' }, subSets: [{ id: 'b1', weight: 40, reps: 6, bodyweightMode: 'assisted' }] },
+    { id: 'c', weight: 45, reps: 8, bodyweightMode: 'assisted', ghost: true, touched: { weight: true } },
+  ];
+  const plain = W.reghostForSign(sets, false);
+  assert.deepEqual(plain.map(s => [s.weight, s.bodyweightMode]), [[50, 'assisted'], [50, undefined], [45, 'assisted']]);
+  assert.deepEqual([plain[1].subSets[0].weight, plain[1].subSets[0].bodyweightMode, plain[1].prefillRef.kg], [40, undefined, 50]);
+  assert.equal(plain[0], sets[0]);
+  assert.equal(W.reghostForSign(plain, false), plain, '没有可清的：原样返回，不产生写入');
+  const back = W.reghostForSign(plain, true);
+  assert.deepEqual([back[1].bodyweightMode, back[1].subSets[0].bodyweightMode, back[1].prefillRef.kg], ['assisted', 'assisted', -50]);
+  assert.equal('signWas' in back[1], false);
+  assert.equal(W.reghostForSign(sets, true), sets);
+  assert.equal('signWas' in W.stripWorkbenchSet(plain[1]), false, '不入册');
+});
+
 console.log(`== ${n} passed ==`);

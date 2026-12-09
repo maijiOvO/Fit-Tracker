@@ -473,17 +473,13 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
             )}
             {!cardio && (signedNow || byResistance) && (
               <p className="metric-note" data-testid="settings-signed-note">
-                {signedNow === byResistance
+                {signedNow
                   ? isCn
                     ? '带正负记：辅助记负数，纯自重记 0，负重记正数。'
                     : 'Signed load: assisted is negative, bodyweight 0, weighted positive.'
-                  : signedNow
-                    ? isCn
-                      ? '按以前的设置带正负记。改一下器材或阻力，就改成跟着阻力走。'
-                      : 'Signed load from an older setting. Changing gear or load hands it back to the load type.'
-                    : isCn
-                      ? '按以前的设置记普通重量。改一下器材或阻力，就改成跟着阻力走。'
-                      : 'Plain weight from an older setting. Changing gear or load hands it back to the load type.'}
+                  : isCn
+                    ? '按以前的设置记普通重量。改一下器材或阻力，就改成跟着阻力走。'
+                    : 'Plain weight from an older setting. Changing gear or load hands it back to the load type.'}
               </p>
             )}
           </section>

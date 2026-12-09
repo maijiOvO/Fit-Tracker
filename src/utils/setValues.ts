@@ -137,7 +137,7 @@ export function pruneDraftToMetrics<E extends { name: string; sets: SetLog[] }>(
         if (k === 'weight' || k === 'reps') {
           if (rec[k] === 0) continue;
           rec[k] = 0;
-          if (k === 'weight') for (const w of ['bodyweightMode', 'prefillRef', 'draftAuto', 'checkWeight', 'want']) delete rec[w];
+          if (k === 'weight') for (const w of ['bodyweightMode', 'signWas', 'prefillRef', 'draftAuto', 'checkWeight', 'want']) delete rec[w];
         } else {
           delete rec[k];
           if (k === 'distance') delete rec.distanceUnit;

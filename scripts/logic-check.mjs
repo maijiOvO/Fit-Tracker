@@ -1424,7 +1424,7 @@ const goalLift = (rows, over = {}) => {
   };
 };
 const goalOf = over => ({ id: 'g', userId: 'u', type: 'strength', title: 'x', targetValue: 100, unit: 'kg', startDate: ago(10), createdAt: ago(10), updatedAt: ago(10), lift: 'S|', metric: 'weight', ...over });
-const viewOf = (g, data = {}) => L.G.goalView(g, { lifts: [], workouts: [], weightEntries: [], measurements: [], canonical: k => k, inLibrary: () => false, now: new Date(NOW), ...data });
+const viewOf = (g, data = {}) => L.G.goalView(g, { lifts: [], workouts: [], weightEntries: [], measurements: [], canonical: k => k, inLibrary: () => false, signedUnlogged: () => false, now: new Date(NOW), ...data });
 
 t('力量目标：最重一组 / 估算 1RM / 最多次数各取各的；起点是建目标那一刻之前的最好', () => {
   const lifts = [goalLift([[20, 80, 5], [5, 90, 3], [2, 85, 8]])];
@@ -4665,7 +4665,7 @@ t('逐组目标只铺开着的记录项：关了重量，母组和递减档的�
   assert.deepEqual([reps.subSets[0].weight, reps.subSets[0].reps, reps.subSets[0].bodyweightMode], [0, 4, undefined]);
   const [timed] = L.PB.planCardSets(plan, card, null, undefined, ['duration']);
   assert.deepEqual([timed.weight, timed.reps, timed.duration, 'subSets' in timed], [0, 0, 30, false]);
-  const [all] = L.PB.planCardSets(plan, card, null, undefined, ['weight', 'reps']);
+  const [all] = L.PB.planCardSets(plan, card, null, undefined, ['weight', 'reps'], true);
   assert.deepEqual([all.weight, all.bodyweightMode, all.subSets[0].weight, all.subSets[0].bodyweightMode], [10, 'weighted', 5, 'weighted']);
 });
 
@@ -5184,6 +5184,61 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
     assert.deepEqual([r.merged, r.moves], [2, [['|A|h', '|A|g'], ['|B|dead', '|B|g2']]]);
     const std = { customs: [{ ...idDef('A', '卧推', [{ id: 'g', name: '', equipment: 'smith' }]), standardName: '史密斯' }], overrides: {} };
     assert.equal(L.EM.planTagRenamed([], std, 'smith', '史密斯', named).blocked, 'A');
+  });
+}
+
+// ── 带不带正负只看阻力（上架审查 F-02 / F-01 / F-07）──────────────────────────
+{
+  const builtin = id => L.DEFAULT_EXERCISES.find(d => d.id === id);
+  const signedOf = (def, own = null) => {
+    const eq = own?.equipment ?? def.equipment ?? '';
+    return L.LD.signedLoadIn(def, own, L.A.effectiveResistance(eq, own ? own.resistance : def.resistance, []));
+  };
+
+  // 防：配重片的读数存成「负重 +40」，不估 1RM、器械纪录不分馆，还冒出假的负重纪录
+  t('内置自重动作改成固定器械 + 配重片后不带正负；没动过的照样带', () => {
+    for (const id of ['chest_dip', 'pushup', 'pu_weighted']) {
+      assert.equal(signedOf(builtin(id)), true, id);
+      assert.equal(signedOf({ ...builtin(id), equipment: 'tagMachine' }), false, `${id} 改器材`);
+    }
+    assert.equal(signedOf(builtin('pu_weighted'), { equipment: 'tagMachine', resistance: 'stack' }), false, '辅助器械做法');
+    // 从没写过器材的旧自建动作：定义上的自重类型照认
+    assert.equal(signedOf({ id: 'c', name: { cn: 'x', en: 'x' }, exerciseConfig: { bodyweightType: 'assisted' } }), true);
+  });
+
+  // 防：卡上旧的「负重」标记压过阻力（加重引体的器械做法照样带号）；反过来把旧的辅助当成加重
+  t('卡上的旧标记：只有辅助还算数（读旧记录），「负重」不再让卡带号', () => {
+    assert.equal(L.LD.usesSignedLoad({ instanceConfig: { bodyweightMode: 'weighted' } }, false), false);
+    assert.equal(L.LD.usesSignedLoad({ instanceConfig: { bodyweightMode: 'assisted' } }, false), true);
+    assert.equal(L.LD.usesSignedLoad({}, true), true);
+  });
+
+  // 防：buildExercise 不再把旧标记抄到新卡上以后，整场一个号的旧辅助记录铺成加重
+  t('整场一个号的旧记录抄进新卡前，号落到每一组上', () => {
+    const sets = [{ id: 'a', weight: 20, reps: 5 }, { id: 'b', weight: 5, reps: 5, bodyweightMode: 'weighted' }, { id: 'c', weight: 0, reps: 9 }];
+    assert.deepEqual(L.LD.signedSetsOf({ instanceConfig: { bodyweightMode: 'assisted' }, sets }).map(s => s.bodyweightMode), ['assisted', 'weighted', undefined]);
+    assert.equal(L.LD.signedSetsOf({ sets }), sets);
+  });
+
+  // 防：计划里排的「辅助 50」在改成配重片的卡上铺成辅助（按 0 入册）
+  t('按计划开练：不带正负的卡不抄计划里的号，看到 50 就是 50', () => {
+    const plan = [{ id: 'p0', weight: 50, reps: 8, bodyweightMode: 'assisted', subSets: [{ id: 'p0_sub0', weight: 40, reps: 6, bodyweightMode: 'assisted' }] }];
+    const card = { ...ex1, id: 'card' };
+    const [plain] = L.PB.planCardSets(plan, card, null, undefined, ['weight', 'reps'], false);
+    assert.deepEqual([plain.weight, plain.bodyweightMode, plain.subSets[0].weight, plain.subSets[0].bodyweightMode], [50, undefined, 40, undefined]);
+    const [signed] = L.PB.planCardSets(plan, card, null, undefined, ['weight', 'reps'], true);
+    assert.deepEqual([signed.bodyweightMode, signed.subSets[0].bodyweightMode], ['assisted', 'assisted']);
+  });
+
+  // 防：辅助类动作改成配重片后，辅助组被截成 0，「−10 kg」的目标被判已达成
+  t('带号的目标绑的动作现在不带正负：需要重设，不判达成、不算进度', () => {
+    const lifts = [goalLift([[20, 0, 8], [3, 0, 8]])];
+    const v = viewOf(goalOf({ targetValue: -10 }), { lifts });
+    assert.deepEqual([v.resign, v.done, v.achievedAt, v.current], [true, false, null, null]);
+    assert.equal(L.G.orderGoals([goalOf({ targetValue: -10 })], [], () => v.achievedAt).achieved.length, 0);
+    assert.equal(viewOf(goalOf({ targetValue: 0 }), { lifts: [], inLibrary: () => true, signedUnlogged: () => false }).resign, true, '还没练过的同样');
+    assert.equal(viewOf(goalOf({ targetValue: 0 }), { lifts: [], inLibrary: () => true, signedUnlogged: () => true }).resign, undefined);
+    assert.equal(viewOf(goalOf({ targetValue: 10 }), { lifts }).resign, undefined, '正数目标两种记法下是同一个意思');
   });
 }
 
