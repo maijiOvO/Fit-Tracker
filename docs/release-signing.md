@@ -252,7 +252,7 @@ INSTALL_FAILED_UPDATE_INCOMPATIBLE:
 
 - 装上 solo 包看到的是**空的**（= 真实新用户第一次打开的样子）
 - 你的 `FitLogDB` 原封不动，换回 personal 包数据还在
-- 桌面图标名字能分辨：personal 显示 `Fit Tracker · NAS`，solo 显示 `Fit Tracker`
+- 桌面图标名字能分辨：personal 显示 `fitlog · NAS`，solo 显示 `fitlog`
 
 **必须在真机上验的一件事**：solo 变体删掉了 INTERNET 权限。
 WebView 加载本地 assets 走 Capacitor 的拦截器、不经过网络栈，
