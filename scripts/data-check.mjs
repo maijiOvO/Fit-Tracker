@@ -80,7 +80,7 @@ async function bundle(env, file, plugins = [stubs], entry = null) {
       "export { signedKg, signedLoadIn } from './src/utils/load.ts';",
       "export { effectiveResistance } from './src/utils/exerciseAttrs.ts';",
       "export { mergeLocalWithRemote, collectLocalSnapshot, readPrefsFromLocalStorage, writePrefsToLocalStorage } from './services/fitlogRemote.ts';",
-      "export { applyBackup, mergeBackup, parseBackupFile, resetAccount, readRollback, rollbackImport, addImportedRecords, buildBackupFile, finishPendingOverwrite, localDataSummary, backupFileName } from './services/fitlogBackup.ts';",
+      "export { applyBackup, mergeBackup, parseBackupFile, resetAccount, readRollback, rollbackImport, addImportedRecords, buildBackupFile, finishPendingOverwrite, localDataSummary, backupFileName, compareForOverwrite } from './services/fitlogBackup.ts';",
       "export { PrefsWriteError } from './services/fitlogRemote.ts';",
       "export { writeTombstones, readTombstones } from './services/fitlogTombstones.ts';",
       "export { defaultProfile } from './src/utils/loadable.ts';",
@@ -861,6 +861,23 @@ await t('恢复用的文件夹：已有能用的不改；没权限 / 没设过�
   S.storage.removeItem('fitlog_backup_folder');
   assert.equal(await S.adoptRestoreFolder(FOLDER), true);
   assert.equal(S.getBackupFolder().dirUri, FOLDER.dirUri);
+});
+
+// 防 L-07：覆盖确认只报备份里的条数，用旧备份盖掉新数据时看不出来
+await t('覆盖确认的对比：备份最后一场早于本机 → older；同一天、本机空库、备份空库的边界；带出两边的场数和最后一场', () => {
+  const snap = (...ds) => ({ ...JSON.parse(fileText(new Date(), {})).snapshot, workouts: ds.map((d, i) => ({ id: `w${i}`, date: d })) });
+  const parsed = (...ds) => D.parseBackupFile(JSON.stringify({ app: 'Fit Tracker', formatVersion: 2, exportedAt: '2026-11-01T10:00:00.000Z', snapshot: snap(...ds) }));
+  const cmp = (b, l) => D.compareForOverwrite(parsed(...b), snap(...l));
+  const d = (m, day, h = 12) => new Date(2026, m - 1, day, h).toISOString();
+  const older = cmp([d(10, 20)], [d(10, 20), d(11, 5)]);
+  assert.deepEqual([older.older, older.backupCount, older.localCount, older.backupLast, older.localLast], [true, 1, 2, d(10, 20), d(11, 5)]);
+  assert.equal(older.backupAt, '2026-11-01T10:00:00.000Z');
+  assert.equal(cmp([d(11, 5)], [d(10, 20)]).older, false, '备份更新');
+  assert.equal(cmp([d(11, 5, 8)], [d(11, 5, 20)]).older, false, '同一天不算旧，不管几点');
+  assert.equal(cmp([d(10, 1)], []).older, false, '本机空库没有可比的');
+  assert.equal(cmp([], []).older, false);
+  const empty = cmp([], [d(11, 5)]);
+  assert.deepEqual([empty.older, empty.backupLast, empty.backupCount], [true, null, 0], '备份里一场都没有、本机有：算旧');
 });
 
 // 防：读到过期的回滚副本就当场删掉 —— 时钟调快过一次，副本就永远没了（C67 ①）

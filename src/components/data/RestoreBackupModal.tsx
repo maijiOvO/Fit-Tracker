@@ -25,6 +25,7 @@ import { useWorkoutContext } from '../../contexts/WorkoutContext';
 import {
   BackupParseError,
   applyBackup,
+  compareForOverwrite,
   lastWorkoutDate,
   localDataSummary,
   mergeBackup,
@@ -56,7 +57,7 @@ import {
   type BackupErrorCode,
   type ListedBackup,
 } from '../../../services/fitlogAutoBackup';
-import { backupErrorText, backupParseErrorText, overwriteFailedText, overwriteNote, setFlash, workbenchDropNote } from './flash';
+import { backupErrorText, backupParseErrorText, overwriteCompareText, overwriteFailedText, overwriteNote, overwriteTitle, setFlash, workbenchDropNote } from './flash';
 import { blockBack } from '../../hooks/useBackClose';
 import { plural } from '../../utils/format';
 
@@ -263,9 +264,10 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
       }
     }
     if (mode === 'overwrite' && localHas) {
+      const compare = compareForOverwrite(parsed, await localSnap.current!);
       const go = await confirm({
-        title: t('用备份覆盖当前数据？', 'Replace current data with the backup?'),
-        message: t(
+        title: overwriteTitle(compare.older, isCn),
+        message: overwriteCompareText(compare, isCn) + '\n\n' + t(
           `现有的 ${summaryText(local, true)} 将整份换成备份，可撤销。`,
           `Your current ${summaryText(local, false)} will be replaced by the backup (an undoable copy is saved first).`,
         ) + (currentWorkout.exercises.length > 0 ? '\n\n' + workbenchDropNote(isCn) : ''),

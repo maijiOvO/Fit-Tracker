@@ -761,9 +761,31 @@ export async function addImportedRecords(
 
 /** 摘要用：备份里最后一次训练的日期（ISO），没有训练返回 null */
 export function lastWorkoutDate(parsed: ParsedBackup): string | null {
+  return lastDateOf(parsed.snapshot.workouts);
+}
+
+function lastDateOf(workouts: { date?: string }[]): string | null {
   let m: string | null = null;
-  for (const w of parsed.snapshot.workouts) if (w?.date && (!m || w.date > m)) m = w.date;
+  for (const w of workouts) if (w?.date && (!m || w.date > m)) m = w.date;
   return m;
+}
+
+/** 覆盖确认里并排放的两边：备份写于何时、各有几场、最后一场哪天；older = 备份的最后一场比本机的早（同一天不算） */
+export interface OverwriteCompare {
+  backupAt: string | undefined;
+  backupCount: number;
+  backupLast: string | null;
+  localCount: number;
+  localLast: string | null;
+  older: boolean;
+}
+
+/** 本机没有训练时没有可比的，不算旧；备份里一场都没有而本机有，算旧 */
+export function compareForOverwrite(parsed: ParsedBackup, local: FitlogRemoteSnapshot): OverwriteCompare {
+  const backupLast = lastWorkoutDate(parsed);
+  const localLast = lastDateOf(local.workouts);
+  const older = !!localLast && (!backupLast || localYmd(new Date(backupLast)) < localYmd(new Date(localLast)));
+  return { backupAt: parsed.exportedAt, backupCount: parsed.counts.workouts, backupLast, localCount: local.workouts.length, localLast, older };
 }
 
 // ============ 回滚 ============

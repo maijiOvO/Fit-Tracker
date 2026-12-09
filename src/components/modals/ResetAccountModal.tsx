@@ -5,6 +5,8 @@ import { translations } from '../../../translations';
 import { Modal, ModalFooter } from '../Modal';
 import { useWorkoutContext } from '../../contexts/WorkoutContext';
 import { workbenchDropNote } from '../data/flash';
+import { isOffline } from '../../../services/appEnv';
+import { getBackupFolder } from '../../../services/fitlogAutoBackup';
 import { resetWordOk } from '../../utils/resetWord';
 
 interface ResetAccountModalProps {
@@ -63,6 +65,23 @@ export const ResetAccountModal: React.FC<ResetAccountModalProps> = ({
         <p className="text-body text-secondary whitespace-pre-line">
           {translations.resetAccountDesc[lang]}
         </p>
+        {/* 下面几句对着实际行为写：单机版连删过、并过的记号一起清（resetAccount），备份文件夹里的文件不删、之后按日历清（fitlogAutoBackup 的分界时刻） */}
+        <p className="text-body text-secondary mt-3">
+          {isOffline()
+            ? isCn
+              ? '删过、并过的记号也一起清掉：之后再导入同一份文件，那些训练会全部回来。'
+              : 'Marks for deleted and merged workouts are cleared too: importing the same file again brings all of them back.'
+            : isCn
+              ? '服务器上的数据也会按这台手机清空。'
+              : 'The copy on the server is cleared to match this phone.'}
+        </p>
+        {getBackupFolder() && (
+          <p className="text-body text-secondary mt-3">
+            {isCn
+              ? '备份文件夹里的文件这次不删；重置前的旧备份之后按日历照常清理。'
+              : 'Files in the backup folder are not deleted now; backups made before the reset are cleaned up on the usual schedule afterwards.'}
+          </p>
+        )}
         {/* 重置前先存回滚槽（services/fitlogBackup.ts resetAccount） */}
         <p className="text-body text-secondary mt-3">
           {isCn
@@ -81,6 +100,10 @@ export const ResetAccountModal: React.FC<ResetAccountModalProps> = ({
         placeholder={translations.resetConfirmPlaceholder[lang]}
         className="ui-input"
         autoFocus
+        autoCapitalize="characters"
+        autoCorrect="off"
+        autoComplete="off"
+        spellCheck={false}
       />
     </Modal>
   );

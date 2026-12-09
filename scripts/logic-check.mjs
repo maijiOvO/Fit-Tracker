@@ -103,6 +103,8 @@ await build({
       "export { storage } from './services/appStorage.ts';",
       "export { undoJournal } from './services/undoJournal.ts';",
       "export { PREFS_SENTINEL } from './scripts/prefsSentinel.ts';",
+      "export { resetWordOk } from './src/utils/resetWord.ts';",
+      "export { Language } from './types.ts';",
     ].join('\n'),
     resolveDir: ROOT,
     loader: 'ts',
@@ -5799,6 +5801,16 @@ t('改名撞已删除动作：B 没删除（或已并进别处）不走这条，
   assert.equal(L.EM.planAbsorb([], { ...st, overrides: {} }, 'A', 'B'), null);
   assert.equal(L.EM.planAbsorb([], { ...st, overrides: { B: { hidden: true, mergedInto: 'X' } } }, 'A', 'B'), null);
   assert.equal(L.EM.planAbsorb([], st, 'A', 'A'), null);
+});
+
+// 防 M-07：确认词在两处各自严格比对，手机键盘自动大写 / 末尾带空格就点不了确认，说明里写的「RESET」「重置」又让人以为打对了
+t('重置确认词：trim 后不分大小写；少一个字母、别的词不过', () => {
+  const ok = (s, lang) => L.resetWordOk(s, lang);
+  for (const s of ['RESET', 'reset', 'Reset', ' RESET ', 'rEsEt\n']) assert.ok(ok(s, L.Language.EN), JSON.stringify(s));
+  for (const s of ['重置', ' 重置', '重置 ']) assert.ok(ok(s, L.Language.CN), JSON.stringify(s));
+  for (const s of ['rese', 'resets', '', 'RE SET']) assert.ok(!ok(s, L.Language.EN), JSON.stringify(s));
+  for (const s of ['重', '重置了', '']) assert.ok(!ok(s, L.Language.CN), JSON.stringify(s));
+  assert.ok(!ok('重置', L.Language.EN) && !ok('reset', L.Language.CN), '各用各的词');
 });
 
 console.log(`\nlogic-check: ${n} passed`);

@@ -175,9 +175,9 @@ export const translations: TranslationStrings = {
   // 一键重置全部数据。叫「重置」不叫「清空」，和要手打的确认词「重置 / RESET」一致（审查 solo-isolation#6）
   resetAccount: { en: 'Reset all data', cn: '重置全部数据' },
   resetAccountWarning: { en: 'Reset all data', cn: '重置全部数据' },
-  resetAccountDesc: { 
-    en: 'Deletes all data, including:\n\n• Workouts\n• Goals and progress\n• Custom exercises and tags\n• Weight logs\n• Settings and notes\n• Profile picture',
-    cn: '删除全部数据，包括：\n\n• 训练记录\n• 目标和进度\n• 自定义动作和标签\n• 体重记录\n• 设置和备注\n• 头像'
+  resetAccountDesc: {
+    en: 'Deletes everything on this phone:\n\n• Workouts, plans, goals and progress\n• Weight and body measurements\n• Custom exercises, combos, tags and notes\n• Gym profiles and settings\n• Profile picture\n\nLanguage, units and theme are kept.',
+    cn: '删除这台手机上的全部数据：\n\n• 训练记录、训练计划、目标和进度\n• 体重和身体指标\n• 自建动作、动作组合、标签和备注\n• 馆档案和各项设置\n• 头像\n\n语言、单位和主题保留。'
   },
   resetConfirmText: { en: 'Type "RESET" to confirm', cn: '输入「重置」确认' },
   resetConfirmPlaceholder: { en: 'RESET', cn: '重置' },

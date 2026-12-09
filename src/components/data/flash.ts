@@ -5,6 +5,7 @@
 import { storage } from '../../../services/appStorage';
 import type { BackupErrorCode } from '../../../services/fitlogAutoBackup';
 import type { SaveOutcome } from '../../../services/fitlogSaveFile';
+import type { OverwriteCompare } from '../../../services/fitlogBackup';
 
 const KEY = 'fitlog_flash';
 
@@ -81,6 +82,26 @@ export function workbenchDropNote(isCn: boolean): string {
   return isCn
     ? '进行中的训练和未保存的修改也会清除。'
     : 'The unfinished workout on the Workout tab (and any unsaved edits) will be cleared too.';
+}
+
+/**
+ * 覆盖确认里备份和本机并排的两行（两个入口共用）：备份写于何时、最后一场哪天，手机上现有几场、最后一场哪天。
+ * 备份比手机上的旧时标题换成 olderTitle，让人在点覆盖前看到「这是倒退」。
+ */
+export function overwriteCompareText(c: OverwriteCompare, isCn: boolean): string {
+  const day = (iso: string) => new Date(iso).toLocaleDateString(isCn ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const time = (iso: string) => new Date(iso).toLocaleString(isCn ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const when = c.backupAt && !Number.isNaN(Date.parse(c.backupAt)) ? time(c.backupAt) : '';
+  const last = (iso: string | null) => (iso ? day(iso) : isCn ? '没有训练' : 'no workouts');
+  return isCn
+    ? `备份${when ? `于 ${when}` : ''}：${c.backupCount} 场训练，最后一场 ${last(c.backupLast)}。\n手机上现有：${c.localCount} 场训练，最后一场 ${last(c.localLast)}。`
+    : `Backup${when ? ` from ${when}` : ''}: ${c.backupCount} ${c.backupCount === 1 ? 'workout' : 'workouts'}, last one ${last(c.backupLast)}.\nOn this phone: ${c.localCount} ${c.localCount === 1 ? 'workout' : 'workouts'}, last one ${last(c.localLast)}.`;
+}
+
+export function overwriteTitle(older: boolean, isCn: boolean): string {
+  return older
+    ? isCn ? '这份备份比手机上的旧，仍要覆盖？' : 'This backup is older than the data on this phone. Replace anyway?'
+    : isCn ? '用备份覆盖当前数据？' : 'Replace current data with the backup?';
 }
 
 /**

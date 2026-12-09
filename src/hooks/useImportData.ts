@@ -12,12 +12,14 @@ import { useWorkoutContext } from '../contexts/WorkoutContext';
 import {
   BackupParseError,
   applyBackup,
+  compareForOverwrite,
   parseBackupFile,
   rollbackImport,
 } from '../../services/fitlogBackup';
 import { markBackupPending, pinNewerBackups } from '../../services/fitlogAutoBackup';
+import { collectLocalSnapshot } from '../../services/fitlogRemote';
 import type { ExportStatus } from './useExportData';
-import { backupParseErrorText, overwriteFailedText, overwriteNote, setFlash, undoImportWarning, workbenchDropNote } from '../components/data/flash';
+import { backupParseErrorText, overwriteCompareText, overwriteFailedText, overwriteNote, overwriteTitle, setFlash, undoImportWarning, workbenchDropNote } from '../components/data/flash';
 import { blockBack } from './useBackClose';
 import { pickFile } from '../../services/fitlogPickFile';
 import { plural } from '../utils/format';
@@ -64,9 +66,10 @@ export function useImportData(
       ? '\n\n当前数据将整份替换，可撤销。'
       : '\n\nThis replaces your current data entirely, no merge (an undoable copy is saved first).';
 
+    const compare = compareForOverwrite(parsed, await collectLocalSnapshot());
     const go = await confirm({
-      title: isCn ? '用备份覆盖当前数据？' : 'Replace current data with the backup?',
-      message: summary + skippedNote + legacyNote + warning + (currentWorkout.exercises.length > 0 ? '\n\n' + workbenchDropNote(isCn) : ''),
+      title: overwriteTitle(compare.older, isCn),
+      message: overwriteCompareText(compare, isCn) + '\n\n' + summary + skippedNote + legacyNote + warning + (currentWorkout.exercises.length > 0 ? '\n\n' + workbenchDropNote(isCn) : ''),
       confirmLabel: isCn ? '覆盖' : 'Replace',
       danger: true,
     });
