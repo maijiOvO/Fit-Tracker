@@ -25,6 +25,7 @@ import { haptic, H } from '../utils/haptics';
 import { formatVolume, plural } from '../utils/format';
 import { LoadHero, MachineMissingNote } from './PlateGlyph';
 import { useMachineSettings } from '../hooks/useMachineSettings';
+import { useCardUnit } from '../hooks/useLoadRounder';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { prRuleFor, prSetsOf, recordAtAmong, type PRSet } from '../utils/prRecords';
 import { tick } from '../utils/tick';
@@ -224,8 +225,8 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   // 「杠铃片」§3：这个动作怎么画、怎么拖、这一台怎么设（hooks/useMachineSettings）
   const ms = useMachineSettings(exercise, gym, signed, sets => onUpdateExercise(exIdx, { sets }));
   const { loadKind, gymKey, rounder } = ms;
-  // 这张卡按什么单位写：组行、大图、上次、容量都用它（lb 器械在 kg 显示下整卡写 lb，见 useLoadRounder.cardUnitOf）
-  const unit = rounder ? rounder.display : shownUnit;
+  // 这张卡按什么单位写：组行、大图、上次、容量都用它（写跟器械和馆，见 useLoadRounder.cardUnitOf）
+  const unit = useCardUnit()(exercise, gym);
   // 两层备注（design-plates.md「换馆重量」B）：通用（按动作名）+ 本馆（馆|动作|做法），本馆的在前
   const { appPrefs } = useUserSettingsContext();
   const gymNote = gymKey ? appPrefs.gymNotes[gymKey] : undefined;
@@ -402,8 +403,9 @@ export const ExerciseCard = React.memo(function ExerciseCard({
             activeMetrics={activeMetrics}
             loadMode={loadMode}
             isNew={newSetIds.has(String(set.id))}
-            // 传顶栏的单位：组行自己按 rounder 换成这张卡的单位，两个不一样时在重量下标出换算预览
+            // 组行按 writeUnit 写；和顶栏的单位不一样时在重量下标出换算预览
             unit={shownUnit}
+            writeUnit={unit}
             lang={lang}
             onUpdate={updates => onSetUpdate(exIdx, setIdx, updates)}
             onRemove={() => onRemoveSet(exIdx, setIdx)}

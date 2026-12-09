@@ -104,6 +104,8 @@ interface SetCapsuleProps {
   isNew?: boolean;
   /** 顶栏的显示单位；有取整器时按 rounder.display（器械有自己的单位就整张卡按它，D1） */
   unit: string;
+  /** 训练页传这张卡的单位（useCardUnit）；只读的地方不传＝顶栏 */
+  writeUnit?: 'kg' | 'lbs';
   lang: Language;
   readOnly?: boolean;
   onUpdate: (updates: Partial<SetLog>) => void;
@@ -173,6 +175,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   loadMode,
   isNew = false,
   unit: shownUnit,
+  writeUnit,
   lang,
   readOnly = false,
   onUpdate,
@@ -187,7 +190,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   rounder,
 }) => {
   const isCn = lang === Language.CN;
-  const unit = rounder ? rounder.display : shownUnit;
+  const unit = writeUnit ?? shownUnit;
   // 首选项：递减每档（当前单位下的数，kg / lbs 共用）。只读历史视图里也拿得到，拿不到用存储里的值
   const { dropStep, followMetrics } = useContext(UserSettingsContext)?.appPrefs ?? appPrefsNow();
   // §11 坑 1：动画跑完必须摘掉入场类，否则它会盖住后续的反馈动画，

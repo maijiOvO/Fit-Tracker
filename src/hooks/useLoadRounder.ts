@@ -14,7 +14,7 @@ import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import type { Exercise, SetLog, SubSetLog } from '../../types';
 import { gymMachineKey, useLoadInfoOf, type LoadInfo } from './useLoadKind';
-import { barWeight, plateUnitOf, type PlateUnit } from '../utils/plates';
+import { barWeight, cardSetsUnit, plateUnitOf, type PlateUnit } from '../utils/plates';
 import {
   bracket,
   addonIn,
@@ -68,14 +68,12 @@ export interface ExRounder {
 }
 
 /**
- * 返回 rounderFor(ex, gym, unitOverride?)：
+ * 返回 rounderFor(ex, gym)：
  *   - gym：这场训练记的馆（WorkoutSession.gym）；没标馆 / 没设过档案 → 标准片 + 常见档位
- *   - unitOverride：切单位那一刻要按新单位算（context 里的 unit 还没刷新）
  */
 export type RounderFor = (
   ex: Exercise,
   gym: string | undefined,
-  unitOverride?: PlateUnit,
   /** 刚存的馆档案（context 里的 appPrefs 还没刷新） */
   gymsOverride?: Record<string, GymProfile>,
   /** 刚存的按动作设置（同上；辅助恢复馆默认那一刻） */
@@ -90,22 +88,21 @@ export function useLoadRounder(): RounderFor {
   const { gymOverrides, gymTares, gymRigs, gymRigPick, gymAddons, gymAddonPick } = appPrefs;
 
   return useCallback(
-    (ex, gym, unitOverride, gymsOverride, fresh) => {
+    (ex, gym, gymsOverride, fresh) => {
       const overrides = fresh?.gymOverrides ?? gymOverrides;
       if (!getActiveMetrics(resolveName(ex.name)).includes('weight')) return null;
-      const du: PlateUnit = (unitOverride ?? unit) === 'lbs' ? 'lbs' : 'kg';
+      const du: PlateUnit = unit === 'lbs' ? 'lbs' : 'kg';
       const signed = usesSignedLoad(ex, signedLoadOf(ex));
       // 带上馆：这台器械在这个馆是插销还是挂片（gymKinds）
       const info = infoOf(ex, signed, gym);
       if (info.kind === 'plain') return null;
-      // 格子按这件器械的片子单位算（显示 lb 的 kg 馆，± / 取整照样落在这个馆挂得出的重量上，审查 A9）
+      // 格子和卡面按同一个单位（cardUnitOf）：± / 取整落在这个馆挂得出的重量上（审查 A9），顶栏单位不改它
       const profile = gym ? (gymsOverride ?? gyms)[gym] : undefined;
       const okey = gymMachineKey(gym, info);
       // 这一台的刻度：选中的台（这件器材在这个馆存的几台之一）→ 以前按动作单独设的 → 龙门架在这个馆上次选的 → 馆默认
       const pick = okey ? rigPickOf(gymRigPick, okey, cablePickKey(gym, info), !!overrides[okey]).id : undefined;
       const ov = okey ? machineSpecOf(rigsOf(gymRigs, gym, info, pick), pick, overrides[okey]) : undefined;
-      const u: PlateUnit = ownUnitOf(info, profile, ov) ?? profile?.plateUnit ?? du;
-      const cardU = cardUnitOf(info, profile, ov, du);
+      const u = cardUnitOf(info, profile, ov, ex.sets, du);
       // 挂片式器械的自重（gymTares）：这一台选了「算进记录」才当空杠算进总重（2026-11-08 用户定），按馆的片子单位换算
       const tspec = okey ? gymTares[okey] : undefined;
       const tare = tspec?.counted ? tareIn(tspec, u) : undefined;
@@ -133,7 +130,7 @@ export function useLoadRounder(): RounderFor {
         ...(info.kind === 'loaded' && okey && overrides[oneSideKey(okey)] ? { oneSide: true } : {}),
         ...(tare !== undefined ? { tare } : {}),
       };
-      return makeRounder(info, u, ctx, signed, cardU);
+      return makeRounder(info, u, ctx, signed);
     },
     [unit, gyms, gymOverrides, gymTares, gymRigs, gymRigPick, gymAddons, gymAddonPick, barOf, signedLoadOf, getActiveMetrics, resolveName, infoOf],
   );
@@ -142,8 +139,8 @@ export function useLoadRounder(): RounderFor {
 /**
  * 一档就是这件器械本身的器材（配重片 / 哑铃 / 壶铃 / 固定杠铃）：一台器械只有一种片，格子按它自己的单位算
  * （2026-10-25 用户定：同一个馆里可以一台 lb 的龙门架、一台 kg 的）——这一台单独设过就是它设的单位，
- * 否则是馆档案里这一类的单位。没设档案＝null，跟馆的片子单位 / 显示单位走。
- * 杠铃、挂片、带正负的负荷挂的是馆的片子，照旧按馆的片子单位。
+ * 否则是馆档案里这一类的单位。没设档案＝null。
+ * 杠铃、挂片、带正负的负荷挂的是馆的片子，按馆的片子单位。
  */
 export function ownUnitOf(
   info: Pick<LoadInfo, 'kind' | 'stack'>,
@@ -156,18 +153,31 @@ export function ownUnitOf(
 }
 
 /**
- * 这张卡按什么单位显示（2026-11-13 用户定，推翻 10-25「插销数字跟着显示单位换」）：器械有自己的单位（ownUnitOf）
- * 就整张卡按它——组行、插销、± 键、上次参考，顶栏单位开关不改这张卡上的数；存储照旧是精确 kg。
- * 顶栏选的是另一种单位时，组行重量下面标一个换算预览（setWrite.altLoadLabel，2026-11-16 用户定）。
- * 不然 lb 龙门架在 kg 显示下写 49.9 / 52.16，键上的一档在 2.26 和 2.27 之间跳。杠铃、挂片、带正负的跟顶栏。
+ * 这张卡按什么单位写（2026-12-08 作者定的单位总原则：写跟器械和馆，读跟顶栏）：器械自己的单位（ownUnitOf）→
+ * 这个馆的片子单位（杠铃、挂片、带正负的）→ 没标馆时组上记的片子（cardSetsUnit）→ 顶栏。
+ * 组行、插销、配片、± 键、上次参考都按它，格子也按它算；存储照旧是精确 kg。
+ * 顶栏是另一种单位时，组行重量下面标一个换算预览（setWrite.altLoadLabel，2026-11-16 用户定）。
  */
 export function cardUnitOf(
   info: Pick<LoadInfo, 'kind' | 'stack'>,
   profile: GymProfile | undefined,
   ov: IncSpec | undefined,
+  sets: Parameters<typeof cardSetsUnit>[0],
   du: PlateUnit,
 ): PlateUnit {
-  return ownUnitOf(info, profile, ov) ?? du;
+  return ownUnitOf(info, profile, ov) ?? profile?.plateUnit ?? cardSetsUnit(sets, du);
+}
+
+/** 同一个口径给没有取整器的卡（纯数字的动作）：它没有器械，写这个馆的单位 */
+export function useCardUnit(): (ex: Exercise, gym: string | undefined) => PlateUnit {
+  const { unit, appPrefs } = useUserSettingsContext();
+  const rounderFor = useLoadRounder();
+  const gyms = appPrefs.gyms;
+  return useCallback(
+    (ex, gym) =>
+      rounderFor(ex, gym)?.unit ?? (gym ? gyms[gym]?.plateUnit : undefined) ?? cardSetsUnit(ex.sets, unit === 'lbs' ? 'lbs' : 'kg'),
+    [rounderFor, gyms, unit],
+  );
 }
 
 /** 单边挂片的开关存在这一台的 gymOverrides 里，键是这一台的键 + '|one'（值 { v: 1 }，删键＝两边挂） */

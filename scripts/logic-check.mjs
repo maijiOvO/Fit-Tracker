@@ -53,6 +53,7 @@ await build({
       "export { buildLiftSummaries, trendPoints, prSessionIds, gymChoices, inGym, latestGymView, chartMetricsFor, featuredStats, hasBest, sessionMetric, metricBest } from './src/utils/liftHistory.ts';",
       "export { doneWorkoutsOf, liftSummariesFor } from './src/hooks/useLiftSummaries.ts';",
       "export * as G from './src/utils/goalProgress.ts';",
+      "export * as PL from './src/utils/plates.ts';",
       "export { stripWorkbenchSet, toRecorded, hasUserInput, editKey } from './src/utils/workbench.ts';",
       "export * as S from './src/utils/exerciseSearch.ts';",
       "export { trackScrub, scrubGate, ENGAGE_PX } from './src/utils/scrubFeel.ts';",
@@ -1682,16 +1683,30 @@ t('一台器械一种片：配重片 / 哑铃按这一台（或馆档案里这�
   assert.equal(r.kgOfD(d), 25);
   assert.equal(r.stepToD(55.12, -1), 44.09);
 });
-t('器械整卡按器械单位（D1）：lb 器械在 kg 显示下整卡写 lb，± 键一档恒为 5 lb；杠铃照旧跟顶栏', () => {
+t('cardSetsUnit：没馆的卡按组上记的片子写（计划编辑页、清掉馆的训练），空卡才跟顶栏', () => {
+  const U = L.PL.cardSetsUnit;
+  assert.equal(U([{ weight: 135 / K, plateUnit: 'lbs' }], 'kg'), 'lbs');
+  assert.equal(U([{ weight: 60, plateUnit: 'kg' }], 'lbs'), 'kg');
+  assert.equal(U([{ weight: 0 }, { weight: 135 / K, plateUnit: 'lbs' }], 'kg'), 'lbs', '热身空组跳过');
+  assert.equal(U([{ weight: 185 / K }], 'kg'), 'lbs', '旧数据没记单位按重量推断');
+  assert.equal(U([{ weight: 0, prefillRef: { kg: 0, unit: 'lbs' } }], 'kg'), 'lbs');
+  assert.equal(U([{ weight: 0 }], 'lbs'), 'lbs');
+  assert.equal(U([], 'kg'), 'kg');
+});
+t('卡面单位（规则 8）：器械自己的 → 这个馆的片子 → 没馆时组上记的 → 顶栏；± 键一档恒为 5 lb', () => {
   const kgGym = { plateUnit: 'kg', plates: [20, 10, 5, 2.5], cable: { v: 5, u: 'kg' }, machine: { v: 5, u: 'kg' } };
+  const lbGym = { ...kgGym, plateUnit: 'lbs' };
   const cable = { kind: 'pin', stack: 'cable' };
-  assert.equal(L.cardUnitOf(cable, kgGym, { v: 5, u: 'lbs' }, 'kg'), 'lbs', '这一台设的是 lb');
-  assert.equal(L.cardUnitOf(cable, kgGym, undefined, 'lbs'), 'kg', 'kg 器械在 lb 显示下同理');
-  assert.equal(L.cardUnitOf({ kind: 'plates' }, kgGym, undefined, 'lbs'), 'lbs', '杠铃挂馆的片子，跟顶栏');
-  assert.equal(L.cardUnitOf({ kind: 'signed' }, kgGym, undefined, 'lbs'), 'lbs');
-  assert.equal(L.cardUnitOf(cable, undefined, undefined, 'lbs'), 'lbs', '没设档案跟顶栏');
+  const lbSet = [{ weight: 135 / K, plateUnit: 'lbs' }];
+  assert.equal(L.cardUnitOf(cable, kgGym, { v: 5, u: 'lbs' }, [], 'kg'), 'lbs', '这一台设的是 lb');
+  assert.equal(L.cardUnitOf(cable, kgGym, undefined, lbSet, 'lbs'), 'kg', 'kg 器械在 lb 顶栏下仍写 kg');
+  assert.equal(L.cardUnitOf({ kind: 'plates' }, lbGym, undefined, [], 'kg'), 'lbs', 'kg 顶栏在 lb 馆练杠铃写 lb');
+  assert.equal(L.cardUnitOf({ kind: 'plates' }, kgGym, undefined, lbSet, 'lbs'), 'kg', '有馆时按馆，不按组上记的');
+  assert.equal(L.cardUnitOf({ kind: 'signed' }, kgGym, undefined, [], 'lbs'), 'kg');
+  assert.equal(L.cardUnitOf({ kind: 'plates' }, undefined, undefined, lbSet, 'kg'), 'lbs', '没馆按组上记的片子');
+  assert.equal(L.cardUnitOf(cable, undefined, undefined, [], 'lbs'), 'lbs', '没馆没组跟顶栏');
   // 换成 kg 显示时键上在 2.26 / 2.27 之间跳（审查 B9 核实）；按器械单位就是整数
-  const r = L.makeRounder(cable, 'lbs', lbCtx(5, 10), false, L.cardUnitOf(cable, kgGym, { v: 5, u: 'lbs' }, 'kg'));
+  const r = L.makeRounder(cable, 'lbs', lbCtx(5, 10), false, L.cardUnitOf(cable, kgGym, { v: 5, u: 'lbs' }, [], 'kg'));
   let d = 110;
   for (let i = 0; i < 4; i++) {
     assert.equal(L.SS.stepShown(d, 1, r, 5), 5, `${d} lb 上键写 5`);

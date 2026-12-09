@@ -38,9 +38,8 @@ interface Props {
 
 type Signable = { weight: number; bodyweightMode?: SetLog['bodyweightMode'] };
 
-export const SetActionStrip: React.FC<Props> = ({ exercise, set, setNo, name, activeMetrics, unit: shownUnit, lang, signed, rounder, onUpdate }) => {
+export const SetActionStrip: React.FC<Props> = ({ exercise, set, setNo, name, activeMetrics, unit, lang, signed, rounder, onUpdate }) => {
   const isCn = lang === Language.CN;
-  const unit = rounder ? rounder.display : shownUnit;
   const { weightStep, dropStep } = useContext(UserSettingsContext)?.appPrefs ?? appPrefsNow();
   const hasWeight = activeMetrics.includes('weight');
   const hasReps = activeMetrics.includes('reps');

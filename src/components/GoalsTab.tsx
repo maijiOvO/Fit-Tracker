@@ -8,7 +8,6 @@ import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useCardReorder } from '../hooks/useCardReorder';
 import { useLibraryLift } from '../hooks/useLibraryLift';
 import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
-import { useLiftUnit } from '../hooks/useLiftUnit';
 import { useToday } from '../hooks/useToday';
 import { goalMetricsFor, goalMetricsForUnlogged, goalProgress, goalView, liftKeyForPick, orderGoals, progressBase, type GoalView } from '../utils/goalProgress';
 import { formatLoad, gymLabel, shortDate, toDisplay, trimNum } from '../utils/liftDisplay';
@@ -31,7 +30,6 @@ export function GoalsTab({ lang }: { lang: Language }) {
   const { workouts } = useDoneWorkouts();
   const lifts = useLiftSummaries(workouts);
   const { canonicalLiftId, getActiveMetrics, signedLoadOf, resolveName } = useExercisePrefs();
-  const liftUnit = useLiftUnit();
   const libraryLiftOf = useLibraryLift();
   // 跨过零点（周一那次尤其）重算「本周练了几场」
   const today = useToday();
@@ -94,7 +92,7 @@ export function GoalsTab({ lang }: { lang: Language }) {
   const card = (g: Goal, i: number | null) => {
     const v = views.get(g.id)!;
     // 绑的动作还没练过：带不带号从动作定义取
-    const shown = shownOf(g, v, unit, liftUnit, lang, !!g.lift && !v.lift && !!libraryLiftOf(g.lift)?.signed);
+    const shown = shownOf(g, v, unit, lang, !!g.lift && !v.lift && !!libraryLiftOf(g.lift)?.signed);
     const progress = v.current == null ? null : goalProgress(v.current, progressBase(g, v.start, !!v.lift?.signed), g.targetValue);
     const meta = [
       goalTypeLabel(g.type, lang),
@@ -226,7 +224,6 @@ function shownOf(
   g: Goal,
   v: GoalView,
   unit: 'kg' | 'lbs',
-  liftUnit: ReturnType<typeof useLiftUnit>,
   lang: Language,
   unloggedSigned: boolean,
 ): { current: string | null; target: string; start: string | null; unit: string } {
@@ -241,13 +238,12 @@ function shownOf(
   if (g.type === 'measure') return plain(g.measure?.unit ?? '');
   if (g.type === 'strength' && g.metric === 'reps') return plain(String(translations.goalUnitReps[lang]));
   if (g.type !== 'weight' && g.type !== 'strength') return { ...plain(''), start: null };
-  const u = v.lift ? liftUnit(v.lift) : unit;
   const signed = (v.lift ? v.lift.signed : unloggedSigned) && g.metric === 'weight';
-  const fmt = (kg: number, digits: number) => (signed ? formatLoad(kg, u, true, isCn) : trimNum(toDisplay('weight', kg, u), digits));
+  const fmt = (kg: number, digits: number) => (signed ? formatLoad(kg, unit, true, isCn) : trimNum(toDisplay('weight', kg, unit), digits));
   return {
     current: v.current == null ? null : fmt(v.current, 1),
     target: fmt(g.targetValue, 2),
     start: v.start == null ? null : fmt(v.start, 1),
-    unit: u,
+    unit,
   };
 }

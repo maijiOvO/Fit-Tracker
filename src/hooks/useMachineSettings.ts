@@ -14,6 +14,7 @@ import { keyedPatch } from '../../services/appPrefs';
 import type { Exercise, SetLog, SubSetLog } from '../../types';
 import { gymMachineKey, gymSwitchableKind, useLoadInfoOf } from './useLoadKind';
 import { oneSideKey, reRoundPending, snapUntouched, tareIn, useLoadRounder, withInc, withKind, withOneSide, withTare, type ExRounder } from './useLoadRounder';
+import { cardSetsUnit } from '../utils/plates';
 import { ALT_RIG, DEF_RIG, addonKey, cablePickKey, defaultProfile, distinctRigs, dropTwins, gymSpecOf, newRigId, rigInUnit, rigKind, rigListKey, rigPickOf, rigsOf, rigsPatch, sameSpec, type IncSpec, type Rig } from '../utils/loadable';
 import type { PlateUnit } from '../utils/plates';
 import { haptic, H } from '../utils/haptics';
@@ -57,11 +58,11 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
   const pick = incKey ? rigPickOf(appPrefs.gymRigPick, incKey, cableKey, !!appPrefs.gymOverrides[incKey]) : { id: '', own: false };
   const rigs = rigKey && incKey ? rigsOf(appPrefs.gymRigs, gym, loadInfo, pick.id) : [];
   /**
-   * 馆档案里这类器材的一档（列表第一格「默认」）；没设过档案＝按顶栏显示单位的常见档位，和取整器同一个口径。
-   * 不用 rounder.display：选了一台 lb 的之后那是这台的单位（cardUnitOf），默认那格会跟着变
+   * 馆档案里这类器材的一档（列表第一格「默认」）；没设过档案＝按这张卡组上记的单位给常见档位，和取整器同一个口径。
+   * 不用 rounder.unit：选了一台 lb 的之后那是这台的单位（cardUnitOf），默认那格会跟着变
    */
   const gymSpec = rigKey && rounder && rigKind(loadKind)
-    ? gymSpecOf((gym && appPrefs.gyms[gym]) || defaultProfile(unit), loadKind, loadInfo.stack)
+    ? gymSpecOf((gym && appPrefs.gyms[gym]) || defaultProfile(cardSetsUnit(exercise.sets, unit === 'lbs' ? 'lbs' : 'kg')), loadKind, loadInfo.stack)
     : null;
   const picked = pick.id ? rigs.find(r => r.id === pick.id) : undefined;
   const legacy = rigKey && incKey && !picked ? appPrefs.gymOverrides[incKey] : undefined;
@@ -192,7 +193,7 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
     if (next === null) delete gymOverrides[signedKey];
     else gymOverrides[signedKey] = { v: next, u: rounder.unit };
     changeAppPrefs({ gymOverrides });
-    onSets(reRoundPending(exercise.sets, exercise, next === null ? rounderFor(exercise, gym, undefined, undefined, { gymOverrides }) : withInc(rounder, next), null));
+    onSets(reRoundPending(exercise.sets, exercise, next === null ? rounderFor(exercise, gym, undefined, { gymOverrides }) : withInc(rounder, next), null));
   };
   /**
    * 换这一台的片子单位（同一个馆里可以一台 lb、一台 kg）：换算口径见 rigInUnit。

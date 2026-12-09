@@ -29,7 +29,7 @@ import type { PlateUnit } from '../utils/plates';
 
 export function useGymSwitch() {
   const { workouts } = useWorkoutContext();
-  const { unit, changeUnit, appPrefs } = useUserSettingsContext();
+  const { unit, changeUnit } = useUserSettingsContext();
   const { resolveName, variantIdOf, getActiveMetrics, signedLoadOf } = useExercisePrefs();
   const rounderFor = useLoadRounder();
   const gymScoped = useGymScopedPR();
@@ -38,13 +38,12 @@ export function useGymSwitch() {
     (
       w: WorkoutSession,
       gym: string | undefined,
-      u: PlateUnit,
       gyms?: Record<string, GymProfile>,
       repick = false,
     ): WorkoutSession => ({
       ...w,
       exercises: (w.exercises ?? []).map((e, i) => {
-        const r = rounderFor(e, gym, u, gyms);
+        const r = rounderFor(e, gym, gyms);
         if (repick && isPristineDraftCard(e.sets)) {
           // 本馆优先只给器械类（审查 A11）；别的器材不按馆重挑，最近一次就是最近一次。补录的场只找那天之前的
           const hit = gymScoped(e)
@@ -82,29 +81,20 @@ export function useGymSwitch() {
   );
 
   /**
-   * 手动换馆：设过档案的馆把单位切到它的片子单位；再按新馆的片子 / 档位把没做完的组重新取整。
+   * 手动换馆：按新馆的片子 / 档位把没做完的组重新取整。顶栏单位不动——它只管读，卡按馆写（useLoadRounder.cardUnitOf）。
    * gyms：刚存的档案（编辑完今天这个馆时传，context 还没刷新）。
    */
   const switchGym = useCallback(
-    (
-      w: WorkoutSession,
-      gym: string | undefined,
-      gyms?: Record<string, GymProfile>,
-      opts: { keepUnit?: boolean } = {},
-    ): WorkoutSession => {
-      const prof = gym ? (gyms ?? appPrefs.gyms)[gym] : undefined;
-      const cur: PlateUnit = unit === 'lbs' ? 'lbs' : 'kg';
-      const u: PlateUnit = opts.keepUnit ? cur : prof?.plateUnit ?? cur;
+    (w: WorkoutSession, gym: string | undefined, gyms?: Record<string, GymProfile>): WorkoutSession => {
       // 点了已经选着的馆（又没改档案）：什么都不动，免得误触把手打的数重新取整
-      if (!gyms && gym === w.gym && u === cur) return w;
-      if (u !== cur) changeUnit(u);
+      if (!gyms && gym === w.gym) return w;
       const next = { ...w };
       if (gym) next.gym = gym;
       else delete next.gym;
       // 换了馆才重新挑底稿来源；只是改了今天这个馆的档案（同一个馆）就只重新取整
-      return reRound(next, gym, u, gyms, gym !== w.gym);
+      return reRound(next, gym, gyms, gym !== w.gym);
     },
-    [appPrefs.gyms, changeUnit, reRound, unit],
+    [reRound],
   );
 
   return { switchUnit, switchGym };

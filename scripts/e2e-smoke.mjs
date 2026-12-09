@@ -1496,7 +1496,8 @@ const SEEDED = {
     await page.locator('[data-testid="gym-profile-save"]').click();
     await page.locator('[data-testid="gym-review-confirm"]').click();
     await form.waitFor({ state: 'detached', timeout: 3_000 });
-    if ((await unitNow()) !== 'kg') throw new Error(`kg-plate gym should switch the unit to kg, got ${await unitNow()}`);
+    // 规则 8：顶栏单位只管读，换到公斤片的馆不切它
+    if ((await unitNow()) !== 'lbs') throw new Error(`picking a kg-plate gym must not switch the top-bar unit, got ${await unitNow()}`);
     if ((await readLs('fitlog_app_prefs'))?.gyms?.[gymName]?.plateUnit !== 'kg') throw new Error('profile not stored in appPrefs.gyms');
 
     await addExercise('杠铃平板卧推');
@@ -1514,6 +1515,9 @@ const SEEDED = {
     await page.keyboard.type('60');
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
+    // 顶栏切到 kg 再改馆的片子：下面验卡按馆写 lb、顶栏仍是 kg
+    await page.locator('[data-testid="unit-toggle"]').click();
+    if ((await unitNow()) !== 'kg') throw new Error('could not switch the top bar to kg');
     // 2026-11-23 用户定：改值只改这一组，下面的组不被带着变
     const w1 = await weights();
     if (w1[0] !== 60 || w1.slice(1).some((w, i) => w !== w0[i + 1])) throw new Error(`typing 60 should change only that set, got ${JSON.stringify(w1)} from ${JSON.stringify(w0)}`);
@@ -1550,9 +1554,9 @@ const SEEDED = {
     if (savedGym?.fixedBar?.u !== 'lbs' || savedGym?.dumbbell?.u !== 'lbs') throw new Error(`units after review: ${JSON.stringify(savedGym)}`);
     await form.waitFor({ state: 'detached', timeout: 3_000 });
     const onLbGrid = v => v >= 45 && Math.abs((v - 45) / 5 - Math.round((v - 45) / 5)) < 1e-6;
-    await until(async () => (await unitNow()) === 'lbs' && (await weights()).slice(1).every(onLbGrid), 'the unit switch + re-round after saving lb plates').catch(() => {});
+    await until(async () => (await weights()).slice(1).every(onLbGrid), 'the re-round after saving lb plates').catch(() => {});
     const w2 = await weights();
-    if ((await unitNow()) !== 'lbs') throw new Error(`saving today's gym with lb plates should switch to lbs, got ${await unitNow()}`);
+    if ((await unitNow()) !== 'kg') throw new Error(`saving today's gym with lb plates must leave the top bar on kg, got ${await unitNow()}`);
     if (w2[0] !== 132.28 || !w2.slice(1).every(onLbGrid)) throw new Error(`typed set stays 132.28 lb, untouched drafts re-round onto lb plates, got ${JSON.stringify(w2)}`);
     await dismissToasts();
     await backAndDiscard(page);

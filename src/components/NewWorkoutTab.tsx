@@ -57,7 +57,7 @@ import {
 } from '../utils/workbench';
 import { appPrefsNow } from '../../services/appPrefs';
 import { usesSignedLoad } from '../utils/load';
-import { useLoadRounder } from '../hooks/useLoadRounder';
+import { useCardUnit, useLoadRounder } from '../hooks/useLoadRounder';
 import { haptic, H } from '../utils/haptics';
 import { ExercisePickerSheet, type NewExercisePreset } from './ExercisePickerSheet';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
@@ -215,6 +215,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     [pickerOpen, templates, appPrefs.altCombos, resolveName, liftKey, variantIdOf],
   );
   const rounderFor = useLoadRounder();
+  const cardUnit = useCardUnit();
   const flashTimerRef = useRef<number | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -397,11 +398,10 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
 
   /**
    * 「杠铃片」：这一下落到指针上面的组，记下当时挂的是哪种片 —— 这个馆的片子单位（审查 A8：原来记显示单位，
-   * 显示 lb 的 kg 馆会被记成磅片）。纯数字的动作没有片子：已经记过的照留，没记过的按显示单位。
+   * 顶栏 lb 的 kg 馆会被记成磅片）。纯数字的动作没有片子：已经记过的照留，没记过的按这张卡的单位。
    * 之后切单位，做完的组不动，行下标「做完时挂的是磅片」靠它；下一次抄底稿时「上次 x」的单位也靠它。
    */
   const stampDoneUnit = (prev: typeof exs, next: typeof exs) => {
-    const shown: SetLog['plateUnit'] = unit === 'lbs' ? 'lbs' : 'kg';
     const was = new Map<string, boolean>();
     for (const e of prev) for (const st of e.sets) was.set(`${e.id}|${st.id}`, !!st.ghost);
     return next.map(e => {
@@ -410,7 +410,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
       const sets = e.sets.map(st => {
         if (st.ghost || !was.get(`${e.id}|${st.id}`) || !(Number(st.weight) > 0 || st.subSets?.length)) return st;
         changed = true;
-        const u = gu ?? st.plateUnit ?? shown;
+        const u = gu ?? st.plateUnit ?? cardUnit(e, currentWorkout.gym);
         return { ...st, plateUnit: u, ...(st.subSets?.length ? { subSets: st.subSets.map(sub => ({ ...sub, plateUnit: gu ?? sub.plateUnit ?? u })) } : {}) };
       });
       return changed ? { ...e, sets } : e;
@@ -458,7 +458,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
               // 片子单位按这个馆的片子（这一组还没做，挂的就是今天的片）
               const { subSets } = lastSet;
               const base = copyValues(lastSet, getActiveMetrics(e.name));
-              const pu: SetLog['plateUnit'] = rounderFor(e, w.gym)?.unit ?? (unit === 'lbs' ? 'lbs' : 'kg');
+              const pu: SetLog['plateUnit'] = cardUnit(e, w.gym);
               return {
                 ...base,
                 id: newId,
@@ -1209,7 +1209,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
             setNo={stripRow.ex.sets.indexOf(stripRow.set) + 1}
             name={resolveName(stripRow.ex.name)}
             activeMetrics={getActiveMetrics(stripRow.ex.name)}
-            unit={unit}
+            unit={cardUnit(stripRow.ex, currentWorkout.gym)}
             lang={lang}
             signed={isSigned(stripRow.ex)}
             rounder={rounderFor(stripRow.ex, currentWorkout.gym)}

@@ -6,7 +6,6 @@ import { FITLOG_SOLO_USER_ID } from '../../../services/fitlogSolo';
 import { KG_TO_LBS } from '../../constants';
 import { useGoalsContext, useUserSettingsContext } from '../../contexts';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
-import { useLiftUnit } from '../../hooks/useLiftUnit';
 import { useLibraryLift } from '../../hooks/useLibraryLift';
 import {
   autoGoalTitle,
@@ -73,7 +72,6 @@ export function GoalFormModal({
   const { saveGoal, deleteGoal } = useGoalsContext();
   const { unit, measurements, weightEntries } = useUserSettingsContext();
   const { canonicalLiftId, getActiveMetrics } = useExercisePrefs();
-  const liftUnit = useLiftUnit();
   const libraryLiftOf = useLibraryLift();
   const autoNames = { weight: String(translations.goalWeight[lang]), frequency: String(translations.goalAutoFrequency[lang]) };
   const [draft, setDraft] = useState(() => draftOf(goal, autoNames.weight));
@@ -96,10 +94,9 @@ export function GoalFormModal({
   /** 带号的动作比重量：辅助是负的、0 是自重 */
   const signedWeight = bound.signed && draft.type === 'strength' && metric === 'weight';
   const load = isLoad(draft);
-  const shownUnit = view ? liftUnit(view) : unit;
-  const f = load && shownUnit === 'lbs' ? KG_TO_LBS : 1;
+  const f = load && unit === 'lbs' ? KG_TO_LBS : 1;
   const unitLabel = load
-    ? shownUnit
+    ? unit
     : draft.type === 'strength'
       ? translations.goalUnitReps[lang]
       : draft.type === 'frequency'
@@ -121,7 +118,7 @@ export function GoalFormModal({
   };
   const commitTarget = (n: number | null) => {
     const prev = goal ? Math.abs(goal.targetValue) : undefined;
-    setDraft({ ...draft, target: n == null ? null : load ? sign * targetFromShown(n, shownUnit, prev) : n });
+    setDraft({ ...draft, target: n == null ? null : load ? sign * targetFromShown(n, unit, prev) : n });
   };
   const save = async () => {
     if (state.current !== 'idle' || !canSaveGoal(draft, signedWeight)) return;
@@ -272,7 +269,7 @@ export function GoalFormModal({
         {current != null && (
           <p className="font-mono text-label text-tertiary tabular-nums" data-testid="goal-now">
             {/* 带号的动作 0 写成「自重」，后面不跟单位 */}
-            {translations.goalNow[lang]} {signedWeight ? formatLoad(current, shownUnit, true, isCn) : trimNum(current * f)} {signedWeight && current === 0 ? '' : unitLabel}
+            {translations.goalNow[lang]} {signedWeight ? formatLoad(current, unit, true, isCn) : trimNum(current * f)} {signedWeight && current === 0 ? '' : unitLabel}
           </p>
         )}
         {goal && (

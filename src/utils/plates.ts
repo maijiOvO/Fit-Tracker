@@ -152,6 +152,16 @@ export function plateUnitOf(set: { weight?: number; plateUnit?: PlateUnit } | un
   return fallback;
 }
 
+/**
+ * 没标馆的卡按什么单位写：第一组有重量的挂的片 → 底稿参考记的单位 → 顶栏（空卡）。
+ * 计划编辑页、清掉馆的训练靠它，135 lb 不会因为顶栏是 kg 就写成 61.23。
+ */
+export function cardSetsUnit(sets: readonly { weight?: number; plateUnit?: PlateUnit; prefillRef?: { unit: PlateUnit } }[], fallback: PlateUnit): PlateUnit {
+  const loaded = sets.find(s => Number(s.weight) > 0);
+  if (loaded) return plateUnitOf(loaded, fallback);
+  return sets.find(s => s.prefillRef)?.prefillRef?.unit ?? fallback;
+}
+
 /* ── 配片 ─────────────────────────────────────────────────────── */
 
 export interface Loadout {

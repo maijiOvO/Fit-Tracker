@@ -822,7 +822,7 @@ export function useWorkoutMutations({
       // 「杠铃片」：底稿按今天的馆和单位就近取整，记下上一次的原值当参考（递减档一起）
       // 带上来源那场的馆：同馆同片的原样抄（useLoadRounder.keepOf）
       const draftEx = { id: '', name, category, sets: rawGhosts, instanceConfig, ...(vid ? { variantId: vid } : {}), ...(last?.workout.gym ? { prefillGym: last.workout.gym } : {}) } as Exercise;
-      const ghostSets = rawGhosts ? roundPrefill(rawGhosts, draftEx, rounderFor(draftEx, gym, undefined, gyms), gym) : null;
+      const ghostSets = rawGhosts ? roundPrefill(rawGhosts, draftEx, rounderFor(draftEx, gym, gyms), gym) : null;
       return {
         id: `exercise_${stamp}`,
         name,
@@ -913,7 +913,7 @@ export function useWorkoutMutations({
               ...(ex.warm ? { warm: true } : {}),
             };
           })
-          .map(e => ({ ...e, sets: roundPrefill(e.sets, e as Exercise, rounderFor(e as Exercise, targetGym, undefined, gyms), targetGym) }))
+          .map(e => ({ ...e, sets: roundPrefill(e.sets, e as Exercise, rounderFor(e as Exercise, targetGym, gyms), targetGym) }))
           // 来源里只剩底稿的动作（未收尾的草稿）没有可抄的事实，整个动作丢掉
           .filter(ex => ex.sets.length > 0));
         return {
@@ -1023,14 +1023,14 @@ export function useWorkoutMutations({
         if (pe.sets?.length) {
           const blank = buildExercise(src.name, category, null, now, def?.exerciseConfig, variant, g, gyms);
           const card = { ...blank, ...(pe.instanceConfig ? { instanceConfig: pe.instanceConfig } : {}) };
-          return { ex: { ...card, id: `${card.id}_${i}`, ...meta, sets: planCardSets(pe.sets, card, round ? rounderFor(card, g, undefined, gyms) : null, g, metrics) }, group: pick.group };
+          return { ex: { ...card, id: `${card.id}_${i}`, ...meta, sets: planCardSets(pe.sets, card, round ? rounderFor(card, g, gyms) : null, g, metrics) }, group: pick.group };
         }
         // 计划里同一项目（名字 + 做法）排了几行：第 k 行抄上一场第 k 张同项目卡（sourceCards）；只有一行就抄那场合起来的全部组。
         // 不对应的话，没写组数的两行会各铺出全部组
         const slot = planSlot(plan, i, resolveName, (_, j) => picks[j].variantId);
         const last = src.last ? { ...src.last, exs: sourceCards(src.last, slot.index, slot.count) } : null;
         const ex = buildExercise(src.name, category, last, now, def?.exerciseConfig, variant, g, gyms);
-        const r = rounderFor(ex, g, undefined, gyms);
+        const r = rounderFor(ex, g, gyms);
         // 目标重量也按这个馆就近取整；记一份 plan 参考（标「计划 x」，切单位从它重算，不会越换越漂）
         const planWeight = (kg: number): Partial<SetLog> =>
           r

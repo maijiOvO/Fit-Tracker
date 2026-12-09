@@ -391,7 +391,7 @@ const AppWithAuthShell: React.FC = () => {
           // 复制为今天 / 从计划开始会把工作台上正在练的那场换下来：先替它收尾，别留一场没人管的未结束训练（上架审查 C02）
           await workoutCtx.settleWorkbench();
           const base = make(gym, gyms);
-          // 按这个馆的片子切单位（设过档案的馆）；底稿已经按这个馆铺好了，同一个馆不会重挑
+          // 记上这个馆（空白开练的 make 不带馆）；底稿已经按这个馆铺好的，同一个馆不会重挑
           const w = gym && switchGymRef.current ? switchGymRef.current(base, gym, gyms) : base;
           workoutCtx.replaceWorkbench(w);
           setEditingWorkoutId(null);
@@ -1535,8 +1535,7 @@ const AppWithAuthShell: React.FC = () => {
             gymStart(gym);
             return;
           }
-          // 编辑旧训练时只改那场的馆，不切全局单位（改历史标签不该把各设备的显示单位都翻掉）
-          setCurrentWorkout(switchGym(currentWorkout, gym, undefined, { keepUnit: !!editingWorkoutId }));
+          setCurrentWorkout(switchGym(currentWorkout, gym));
           // 落盘读的是 ref（渲染时才更新）：等这次改动渲染完再写
           window.setTimeout(() => workoutCtx.persistCurrentWorkout(), 0);
         }}
@@ -1554,7 +1553,7 @@ const AppWithAuthShell: React.FC = () => {
           const exs = currentWorkout.exercises ?? [];
           if (currentWorkout.gym === name || exs.some(e => e.prefillGym === name)) {
             const w = { ...currentWorkout, exercises: exs.map(e => (e.prefillGym === name ? { ...e, prefillGym: into } : e)) };
-            setCurrentWorkout(currentWorkout.gym === name ? switchGym(w, into, undefined, { keepUnit: !!editingWorkoutId }) : w);
+            setCurrentWorkout(currentWorkout.gym === name ? switchGym(w, into) : w);
             window.setTimeout(() => workoutCtx.persistCurrentWorkout(), 0);
           }
         }}
@@ -1597,7 +1596,7 @@ const AppWithAuthShell: React.FC = () => {
             const base = renamedFrom && currentWorkout.gym === renamedFrom ? { ...currentWorkout, gym: name } : currentWorkout;
             setCurrentWorkout(switchGym(
               renamedFrom ? { ...base, exercises: (base.exercises ?? []).map(e => (e.prefillGym === renamedFrom ? { ...e, prefillGym: name } : e)) } : base,
-              name, gyms, { keepUnit: !!editingWorkoutId },
+              name, gyms,
             ));
             window.setTimeout(() => workoutCtx.persistCurrentWorkout(), 0);
           }
