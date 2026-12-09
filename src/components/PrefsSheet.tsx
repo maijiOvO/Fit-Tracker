@@ -28,6 +28,7 @@ import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { recordedNames } from '../utils/metricDefaults';
 import { readRollback, type RollbackInfo } from '../../services/fitlogBackup';
+import type { SaveHow } from '../../services/fitlogSaveFile';
 import { localYmd } from '../utils/dateUtils';
 import type { SyncStatus } from '../hooks/useFitlogSync';
 import { isRemoteConfigured } from '../../services/fitlogRemote';
@@ -53,7 +54,7 @@ interface PrefsSheetProps {
   lastSyncedAt: number | null;
   /** 没配远端 / 正在同步时为 undefined */
   onSync?: () => void;
-  onExportData: () => void;
+  onExportData: (how: SaveHow) => void;
   onImportData: () => void;
   onOpenLibrary: () => void;
   /** 切语言走 App 的 handleToggleLanguage：它顺手把选中的纪录项目换成另一语言的名字 */

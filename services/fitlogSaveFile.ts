@@ -12,8 +12,15 @@
  * 用户在分享面板里选「保存到文件」/ 网盘 / 聊天工具，文件是真的落到了他选的地方。
  * 写进 Cache 目录是刻意的 —— 不需要任何存储权限（单机发行版连 INTERNET 都没有，
  * 不应该为了导出去要读写外部存储的权限），分享出去之后系统自己会清。
+ *
+ * 第二个出口 saveTextFileAs（「保存到手机」）：安卓走系统保存界面（FitlogFolder.saveDocument，ACTION_CREATE_DOCUMENT），
+ * 用户自己选位置、改文件名；原生写完核对大小才报 saved。浏览器里没有这个界面，照常下载。
  */
 import { Capacitor } from '@capacitor/core';
+import { FolderError, folderSupported, saveDocument } from './fitlogFolder';
+
+/** 导出的两个出口：分享面板（交给别的应用） / 系统保存界面（自己选位置，仅安卓） */
+export type SaveHow = 'share' | 'save';
 
 /**
  * 文件交到哪一步了 —— 调用方按它出提示（flash.ts 的 saveOutcomeText），不能一律报成功。
@@ -21,6 +28,7 @@ import { Capacitor } from '@capacitor/core';
  */
 export type SaveOutcome =
   | { kind: 'downloaded' }              // 浏览器触发了下载
+  | { kind: 'saved' }                   // 原生：系统保存界面存好了（原生侧写完核对过大小）
   | { kind: 'handed' }                  // 原生：分享面板报了接收的应用（activityType 是它的包名）
   // 原生：分享 resolve 了但没报是哪个应用。OEM 面板可能不发 EXTRA_CHOSEN_COMPONENT（真交出去了也是空串），
   // 分享面板被系统收掉、锁屏回来关掉也是这样 —— 只能说「没能确认」，不能说成功也不能说取消
@@ -69,3 +77,18 @@ export async function saveTextFile(
     throw error;
   }
 }
+
+/** 「保存到手机」：安卓走系统保存界面选位置；浏览器没有这个界面，照常下载。用户关掉保存界面算 cancelled，别的失败往外抛 */
+export async function saveTextFileAs(filename: string, text: string, mimeType = 'application/json'): Promise<SaveOutcome> {
+  if (!folderSupported()) return saveTextFile(filename, text, mimeType);
+  try {
+    await saveDocument(filename, text, mimeType);
+    return { kind: 'saved' };
+  } catch (e) {
+    if (e instanceof FolderError && e.code === 'cancelled') return { kind: 'cancelled' };
+    throw e;
+  }
+}
+
+export const saveBy = (how: SaveHow, filename: string, text: string, mimeType?: string): Promise<SaveOutcome> =>
+  (how === 'save' ? saveTextFileAs : saveTextFile)(filename, text, mimeType);

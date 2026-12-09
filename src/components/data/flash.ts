@@ -22,6 +22,7 @@ const BACKUP_ERROR_TEXT: Record<BackupErrorCode, [cn: string, en: string]> = {
   'read-failed': ['读取失败', 'Read failed'],
   'delete-failed': ['删除文件失败', "Couldn't delete a file"],
   'bad-args': ['内部参数出错', 'Internal error (bad arguments)'],
+  cancelled: ['已取消', 'Cancelled'],
   unsupported: ['这台设备不支持备份文件夹', 'Backup folder is not supported here'],
   unknown: ['出了没预料到的错误', 'Something unexpected went wrong'],
   'verify-failed': ['备份校验失败，这份备份不可用', 'Backup failed verification and cannot be used'],
@@ -40,6 +41,7 @@ export const needsRepick = (code: BackupErrorCode): boolean => code === 'no-acce
  * 原生分享最多只能说「已交给」：那个应用存没存下来不知道（docs/release-signing.md「已知的产品缺口」）
  */
 const SAVE_OUTCOME: Record<Exclude<SaveOutcome['kind'], 'downloaded'>, { cn: string; en: string; variant: 'success' | 'info' }> = {
+  saved: { cn: '已保存', en: 'Saved', variant: 'success' },
   handed: { cn: '已交给所选应用', en: 'Handed to the app you picked', variant: 'success' },
   unconfirmed: { cn: '没能确认文件已交出', en: "Couldn't confirm the file was handed over", variant: 'info' },
   cancelled: { cn: '已取消', en: 'Cancelled', variant: 'info' },

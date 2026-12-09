@@ -11,23 +11,23 @@ import { translations } from '../../translations';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { backupFileName, buildBackupFile } from '../../services/fitlogBackup';
-import { saveTextFile } from '../../services/fitlogSaveFile';
+import { saveBy, type SaveHow } from '../../services/fitlogSaveFile';
 import { saveOutcomeText } from '../components/data/flash';
 
 export type ExportStatus = 'idle' | 'syncing' | 'error';
 
 export function useExportData(
   setSyncStatus: (status: ExportStatus) => void,
-): () => Promise<void> {
+): (how: SaveHow) => Promise<void> {
   const settingsCtx = useUserSettingsContext();
   const { toast } = useUiOverlay();
 
-  return useCallback(async () => {
+  return useCallback(async (how: SaveHow) => {
     const lang = settingsCtx.lang;
     try {
       setSyncStatus('syncing');
       const file = await buildBackupFile();
-      const outcome = await saveTextFile(backupFileName(), JSON.stringify(file));
+      const outcome = await saveBy(how, backupFileName(), JSON.stringify(file));
       setSyncStatus('idle');
       // 只有真的交出去了才报成功：取消分享、没报接收应用都不是「导出成功」，
       // 一律报成功就是又造一个假信号 —— 这条路正是这么坏过一次的

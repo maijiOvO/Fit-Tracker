@@ -85,7 +85,7 @@ async function bundle(env, file, plugins = [stubs], entry = null) {
       "export { writeTombstones, readTombstones } from './services/fitlogTombstones.ts';",
       "export { defaultProfile } from './src/utils/loadable.ts';",
       "export { readText as folderReadText, writeText as folderWriteText, routeRestoredPick } from './services/fitlogFolder.ts';",
-      "export { saveTextFile } from './services/fitlogSaveFile.ts';",
+      "export { saveTextFile, saveTextFileAs } from './services/fitlogSaveFile.ts';",
       "export { pickFile } from './services/fitlogPickFile.ts';",
       "export { backupErrorText, needsRepick } from './src/components/data/flash.ts';",
       "export { migrateLocalData, migrateRecordsToSoloUserId } from './services/fitlogRemote.ts';",
@@ -540,6 +540,28 @@ await t('分享结果分四种：报了接收应用 → handed；空串 → unco
   } finally {
     delete globalThis.__native;
     delete globalThis.__share;
+  }
+});
+
+// 防 B55：「保存到手机」用户关掉保存界面却报「已保存」（又一个假成功），或写失败被当成取消吞掉
+await t('选位置保存：存好 → saved 且内容原样落下；关掉保存界面 → cancelled、什么都没落；写失败 → 往外抛', async () => {
+  const saved = () => JSON.parse(localStorage.getItem('fitlog_mock_saved') || '{}');
+  localStorage.removeItem('fitlog_mock_saved');
+  const wasOn = localStorage.getItem('fitlog_mock_folder');
+  localStorage.setItem('fitlog_mock_folder', '1');
+  try {
+    assert.equal((await D.saveTextFileAs('b.json', '{"a":1}')).kind, 'saved');
+    assert.deepEqual(saved(), { 'b.json': '{"a":1}' });
+    fault('cancel');
+    assert.equal((await D.saveTextFileAs('c.json', '{}')).kind, 'cancelled');
+    assert.deepEqual(Object.keys(saved()), ['b.json'], '取消不落文件');
+    fault('deny');
+    await assert.rejects(D.saveTextFileAs('d.json', '{}'));
+    assert.deepEqual(Object.keys(saved()), ['b.json']);
+  } finally {
+    fault(null);
+    localStorage.removeItem('fitlog_mock_saved');
+    if (wasOn === null) localStorage.removeItem('fitlog_mock_folder');
   }
 });
 

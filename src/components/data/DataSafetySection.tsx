@@ -13,6 +13,7 @@ import { Language } from '../../../types';
 import { translations } from '../../../translations';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { displayPath } from '../../../services/fitlogFolder';
+import type { SaveHow } from '../../../services/fitlogSaveFile';
 import {
   openDataFlow,
   useBackupNow,
@@ -206,14 +207,16 @@ export const BackupPage: React.FC = () => {
 };
 
 /** 二级页：导出 */
-export const ExportPage: React.FC<{ onExportJson: () => void; busy: boolean }> = ({ onExportJson, busy }) => {
+export const ExportPage: React.FC<{ onExportJson: (how: SaveHow) => void; busy: boolean }> = ({ onExportJson, busy }) => {
   const { t } = useT();
   const { supported, folder } = useBackupState();
   const { exportCsv, busy: csvBusy } = useExportCsv();
   return (
     <Group>
-      <Go name={t('完整备份（JSON）', 'Full backup (JSON)')} onClick={onExportJson} disabled={busy} testId="export-json" />
+      <Go name={t('完整备份（JSON）', 'Full backup (JSON)')} sub={supported ? t('分享给别的应用', 'Share to another app') : undefined} onClick={() => onExportJson('share')} disabled={busy} testId="export-json" />
+      {supported && <Go name={t('完整备份保存到手机', 'Save full backup to this phone')} sub={t('自己选位置', 'Choose where')} onClick={() => onExportJson('save')} disabled={busy} testId="export-json-save" />}
       <Go name={t('分享 CSV', 'Share CSV')} sub={t('只含训练记录', 'Workouts only')} onClick={() => void exportCsv('share')} disabled={csvBusy} testId="export-csv" />
+      {supported && <Go name={t('CSV 保存到手机', 'Save CSV to this phone')} sub={t('自己选位置，只含训练记录', 'Choose where · workouts only')} onClick={() => void exportCsv('save')} disabled={csvBusy} testId="export-csv-save" />}
       {supported && folder && (
         <Go name={t('CSV 存到备份文件夹', 'Save CSV to backup folder')} sub={t('只含训练记录', 'Workouts only')} onClick={() => void exportCsv('folder')} disabled={csvBusy} testId="export-csv-folder" />
       )}

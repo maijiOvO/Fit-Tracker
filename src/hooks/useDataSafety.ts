@@ -24,7 +24,7 @@ import {
 } from '../../services/fitlogAutoBackup';
 import { FolderError, folderSupported, pickFolder, readText, writeText, type FolderRef } from '../../services/fitlogFolder';
 import { buildWorkoutsCsv, csvFileName } from '../../services/fitlogCsvExport';
-import { saveTextFile } from '../../services/fitlogSaveFile';
+import { saveBy, type SaveHow } from '../../services/fitlogSaveFile';
 import { backupErrorText, saveOutcomeText } from '../components/data/flash';
 import { plural } from '../utils/format';
 import { metricLabel } from '../utils/liftDisplay';
@@ -134,11 +134,11 @@ export function useBackupNow(): () => Promise<void> {
 }
 
 /**
- * 导出 CSV。target = 'share' 走系统分享面板；'folder' 写进备份文件夹并读回核对。
+ * 导出 CSV。target = 'share' 走系统分享面板；'save' 走系统保存界面（自己选位置）；'folder' 写进备份文件夹并读回核对。
  * 文件夹那条读回核对过才报成功；分享那条按 saveOutcomeText 只报到「已交给所选应用」，没报接收应用的说「没能确认」。
  * busy：导出进行中（两条出口共用），导出页那两行据此变灰，连点第二下不会再进来。
  */
-export function useExportCsv(): { exportCsv: (target: 'share' | 'folder') => Promise<void>; busy: boolean } {
+export function useExportCsv(): { exportCsv: (target: SaveHow | 'folder') => Promise<void>; busy: boolean } {
   const { lang, unit } = useUserSettingsContext();
   const { toast } = useUiOverlay();
   const { workouts } = useWorkoutContext();
@@ -147,7 +147,7 @@ export function useExportCsv(): { exportCsv: (target: 'share' | 'folder') => Pro
   const [busy, setBusy] = useState(false);
 
   const exportCsv = useCallback(
-    async (target: 'share' | 'folder') => {
+    async (target: SaveHow | 'folder') => {
       const done = workouts.filter(w => (w.exercises ?? []).length);
       if (!done.length) {
         toast(isCn ? '没有可导出的训练' : 'No workouts to export', 'info');
@@ -197,7 +197,7 @@ export function useExportCsv(): { exportCsv: (target: 'share' | 'folder') => Pro
           toast(`${ok} → ${w.name ?? name}`, 'success');
           return;
         }
-        const { message, variant } = saveOutcomeText((await saveTextFile(name, text, 'text/csv')).kind, isCn, ok);
+        const { message, variant } = saveOutcomeText((await saveBy(target, name, text, 'text/csv')).kind, isCn, ok);
         toast(message, variant);
       } catch (e) {
         console.error('CSV export failed:', e);

@@ -7,6 +7,7 @@ import {
 import { PrefsSheet } from './PrefsSheet';
 import { BackupGlance } from './data/DataSafetySection';
 import type { SyncStatus } from '../hooks/useFitlogSync';
+import type { SaveHow } from '../../services/fitlogSaveFile';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { Measurement, Language } from '../../types';
 import type { MetricGlance } from '../utils/measurementLog';
@@ -57,7 +58,7 @@ interface ProfileTabProps {
   /** 导出 / 导入在忙（自己的状态，不借同步的） */
   dataBusy?: boolean;
   onSync?: () => void;
-  onExportData: () => void;
+  onExportData: (how: SaveHow) => void;
   onImportData: () => void;
   /** 首选项「动作库与标签 ›」：打开只管动作库的弹层（整理态） */
   onOpenLibrary: () => void;

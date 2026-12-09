@@ -41,6 +41,8 @@ const FOLDER_ERROR_CODES = [
   'read-failed',
   'delete-failed',
   'bad-args',
+  /** 选位置保存时用户关掉了保存界面（不是错误） */
+  'cancelled',
   'unsupported',
   'unknown',
 ] as const;
@@ -62,6 +64,7 @@ interface FitlogFolderPlugin {
   writeText(o: { dirUri: string; name: string; text: string; mimeType?: string }): Promise<{ uri: string; name: string | null }>;
   readText(o: { uri: string }): Promise<{ text: string }>;
   delete(o: { uri: string }): Promise<{ ok: boolean }>;
+  saveDocument(o: { name: string; mimeType: string; cacheName: string }): Promise<{ name: string | null }>;
 }
 
 const Native = registerPlugin<FitlogFolderPlugin>('FitlogFolder');
@@ -72,6 +75,8 @@ const MOCK_FLAG = 'fitlog_mock_folder';
 const MOCK_FS = 'fitlog_mock_folder_fs';
 /** e2e 控制：'cancel' 取消选择 / 'corrupt-write' 写进去的内容和给的不一样（模拟读回不一致） / 'deny' 没权限 / 'missing' 目录没了（授权还在） */
 const MOCK_FAULT = 'fitlog_mock_folder_fault';
+/** 模拟「选位置保存」落下的文件：{ 文件名: 内容 }，只给 e2e 读；和备份文件夹分开放 */
+const MOCK_SAVED = 'fitlog_mock_saved';
 
 function mockOn(): boolean {
   try {
@@ -136,7 +141,18 @@ const Mock: FitlogFolderPlugin = {
     writeMock(fs);
     return { ok: true };
   },
+  async saveDocument({ name, cacheName }) {
+    if (fault() === 'cancel') throw new FolderError('cancelled', 'mock cancel');
+    if (fault() === 'deny') throw new FolderError('write-failed', 'mock write failed');
+    // mock 没有缓存目录：内容由 saveDocument 包装层先放在内存里（见 pendingMockText）
+    const saved = JSON.parse(localStorage.getItem(MOCK_SAVED) || '{}');
+    saved[name] = pendingMockText.get(cacheName) ?? '';
+    pendingMockText.delete(cacheName);
+    localStorage.setItem(MOCK_SAVED, JSON.stringify(saved));
+    return { name };
+  },
 };
+const pendingMockText = new Map<string, string>();
 
 // ============ 对外 ============
 
@@ -218,6 +234,21 @@ export const writeText = (f: FolderRef, name: string, text: string, mimeType = '
 export const readText = (uri: string) => wrap(async () => (await impl().readText({ uri })).text.replace(/^﻿/, ''));
 
 export const deleteFile = (uri: string) => wrap(async () => (await impl().delete({ uri })).ok);
+
+/**
+ * 系统保存界面：用户自己选位置、改文件名，文件存过去（不申请存储权限）。返回实际文件名（可能为 null）。
+ * 用户关掉保存界面抛 FolderError('cancelled')。内容先写进缓存目录再交给原生，不放在调用参数里
+ * （保存界面开着时调用参数会跟着 Activity 状态存盘，大备份会超 Binder 上限）；原生侧用完删掉缓存文件。
+ */
+export async function saveDocument(name: string, text: string, mimeType: string): Promise<string | null> {
+  const cacheName = `fitlog-save-${Date.now()}.tmp`;
+  if (mockOn()) pendingMockText.set(cacheName, text);
+  else {
+    const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
+    await wrap(() => Filesystem.writeFile({ path: cacheName, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 }));
+  }
+  return (await wrap(() => impl().saveDocument({ name, mimeType, cacheName }))).name ?? name;
+}
 
 /** primary:Documents/fitlog → 「文档/fitlog」；SD 卡等其它卷标成「SD 卡/…」 */
 export function displayPath(f: FolderRef, isCn: boolean): string {
