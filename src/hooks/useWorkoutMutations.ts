@@ -11,7 +11,7 @@ import { dateFormat, localYmd } from '../utils/dateUtils';
 import { plural } from '../utils/format';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { db } from '../../services/db';
-import { writeAbsorbed } from '../../services/sessionWrite';
+import { removeSession, writeAbsorbed } from '../../services/sessionWrite';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { useScheduleContext } from '../contexts/ScheduleContext';
@@ -159,7 +159,6 @@ export interface UseWorkoutMutationsResult {
   /** 给计划训练保存后回写日程状态使用，由调用方在 useEffect 中触发 */
   activeScheduleIdRef: React.MutableRefObject<string | null>;
   /** 刚结束的那场按计划练的：哪条计划、哪场训练（App 的 effect 把计划标成完成后清掉） */
-  pendingScheduleCompletion: React.MutableRefObject<{ scheduleId: string; workoutId: string } | null>;
   /** 「继续这场」接回来的训练 id：删光动作时不整场删 */
   resumedWorkoutIdsRef: React.MutableRefObject<Set<string>>;
   /** 切换一张卡的练法（第 8 条）；undefined＝标准 */
@@ -230,31 +229,6 @@ export function useWorkoutMutations({
    * （App.tsx onDeleteExerciseFromSession）。resumeWorkout 会剥掉 finishedAt，数据上分不出来，只能记在这里。
    */
   const resumedWorkoutIdsRef = useRef<Set<string>>(new Set());
-  const pendingScheduleCompletion = useRef<{ scheduleId: string; workoutId: string } | null>(null);
-
-  /**
-   * 删掉的这场训练完成过计划：计划退回「计划中」（审查 A21：原来计划还标着完成、指着一场不存在的训练）。
-   * relinkTo：这场是并进了别的训练（并入上一场），计划改指那一场、照旧算完成。返回撤销用的还原。
-   */
-  const unlinkPlanOf = useCallback(
-    (workoutId: string, relinkTo?: string): (() => void) | null => {
-      const hits = scheduleCtx.schedules.filter(s => s.linkedWorkoutId === workoutId);
-      if (!hits.length) return null;
-      const stamp = new Date().toISOString();
-      for (const s of hits) {
-        void scheduleCtx.updateSchedule(
-          relinkTo
-            ? { ...s, linkedWorkoutId: relinkTo, updatedAt: stamp }
-            : { ...s, status: 'planned', linkedWorkoutId: undefined, updatedAt: stamp },
-        );
-      }
-      return () => {
-        const again = new Date().toISOString();
-        for (const s of hits) void scheduleCtx.updateSchedule({ ...s, updatedAt: again });
-      };
-    },
-    [scheduleCtx],
-  );
 
   /** rev：排计划时，草稿对的那一份（或当底的模板）进来时的内容版本（planBench.planRev）。跟着编辑态一起撤销 */
   type EditOriginal = { id: string; key: string; rev?: string };
@@ -463,15 +437,13 @@ export function useWorkoutMutations({
     setActiveTab('dashboard');
     if (!id) return;
     try {
-      await db.delete('workouts', id);
-      // 「继续这场」接回来的那场可能已挂在计划上（同 handleDeleteWorkout）；新开的场没挂，这里是空操作
-      unlinkPlanOf(id);
+      await removeSession(id);
       await refreshFromDb();
       scheduleDebouncedFitlogPush();
     } catch (err) {
       console.error('[useWorkoutMutations] 放弃训练失败:', err);
     }
-  }, [currentWorkout.id, refreshFromDb, setActiveTab, setCurrentWorkout, unlinkPlanOf, workoutCtx]);
+  }, [currentWorkout.id, refreshFromDb, setActiveTab, setCurrentWorkout, workoutCtx]);
 
   /** savePlan 定义在下面（要用 planCards），结束键这条路在它前面，经这个 ref 调 */
   const savePlanRef = useRef<(draftKey: string) => Promise<void>>(async () => {});
@@ -588,11 +560,7 @@ export function useWorkoutMutations({
         vsLast,
       });
 
-      // 回写要的是刚结束的这一场（plan-session-leaks-schedule-id：原来拿 workouts[0]，可能是别的场），
-      // 计划关联在这里就交出去：哪怕回写时计划已被删，也不会挂到下一场上
-      if (scheduleId) {
-        pendingScheduleCompletion.current = { scheduleId, workoutId: finalWorkout.id };
-      }
+      // 计划关联跟着这一场写完了，别挂到下一场上（plan-session-leaks-schedule-id）
       activeScheduleIdRef.current = null;
 
       setSaveStatus('saved');
@@ -723,13 +691,12 @@ export function useWorkoutMutations({
       if (!ok) return;
       try {
         await deleteWorkout(workoutId);
-        unlinkPlanOf(workoutId);
       } catch (err) {
         console.error('Delete workout failed:', err);
         toast(isCn ? '删除失败' : 'Delete failed', 'error');
       }
     },
-    [confirm, dayLabel, deleteWorkout, isCn, toast, unlinkPlanOf, workouts],
+    [confirm, dayLabel, deleteWorkout, isCn, toast, workouts],
   );
 
   /**
@@ -766,7 +733,6 @@ export function useWorkoutMutations({
         // 先写库再换工作台：换上之后的自动落盘写的也是合并后的样子
         await writeAbsorbed(plan.merged, workoutId);
         if (plan.live) workoutCtx.replaceWorkbench(plan.merged);
-        unlinkPlanOf(workoutId, plan.into.id);
         await refreshFromDb();
         scheduleDebouncedFitlogPush();
 
@@ -777,7 +743,7 @@ export function useWorkoutMutations({
         toast(isCn ? '并入失败' : 'Merge failed', 'error');
       }
     },
-    [confirm, dayLabel, isCn, refreshFromDb, toast, unlinkPlanOf, workoutCtx, workouts],
+    [confirm, dayLabel, isCn, refreshFromDb, toast, workoutCtx, workouts],
   );
 
   /**
@@ -1358,7 +1324,6 @@ export function useWorkoutMutations({
       if (live && absorbed) await writeAbsorbed(resumed, live.id);
       else await db.save('workouts', resumed);
       workoutCtx.replaceWorkbench(resumed);
-      if (live && absorbed) unlinkPlanOf(live.id, resumed.id);
       await refreshFromDb();
       setEditingWorkoutId(null);
       // 计划关联跟着一起回来，否则续练完这场就丢了 fromSchedule（被并那场的计划标记 absorbIntoResumed 已带过来）
@@ -1367,7 +1332,7 @@ export function useWorkoutMutations({
       scheduleDebouncedFitlogPush();
       if (absorbed) toast(isCn ? '进行中的训练已并进这场' : 'Merged the workout in progress into this one', 'info');
     },
-    [isCn, refreshFromDb, setActiveTab, toast, unlinkPlanOf, workoutCtx],
+    [isCn, refreshFromDb, setActiveTab, toast, workoutCtx],
   );
 
   /**
@@ -1726,7 +1691,6 @@ export function useWorkoutMutations({
     pendingScrollToPicker,
     setPendingScrollToPicker,
     activeScheduleIdRef,
-    pendingScheduleCompletion,
     addExerciseToWorkout,
     moveCard,
     resumedWorkoutIdsRef,

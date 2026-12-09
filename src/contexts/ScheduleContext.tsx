@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { ScheduledWorkout } from '../../types';
 import { db } from '../../services/db';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
+import { PLANS_WRITTEN_EVENT } from '../../services/sessionWrite';
 import { cleanPlanRow } from '../utils/load';
 import { prunePlanDrafts } from '../utils/planDrafts';
 
@@ -41,6 +42,13 @@ export const ScheduleProvider: React.FC<{ children: ReactNode }> = ({ children }
     readRows()
       .then(rows => prunePlanDrafts(new Set(rows.map(r => r.id))))
       .catch(err => console.error('[ScheduleContext] 读计划失败:', err));
+  }, [readRows]);
+
+  // 结束 / 删除 / 并入训练时计划状态由 services/sessionWrite 直接写库
+  useEffect(() => {
+    const reread = () => void readRows().catch(err => console.error('[ScheduleContext] 读计划失败:', err));
+    window.addEventListener(PLANS_WRITTEN_EVENT, reread);
+    return () => window.removeEventListener(PLANS_WRITTEN_EVENT, reread);
   }, [readRows]);
 
   const addSchedule = async (s: ScheduledWorkout) => {

@@ -1,5 +1,33 @@
 import type { WorkoutSession } from '../types';
 import { editKey } from '../src/utils/workbench';
+import { db } from './db';
+import { storage } from './appStorage';
+
+/** 工作台上那一场的 id（每次自动落盘时记下）：接回进行中的训练只认它，或者真是刚开的（见 findInProgress） */
+const ACTIVE_WORKOUT_KEY = 'fitlog_active_workout';
+
+export async function readActiveId(): Promise<string | null> {
+  return storage.getItem(ACTIVE_WORKOUT_KEY);
+}
+
+export function markActive(id: string): void {
+  if (storage.getItem(ACTIVE_WORKOUT_KEY) !== id) storage.setItem(ACTIVE_WORKOUT_KEY, id);
+}
+
+/** 工作台这场落盘 */
+export function writeBench(w: WorkoutSession): Promise<void> {
+  markActive(w.id);
+  return db.save('workouts', w);
+}
+
+/** 摘掉「工作台上那一场」的记号（整份改写前）。返回放回去用的函数 */
+export async function dropActiveId(): Promise<() => Promise<void>> {
+  const id = await readActiveId();
+  storage.removeItem(ACTIVE_WORKOUT_KEY);
+  return async () => {
+    if (id) markActive(id);
+  };
+}
 
 /** 「进行中」能接回来的时限：超过这么久没动过的未结束训练不再接回，按入册口径收尾（见 staleRows） */
 const IN_PROGRESS_MAX_AGE_MS = 12 * 60 * 60 * 1000;

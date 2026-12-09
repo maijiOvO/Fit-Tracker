@@ -10,27 +10,14 @@ import { storage } from '../../services/appStorage';
 import { undoJournal } from '../../services/undoJournal';
 import { getDataEnv } from '../../services/appEnv';
 import { ENV_SWITCHED_EVENT } from '../../services/fitlogRemoteSync';
-import { createWorkbenchSaver, EDIT_DRAFT_ID, findInProgress, isStale, lastChangeMs, staleRows } from '../../services/workbenchPersist';
+import { createWorkbenchSaver, dropActiveId, EDIT_DRAFT_ID, findInProgress, isStale, lastChangeMs, markActive, readActiveId, staleRows, writeBench } from '../../services/workbenchPersist';
+import { removeSession, writeFinished } from '../../services/sessionWrite';
 import { markFinished } from '../../services/finishMarks';
 import { settledSession } from '../utils/workbench';
 import { PLAN_DRAFTS_KEY } from '../utils/planDrafts';
 import { restampStaleStart, settleStart } from '../utils/sessionDate';
 import { useUserSettingsContext } from './UserSettingsContext';
 import { Language } from '../../types';
-
-/** 自动收尾的场里带计划的：App 听这个事件把计划标完成（WorkoutProvider 包在 ScheduleProvider 外面，拿不到计划） */
-export const WORKOUTS_SETTLED_EVENT = 'fitlog:workouts-settled';
-export interface SettledLink {
-  scheduleId: string;
-  workoutId: string;
-}
-
-/** 工作台上那一场的 id（每次自动落盘时记下）：接回进行中的训练只认它，或者真是刚开的（见 findInProgress） */
-const ACTIVE_WORKOUT_KEY = 'fitlog_active_workout';
-const readActiveId = () => storage.getItem(ACTIVE_WORKOUT_KEY);
-const markActive = (id: string) => {
-  if (readActiveId() !== id) storage.setItem(ACTIVE_WORKOUT_KEY, id);
-};
 
 function createEmptyWorkout(): WorkoutSession {
   const now = new Date().toISOString();
@@ -187,7 +174,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
     w.id !== finishingIdRef.current &&
     !!w.id && (w.exercises?.length ?? 0) > 0 && w.id !== draftIdRef.current && envRef.current === getDataEnv();
   const saverRef = useRef<ReturnType<typeof createWorkbenchSaver> | null>(null);
-  saverRef.current ??= createWorkbenchSaver(w => db.save('workouts', w));
+  saverRef.current ??= createWorkbenchSaver(writeBench);
   /**
    * 自动落盘的三条路（改动即存、切后台、pagehide）共用：类似 sendBeacon 的 fire-and-forget，不阻塞；
    * 内容没变就不写（见 createWorkbenchSaver）
@@ -238,7 +225,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   const restoreInProgress = useCallback(async () => {
     if (draftIdRef.current || (currentWorkoutRef.current.exercises?.length ?? 0) > 0) return;
     try {
-      const hit = findInProgress(await db.getAll<WorkoutSession>('workouts'), readActiveId());
+      const hit = findInProgress(await db.getAll<WorkoutSession>('workouts'), await readActiveId());
       if (hit && !draftIdRef.current && (currentWorkoutRef.current.exercises?.length ?? 0) === 0) {
         // 接回来不算「动过」：库里已经是这个样子，接回本身不刷新 updatedAt
         saverRef.current!.adopt(hit);
@@ -258,18 +245,16 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   /** 替一场没点结束的训练收尾（settledSession）。返回记下的那场，删掉的是 null。只写库，不动工作台。 */
   const settleOne = async (w: WorkoutSession, lastChange: number): Promise<WorkoutSession | null> => {
     const rec = settledSession(w, lastChange, { isCn: isCnRef.current });
-    if (rec) await db.save('workouts', rec);
+    if (rec) await writeFinished(rec, true);
     else await db.delete('workouts', w.id);
     return rec;
   };
 
-  /** 收尾写过库之后：刷新列表、推送、补备份（从不点结束的人也能等到首次备份引导），带计划的交给 App 标完成 */
-  const afterSettle = async (settled: (WorkoutSession | null)[]) => {
-    const links: SettledLink[] = settled.flatMap(r => (r?.fromSchedule ? [{ scheduleId: r.fromSchedule.scheduleId, workoutId: r.id }] : []));
+  /** 收尾写过库之后：刷新列表、推送、补备份（从不点结束的人也能等到首次备份引导） */
+  const afterSettle = async () => {
     await refreshFromDb();
     scheduleDebouncedFitlogPush();
     scheduleAutoBackup();
-    if (links.length) window.dispatchEvent(new CustomEvent<SettledLink[]>(WORKOUTS_SETTLED_EVENT, { detail: links }));
   };
 
   /** 工作台上这场是正在练的（不是编辑草稿、不在整份改写中）：返回它，否则 null */
@@ -283,7 +268,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
     if (!w) return null;
     try {
       const rec = await settleOne(w, saverRef.current!.lastChange(w.id) ?? Date.now());
-      await afterSettle([rec]);
+      await afterSettle();
       return rec?.title ?? null;
     } catch (err) {
       console.error('[WorkoutContext] 收尾被换下的训练失败:', err);
@@ -292,7 +277,6 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   }, [refreshFromDb]);
 
   const settleStale = useCallback(async (): Promise<boolean> => {
-    const settled: (WorkoutSession | null)[] = [];
     let wrote = false;
     let benchSettled = false;
     try {
@@ -300,7 +284,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
       if (w) {
         const last = saverRef.current!.lastChange(w.id) ?? lastChangeMs(w);
         if (isStale(last)) {
-          settled.push(await settleOne(w, last));
+          await settleOne(w, last);
           const empty = createEmptyWorkout();
           currentWorkoutRef.current = empty;
           setCurrentWorkout(empty);
@@ -309,13 +293,13 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
       }
       const benchId = currentWorkoutRef.current.id;
       for (const row of staleRows(await db.getAll<WorkoutSession>('workouts'), benchId)) {
-        settled.push(await settleOne(row, lastChangeMs(row)));
+        await settleOne(row, lastChangeMs(row));
         wrote = true;
       }
     } catch (err) {
       console.error('[WorkoutContext] 收尾过期的训练失败:', err);
     }
-    if (wrote) await afterSettle(settled);
+    if (wrote) await afterSettle();
     return benchSettled;
   }, [refreshFromDb]);
 
@@ -410,7 +394,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
     };
     finishingIdRef.current = workout.id;
     try {
-      await db.save('workouts', completed);
+      await writeFinished(completed, false);
       // 刷新列表之前记下：时间线随刷新重画时就要认得这场是刚点结束的（「继续这场」）
       markFinished(workout.id, at);
       // 刷新列表，确保 Timeline 立即反映
@@ -432,7 +416,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   }, [refreshFromDb]);
 
   const deleteWorkout = useCallback(async (id: string) => {
-    await db.delete('workouts', id);
+    await removeSession(id);
     setWorkouts((prev) => prev.filter((w) => w.id !== id));
     if (currentWorkout.id === id) {
       setCurrentWorkout(createEmptyWorkout());
@@ -443,14 +427,14 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   const discardWorkbenchWith = useCallback(async <T,>(overwrite: () => Promise<T>): Promise<T> => {
     frozenRef.current = true;
     // 先摘掉「工作台上那一场」的标记：重载后 restoreInProgress 不再按 id 认它；改写失败就放回去
-    const activeId = readActiveId();
-    storage.removeItem(ACTIVE_WORKOUT_KEY);
+    let restore = async () => {};
     let result: T;
     try {
+      restore = await dropActiveId();
       result = await overwrite();
     } catch (err) {
       frozenRef.current = false;
-      if (activeId) storage.setItem(ACTIVE_WORKOUT_KEY, activeId);
+      await restore();
       throw err;
     }
     // 成功后不解冻：三个调用方紧接着都整页重载，重载前 pagehide 那次落盘也不该写

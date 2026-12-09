@@ -101,7 +101,6 @@ import {
   useUserSettingsContext,
   useWorkoutContext,
 } from './src/contexts';
-import { WORKOUTS_SETTLED_EVENT, type SettledLink } from './src/contexts/WorkoutContext';
 import { pruneDraftToMetrics } from './src/utils/setValues';
 
 import { useKeyboardScroll } from './src/hooks/useKeyboardScroll';
@@ -349,7 +348,6 @@ const AppWithAuthShell: React.FC = () => {
     resumeWorkout,
     pendingScrollToPicker,
     setPendingScrollToPicker,
-    pendingScheduleCompletion,
     addExerciseToWorkout,
     moveCard,
     switchExerciseVariant,
@@ -631,34 +629,6 @@ const AppWithAuthShell: React.FC = () => {
     if (pendingScrollToPicker) setPendingScrollToPicker(false);
     if (flashExerciseId) setFlashExerciseId(null);
   }, [activeTab, pendingScrollToPicker, flashExerciseId, setPendingScrollToPicker]);
-
-  // ============== 训练保存后回写关联日程为 completed ==============
-  useEffect(() => {
-    const pending = pendingScheduleCompletion.current;
-    if (!pending) return;
-    pendingScheduleCompletion.current = null;
-    const target = scheduleCtx.schedules.find(s => s.id === pending.scheduleId);
-    if (!target) return;
-    void scheduleCtx.updateSchedule({
-      ...target,
-      status: 'completed',
-      linkedWorkoutId: pending.workoutId,
-      updatedAt: new Date().toISOString(),
-    });
-  }, [workouts, scheduleCtx, pendingScheduleCompletion]);
-
-  // 自动收尾的场（WorkoutContext.settle*）带着计划的：同样回写为 completed
-  useEffect(() => {
-    const onSettled = (e: Event) => {
-      for (const { scheduleId, workoutId } of (e as CustomEvent<SettledLink[]>).detail) {
-        const target = scheduleCtx.schedules.find(s => s.id === scheduleId);
-        if (!target || target.status === 'completed') continue;
-        void scheduleCtx.updateSchedule({ ...target, status: 'completed', linkedWorkoutId: workoutId, updatedAt: new Date().toISOString() });
-      }
-    };
-    window.addEventListener(WORKOUTS_SETTLED_EVENT, onSettled);
-    return () => window.removeEventListener(WORKOUTS_SETTLED_EVENT, onSettled);
-  }, [scheduleCtx]);
 
   // ============== 工作台一变就落盘（编辑旧训练的草稿除外，persistCurrentWorkout 自己认） ==============
   useEffect(() => {
