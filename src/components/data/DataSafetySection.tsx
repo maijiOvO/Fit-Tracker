@@ -212,11 +212,11 @@ export const ExportPage: React.FC<{ onExportJson: () => void; busy: boolean }> =
   const { exportCsv, busy: csvBusy } = useExportCsv();
   return (
     <Group>
-      <Go name={t('分享 CSV', 'Share CSV')} onClick={() => void exportCsv('share')} disabled={csvBusy} testId="export-csv" />
-      {supported && folder && (
-        <Go name={t('CSV 存到备份文件夹', 'Save CSV to backup folder')} onClick={() => void exportCsv('folder')} disabled={csvBusy} testId="export-csv-folder" />
-      )}
       <Go name={t('完整备份（JSON）', 'Full backup (JSON)')} onClick={onExportJson} disabled={busy} testId="export-json" />
+      <Go name={t('分享 CSV', 'Share CSV')} sub={t('只含训练记录', 'Workouts only')} onClick={() => void exportCsv('share')} disabled={csvBusy} testId="export-csv" />
+      {supported && folder && (
+        <Go name={t('CSV 存到备份文件夹', 'Save CSV to backup folder')} sub={t('只含训练记录', 'Workouts only')} onClick={() => void exportCsv('folder')} disabled={csvBusy} testId="export-csv-folder" />
+      )}
     </Group>
   );
 };
@@ -232,7 +232,7 @@ export const ImportPage: React.FC<{ onImportJson: () => void; busy: boolean }> =
     <Group>
       {supported && <Go name={t('从备份恢复', 'Restore from backup')} onClick={() => openDataFlow('restore')} testId="import-restore" />}
       <Go name={t('用备份文件覆盖（JSON）', 'Replace from a backup file (JSON)')} sub={translations.importDesc[lang]} onClick={onImportJson} disabled={busy} testId="import-json" />
-      <Go name={t('从 Strong / Hevy 导入', 'Import from Strong / Hevy')} onClick={() => openDataFlow('import-csv')} testId="import-csv" />
+      <Go name={t('从 CSV 导入（Strong / Hevy / fitlog）', 'Import from CSV (Strong / Hevy / fitlog)')} onClick={() => openDataFlow('import-csv')} testId="import-csv" />
     </Group>
   );
 };
