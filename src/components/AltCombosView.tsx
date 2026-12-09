@@ -7,7 +7,7 @@
  * 浏览时卡片上没有改东西的控件（用户定：没有修改意图时不能误触）：改名、调先后（长按拖）、移出、删除在「编辑」面板里，
  * 每一步立即保存；加动作、排逐组目标进训练页的计划模式。删组合先确认（规则 1）；名字不能和别的组合重复（规则 18）。
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarPlus, ListPlus, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
 import { Language, ScheduledExercise, ScheduledWorkout } from '../../types';
 import { translations } from '../../translations';
@@ -15,9 +15,11 @@ import { appPrefsNow } from '../../services/appPrefs';
 import { useExercisePrefs, useScheduleContext, useUiOverlay, useUserSettingsContext } from '../contexts';
 import { useComboItems } from '../hooks/useAltComboCollector';
 import { useCardReorder } from '../hooks/useCardReorder';
+import { useDoneWorkouts } from '../hooks/useLiftSummaries';
 import { useToday } from '../hooks/useToday';
-import { comboItems, comboNameClash, dropAltCombo, hideAltCombosOf, type ComboItem } from '../utils/altCombos';
+import { comboItems, comboNameClash, comboTrainedAt, dropAltCombo, hideAltCombosOf, type ComboItem } from '../utils/altCombos';
 import { monthDay } from '../utils/dateUtils';
+import { plural } from '../utils/format';
 import { haptic, H } from '../utils/haptics';
 import { cleanPlanExercise, linkPlanRow } from '../utils/load';
 import { looseRows, newPlanId, newTemplate, planBodyParts, type PlanEntry } from '../utils/planBench';
@@ -159,6 +161,8 @@ const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => 
   const { confirmDelete } = useUiOverlay();
   const todayKey = useToday();
   const items = useComboItems();
+  const { workouts } = useDoneWorkouts();
+  const trained = useMemo(() => comboTrainedAt(items, workouts, resolveName, variantIdOf), [items, workouts, resolveName, variantIdOf]);
 
   const label = (row: ScheduledExercise) => `${variantTag(row) ? `${variantTag(row)} ` : ''}${resolveName(row.name)}`;
   /** 收录的那一条在卡上列出来的行（只有名字和做法） */
@@ -257,8 +261,10 @@ const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => 
               )}
               {item.tpl?.notes && <p className="text-xs text-secondary whitespace-pre-line">{item.tpl.notes}</p>}
               <div className="font-mono text-label text-tertiary tabular-nums">
-                {isCn ? `${rows.length} 个动作 · 最近 ` : `${rows.length} exercises · last `}
-                {monthDay(new Date(item.entry.at), isCn)}
+                {isCn ? `${rows.length} 个动作 · ` : `${rows.length} ${plural(rows.length, 'exercise')} · `}
+                {/* 照着练过的写「最近」练的那天；只存过、改过的写改动那天 */}
+                {trained.has(item.key) ? (isCn ? '最近 ' : 'last ') : isCn ? '改于 ' : 'edited '}
+                {monthDay(new Date(trained.get(item.key) ?? item.entry.at), isCn)}
               </div>
               {/* 次要样式：这一页每张卡都有这几颗，实心强调色留给右下角「开练」（一屏一个主操作） */}
               <div className="flex items-center gap-2">

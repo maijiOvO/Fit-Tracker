@@ -8,12 +8,14 @@
  * 「改没改」不靠标记：保存时把同一份计划按「都没写目标」重铺一遍（fresh），卡上的值和重铺出来的一样就是没改。
  * 这样草稿、撤销、换做法重铺都不用各自维护一个「动过」的位；隔了几天再打开的草稿，历史已经变了，卡上的旧数自然算成改过的。
  */
-import type { Exercise, ExerciseCategory, ScheduledExercise, ScheduledWorkout, SetLog, SubSetLog, WorkoutSession } from '../../types';
+import { Language, type Exercise, type ExerciseCategory, type ScheduledExercise, type ScheduledWorkout, type SetLog, type SubSetLog, type WorkoutSession } from '../../types';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { roundPrefill, type ExRounder } from '../hooks/useLoadRounder';
-import { planSummary } from './load';
+import { unitText } from './format';
+import { formatMetric, metricLabel, metricUnit, toDisplay, trimNum } from './liftDisplay';
+import { planSummary, signedKg } from './load';
 import { isValueKey, toGhostSets } from './setValues';
-import { formatLoad } from './setWrite';
+import { loadWord, signedLoadText } from './setWrite';
 import { stripWorkbenchSet } from './workbench';
 
 /** 一组里算「排了什么」的东西：非零的值、单位、正负号；递减档的重量 / 次数 / 正负号 */
@@ -30,11 +32,53 @@ function setValues(s: SetLog): unknown {
 const cardKey = (ex: Pick<Exercise, 'sets' | 'instanceConfig'>): string =>
   JSON.stringify([ex.instanceConfig?.bodyweightMode ?? 'none', (ex.sets ?? []).map(setValues)]);
 
-/** 计划卡右边那一句：组数 × 次数 · 重量（按顶栏单位） */
-export function planRowSummary(ex: ScheduledExercise, unit: 'kg' | 'lbs'): string {
-  return `${ex.targetSets ? `${ex.targetSets}×` : ''}${ex.targetReps ?? ''}${
-    ex.targetWeight ? ` · ${Math.round(Number(formatLoad(ex.targetWeight, unit)) * 10) / 10}${unit === 'lbs' ? 'lb' : 'kg'}` : ''
-  }`;
+/** 一串数里非零的最小和最大；一个都没有是 null */
+function spanOf(values: unknown[]): [number, number] | null {
+  const vs = values.map(Number).filter(v => Number.isFinite(v) && v !== 0);
+  return vs.length ? [Math.min(...vs), Math.max(...vs)] : null;
+}
+
+/**
+ * 计划卡右边那一句（重量按顶栏单位）：组数×次数 · 重量，各组不同写区间（3×3–5 · 60→100kg）；
+ * 不记次数的写别的记录项（3×1:00、25:00 · 2 mi）；辅助 / 负重用文字写。没有逐组目标的行照 targetSets / targetReps / targetWeight。
+ * topKg：最重一组的重量，画配片用；带正负的行不画配片，是 0。
+ */
+export function planRowSummary(row: ScheduledExercise, unit: 'kg' | 'lbs', lang: Language): { text: string; topKg: number } {
+  const isCn = lang === Language.CN;
+  const sets = (row.sets ?? []) as unknown as Record<string, unknown>[];
+  const n = sets.length || row.targetSets || 0;
+  const times = n ? `${n}×` : '';
+
+  const mode = row.instanceConfig?.bodyweightMode;
+  const signed = mode === 'assisted' || mode === 'weighted' || (row.sets ?? []).some(s => s.bodyweightMode === 'assisted' || s.bodyweightMode === 'weighted');
+  const kgs = !sets.length ? [row.targetWeight ?? 0] : (row.sets ?? []).map(s => (signed ? signedKg(s, row as unknown as Exercise) : Number(s.weight) || 0));
+  const shown = (kg: number) => Number(trimNum(toDisplay('weight', kg, unit)));
+  let load = '';
+  const weights = signed ? ([Math.min(...kgs), Math.max(...kgs)] as const) : spanOf(kgs);
+  if (weights) {
+    const [lo, hi] = [shown(weights[0]), shown(weights[1])];
+    if (!signed) load = `${lo === hi ? hi : `${lo}→${hi}`}${unitText(unit)}`;
+    else if (lo === hi) load = signedLoadText(hi, isCn, unit);
+    // 两头同一个号只写一次「辅助 / 负重」
+    else if (lo * hi > 0) load = `${loadWord(lo, isCn)} ${Math.abs(lo)}→${Math.abs(hi)} ${unitText(unit)}`;
+    else load = `${signedLoadText(lo, isCn, unit)}→${signedLoadText(hi, isCn, unit)}`;
+  }
+
+  const reps = spanOf(sets.length ? sets.map(s => s.reps) : [row.targetReps]);
+  const range = (v: [number, number], f: (x: number) => string) => (f(v[0]) === f(v[1]) ? f(v[1]) : `${f(v[0])}–${f(v[1])}`);
+  let head = reps ? `${times}${range(reps, String)}` : '';
+  if (!reps) {
+    const custom = [...new Set(sets.flatMap(s => Object.keys(s).filter(k => k.startsWith('custom_'))))];
+    const rest = ['duration', 'distance', 'speed', ...custom].flatMap(m => {
+      const v = spanOf(sets.map(s => s[m]));
+      if (!v) return [];
+      const name = m.startsWith('custom_') ? `${metricLabel(m, lang)} ` : '';
+      const suffix = metricUnit(m, unit);
+      return [`${name}${range(v, x => formatMetric(m, x, unit))}${suffix && ` ${suffix}`}`];
+    });
+    head = rest.length ? `${n > 1 ? times : ''}${rest.join(' · ')}` : times;
+  }
+  return { text: load ? `${head} · ${load}` : head, topKg: signed || !weights ? 0 : weights[1] };
 }
 
 /** 进计划模式时新建的另两种开法：template＝建一份模板；from＝把这份模板排到某天（一份新计划，卡照模板铺） */

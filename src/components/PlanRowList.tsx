@@ -1,5 +1,5 @@
 /**
- * 计划 / 模板卡片上的动作列表：一行一个动作，右边是目标摘要（组数 × 次数 · 重量）。
+ * 计划 / 模板卡片上的动作列表：一行一个动作，右边是目标摘要（planBench.planRowSummary），热身的行名字后面标「热身」。
  */
 import React from 'react';
 import { Language, ScheduledExercise } from '../../types';
@@ -32,22 +32,26 @@ const PlanRowList: React.FC<Props> = ({ rows, lang, unit, onRemove }) => {
         const def = findExerciseDef(ex.name);
         // 器材按覆盖层之后的（内置动作改过器材 / 阻力的按现状，审查 C105）
         const a = def ? attrsOf(mergeOverride(def, exerciseOverrides[def.id])) : undefined;
+        const summary = planRowSummary(ex, unit, lang);
         const side =
-          a?.resistance === 'plates' && ex.targetWeight
-            ? planSide(ex.targetWeight, unit, a.equipment === EQ_BARBELL ? barWeight(undefined, unit) : 0)
+          a?.resistance === 'plates' && summary.topKg > 0
+            ? planSide(summary.topKg, unit, a.equipment === EQ_BARBELL ? barWeight(undefined, unit) : 0)
             : null;
         return (
           <li key={ex.id} className="border border-divider rounded-chip px-3 py-2">
             <div className="flex items-center justify-between gap-2 text-small">
-              <span className="text-primary truncate">
-                {/* 动作组合的成员前面带 ⇄；做法标签在名字左边 */}
-                {ex.altGroup && <span className="text-tertiary">+ </span>}
-                {variantTag(ex) && <span className="variant-tag">{variantTag(ex)}</span>}
-                {resolveName(ex.name)}
+              <span className="flex items-baseline min-w-0">
+                <span className="text-primary truncate">
+                  {/* 动作组合的成员前面带 ⇄；做法标签在名字左边 */}
+                  {ex.altGroup && <span className="text-tertiary">+ </span>}
+                  {variantTag(ex) && <span className="variant-tag">{variantTag(ex)}</span>}
+                  {resolveName(ex.name)}
+                </span>
+                {ex.warm && <span className="ml-1.5 flex-shrink-0 text-micro font-normal text-tertiary">{isCn ? '热身' : 'Warm-up'}</span>}
               </span>
               <span className="flex items-center gap-2 font-mono tabular-nums text-secondary text-xs">
                 {side && <MiniPlates perSide={side.perSide} unit={unit} />}
-                <span>{planRowSummary(ex, unit)}</span>
+                <span>{summary.text}</span>
               </span>
             </div>
             {isDeletedName(ex.name) && (

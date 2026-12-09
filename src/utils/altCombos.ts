@@ -194,6 +194,34 @@ export function comboItems(
 }
 
 /**
+ * 每个组合最近一次照着练是哪一场的时刻（key → ms）；从没照着练过的不在里面。认法：框的名字一样，或做完的成员一样。
+ * 从训练里认、不用 entry.at：那个只管排先后，里面混着编辑、保存的时刻（审查 H-06）。
+ */
+export function comboTrainedAt(
+  items: ComboItem[],
+  workouts: WorkoutSession[],
+  resolveName: (n: string) => string,
+  variantIdOf: (ex: Card) => string | undefined,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const w of workouts) {
+    const at = Date.parse(w.date);
+    const groups = new Map<string, GroupCard[]>();
+    for (const e of w.exercises ?? []) {
+      if (e.altGroup && e.sets?.some(s => !s.ghost)) groups.set(e.altGroup, [...(groups.get(e.altGroup) ?? []), e]);
+    }
+    for (const cards of groups.values()) {
+      const named = cards.find(c => typeof c.altName === 'string' && c.altName.trim())?.altName;
+      const members = cardMembers(cards, resolveName, variantIdOf);
+      for (const x of items) {
+        if (at > (out.get(x.key) ?? 0) && ((!!named && x.entry.name === named) || sameMembers(x.entry.members, members))) out.set(x.key, at);
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * 起名 / 改名撞没撞上别的动作组合（规则 18：名字不能重复。认领和删除都按名字走，两个同名会互相吞并）。items 是已经占着名字的那些。
  * self 说的是「正在起名的这一个」：key 是它自己那一条；was 是它现在的名字（照组合开练的框带着原名，没改不查）；
  * members 是它的成员 —— 同一套动作本来就是同一个组合。saving：要另存成一份计划表里的行，只有清单里单列的那条会被它认走。

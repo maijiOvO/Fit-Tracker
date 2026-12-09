@@ -90,6 +90,7 @@ await build({
       "export * as WP from './services/workbenchPersist.ts';",
       "export * as PD from './src/utils/planDrafts.ts';",
       "export * as PB from './src/utils/planBench.ts';",
+      "export { plateWords } from './src/utils/plates.ts';",
       "export * as AC from './src/utils/altCombos.ts';",
       "export { placeCardMenu, MENU_INSET } from './src/utils/cardMenu.ts';",
       "export * as FR from './services/fitlogRemote.ts';",
@@ -5511,6 +5512,51 @@ t('辅助器械的单位跟这个馆固定器械一档：辅助卡按它建格�
   assert.equal(r.stepToD(-80, 1), -70);
   assert.ok(r.loadableD(-80));
   assert.ok(Math.abs(r.toD(r.snapKg(r.kgOfD(-80))) + 80) < 0.01, '−80 lb 在格子上，取整不动');
+});
+
+// ── 计划卡、组合卡的摘要 ──────────────────────────────────────────────
+t('计划卡摘要：次数、重量不同写区间，配片按最重一组；辅助写文字；计时 / 有氧写时长距离；没有逐组目标的照旧', () => {
+  // 防的错：H-03 只写第一组（60→80→100 写成 60）；M-09 平板、跑步机退化成「3×」「1×」
+  const row = (sets, more = {}) => ({ id: 'r', name: 'x', category: 'STRENGTH', sets: sets.map((s, i) => ({ id: `p${i}`, weight: 0, reps: 0, ...s })), ...more });
+  const sum = (r, unit = 'kg') => L.PB.planRowSummary(r, unit, 'cn');
+  const up = sum(row([{ weight: 60, reps: 5 }, { weight: 80, reps: 5 }, { weight: 100, reps: 5 }]));
+  assert.deepEqual(up, { text: '3×5 · 60→100kg', topKg: 100 });
+  assert.equal(sum(row([{ weight: 60, reps: 5 }, { weight: 60, reps: 5 }, { weight: 60, reps: 3 }])).text, '3×3–5 · 60kg');
+  assert.equal(sum(row([{ weight: 100 / K, reps: 5 }, { weight: 135 / K, reps: 5 }]), 'lbs').text, '2×5 · 100→135lb');
+  const assisted = sum(row([{ weight: 30, reps: 8, bodyweightMode: 'assisted' }, { weight: 20, reps: 8, bodyweightMode: 'assisted' }]));
+  assert.deepEqual(assisted, { text: '2×8 · 辅助 30→20 kg', topKg: 0 });
+  assert.equal(sum(row([{ weight: 5, reps: 8, bodyweightMode: 'weighted' }])).text, '1×8 · 负重 5 kg');
+  assert.equal(sum(row([{ weight: 10, reps: 8, bodyweightMode: 'assisted' }, { weight: 5, reps: 8, bodyweightMode: 'weighted' }])).text, '2×8 · 辅助 10 kg→负重 5 kg');
+  assert.equal(sum(row([{ duration: 60 }, { duration: 60 }, { duration: 60 }])).text, '3×1:00');
+  assert.equal(sum(row([{ duration: 60 }, { duration: 120 }])).text, '2×1:00–2:00');
+  L.AP.writeAppPrefs({ distUnit: 'mi' }, 1);
+  assert.equal(sum(row([{ duration: 1500, distance: L.distFromDisplay('distance', 2) }])).text, '25:00 · 2 mi');
+  L.AP.writeAppPrefs(undefined, 0);
+  assert.equal(sum({ id: 'r', name: 'x', category: 'STRENGTH' }).text, '');
+  assert.equal(sum({ id: 'r', name: 'x', category: 'STRENGTH', targetSets: 3, targetReps: 10, targetWeight: 40 }).text, '3×10 · 40kg');
+  assert.equal(sum(row([{}])).text, '1×');
+});
+
+t('配片文字：七到十片照样写汉字，超过十片写数字', () => {
+  // 防的错：G-07 汉字表只到「六」，七片写成「7片蓝 20」
+  const words = n => L.plateWords(Array(n).fill(20), 'kg', true);
+  assert.deepEqual([words(2), words(7), words(10), words(11)], ['两片蓝 20', '七片蓝 20', '十片蓝 20', '11 片蓝 20']);
+});
+
+t('组合卡的「最近」：只算照着练过的那天；只存过、改过没练过的没有', () => {
+  // 防的错：H-06 把这一份的改动时刻写成「最近」
+  const card = (name, more = {}) => ({ id: name, name, sets: [{ id: 's', weight: 20, reps: 8 }], ...more });
+  const item = (key, name, names) => ({ key, entry: { members: names.map(n => ({ name: n, variantId: '' })), at: 9e12, ...(name ? { name } : {}) } });
+  const done = (d, exs) => ({ id: `w${d}`, date: ago(d), finishedAt: ago(d), exercises: exs });
+  const group = (g, names, more = {}) => names.map(n => card(n, { altGroup: g, ...more }));
+  const items = [item('a', '推胸组', ['卧推', '飞鸟']), item('b', undefined, ['划船', '下拉']), item('c', '腿', ['深蹲', '腿弯举'])];
+  const got = L.AC.comboTrainedAt(items, [
+    done(9, group('g1', ['卧推', '飞鸟', '臂屈伸'], { altName: '推胸组' })),
+    done(5, group('g2', ['下拉', '划船'])),
+    done(3, group('g3', ['卧推'], { altName: '推胸组' })),
+    done(1, [card('深蹲'), card('腿弯举')]),
+  ], n => n, e => e.variantId);
+  assert.deepEqual([got.get('a'), got.get('b'), got.has('c')], [Date.parse(ago(3)), Date.parse(ago(5)), false]);
 });
 
 console.log(`\nlogic-check: ${n} passed`);
