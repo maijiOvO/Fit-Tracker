@@ -360,6 +360,22 @@ export function putAltCombo(list: List, sig: string | null, members: AltMember[]
 }
 
 /**
+ * 撤销 / 重做写回之后清单该是什么样（before＝写回前界面上那份，written＝写回后存储里那份）：
+ * 先按训练历史收一遍再重打时刻。什么都不用改时返回 written 本身。
+ */
+export function recollectAfterUndo(
+  before: List,
+  written: List,
+  workouts: { atUndo: WorkoutSession[] },
+  resolveName: (n: string) => string,
+  variantIdOf: (ex: Card) => string | undefined,
+  at: number,
+): List {
+  const collected = collectAltCombos(written, workouts.atUndo, resolveName, variantIdOf) ?? written;
+  return restampAltCombos(before, collected, at) ?? collected;
+}
+
+/**
  * 撤销 / 重做把清单写回了旧样子之后（before＝写回前，after＝写回后）：变了的条目时刻改成现在，被写没的条目补一条删除。
  * 清单按条目的 at 合并，不重打的话服务器上那份较新的会在下次拉取时把撤销盖回去。没有变化返回 null。
  * after 要先过一遍 collectAltCombos：撤销日志记的是整份首选项，撤销哪一步首选项都会顺带把这期间自动收录的条目写没，

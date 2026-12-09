@@ -16,7 +16,7 @@ import { appPrefsNow, writeAltCombos } from '../../services/appPrefs';
 import { db } from '../../services/db';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
 import { undoJournal } from '../../services/undoJournal';
-import { collectAltCombos, comboItems, dedupeComboNames, restampAltCombos, type ComboItem } from '../utils/altCombos';
+import { collectAltCombos, comboItems, dedupeComboNames, recollectAfterUndo, type ComboItem } from '../utils/altCombos';
 import { cleanPlanRow } from '../utils/load';
 
 /** 「动作组合」的全部条目（计划页列的、选动作时能连带的、起名时查重的是同一份） */
@@ -82,8 +82,7 @@ export function useAltComboCollector(): void {
     const onRestored = () => {
       const { list: before, workouts, resolveName, variantIdOf, reloadAppPrefs } = live.current;
       const written = appPrefsNow().altCombos;
-      const collected = collectAltCombos(written, workouts, resolveName, variantIdOf) ?? written;
-      const next = restampAltCombos(before, collected, Date.now()) ?? collected;
+      const next = recollectAfterUndo(before, written, { atUndo: workouts }, resolveName, variantIdOf, Date.now());
       if (next === written) return;
       writeAltCombos(next);
       reloadAppPrefs();
