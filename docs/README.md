@@ -11,5 +11,6 @@
 - [`demos/`](demos/) —— 交互示意 HTML，代码注释里引用的那几份。
 - [`screenshots/`](screenshots/) —— README 用的截图清单。
 - [`dev_notes_during_gym.txt`](dev_notes_during_gym.txt) —— 健身房热修日志：按日期记流水，是「文档只写现状」的例外；由 gym-hotfix 技能在每次热修后追加。
+- [`audit-2026-12-08.md`](audit-2026-12-08.md) —— 上架前功能审查报告（solo 发行版，中英文）：按 P1–P3 列出的发现、复现步骤、核验结论和改法方向；也是「文档只写现状」的例外，修到相关条目时对照它。
 
 代码注释里的「审查 Xnn」编号出自已删除的审查文档，原文用 `git show 5efbb9d^:docs/archive/audit-2026-10-06.md` 查（同目录还有 `audit-2026-10-06-details.md`、`audit-2026-10-11-interaction-cost.md`）。
