@@ -291,7 +291,7 @@ t('交替搭配列表：同名组只出一种、mates 带做法；[左,右] 和 
 t('计划开练：同名两行对上次的左 / 右；「卧推、深蹲、卧推」不把两段卧推并成一组；单行和不同名组同现状（审查 gap-4#3）', () => {
   // 防的错：每行都取上一场第一张同名卡、同名的几行拿到同一个组键 —— 情形 A 开出来是「左 ⇄ 左」，情形 B 两段卧推被并成动作组合、计划顺序丢了
   const { id, vOf, lbl, S, W, curl, w_lr, w_bf, w_bench } = lrFixture();
-  const picks = (names, ws, inherit = true) => L.planRowPicks(names, ws, id, lbl, vOf, n => L.findLastIn(ws, id, vOf, n, null), inherit);
+  const picks = (names, ws) => L.planRowPicks(names, ws, id, lbl, vOf, n => L.findLastIn(ws, id, vOf, n, null));
   const groupsOf = ps => ps.map(p => (p.group ? 'G' : '-')).join('');
   const lr = ['哑铃弯举', '哑铃弯举'];
   const a = picks(lr, [w_lr]);
@@ -302,8 +302,8 @@ t('计划开练：同名两行对上次的左 / 右；「卧推、深蹲、卧�
   const a2 = picks(lr, [wl, w_lr]);
   assert.deepEqual([a2.map(p => p.variantId), groupsOf(a2)], [['L', 'R'], 'GG'], '交替之后单练过左');
   const sep = W('w_sep', 1, [curl('s_l', 'L', [S(12, 10)]), curl('s_r', 'R', [S(14, 8)])]);
-  const a3 = picks(lr, [sep], false);
-  assert.deepEqual([a3.map(p => p.variantId), groupsOf(a3)], [['L', 'R'], '--'], '连带关、上一场左右两张卡');
+  const a3 = picks(lr, [sep]);
+  assert.deepEqual([a3.map(p => p.variantId), groupsOf(a3)], [['L', 'R'], '--'], '没交替做过、上一场左右两张卡');
   const a4 = picks([...lr, '哑铃弯举'], [w_lr]);
   assert.deepEqual([a4.map(p => p.variantId), groupsOf(a4)], [['L', 'R', 'R'], 'GG-'], '三行：第三行对到同一张旧卡，不进组');
   assert.equal(groupsOf(picks(['卧推', '深蹲', '卧推'], [w_bf])), '---', '情形 B');

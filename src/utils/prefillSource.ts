@@ -101,7 +101,7 @@ const groupOf = (hit: LastHit) => hit.workout.exercises.filter(e => e.altGroup =
  * 只算同组还有别的成员、且这个动作有做完的组的。不分馆；成员按 workbench.memberKeys 认 —— 不同名的搭档关系跟馆和做法无关，
  * 同名的（§12.10 左右分记）带做法：[左,右] 和 [左,中] 是两种搭配，mates 写「哑铃弯举（右）」（审查 gap-4#2）。
  * labelOf：调用方传 liftKey。
- * 选动作列表和连带搭档读的是动作组合清单（utils/altCombos）；这里只剩旧计划行推动作组合在用（findLastAltGroup → planRowPicks）。
+ * 选动作列表的「组合」栏读的是动作组合清单（utils/altCombos）；这里只剩旧计划行推动作组合在用（findLastAltGroup → planRowPicks）。
  */
 export function altCombosByName(
   workouts: WorkoutSession[],
@@ -136,8 +136,8 @@ export function altCombosByName(
 }
 
 /**
- * 这个动作最近一次**交替着做**的那场，给「连带组合」用。
- * 只看上一次不够：上一次单练了、再想按动作组合练时，开关开着也带不进搭档（2026-11-02 用户指出）。
+ * 这个动作最近一次**交替着做**的那场，给旧计划行推动作组合用（planRowPicks）。
+ * 只看上一次不够：上一次单练了、再按动作组合练时找不回搭档（2026-11-02 用户指出）。
  */
 export function findLastAltGroup(
   workouts: WorkoutSession[],
@@ -151,7 +151,7 @@ export function findLastAltGroup(
 }
 
 /**
- * 连带组合：旧组的每个成员按那场的顺序，self＝新加的这张卡占的位置（旧组里和 picked 同一成员的那张；
+ * 整组加进来：旧组的每个成员按那场的顺序，self＝新加的这张卡占的位置（旧组里和 picked 同一成员的那张；
  * picked 的做法不在组里就占 altHit.ex 的位置）。byVariant＝这个成员的名字在组里重复（左右分记），
  * 搭档的「本场已有」、底稿和做法都要按做法认，否则「左 ⇄ 右」连带进来塌成「左 ⇄ 左」（审查 C103）。
  */
@@ -171,7 +171,7 @@ export function altPartners(
 }
 
 /**
- * 点母行（没指定做法）连带的是同名组（左 ⇄ 右）时新卡该用的做法：组里第一个同名成员的（'' ＝标准）。
+ * 没指定做法、加进来的是同名组（左 ⇄ 右）时新卡该用的做法：组里第一个同名成员的（'' ＝标准）。
  * 不能照母行的惯例按上一次的做法：上一次练的是标准，标准不在组里，altPartners 让它占了「左」的位置，建出「标准 ⇄ 右」。
  * 这个名字在组里不重复：undefined（不指定，照旧按上一次）。
  */
@@ -200,7 +200,6 @@ export function planRowPicks(
   labelOf: (ex: Exercise) => string,
   variantIdOf: (ex: Exercise) => string | undefined,
   lastOf: (name: string) => LastHit | null,
-  inheritAlt: boolean,
 ): { variantId?: string; group?: string }[] {
   const resolved = names.map(n => resolveName(n));
   const nth = resolved.map((n, i) => resolved.slice(0, i).filter(x => x === n).length);
@@ -208,7 +207,7 @@ export function planRowPicks(
   const pickOf = <T>(xs: T[], k: number) => xs[Math.min(k, xs.length - 1)];
   // ① 每行对到旧组里的哪张卡
   const altRows = resolved.map((n, i) => {
-    const hit = inheritAlt ? findLastAltGroup(workouts, resolveName, labelOf, n) : null;
+    const hit = findLastAltGroup(workouts, resolveName, labelOf, n);
     if (!hit) return null;
     const members = groupOf(hit);
     const same = members.filter(m => resolveName(m.name) === n);

@@ -72,11 +72,6 @@ export interface AppPrefs {
   /** 特别关注按什么算：做过的最重一组，还是估算 1RM（看自己的极限大概在哪） */
   featuredMode?: 'weight' | 'e1rm';
   /**
-   * 添加动作时连带上次的交替搭档（2026-11-02）：动作上次是在动作组合里练的，就把同组的其他动作一起建出来、
-   * 从计划开练也照上次排成动作组合。不写＝开。关掉只影响这两条路，「再练一次」整场复制照原样。
-   */
-  inheritAltGroup?: boolean;
-  /**
    * 自建记录项的定义（2026-11-29）：键是记录项的键「custom_名字」，所有动作共用（同名＝同一个东西）。
    * 没有这一项＝没设过：按「只记录不比」，记录项设置里标「未设方向」。按键合并，没有删除。
    */
@@ -148,7 +143,6 @@ const APP_PREF_DEFAULTS = {
   gymAddonPick: {},
   followMetrics: [],
   featuredMode: 'weight',
-  inheritAltGroup: true,
   metricDefs: {},
   altCombos: {},
   goalOrder: [],
@@ -178,7 +172,6 @@ export type ResolvedAppPrefs = {
   featuredLifts: string[] | null;
   featuredMode: 'weight' | 'e1rm';
   goalOrder: string[];
-  inheritAltGroup: boolean;
   metricDefs: Record<string, MetricDef>;
   /** 删掉的（gone）还在里面：收录要靠它压住旧历史，列出来给人看的走 utils/altCombos.liveAltCombos */
   altCombos: Record<string, AltComboEntry>;
@@ -341,7 +334,6 @@ export function resolveAppPrefs(raw: AppPrefs | undefined): ResolvedAppPrefs {
       : null,
     featuredMode: p?.featuredMode === 'e1rm' ? 'e1rm' : 'weight',
     goalOrder: Array.isArray(p?.goalOrder) ? p.goalOrder.filter(isText) : [],
-    inheritAltGroup: p?.inheritAltGroup !== false,
     metricDefs: cleanKeyed(p?.metricDefs, isMetricDef),
     altCombos: cleanKeyed(p?.altCombos, isAltCombo),
     seenTips: cleanKeyed(p?.seenTips, isStamp),

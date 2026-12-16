@@ -1825,24 +1825,27 @@ const SEEDED = {
     return `${X}: delete last entry → detail closed · undo → entry back, detail stays closed`;
   },
 
-  // 防三种下层测不到的错：菜单里选的那一组从列表到添加入口的四层传参断掉（断了带的是最近那组，两个成员）；
-  // 在几个组里的动作点行就直接加了（没经过菜单）；底部面板改回就地渲染（落进 transform 包装层，被底栏压住）；组合里的卡不是普通动作卡（刊头拖不动、没有 ⋯ 菜单）；
+  // 防三种下层测不到的错：「组合」栏里点的那一行从列表到添加入口的四层传参断掉（断了只加一张，或带错成另一组）；
+  // 点动作行把组合一起带了进来（动作行只加自己，2026-12-11）；底部面板改回就地渲染（落进 transform 包装层，被底栏压住）；组合里的卡不是普通动作卡（刊头拖不动、没有 ⋯ 菜单）；
   // 结束训练时没起名的新组合不问就没了 / 起的名字没跟着这一场入册（清单里收不到）
   'seeded-alt-combos': async ({ page, startWorkout, readLs }) => {
     await startWorkout();
     await page.locator('[data-testid="open-picker-sheet"]').click();
     const sheet = page.locator('[data-testid="picker-sheet"]');
     await sheet.locator('input[type="text"]').fill('悬垂举腿');
-    const combo = sheet.locator('[data-testid="picker-alt-combo"]');
+    const combo = sheet.locator('[data-testid="picker-combo-row"]');
     const members = n =>
       page.waitForFunction(([sel, k]) => document.querySelectorAll(sel).length === k, ['.combo-body > [data-card-key]', n], { timeout: 3_000 });
-    await sheet.locator('[data-testid="picker-sheet-exercise"]', { hasText: '悬垂举腿' }).first().click();
     await combo.first().waitFor({ timeout: 3_000 });
-    if ((await combo.count()) !== 2) throw new Error(`the row's menu should list both groups, got ${await combo.count()}`);
-    if (await page.locator('.combo-body > [data-card-key]').count()) throw new Error('tapping a row that is in several groups added it before a group was chosen');
-    // 第 1 项＝较早的那一组（三个成员）；最近的那组只有两个
-    await combo.nth(1).click();
+    if ((await combo.count()) !== 2) throw new Error(`searching a member should list both combos it is in, got ${await combo.count()}`);
+    // 点动作行只加这一张，不带组合
+    await sheet.locator('[data-testid="picker-sheet-exercise"]', { hasText: '悬垂举腿' }).first().click();
+    await page.locator('[data-card-key]').first().waitFor({ timeout: 3_000 });
+    if (await page.locator('.combo-body > [data-card-key]').count()) throw new Error('tapping an exercise row brought its combo in');
+    // 三个成员的那一组（较早的；最近的那组只有两个）。本场已有的那张单卡并进组里，不重复建
+    await combo.filter({ hasText: 'E2E 3 个' }).click();
     await members(3);
+    if ((await page.locator('[data-card-key^="exercise_"]').count()) !== 3) throw new Error('the solo card already in the session should join the combo, not be duplicated');
     await page.locator('[data-testid="picker-sheet-close"]').click();
     // 弹层关闭动画期间整页盖着一层挡点击的罩子，等它撤掉
     await page.locator('[data-testid="picker-settle"]').waitFor({ state: 'detached', timeout: 3_000 });
@@ -1918,11 +1921,7 @@ const SEEDED = {
     await startWorkout();
     await page.locator('[data-testid="open-picker-sheet"]').click();
     await sheet.locator('input[type="text"]').fill('哑铃弯举');
-    await sheet
-      .locator('[data-testid="picker-sheet-exercise"]')
-      .filter({ has: page.locator('.picker-row-name', { hasText: /^哑铃弯举$/ }) })
-      .first()
-      .click();
+    await combo.filter({ hasText: 'E2E 左右' }).click();
     await members(2);
     const lr = await page.locator('.combo-body > [data-card-key] .masthead-rule').allTextContents();
     if (!(lr.some(x => x.includes('左')) && lr.some(x => x.includes('右')))) throw new Error(`left/right pair should come in as 左 ⇄ 右, got ${JSON.stringify(lr)}`);

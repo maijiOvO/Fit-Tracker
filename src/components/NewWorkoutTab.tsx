@@ -217,7 +217,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   // 补加旧训练 / 补录：选动作列表只看那一场之前的（交替搭配、行上的「上次」和点行铺的底稿同一个范围，审查 C102）
   // 排计划不算：计划在将来，历史全都看
   const historyBefore = (editingWorkoutId && !planMode) || backdated ? currentWorkout.date : undefined;
-  // 选动作列表里的组合：计划页「动作组合」那一份列表（comboItems），和点行时连带的是同一份
+  // 选动作列表「组合」栏：计划页「动作组合」那一份列表（comboItems）
   const comboList = useComboItems();
   const altCombos = useMemo(
     () => (pickerOpen ? altCombosFromItems(comboList, liftKey, isDeletedName) : undefined),

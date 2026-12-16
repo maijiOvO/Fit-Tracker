@@ -7,7 +7,7 @@ import { Exercise, Language, ScheduledExercise, ScheduledWorkout, SetLog, Workou
 import { focusScheduleDay } from '../utils/scheduleFocus';
 import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planCardSets, planDateIso, startableRows, planDraftKeyOf, planIsTemplate, planRev, planSaveOf, planScheduleIdOf, type PlanEntry, planSlot, planVariantOf } from '../utils/planBench';
 import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
-import { altCombosFromItems, comboItems, comboNameClash, frameItems, unsavedCombos } from '../utils/altCombos';
+import { comboItems, comboNameClash, frameItems, unsavedCombos } from '../utils/altCombos';
 import { dateFormat, localYmd } from '../utils/dateUtils';
 import { plural } from '../utils/format';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
@@ -176,7 +176,7 @@ export interface UseWorkoutMutationsResult {
    */
   addExerciseToWorkout: (
     ex: { id: string; name: { en: string; cn: string }; category?: ExerciseCategory },
-    opts?: { altGroup?: string | null; variantId?: string; warm?: boolean; altFrom?: LastHit | null; onCreated?: (ids: string[], partnerNames: string[]) => void },
+    opts?: { altGroup?: string | null; variantId?: string; warm?: boolean; altFrom?: LastHit; onCreated?: (ids: string[]) => void },
   ) => string;
   /** 拖动排序落定：from / to 是位置条的行号，拖过分界线就换区。byRow＝按动作排的那条（workbench.moveRow，能进出动作组合），否则按卡排（workbench.moveCard） */
   moveCard: (from: number, to: number, byRow: boolean) => void;
@@ -1019,7 +1019,7 @@ export function useWorkoutMutations({
     (plan: ScheduledExercise[], g: string | undefined, gyms: Record<string, GymProfile> | undefined, round: boolean): Exercise[] => {
       const now = new Date().toISOString();
       // 旧行的做法和动作组合：同名两行对上次的左 / 右，「卧推、深蹲、卧推」不并成一组（审查 gap-4#3）；上次交替做的几个动作这次计划里都有
-      // 就照样排成动作组合（planRowPicks 只给对到至少两张旧卡的行），首选项「连带组合」关着就不排。
+      // 就照样排成动作组合（planRowPicks 只给对到至少两张旧卡的行）。
       // 这里不看「起没起名」：只把计划里本来就列着的几行框起来，不多带动作进来
       // 做法已经删了就不指定，按上一次（cardSourceFor 退回标准）
       const picks = planRowPicks(
@@ -1029,7 +1029,6 @@ export function useWorkoutMutations({
         liftKey,
         variantIdOf,
         n => findLast(n, null, undefined, preferGymFor(n, undefined, g)),
-        appPrefsNow().inheritAltGroup,
       ).map((p, i) => {
         const pe = plan[i];
         // 没写做法的行（旧客户端存的、清单里收录的成员）做法照历史推；行上带着组的照行上的组
@@ -1401,10 +1400,10 @@ export function useWorkoutMutations({
         variantId?: string;
         /** 加进热身区：底稿抄上一次的热身卡，不连带组合 */
         warm?: boolean;
-        /** 选动作列表的动作组合菜单里点的那一组：带这一组的搭档；null＝「只加这一个」，不带。不传＝按清单里最近的那一组 */
-        altFrom?: LastHit | null;
-        /** 真的新建了卡片才回调：本次建出的全部 id（含连带进来的交替搭档）+ 搭档名（给「已连带加入，撤销」用） */
-        onCreated?: (ids: string[], partnerNames: string[]) => void;
+        /** 选动作列表「组合」栏里点的那个组合：整组加进来，ex 是组里当「自己」的那个成员。不传＝只加这一张 */
+        altFrom?: LastHit;
+        /** 真的新建了卡片才回调：本次建出的全部 id（含组合里的其他成员） */
+        onCreated?: (ids: string[]) => void;
       } = {},
     ) => {
       // 旧训练和补录的场：动作时间落在那一场的时刻上，不是现在
@@ -1454,14 +1453,9 @@ export function useWorkoutMutations({
       // 同一个馆的上一次优先（器械的数各馆不通用）；本馆没练过才抄别的馆的，眉批写明在哪个馆
       // 给旧训练补加动作、补录的场：只抄那一场之前练的（之后的数那天还没有）
       const before = pastSession ? currentWorkout.date : undefined;
-      // 搭档关系看动作组合清单里这个动作最近的那一组（上一次单练了也能把搭档找回来，2026-11-02 用户指出）。
-      // 在几组里的动作，选动作列表先让用户在菜单里选（altFrom），走到「最近的那一组」的只剩只在一组里的。
-      // 从动作组合「添加动作」进来的不带 —— 那时是往一个现成的组里加；热身卡、「连带组合」关着也不带（只加这一张）
-      const prefsNow = appPrefsNow();
-      const altHit = opts.altGroup || opts.warm || opts.altFrom === null
-        ? null
-        : opts.altFrom ?? (prefsNow.inheritAltGroup ? altCombosFromItems(comboItems(scheduleCtx.templates, prefsNow.altCombos, resolveName, variantIdOf), liftKey, isDeletedName).get(resolvedTarget)?.[0] ?? null : null);
-      // 点母行带的是左 ⇄ 右这种同名组：做法跟组里的成员，不按上一次的（altSelfVariant）
+      // 整组加进来只有一条路：选动作列表「组合」栏点的那一行（altFrom）。往现成的组里加、热身卡不带
+      const altHit = opts.altGroup || opts.warm ? null : opts.altFrom ?? null;
+      // 组合行没指定做法、组里又是左 ⇄ 右这种同名成员：做法跟组里的成员，不按上一次的（altSelfVariant）
       const pickVid = opts.variantId ?? (altHit ? altSelfVariant(altHit, resolvedTarget, resolveName, variantIdOf) : undefined);
       const src = pickSource(
         exerciseName,
@@ -1492,7 +1486,6 @@ export function useWorkoutMutations({
       /**
        * 上次是在动作组合里练的：同组的其他动作一起带进来（本场已有的并进来），按轮换排（用户定：底稿按干净的轮换重排）。
        */
-      const partnerNames: string[] = [];
       const joinIds: string[] = [];
       let gid: string | undefined = opts.altGroup ?? undefined;
       // 成员顺序照清单里那一条（轮换的先后）：新卡占它在组里的位置。同名成员（左右分记）按做法认，各抄各自最近的数（审查 C103）
@@ -1510,15 +1503,14 @@ export function useWorkoutMutations({
           }
           const mName = resolveName(m.name);
           const vid = byVariant ? (variantIdOf(m) ?? '') : null;
-          // 热身卡不算「本场已有的搭档」：并进来整组会跟着它进热身区，正式的那张也建不出来
+          // 本场已有的单卡并进这个组。热身卡不算：并进来整组会跟着它进热身区，正式的那张也建不出来；
+          // 已经在别的组里的也不算：再点一次组合行是再加一整组（点几下加几张），不是只多出一张「自己」
           const inSession = (currentWorkout.exercises ?? []).find(
-            e => !e.warm && resolveName(e.name) === mName && (vid === null || (variantIdOf(e) ?? '') === vid),
+            e => !e.warm && !e.altGroup && resolveName(e.name) === mName && (vid === null || (variantIdOf(e) ?? '') === vid),
           );
           if (inSession) {
-            if (!inSession.altGroup) {
-              joinIds.push(inSession.id);
-              order.push(inSession.id);
-            }
+            joinIds.push(inSession.id);
+            order.push(inSession.id);
             continue;
           }
           // 搭档的底稿抄它自己最近一次的数；没练过（清单里手动搭的）就是一行空的待做。清单成员不带类型，按动作库的来
@@ -1526,8 +1518,6 @@ export function useWorkoutMutations({
           const p = buildExercise(mSrc.name, findExerciseDef(mName)?.category || 'STRENGTH', mSrc.last, exerciseTime, mSrc.variantId ? { id: mSrc.variantId } : undefined, currentWorkout.gym);
           ordered.push(p);
           order.push(p.id);
-          // 提示条「已连带加入 X」：同名搭档写明做法
-          partnerNames.push(byVariant ? liftKey(p) : resolveName(p.name));
         }
       }
       // 连带进来的整组带上清单里那一条的名字；往现成的组里加的由 normalizeGroups 补
@@ -1543,7 +1533,7 @@ export function useWorkoutMutations({
         return '';
       }
 
-      opts.onCreated?.(fresh.map(e => e.id), partnerNames);
+      opts.onCreated?.(fresh.map(e => e.id));
       setCurrentWorkout((p: WorkoutSession) => {
         // 首次添加动作：如果没有 id，说明是全新的训练，先分配 id
         const needsId = !p.id;

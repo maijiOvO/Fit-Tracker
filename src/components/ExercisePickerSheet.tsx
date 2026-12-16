@@ -23,7 +23,7 @@
  *     所以没有热身栏、组合菜单、×N、整理、新建、长按面板、底部「完成」；行尾是 ›，眼下绑着的那一行是 ✓
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, Filter, Lock, Merge, Plus, Search, Star, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Filter, Layers, Lock, Merge, Plus, Search, Star, Trash2, X } from 'lucide-react';
 import { Exercise, ExerciseDefinition, ExerciseVariant, Language } from '../../types';
 import { BODY_PARTS } from '../constants/exercises';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
@@ -234,11 +234,11 @@ interface ExercisePickerSheetProps {
   /** 本次弹层会话累计添加数（App 维护，含新建动作路径） */
   sessionAdded: number;
   /**
-   * 点行＝加一张。altFrom：在行下面的动作组合菜单里点的那一组；null＝菜单里的「只加这一个」；undefined＝没经过菜单（搭档按清单里最近的那一组带）。
+   * 点动作行＝只加这一张（altFrom 不传）；点「组合」栏里的一行＝整个组合加进来（altFrom＝那个组合，ex＝组里当「自己」的那个成员）。
    * warm：点的是「热身」栏里的行，加进这一场的热身区
    */
-  onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | null | undefined, warm: boolean) => void;
-  /** 每个动作所在的动作组合（最近的在前）。只在一组里的点行直接连带；在几组里的点行先在行下面展开菜单选。只有训练页传 */
+  onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, warm: boolean) => void;
+  /** 起过名的动作组合，按成员名铺开（altCombosFromItems）：竖栏最下面的「组合」栏列的就是它们。只有训练页传 */
   altCombos?: Map<string, AltCombo[]>;
   /** 补加旧训练 / 补录：行上的「上次」只看这个时间之前的（同点行铺的底稿）；只有训练页传 */
   before?: string;
@@ -300,6 +300,14 @@ interface Group {
   warmAll?: boolean;
   /** 已删除：点＝恢复 */
   deleted?: boolean;
+  /** 「组合」栏：列的是组合，不是动作（items 空着） */
+  combos?: ComboRow[];
+}
+/** 「组合」栏的一行。def＝点它时当「自己」的那个成员（其余成员由添加入口按清单带进来）；defs＝动作库里找得到的全部成员 */
+interface ComboRow {
+  c: AltCombo;
+  def: ExerciseDefinition;
+  defs: ExerciseDefinition[];
 }
 
 /** 「新建动作」的预填。warm：从「热身」栏点的新建，建出来就挂上热身用途（不然建完不在这一栏里） */
@@ -360,7 +368,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     orphanMerges,
   } = useExercisePrefs();
   const { dismissToasts } = useUiOverlay();
-  const { lang, unit, appPrefs, changeAppPrefs } = useUserSettingsContext();
+  const { lang, unit, appPrefs } = useUserSettingsContext();
   const { recentExerciseNames } = useExerciseStats();
   const isCn = lang === Language.CN;
 
@@ -379,13 +387,6 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   const [editParts, setEditParts] = useState<string | null | undefined>(undefined);
   /** 动作面板（长按 / 整理态点行）：存 id，每次渲染从库里取最新的（改名、加星后立刻反映） */
   const [menuFor, setMenuFor] = useState<string | null>(null);
-  /** 行下面展开着动作组合菜单的那一行（renderRow 的行键）；同一时刻只开一行 */
-  const [comboFor, setComboFor] = useState<string | null>(null);
-  const comboMenuRef = useRef<HTMLDivElement>(null);
-  // 贴着列表底的行展开后菜单在屏外：卷到看得全
-  useEffect(() => {
-    if (comboFor) comboMenuRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [comboFor]);
   /** 动作面板里打开的练法（只管理，不切换） */
   const [variantFor, setVariantFor] = useState<string | null>(null);
   /** 器材筛选格展开 */
@@ -646,7 +647,6 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     } else {
       searchInputRef.current?.blur();
       setMenuFor(null);
-      setComboFor(null);
       setArranging(false);
       setEditParts(undefined);
       setEquipList(false);
@@ -724,7 +724,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   );
 
   // ===== 分组：竖栏的每一项 = 右边的一组 =====
-  const groups = useMemo<Group[]>(() => {
+  const exGroups = useMemo<Group[]>(() => {
     // 器材筛选按行的实际器材：母行看动作的，做法行看做法生效的（没设就跟动作走）。
     // results 按「动作 + 各做法」的并集放进来，到这里再按行筛；热身 / 兼练不列做法行，任一做法对得上就列（rowOk）
     const equipOk = (ex: ExerciseDefinition, vid?: string) =>
@@ -814,8 +814,42 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     ];
   }, [q, axis, arranging, results, flatGroup, starredGroup, recentGroup, merged, noPart, deleted, axisChips, equips, rank, variantHitOf, attrsOf, regionsOf, effectiveRegion, effectiveRegions, effectivePart, getTagName, isCn, pickOne]);
 
+  /**
+   * 「组合」栏（2026-12-11 用户定）：组合是单独的一行，点它整组加进来；动作行永远只加自己，没有「连带」开关。
+   * 排在竖栏最下面：部位 / 有氧 / 自由栏只列成员里有这一栏动作的（跨部位的组合两边都出），「全部」列全部；
+   * 搜索按组合名或成员（成员在搜索结果里就算）；筛了器材就只留有成员对得上的。
+   * 整理态、往现成的组里加、只选一个时没有这一栏。
+   */
+  const groups = useMemo<Group[]>(() => {
+    if (!altCombos?.size || arranging || targetLabel || pickOne) return exGroups;
+    const defOf = new Map<string, ExerciseDefinition>(merged.map(ex => [resolveName(ex.name[lang]), ex]));
+    const seen = new Set<string>();
+    const all: ComboRow[] = [];
+    for (const [name, list] of altCombos) {
+      const def = defOf.get(name);
+      if (!def) continue;
+      for (const c of list) {
+        if (seen.has(c.workout.id)) continue;
+        seen.add(c.workout.id);
+        all.push({ c, def, defs: c.workout.exercises.flatMap(e => { const d = defOf.get(e.name); return d ? [d] : []; }) });
+      }
+    }
+    const nq = normalizeSearch(q);
+    const found = new Set(results.map(r => r.ex.id));
+    const equipOk = (ex: ExerciseDefinition) =>
+      equips.has(attrsOf(ex).equipment.toLowerCase()) || (ex.variants ?? []).some(v => equips.has(attrsOf(ex, v.id).equipment.toLowerCase()));
+    const combos = all
+      .filter(
+        r =>
+          (q ? normalizeSearch(r.c.ex.altName ?? '').includes(nq) || r.defs.some(d => found.has(d.id)) : !axis || r.defs.some(d => matchAxis(d, axis))) &&
+          (!equips.size || r.defs.some(equipOk)),
+      )
+      .sort((a, b) => b.c.workout.date.localeCompare(a.c.workout.date));
+    return combos.length ? [...exGroups, { key: 'combo', title: isCn ? '组合' : 'Combos', items: [], combos }] : exGroups;
+  }, [exGroups, altCombos, arranging, targetLabel, pickOne, merged, resolveName, lang, q, results, axis, equips, attrsOf, isCn]);
+
   // 普通态只列有动作的组；整理态细分空着也列（看得到才知道往哪归）。只选一个时没有热身栏（热身卡定不了目标）
-  const visible = groups.filter(g => (g.items.length || (arranging && g.region)) && !(pickOne && g.key === 'warm'));
+  const visible = groups.filter(g => (g.items.length || g.combos || (arranging && g.region)) && !(pickOne && g.key === 'warm'));
   /** 只选一个：不在动作库里的名字。不按部位、器材筛（它们没有这些），搜索按名字包含 */
   const loose = useMemo(() => {
     if (!pickOne || axis || equips.size) return [];
@@ -828,7 +862,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     if (emptyArrange && libraryOnly) setAxis({ kind: 'part', v: axisChips[0].v });
   }, [emptyArrange, libraryOnly]);
   const showRail = !q && (arranging || visible.length > 1);
-  const totalCount = visible.reduce((n, g) => n + g.items.length, 0) + loose.length;
+  const totalCount = visible.reduce((n, g) => n + g.items.length + (g.combos?.length ?? 0), 0) + loose.length;
 
   /**
    * 「新建动作」按眼下停的那一栏预填：部位栏 → 这个部位，竖栏正停在某个细分组就带上那个细分；有氧 / 自由栏 → 那一类。
@@ -852,22 +886,39 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   const selectedEquipNames = equipIds.filter(id => equips.has(id.toLowerCase())).map(getTagName).filter(Boolean);
 
   // ===== 添加 =====
-  const handlePick = (ex: ExerciseDefinition, variantId: string | undefined, altFrom: AltCombo | null | undefined, warm: boolean) => {
+  /** 450ms 内同一行的第二击不算（防误触）；算数的那一击震一下 */
+  const tapOnce = (tapKey: string) => {
     const now = Date.now();
-    // '' ＝点的是默认做法那一行
-    const pickKey = variantId === undefined ? ex.id : `${ex.id}::${variantId}`;
-    const tapKey = `${altFrom ? `${pickKey}|${altFrom.ex.id}` : altFrom === null ? `${pickKey}|solo` : pickKey}${warm ? '|warm' : ''}`;
-    if (lastPickRef.current.id === tapKey && now - lastPickRef.current.t < 450) return;
+    if (lastPickRef.current.id === tapKey && now - lastPickRef.current.t < 450) return false;
     lastPickRef.current = { id: tapKey, t: now };
     haptic(H.pick);
-    onPickExercise(ex, variantId, altFrom, warm);
-    const row = rowRefs.current.get(pickKey);
-    if (row) {
-      // remove → offsetWidth → add 的强制重排触发法保留（写得对，能重放同一条动画）
-      row.classList.remove('anim-ink-mark');
-      void row.offsetWidth;
-      row.classList.add('anim-ink-mark');
-    }
+    return true;
+  };
+  const inkMark = (row: HTMLElement | undefined) => {
+    if (!row) return;
+    // remove → offsetWidth → add 的强制重排触发法保留（写得对，能重放同一条动画）
+    row.classList.remove('anim-ink-mark');
+    void row.offsetWidth;
+    row.classList.add('anim-ink-mark');
+  };
+  const handlePick = (ex: ExerciseDefinition, variantId: string | undefined, warm: boolean) => {
+    // '' ＝点的是默认做法那一行
+    const pickKey = variantId === undefined ? ex.id : `${ex.id}::${variantId}`;
+    if (!tapOnce(`${pickKey}${warm ? '|warm' : ''}`)) return;
+    onPickExercise(ex, variantId, undefined, warm);
+    inkMark(rowRefs.current.get(pickKey));
+  };
+  /**
+   * 点组合行：整组加进来。「自己」挑本场还没有的第一个成员 —— 本场已有的单卡由添加入口并进这个组，
+   * 拿它当「自己」会再建一张重复的。成员带的做法在动作库里删了就不指定（按上一次）
+   */
+  const pickCombo = ({ c, def, defs }: ComboRow, row: HTMLElement) => {
+    if (swallowed() || !tapOnce(`combo|${c.workout.id}`)) return;
+    const fresh = defs.find(d => !addedCounts[resolveName(d.name[lang]).toLowerCase()]) ?? def;
+    const self = c.workout.exercises.find(e => e.name === resolveName(fresh.name[lang])) ?? c.ex;
+    const vid = self.variantId;
+    onPickExercise(fresh, vid && !(fresh.variants ?? []).some(v => v.id === vid) ? undefined : vid, { ...c, ex: self }, false);
+    inkMark(row);
   };
 
   // B3（2026-10-11）：普通态换部位 → 告诉工作台（训练名还是「练胸」这种自动填的就跟着改）
@@ -970,26 +1021,16 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           g.key === 'warm'
           ? classLine(ex)
           : lastLine(ex, vid);
-    // 这个动作在几个动作组合里：点行不直接加，先在行下面展开菜单选带哪一组（或只加这一个）。清单按动作名记、不分做法，
-    // 做法行和母行开的是同一份菜单；热身栏的行不连带搭档，「连带组合」关着时谁都不带，都没有菜单
-    const rowKey = `${g.key}:${pickKey}${also ? ':also' : ''}`;
-    const all = !arranging && !g.deleted && g.key !== 'warm' && !targetLabel && appPrefs.inheritAltGroup ? altCombos?.get(baseName) : undefined;
-    const combos = all && all.length > 1 ? all : undefined;
-    const pickFromMenu = (c: AltCombo | null) => {
-      if (swallowed()) return;
-      handlePick(ex, vid, c, false);
-      setComboFor(null);
-    };
     return (
-      <React.Fragment key={rowKey}>
         <PickerRow
+          key={`${g.key}:${pickKey}${also ? ':also' : ''}`}
           name={baseName}
           sub={it.std ? standardNameOf(baseName) : v?.name}
           child={it.child}
           isStarred={vid === undefined && !g.deleted && isStarredName(baseName)}
           also={also}
           equip={equipOf(ex, vid || undefined)}
-          meta={g.deleted ? (isCn ? '已删除' : 'Deleted') : combos ? <>{isCn ? `${combos.length} 个组合` : `${combos.length} combos`} · {meta}</> : meta}
+          meta={g.deleted ? (isCn ? '已删除' : 'Deleted') : meta}
           right={g.deleted ? 'restore' : pickOne ? (isCurrent ? 'on' : 'more') : arranging ? 'more' : 'add'}
           added={vid ? addedCounts[`${key}::${vid}`] || 0 : hasKids ? addedCounts[key] || 0 : stdCount(ex, key)}
           isCn={isCn}
@@ -1005,12 +1046,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
               openActionPanel(ex.id);
               return;
             }
-            if (combos) {
-              haptic(H.tap);
-              setComboFor(k => (k === rowKey ? null : rowKey));
-              return;
-            }
-            handlePick(ex, vid, undefined, g.key === 'warm');
+            handlePick(ex, vid, g.key === 'warm');
           }}
           onLongPress={
             arranging || g.deleted || pickOne
@@ -1021,21 +1057,35 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                 }
           }
         />
-        {/* 按钮里不能套按钮，菜单排在行的下面 */}
-        {combos && comboFor === rowKey && (
-          <div ref={comboMenuRef} className="picker-combos" role="group" aria-label={isCn ? '带哪个组合' : 'Which combo'}>
-            {combos.map(c => (
-              <button key={c.ex.id} type="button" className="picker-combo" onClick={() => pickFromMenu(c)} data-testid="picker-alt-combo">
-                <b>{c.ex.altName || (isCn ? `和 ${c.mates.join(' · ')}` : `With ${c.mates.join(' · ')}`)}</b>
-                {c.ex.altName && <span>{c.mates.join(' · ')}</span>}
-              </button>
-            ))}
-            <button type="button" className="picker-combo is-solo" onClick={() => pickFromMenu(null)} data-testid="picker-alt-solo">
-              <b>{isCn ? '只加这一个' : 'Just this one'}</b>
-            </button>
-          </div>
-        )}
-      </React.Fragment>
+    );
+  };
+
+  /** 「组合」栏的一行：组合名 + 成员一行（太多截断）。同名成员（左右分记）写明做法 */
+  const renderCombo = (row: ComboRow) => {
+    const { c } = row;
+    const names = c.workout.exercises.map(e => e.name);
+    const label = (e: Exercise) =>
+      names.indexOf(e.name) === names.lastIndexOf(e.name) ? e.name : `${e.name}（${e.variantName || (isCn ? '标准' : 'Standard')}）`;
+    return (
+      <button
+        key={c.workout.id}
+        type="button"
+        className="picker-row select-none"
+        onClick={e => pickCombo(row, e.currentTarget)}
+        onContextMenu={e => e.preventDefault()}
+        data-testid="picker-combo-row"
+      >
+        <span className="picker-row-ico" aria-hidden>
+          <Layers size={15} className="text-tertiary" />
+        </span>
+        <span className="picker-row-mid">
+          <span className="picker-row-name">{c.ex.altName}</span>
+          <span className="picker-row-meta">{c.workout.exercises.map(label).join(' · ')}</span>
+        </span>
+        <span className="picker-row-add">
+          <Plus size={18} strokeWidth={2} />
+        </span>
+      </button>
     );
   };
 
@@ -1049,11 +1099,12 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
       <section key={g.key} data-sec={i} className="picker-sec">
         <h3 className="picker-lbl">
           {g.title}
-          <i>{main.length}</i>
+          <i>{g.combos?.length ?? main.length}</i>
         </h3>
         <div className="picker-block">
           {main.map(it => renderRow(it, g))}
-          {!g.items.length && <div className="picker-none">{isCn ? '空' : 'Empty'}</div>}
+          {g.combos?.map(renderCombo)}
+          {!g.items.length && !g.combos && <div className="picker-none">{isCn ? '空' : 'Empty'}</div>}
           {also.length > 0 && (
             <button
               type="button"
@@ -1125,9 +1176,9 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
       const key = resolveName(it.ex.name[lang]).toLowerCase();
       return n + (it.v ? addedCounts[`${key}::${it.v.id}`] || 0 : stdCount(it.ex, key));
     }, 0);
-  /** 竖栏的分隔线：全部里「热身 | 各部位」之间、部位里「热身 | 各细分」之间、未细分之前 */
+  /** 竖栏的分隔线：全部里「热身 | 各部位」之间、部位里「热身 | 各细分」之间、未细分之前、组合之前 */
   const sepBefore = (g: Group, i: number) =>
-    i > 0 && (g.key === 'un' || g.key === 'nopart' || (axis ? visible[i - 1].key === 'warm' : g.key === axisChips[0].kind + axisChips[0].v));
+    i > 0 && (g.key === 'un' || g.key === 'nopart' || g.key === 'combo' || (axis ? visible[i - 1].key === 'warm' : g.key === axisChips[0].kind + axisChips[0].v));
 
   const tabCls = (on: boolean) =>
     `relative flex-shrink-0 min-h-[40px] px-3 text-small whitespace-nowrap flex items-center gap-1 transition-colors ${
@@ -1428,7 +1479,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           <div className="w-12 h-1.5 rounded-full bg-divider mx-auto" />
         </div>
 
-        {/* 头部：普通态「添加动作 [✓ N] [连带组合] … [整理] [×]」；整理态「整理 [完成]」。整行（按钮除外）也是拖拽关闭的热区 */}
+        {/* 头部：普通态「添加动作 [✓ N] … [整理] [×]」；整理态「整理 [完成]」。整行（按钮除外）也是拖拽关闭的热区 */}
         <div
           className="flex items-center gap-2.5 px-4 pt-1.5 pb-0.5 flex-shrink-0 select-none cursor-grab active:cursor-grabbing min-h-[52px]"
           style={{ touchAction: 'none' }}
@@ -1440,7 +1491,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
         >
-          {/* 375 宽下这一行挤满（标题 · 已加 · 连带组合 · 整理 · ×）。放不下时先压「连带组合」，再截标题，× 永远留在屏内（C100：英文、放大字号） */}
+          {/* 375 宽下放不下时截标题，× 永远留在屏内（C100：英文、放大字号） */}
           <h2 className="min-w-0 truncate font-display text-lg font-semibold text-primary whitespace-nowrap">
             {pickOne ? pickOne.title : arranging ? (isCn ? '整理' : 'Arrange') : targetLabel ? `${isCn ? '加到' : 'Add to'} ${targetLabel}` : isCn ? '添加动作' : 'Add exercise'}
           </h2>
@@ -1453,20 +1504,6 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             >
               ✓ {sessionAdded}
             </span>
-          )}
-          {/* 首选项「连带组合」：起了名字的组合里的动作，点它同组搭档一起建出来；一个能连带的组合都没有时不显示。往现成的组里加（targetLabel）时不相干，不显示 */}
-          {!arranging && !targetLabel && !pickOne && !!altCombos?.size && (
-            <button
-              type="button"
-              aria-pressed={appPrefs.inheritAltGroup}
-              onClick={() => changeAppPrefs({ inheritAltGroup: !appPrefs.inheritAltGroup })}
-              className={`min-w-0 shrink-[4] truncate min-h-[32px] px-2.5 py-1 rounded-control text-micro font-bold whitespace-nowrap transition-colors ${
-                appPrefs.inheritAltGroup ? 'bg-accent-soft text-accent' : 'bg-inset text-secondary'
-              }`}
-              data-testid="picker-inherit-alt"
-            >
-              {isCn ? '连带组合' : 'Bring combo'}
-            </button>
           )}
           {!pickOne && <button
             type="button"
@@ -1610,7 +1647,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             <nav ref={railRef} className="picker-rail" aria-label={isCn ? '分组' : 'Groups'} data-testid="picker-rail">
               {visible.map((g, i) => {
                 const n = arranging ? 0 : addedIn(g);
-                const main = g.items.filter(it => !it.also).length;
+                const main = g.combos?.length ?? g.items.filter(it => !it.also).length;
                 return (
                   <React.Fragment key={g.key}>
                     {sepBefore(g, i) && <span className="picker-rail-sep" aria-hidden />}

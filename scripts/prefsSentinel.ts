@@ -49,7 +49,6 @@ export const PREFS_SENTINEL = {
     featuredLifts: ['EX_sentinel|', 'EX_sentinel|V_sentinel'],
     featuredMode: 'e1rm',
     goalOrder: ['goal_sentinel_b', 'goal_sentinel_a'],
-    inheritAltGroup: false,
     seenTips: { 哨兵指引: 1700000000008 },
     metricDefs: { custom_哨兵项: { dir: 'down', unit: '分' } },
     altCombos: {

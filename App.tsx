@@ -977,29 +977,23 @@ const AppWithAuthShell: React.FC = () => {
 
   // ============== 训练页弹层：pick / 开关 / 徽标数据 ==============
   const handlePickFromSheet = useCallback(
-    (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | null | undefined, warm: boolean) => {
+    (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, warm: boolean) => {
       // 点一下加一张，再点再加一张（2026-11-29 用户定：加错了删掉就是，不拦、不当成取消）
       let created = 0;
-      let partnerNames: string[] = [];
       const newId = addExerciseToWorkout(ex, {
         altGroup: pickerTargetGroup,
         variantId,
         // 往动作组合里加的跟着那个组所在的区
         warm: warm && !pickerTargetGroup,
         altFrom,
-        onCreated: (ids, partners) => {
+        onCreated: ids => {
           created = ids.length;
-          partnerNames = partners;
         },
       });
       lastAddedExerciseIdRef.current = newId;
-      if (partnerNames.length && !altFrom) {
-        // 上次是交替做的：搭档连带进来了，说一声（不要的在卡上删）；在菜单里自己点的组不用说
-        toast(isCn ? `已连带加入 ${partnerNames.join('、')}（同一个组合里的）` : `Also added ${partnerNames.join(', ')} (same combo)`, 'info');
-      }
       if (created) setSheetSessionAdded(n => n + 1);
     },
-    [addExerciseToWorkout, isCn, pickerTargetGroup, toast],
+    [addExerciseToWorkout, pickerTargetGroup],
   );
 
   const handlePickerSheetOpenChange = useCallback((open: boolean, focusPart?: string | null, targetGroup?: string | null) => {
