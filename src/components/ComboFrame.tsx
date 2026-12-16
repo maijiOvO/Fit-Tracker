@@ -2,13 +2,13 @@
  * 动作组合的框（2026-12-06，替掉把几个动作合成一张卡的 AlternatingCard）。
  *
  * 组合只是把几张动作卡框在一起、起个名字：框里是一张张完整的 ExerciseCard（children），调重量、做法、历史、设置都在各自的卡上，
- * 这里一样都不重做。框自己只管六件事：名字、整组拖动（长按刊头）、往里添加动作、组排成轮换 / 逐个、拆开、全部删除。
+ * 这里一样都不重做。框自己只管七件事：名字、整组拖动（长按刊头）、往里添加动作、组排成轮换 / 逐个、整页收起 / 展开、拆开、全部删除。
  * 动作在组合里的先后、拖进拖出，走成员卡自己刊头上的长按（按动作排的位置条，NewWorkoutTab）。
  * 行序和指针的规则在 utils/workbench 文件头。
  */
 import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ListOrdered, MoreHorizontal, Pencil, Plus, Repeat, Scissors, Trash2 } from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, ListOrdered, MoreHorizontal, Pencil, Plus, Repeat, Scissors, Trash2 } from 'lucide-react';
 import { useBackClose } from '../hooks/useBackClose';
 import { useMenuDismiss } from '../hooks/useMenuDismiss';
 import { LongPressAffordance } from './LongPressAffordance';
@@ -125,6 +125,9 @@ interface Props {
   /** 组现在是不是轮换着排的（进行中看没练的，编辑练完的训练看练过的）；onArrange(true)＝排成轮换，false＝一个做完再做下一个。排计划时不传（没有做的先后） */
   alternating: boolean;
   onArrange?: (alt: boolean) => void;
+  /** 这一页收起了没有（utils/cardFold，整页一个状态）：这里只管菜单里那一项写「收起」还是「展开」 */
+  folded: boolean;
+  onFold: (on: boolean) => void;
   /** 长按刊头拖整个组合（按卡排的位置条） */
   dragHandle?: {
     handlers: React.DOMAttributes<HTMLElement>;
@@ -135,7 +138,7 @@ interface Props {
   children: React.ReactNode;
 }
 
-export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, isCn, nameTaken, onRename, onAddMember, onSplit, onDeleteAll, alternating, onArrange, dragHandle, children }) => {
+export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, isCn, nameTaken, onRename, onAddMember, onSplit, onDeleteAll, alternating, onArrange, folded, onFold, dragHandle, children }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [naming, setNaming] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -199,6 +202,10 @@ export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, is
                   {alternating ? (isCn ? '一个一个做' : 'One at a time') : isCn ? '轮换着做' : 'Alternate'}
                 </button>
               )}
+              <button type="button" role="menuitem" className={menuItem} onClick={pick(() => onFold(!folded))} data-testid="combo-fold">
+                {folded ? <ChevronsUpDown size={16} strokeWidth={1.75} className="text-tertiary" /> : <ChevronsDownUp size={16} strokeWidth={1.75} className="text-tertiary" />}
+                {folded ? (isCn ? '全部展开' : 'Expand all') : isCn ? '全部收起' : 'Collapse all'}
+              </button>
               <button type="button" role="menuitem" className={menuItem} onClick={pick(() => setNaming(true))} data-testid="combo-rename">
                 <Pencil size={16} strokeWidth={1.75} className="text-tertiary" />
                 {name ? (isCn ? '改名' : 'Rename') : isCn ? '起个名字' : 'Name it'}

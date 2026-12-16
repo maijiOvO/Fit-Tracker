@@ -59,6 +59,7 @@ await build({
       "export { stripWorkbenchSet, toRecorded, settledSession, editKey, userTitle } from './src/utils/workbench.ts';",
       "export * as S from './src/utils/exerciseSearch.ts';",
       "export { trackScrub, scrubGate, ENGAGE_PX } from './src/utils/scrubFeel.ts';",
+      "export * as CF from './src/utils/cardFold.ts';",
       "export { buildHeatmapDays, heatmapCells } from './src/utils/heatmapDays.ts';",
       "export { timelineLimitFor } from './src/utils/timelineFocus.ts';",
       "export { buildNameIndex, byDisplayName, findNameClash, ownValue, rawKeysIn, warmPartsFor } from './src/utils/nameIndex.ts';",
@@ -5919,6 +5920,44 @@ t('重置确认词：trim 后不分大小写；少一个字母、别的词不过
   for (const s of ['rese', 'resets', '', 'RE SET']) assert.ok(!ok(s, L.Language.EN), JSON.stringify(s));
   for (const s of ['重', '重置了', '']) assert.ok(!ok(s, L.Language.CN), JSON.stringify(s));
   assert.ok(!ok('重置', L.Language.EN) && !ok('reset', L.Language.CN), '各用各的词');
+});
+
+// 防的是：捏合收起被别的两指情形误触发，或者该出的时候不出（utils/cardFold.pinchTrack；useFoldPinch 每个 touch 事件喂一次屏上全部触点）
+t('组合捏合：相向 / 相背过门槛各出一次，斜着也认；一指不动、两指同向、第一指先滚起来、没过门槛、第三指、抬起一指都不出', () => {
+  const P = (id, x, y) => ({ id, x, y });
+  const run = frames => {
+    let tr = null;
+    const fires = [];
+    for (const f of frames) {
+      const r = L.CF.pinchTrack(tr, f);
+      tr = r.next;
+      if (r.fire) fires.push(r.fire);
+    }
+    return { fires, tr };
+  };
+  const closing = k => [P(1, 100, 100 + k), P(2, 110, 300 - k)];
+  const opening = k => [P(1, 100, 200 - k), P(2, 110, 260 + k)];
+  // a. 先一指、后一指落下，竖着合拢：过门槛出一次 in，继续捏不再出
+  assert.deepEqual(run([[P(1, 100, 100)], closing(0), closing(10), closing(20), closing(30), closing(40), closing(50)]).fires, ['in']);
+  // b. 两指同一帧落下、张开：out
+  assert.deepEqual(run([opening(0), opening(15), opening(30), opening(45)]).fires, ['out']);
+  // c. 斜着捏（拇指加食指天然是斜的）：只看间距，照认
+  assert.deepEqual(run([[P(1, 100, 100), P(2, 200, 200)], [P(1, 115, 115), P(2, 185, 185)], [P(1, 125, 125), P(2, 175, 175)]]).fires, ['in']);
+  // d. 握手机的拇指搭在屏边不动，另一指滚了 100px：间距变了 80 多也不出
+  assert.deepEqual(run([[P(1, 20, 600)], [P(1, 20, 600), P(2, 200, 300)], [P(1, 20, 600), P(2, 200, 350)], [P(1, 21, 601), P(2, 200, 400)]]).fires, []);
+  // e. 两指同向滑：间距不变
+  assert.deepEqual(run([closing(0), [P(1, 100, 180), P(2, 110, 380)], [P(1, 100, 260), P(2, 110, 460)]]).fires, []);
+  // f. 第一指已经滚出去了第二指才落下：这一手作废，之后怎么捏都不出
+  const f = run([[P(1, 100, 100)], [P(1, 100, 100 + L.CF.PINCH_JOIN_PX + 1)], [P(1, 100, 111), P(2, 110, 311)], [P(1, 100, 151), P(2, 110, 271)], [P(1, 100, 171), P(2, 110, 251)]]);
+  assert.deepEqual(f.fires, []);
+  assert.equal(f.tr.phase, 'void');
+  // g. 各走 20：间距只变 40，没过门槛
+  assert.deepEqual(run([closing(0), closing(20)]).fires, []);
+  // h. 捏到一半落下第三指，或抬起一指后剩下那指接着走：不出
+  assert.deepEqual(run([closing(0), closing(20), [...closing(20), P(3, 300, 300)], [...closing(50), P(3, 300, 300)], closing(50)]).fires, []);
+  assert.deepEqual(run([closing(0), closing(20), [closing(20)[0]], [P(1, 100, 260)], closing(50)]).fires, []);
+  // i. 手指全抬起就复位：作废的一手之后，下一手照常
+  assert.deepEqual(run([[P(1, 100, 100)], [P(1, 100, 150)], closing(0), closing(50), [], closing(0), closing(50)]).fires, ['in']);
 });
 
 console.log(`\nlogic-check: ${n} passed`);

@@ -5,6 +5,7 @@
  * 本页隐藏全局 AppHeader，自己的 sticky 头部是唯一顶栏（含状态栏留白）。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ArrowLeft,
   CalendarDays,
@@ -26,6 +27,8 @@ import {
 import { translations } from '../../translations';
 import { ExerciseCard, MemberChip, type PRPool } from './ExerciseCard';
 import { ComboFrame, Panel, panelBtn } from './ComboFrame';
+import { cardFoldDefault, rememberCardFold } from '../utils/cardFold';
+import { useFoldPinch } from '../hooks/useFoldPinch';
 import {
   applySetUpdate,
   arrangeGroup,
@@ -649,6 +652,32 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     },
   });
   const pressingLine = setReorder.pressingIdx === null ? undefined : lineRows[setReorder.pressingIdx];
+  // 这一页收起了没有（utils/cardFold）：整页一个状态，进来时跟本机上次选的
+  const [folded, setFolded] = useState(cardFoldDefault);
+  /**
+   * 收起 / 展开，anchor 那一块留在屏幕上原来的位置：它上面每张卡的大图一收一放有几百像素，不补的话内容从手指底下窜走，接着就点错组。
+   * 页面到底时会被夹住补不满（最后一张卡附近）。
+   */
+  const foldAt = (on: boolean, anchor: Element | null) => {
+    const top = anchor?.getBoundingClientRect().top;
+    flushSync(() => {
+      rememberCardFold(on);
+      setFolded(on);
+    });
+    if (anchor && top !== undefined) window.scrollBy({ top: anchor.getBoundingClientRect().top - top, behavior: 'instant' });
+  };
+  useFoldPinch(keyboardUp || pickerOpen || !!(reorder.strip || rowReorder.strip || setReorder.strip), (dir, mid) => {
+    const on = dir === 'in';
+    if (folded === on) return;
+    // 锚在两指中点下的那一块：单独的卡、组合里的成员卡、组合里的续段占位
+    const gapTo = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return mid.y < r.top ? r.top - mid.y : mid.y > r.bottom ? mid.y - r.bottom : 0;
+    };
+    const parts = [...document.querySelectorAll('[data-fold-area] [data-card-key]:not([data-combo]), [data-fold-area] .combo-body > :not([data-card-key])')];
+    foldAt(on, parts.reduce<Element | null>((best, el) => (!best || gapTo(el) < gapTo(best) ? el : best), null));
+    haptic(H.pick);
+  });
   // 新手指引（规则 10）：一屏只出一条，排在要说的那张卡上面（不盖组行）；馆的那条排在卡列表最上面
   const { unseen: tipUnseen } = useTips();
   const liveRun = !planMode && !editingWorkoutId;
@@ -661,8 +690,9 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     liveRun && currentWorkout.gym && tipUnseen('gymIntro') ? 'gymIntro'
     : tipCard.setNumber && tipUnseen('setNumber') ? 'setNumber'
     : tipCard.dragSet && tipUnseen('dragSet') ? 'dragSet'
+    : exs.length > 0 && tipUnseen('cardFold') ? 'cardFold'
     : undefined;
-  const tipExId = tipId === 'gymIntro' ? undefined : tipId ? tipCard[tipId as 'setNumber' | 'dragSet'] : undefined;
+  const tipExId = tipId === 'setNumber' || tipId === 'dragSet' ? tipCard[tipId] : undefined;
   const setDragRest = setReorder.handleProps(0);
   const setDragFor = (ex: Exercise) => ({
     onPointerDown: (e: React.PointerEvent) => {
@@ -1038,8 +1068,9 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
       })()}
 
       {/* 动作卡列表；底部为常驻添加栏（操作条露出时再高一截）预留空间 */}
-      <div className={`space-y-6 ${stripRow ? 'pb-48' : 'pb-32'}`}>
+      <div data-fold-area className={`space-y-6 ${stripRow ? 'pb-48' : 'pb-32'}${folded ? ' cards-folded' : ''}`}>
         {tipId === 'gymIntro' && <OnboardingTip id="gymIntro" />}
+        {tipId === 'cardFold' && <OnboardingTip id="cardFold" />}
         {cards.map((card, ci) => {
           // 有热身卡时两个区各带一行小标题；卡号各从 1 数
           const zone = warmN > 0 && (ci === 0 || ci === warmN) ? (ci < warmN ? (isCn ? '热身' : 'Warm-up') : isCn ? '正式组' : 'Working sets') : null;
@@ -1128,6 +1159,8 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                   })}
                   onDeleteExercise={cardFn('deleteExercise', (idx: number) => onDeleteExerciseFromSession([idx]))}
                   dragHandle={handleOf(ex.id, rowReorder, rowIdx)}
+                  folded={folded}
+                  onFold={cardFn(at('fold'), () => foldAt(!folded, document.querySelector(`[data-card-key="${ex.id}"]`)))}
                   segs={
                     segs &&
                     keep(at('segs'), segs, (a, b) => a.length === b.length && a.every((x, i) => x.slot === b[i].slot && x.idxs.join() === b[i].idxs.join()))
@@ -1179,7 +1212,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                 </div>
               )}
               {card.group ? (
-                <div data-card-key={card.key} className={`relative scroll-mt-28${reorder.draggingIdx === slotOf(ci) ? ' reorder-lifted' : ''}`}>
+                <div data-card-key={card.key} data-combo={card.group} className={`relative scroll-mt-28${reorder.draggingIdx === slotOf(ci) ? ' reorder-lifted' : ''}`}>
                   <ComboFrame
                     name={members[0].altName ?? ''}
                     count={members.length}
@@ -1200,6 +1233,8 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                     onDeleteAll={() => onDeleteExerciseFromSession(members.map(m => exs.indexOf(m)))}
                     alternating={isAlternating(exs, card.group, lineDone)}
                     onArrange={canArrange ? alt => setExs(list => arrangeGroup(list, card.group!, alt, lineDone)) : undefined}
+                    folded={folded}
+                    onFold={on => foldAt(on, document.querySelector(`[data-card-key="${card.key}"]`))}
                     dragHandle={handleOf(card.key, reorder, slotOf(ci))}
                   >
                     {segList.map((sg, i) => {

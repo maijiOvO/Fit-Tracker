@@ -9,7 +9,7 @@
  */
 import { translations } from '../../translations';
 import React, { useContext, useState } from 'react';
-import { Minus } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
 import { Language, SubSetLog, SetLog } from '../../types';
 import { ledgerCols, metricUnitLabel, LoadMode, distToDisplay, distFromDisplay } from '../utils/exerciseConfig';
 import { useLongPress, LONGPRESS_TOTAL_MS } from '../hooks/useLongPress';
@@ -126,6 +126,8 @@ interface SetCapsuleProps {
   selected?: boolean;
   /** 能改先后的组：长按把手「≡」拖动改先后（手势在 NewWorkoutTab，这里只画把手、打标记、画长按进度线）；不传就不画把手 */
   drag?: { pressing: boolean; drawMs: number };
+  /** 这个动作的最后一组才传：把手左边一颗「＋」＝添加组，只在训练页收起时露出来（那时卡底「添加组」那一行不画） */
+  onAdd?: (e: React.MouseEvent) => void;
   /**
    * 点组号交给工作台（选中 + 挪指针，由 workbench 判）。只读历史视图不传。
    * 长按组号仍是加一档递减，这里只收「点」。
@@ -191,6 +193,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   onDurationClick,
   selected = false,
   drag,
+  onAdd,
   onNumTap,
   signed,
   onRemoveSub,
@@ -681,21 +684,27 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
 
         {/* 把手：长按拖动改这一组的先后，短按什么都不发生（不是按钮，没有 click 可吞）。
             不放在删除键上：按得不够久就成了删除（2026-12-08）。三条横线是画的，不占字体子集。 */}
-        {drag ? (
-          <span
-            data-row-drag=""
-            role="img"
-            aria-label={isCn ? '按住拖动，改这一组的先后' : 'Hold and drag to reorder'}
-            className="relative w-full h-11 justify-self-center flex items-center justify-center text-tertiary"
-          >
-            <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
-              <path d="M1 1.5h14M1 6h14M1 10.5h14" />
-            </svg>
-            <LongPressAffordance active={drag.pressing} label={isCn ? '拖动' : 'Move'} drawMs={drag.drawMs} />
-          </span>
-        ) : (
-          <span />
-        )}
+        {/* ledger-tools：平时里面只有把手、占满这一列；训练页收起时这一列宽一倍，最后一组的把手左边露出「＋」（index.css） */}
+        <span className="ledger-tools">
+          {onAdd && (
+            <button type="button" className="ledger-add" aria-label={isCn ? '添加一组' : 'Add a set'} data-testid="set-add" onClick={onAdd}>
+              <Plus size={18} strokeWidth={1.75} />
+            </button>
+          )}
+          {drag && (
+            <span
+              data-row-drag=""
+              role="img"
+              aria-label={isCn ? '按住拖动，改这一组的先后' : 'Hold and drag to reorder'}
+              className="relative w-full h-11 flex items-center justify-center text-tertiary"
+            >
+              <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
+                <path d="M1 1.5h14M1 6h14M1 10.5h14" />
+              </svg>
+              <LongPressAffordance active={drag.pressing} label={isCn ? '拖动' : 'Move'} drawMs={drag.drawMs} />
+            </span>
+          )}
+        </span>
 
         {/* 删组：热区 44×44，一律单击；点错了用顶栏的全局撤销。 */}
         {!readOnly ? (

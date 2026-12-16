@@ -16,6 +16,8 @@ export const TIPS = {
   setNumber: { cn: '点组号＝这一组做完了。', en: 'Tap a set number to mark that set done.' },
   /** A-11 / A-12：组行的 ≡ 把手 */
   dragSet: { cn: '按住 ≡ 拖动，换这一组的先后。', en: 'Hold ≡ and drag to change the order of sets.' },
+  /** 训练页的收起 / 展开（utils/cardFold）：捏合没有任何看得见的入口 */
+  cardFold: { cn: '两指在动作卡上捏合＝全部收起，张开＝展开；每张卡的 ⋯ 菜单里也有。', en: 'Pinch the cards with two fingers to collapse them all, spread to expand. Also in each card’s ⋯ menu.' },
   /** N-06：长按 ＋ 的加速手势 */
   plusHold: { cn: '按住底栏的 ＋ 滑到部位，可直接选部位开练。', en: 'Hold the + button and slide to a body part to start a workout on it.' },
   /** G-11：馆是干什么的、± 的步长从哪来 */
