@@ -65,7 +65,7 @@ export function bodyPartTagFor(key: BodyPartKey): string | null {
 /** 部位标签（弹层里的 subChest 这种）→ 「练胸」这样的训练名；自建部位没有 */
 export function partTitleFor(bodyPart: string, lang: Language): string | null {
   const p = PARTS.find(x => x.bodyPart === bodyPart);
-  return p ? (translations[p.tk][lang] as string) : null;
+  return p ? translations[p.tk][lang] : null;
 }
 
 /** 训练名是不是「今天练哪里」自动填的那几个（没手动改过 → 弹层里换部位可以跟着改） */
@@ -134,7 +134,7 @@ export const BodyPartPicker: React.FC<BodyPartPickerProps> = ({ lang, onPick, on
       {/* 三列两行＝一页印谱。印比人形矮得多，六枚正好铺成一版。 */}
       <div className="grid grid-cols-3 gap-2.5">
         {PARTS.map(({ key, seal, latin, tk, bodyPart }, i) => {
-          const label = translations[tk][lang] as string;
+          const label = translations[tk][lang];
           return (
             <button
               key={key}

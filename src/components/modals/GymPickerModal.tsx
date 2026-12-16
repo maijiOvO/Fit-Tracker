@@ -170,7 +170,7 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
           ? isCn ? '这份计划在哪个馆练？' : 'Which gym is this plan for?'
           : ask === 'combo'
             ? isCn ? '这个组合在哪个馆练？' : 'Which gym is this combo for?'
-            : startMode ? (isCn ? '这场在哪个馆练？' : 'Where are you training?') : manage ? (isCn ? '馆' : 'Gyms') : (translations.gymPickTitle[lang] as string)
+            : startMode ? (isCn ? '这场在哪个馆练？' : 'Where are you training?') : manage ? (isCn ? '馆' : 'Gyms') : translations.gymPickTitle[lang]
       }
       size="sm"
       variant="sheet"
@@ -215,7 +215,7 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
                       {pinned!.kind === 'combo' ? (isCn ? '组合' : 'combo') : isCn ? '计划' : 'plan'}
                     </span>
                   ) : g === options[0] && (
-                    <span>{translations.gymLastUsed[lang] as string}</span>
+                    <span>{translations.gymLastUsed[lang]}</span>
                   )}
                 </span>
               </span>
@@ -237,7 +237,7 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
         {current && !ask && !manage && (
           <button type="button" className={`${row} text-tertiary`} onClick={() => commit(undefined)}>
             <span className="w-4 flex-shrink-0" />
-            <span>{translations.gymClear[lang] as string}</span>
+            <span>{translations.gymClear[lang]}</span>
           </button>
         )}
 

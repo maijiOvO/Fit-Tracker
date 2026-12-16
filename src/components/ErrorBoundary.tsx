@@ -48,9 +48,6 @@ interface State {
 const CONFIRM_ARM_MS = 600;
 
 export class ErrorBoundary extends React.Component<Props, State> {
-  // 仓库没装 @types/react，基类是 any：用到的两个成员在这里声明类型
-  declare props: Readonly<Props>;
-  declare setState: (s: Partial<State>) => void;
   state: State = { error: null, exportState: 'idle', rollback: null, undoState: 'idle', undoError: '', armed: false, live: 'none' };
 
   static getDerivedStateFromError(error: Error): Partial<State> {

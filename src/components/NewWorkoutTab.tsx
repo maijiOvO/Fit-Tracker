@@ -917,8 +917,8 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
               type="button"
               onClick={onChangeGym}
               className={`${headChip} min-w-0 !justify-start gap-1.5 px-3`}
-              title={translations.gymPickTitle[lang] as string}
-              aria-label={translations.gymPickTitle[lang] as string}
+              title={translations.gymPickTitle[lang]}
+              aria-label={translations.gymPickTitle[lang]}
               data-testid="gym-button"
             >
               <MapPin size={16} strokeWidth={1.75} className="flex-shrink-0 text-tertiary" />

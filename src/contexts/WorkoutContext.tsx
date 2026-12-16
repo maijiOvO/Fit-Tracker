@@ -65,7 +65,7 @@ interface WorkoutContextType {
   /** 保存编辑过的旧训练：只写库 + 推送，不动 finishedAt / status（不是「再结束一次」） */
   saveEditedWorkout: (workout: WorkoutSession) => Promise<void>;
 
-  refreshFromDb: () => Promise<void>;
+  refreshFromDb: () => Promise<boolean>;
   /** 工作台是空的时候，把库里最近一场进行中的训练接回来（启动时自动跑一次；冷启动接回之前就进了编辑的，退出编辑时再跑） */
   restoreInProgress: () => Promise<void>;
   /**

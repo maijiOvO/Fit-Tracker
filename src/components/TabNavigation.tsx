@@ -135,7 +135,7 @@ const TabNavigation: React.FC<TabNavigationProps> = ({
         key: p.key,
         seal: isCn ? p.seal : p.latin,
         latin: !isCn,
-        label: translations[p.tk][lang] as string,
+        label: translations[p.tk][lang],
         dashed: p.dashed,
         x,
         y,

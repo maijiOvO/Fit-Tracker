@@ -491,8 +491,8 @@ export interface PRRecord {
 
 export interface TranslationStrings {
   [key: string]: {
-    en: string | string[];
-    cn: string | string[];
+    en: string;
+    cn: string;
   };
 }
 
