@@ -95,6 +95,9 @@ export const VariantModal: React.FC<VariantModalProps> = ({
     setEditing(null);
     setExpanded(null);
   }
+  // hook 都要在「没开就不画」之前调：弹窗常驻挂着，写在后面的话一打开 hook 就比上一次渲染多，整页报错（「换做法」一点就崩，2026-12-09 起）
+  const { confirmDelete } = useUiOverlay();
+  const hintNewInPlace = useHintOnce('newInPlace');
   if (!open) return null;
 
   // 做法的细分只能在这个动作所在的部位里选（有氧 / 自由不分细分）
@@ -106,13 +109,11 @@ export const VariantModal: React.FC<VariantModalProps> = ({
   const inherited = merged ? attrsOf(merged) : { equipment: '', resistance: 'none' as const };
 
   const isCn = lang === Language.CN;
-  const { confirmDelete } = useUiOverlay();
   const variants = variantsOf(exerciseName);
   const pick = (id: string | undefined, name?: string) => {
     onSelect(id, name);
     onClose();
   };
-  const hintNewInPlace = useHintOnce('newInPlace');
   /** newGear：这一下顺手建了器材 / 配件（改名、删除要去整理里，说一次） */
   const created = (id: string | null, name: string, newGear = false) => {
     if (!id) return; // 重名：已 toast，留着改
