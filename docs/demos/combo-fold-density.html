@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Demo · 动作组合收起时的排版（＋放哪）</title>
+<!--
+  对比 demo（2026-12-16）：动作组合收起之后，每个动作还剩多少「框架」。三种排法原地切换，同一份数据：
+
+    现在      刊头两行（名字 / 几点做的 · 组数 · 容量）＋ 表头 ＋ 组行 ＋「添加组」一行
+    ＋在标题行  刊头一行（名字 … 组数 ＋ ⋯），没有表头，没有「添加组」那一行
+    ＋在组行   刊头一行（名字 … 组数 ⋯），＋ 在每个动作最后一组的 ≡ 左边，和 − 对称；组行多一列 36px
+
+  尺寸、颜色、字号取自真实页面（375 宽深色，2026-12-16 量的）：组行 52 高，列 36 | 指标 | ≡ 36 | − 44，
+  数字 Barlow Condensed 700 30px（放不下就缩，同 App 的 ledger-fit），卡间距 8。
+  字体直接引仓库里的子集（../../public/fonts）；放到别处看要把这三个字体一起带上、改路径。
+
+  不在这个 demo 里：展开时的样子（不变）、≡ 拖动、⋯ 菜单、休息书签、递减档、「改回上次」。
+-->
+<style>
+  @font-face{font-family:'Barlow Condensed';font-weight:600;src:url(../../public/fonts/barlow-condensed-600.woff2) format('woff2')}
+  @font-face{font-family:'Barlow Condensed';font-weight:700;src:url(../../public/fonts/barlow-condensed-700.woff2) format('woff2')}
+  @font-face{font-family:'Smiley Sans';src:url(../../public/fonts/smiley-sans.woff2) format('woff2')}
+  :root{
+    --bg:#0D1216; --card:#172028; --div:#25303A; --rule:#3E4B57;
+    --t1:#F2F5F7; --t2:#A9B4BE; --t3:#8693A0; --ac:#2BE0C0;
+    --f:'Noto Sans SC','MiSans','PingFang SC','Microsoft YaHei',system-ui,sans-serif;
+    --fn:'Barlow Condensed','Noto Sans SC',system-ui,sans-serif;
+    --ft:'Smiley Sans','Noto Sans SC','MiSans',sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--t1);font-family:var(--f);font-size:15px}
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+  #app{max-width:460px;margin:0 auto;padding:0 16px 96px;user-select:none;-webkit-user-select:none}
+
+  .top{position:sticky;top:0;z-index:5;margin:0 -16px;padding:10px 16px 8px;background:var(--bg);border-bottom:1px solid var(--div)}
+  .tabs{display:flex;gap:6px}
+  .tab{flex:1;height:40px;border:1px solid var(--div);border-radius:4px;background:var(--card);color:var(--t2);font-size:14px;font-weight:600}
+  .tab.on{background:var(--ac);border-color:var(--ac);color:#06201C}
+  .stat{margin:8px 0 0;font:500 12px/1.4 var(--fn);color:var(--t3)}
+  .stat b{color:var(--t1);font-weight:600}
+
+  .frame{position:relative;margin-top:20px;padding-left:10px}
+  .frame::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;border-radius:2px;background:var(--ac);opacity:.55}
+  .chead{display:flex;align-items:center;gap:8px;padding:2px 0 10px 4px}
+  .chead .grow{flex:1;min-width:0}
+  .ctitle{display:inline-block;font:400 17px/23.8px var(--ft);border-bottom:.67px dashed var(--t1)}
+  .cmeta{margin:2px 0 0;font:500 12px/16.8px var(--fn);color:var(--t3)}
+  .cmeta i{font-style:normal;font-family:var(--f);color:var(--ac)}
+  .cmeta b{color:var(--t1);font-weight:600}
+  .dots{flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--t3)}
+  .dots svg{width:20px;height:20px;stroke:currentColor;stroke-width:2;fill:currentColor}
+  .cbody{display:flex;flex-direction:column;gap:8px}
+
+  .card{background:var(--card);border:.67px solid var(--div);border-radius:4px}
+  .chip{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-right:6px;border-radius:2px;
+    background:var(--m);color:var(--mon);font:700 12px/1 var(--f);vertical-align:middle}
+  h3{margin:0;font:400 17px/21.25px var(--ft);overflow-wrap:anywhere}
+  .count{flex:none;font:500 12px/16.8px var(--fn);color:var(--t3);white-space:nowrap}
+  .count b{color:var(--t1);font-weight:600}
+
+  /* 现在：刊头两行 */
+  .mast2{padding:10px 12px 6px;border-bottom:.67px solid var(--rule);box-shadow:0 3px 0 -2px var(--div)}
+  .mast2 .l1{display:flex;align-items:center;gap:12px;height:28px}
+  .mast2 h3{flex:1;min-width:0}
+  .mast2 .dots{margin:-8px -4px -8px 0}
+  .mast2 .l2{display:flex;align-items:center;gap:16px;margin-top:5px;height:17px}
+  .mast2 .time{font:500 12px/16.8px var(--fn);color:var(--t2);border-bottom:.67px dashed var(--t2)}
+  .mast2 .count{margin-left:auto}
+  .thead{display:grid;grid-template-columns:var(--cols);align-items:center;padding:10px 12px 4px;font:500 11px/15.4px var(--f);color:var(--t3)}
+  .thead span.c{text-align:center}
+  .foot{display:flex;align-items:center;height:36px;padding:0 12px}
+  .foot button{height:36px;padding:0 4px;font-size:12px;font-weight:500;color:var(--t2);display:flex;align-items:center;gap:8px}
+
+  /* 方案：刊头一行 */
+  .mast1{display:flex;align-items:center;min-height:44px;padding-left:12px;border-bottom:.67px solid var(--rule);box-shadow:0 3px 0 -2px var(--div)}
+  .mast1 h3{flex:1;min-width:0;padding:8px 8px 8px 0}
+  .mast1 .plus{flex:none;width:40px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--t2)}
+  .mast1 .dots{margin-right:4px}
+
+  .paper{position:relative}
+  .paper::before{content:'';position:absolute;z-index:1;left:0;top:0;bottom:0;width:4px;background:var(--m);pointer-events:none}
+  .row{display:grid;grid-template-columns:var(--cols);align-items:center;height:52px;padding:0 12px;border-bottom:.67px solid var(--div)}
+  .row:last-child{border-bottom:0}
+  .num{width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:1.33px solid rgba(43,224,192,.55);border-radius:4px;
+    font:600 12px/1 var(--fn);color:var(--ac)}
+  .val{min-width:0;display:flex;align-items:baseline;justify-content:center;gap:2px;overflow:hidden;white-space:nowrap}
+  .val b{font:700 30px/38px var(--fn);border-bottom:1.33px dashed rgba(43,224,192,.45)}
+  .val.dur b{font-size:26px;border-bottom:0}
+  .val u{text-decoration:none;font:500 11px/1 var(--f);color:var(--t3)}
+  .ico{height:44px;display:flex;align-items:center;justify-content:center;color:var(--t3)}
+  .ico.minus{width:44px;justify-self:end}
+  .ico.add{color:var(--t2)}
+  .ico svg,.plus svg,.foot svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.75;fill:none;stroke-linecap:round}
+
+  .note{margin:28px 0 0;font-size:12px;line-height:1.6;color:var(--t3)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <div class="tabs" id="tabs">
+      <button class="tab on" data-mode="now">现在</button>
+      <button class="tab" data-mode="head">＋在标题行</button>
+      <button class="tab" data-mode="row">＋在组行</button>
+    </div>
+    <p class="stat" id="stat"></p>
+  </div>
+  <div id="list"></div>
+  <p class="note">只演示收起时的排版。＋ 和 − 能点（加一组 / 删一组），≡ 和 ⋯ 不动。数字放不下时会缩小，和 App 里一样。</p>
+</div>
+<script>
+const MEMBER = [['#2BE0C0', '#06201C'], ['#7445F0', '#FFFFFF'], ['#FF8A3D', '#1F1205'], ['#38BDF8', '#04202E'], ['#E0245C', '#FFFFFF']];
+const dur = s => ({ d: s });
+const lift = (w, r) => ({ w, r });
+const combos = [
+  {
+    name: '腹肌撕裂者',
+    ex: ['摸膝卷腹', '平地抬腿', '对侧膝触肘', '仰卧蹬车', '俄罗斯转体', '平板支撑'].map(n => ({ n, time: '18:33', cols: ['d'], sets: [dur('00:00:30')] })),
+  },
+  {
+    name: '练胸日',
+    ex: [
+      { n: '杠铃平板卧推', time: '19:02', cols: ['w', 'r'], sets: [lift('135', '8'), lift('155', '6'), lift('185', '5'), lift('102.5', '12')] },
+      { n: '上斜哑铃卧推', time: '19:20', cols: ['w', 'r'], sets: [lift('55', '10'), lift('55', '10'), lift('60', '8')] },
+      { n: '单手三头绳索臂屈伸', time: '19:34', cols: ['w', 'r'], sets: [lift('27.5', '12'), lift('27.5', '12')] },
+    ],
+  },
+];
+const LABEL = { w: '重量', r: '次数', d: '时长' };
+const UNIT = { w: 'lb', r: '次', d: '' };
+let mode = 'now';
+
+const svg = d => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+const PLUS = svg('M12 5v14M5 12h14');
+const MINUS = svg('M6 12h12');
+const GRIP = svg('M5 8h14M5 12h14M5 16h14');
+const DOTS = '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>';
+
+function card(c, ci, e, ei) {
+  const [m, mon] = MEMBER[ei % MEMBER.length];
+  const chip = `<span class="chip">${String.fromCharCode(65 + ei)}</span>`;
+  const count = `<span class="count"><b>${e.sets.length}</b>组${mode === 'now' ? ' · –' : ''}</span>`;
+  const add = `data-add="${ci},${ei}"`;
+  const extra = mode === 'row' ? ' 36px' : '';
+  const cols = `36px repeat(${e.cols.length}, minmax(0, 1fr))${extra} 36px 44px`;
+  const head =
+    mode === 'now'
+      ? `<div class="mast2"><div class="l1"><h3>${chip}${e.n}</h3><span class="dots">${DOTS}</span></div>
+           <div class="l2"><span class="time">${e.time}</span>${count}</div></div>
+         <div class="thead"><span>#</span>${e.cols.map(k => `<span class="c">${LABEL[k]}</span>`).join('')}<span></span><span></span></div>`
+      : `<div class="mast1"><h3>${chip}${e.n}</h3>${count}${mode === 'head' ? `<button class="plus" ${add} aria-label="添加组">${PLUS}</button>` : ''}<span class="dots">${DOTS}</span></div>`;
+  const rows = e.sets
+    .map((s, si) => {
+      const last = si === e.sets.length - 1;
+      const vals = e.cols.map(k => `<span class="val${k === 'd' ? ' dur' : ''}"><b>${s[k]}</b>${UNIT[k] ? `<u>${UNIT[k]}</u>` : ''}</span>`).join('');
+      const addCell = mode === 'row' ? (last ? `<button class="ico add" ${add} aria-label="添加组">${PLUS}</button>` : '<span></span>') : '';
+      return `<div class="row" data-row><span class="num">${si + 1}</span>${vals}${addCell}<span class="ico">${GRIP}</span><button class="ico minus" data-del="${ci},${ei},${si}" aria-label="删除这一组">${MINUS}</button></div>`;
+    })
+    .join('');
+  // 没有组行可挂 ＋ 的时候（＋在组行、一组都没有），和现在一样留一行「添加组」
+  const foot = mode === 'now' || (mode === 'row' && !e.sets.length) ? `<div class="foot"><button ${add}>${PLUS} 添加组</button></div>` : '';
+  return `<div class="card" style="--m:${m};--mon:${mon};--cols:${cols}">${head}<div class="paper">${rows}</div>${foot}</div>`;
+}
+
+function render() {
+  document.getElementById('list').innerHTML = combos
+    .map((c, ci) => {
+      const sets = c.ex.reduce((a, e) => a + e.sets.length, 0);
+      return `<div class="frame" data-frame><div class="chead"><div class="grow"><span class="ctitle">${c.name}</span>
+        <p class="cmeta"><i>组合</i> · ${c.ex.length} 个动作 · <b>${sets}</b> 组</p></div><span class="dots">${DOTS}</span></div>
+        <div class="cbody">${c.ex.map((e, ei) => card(c, ci, e, ei)).join('')}</div></div>`;
+    })
+    .join('');
+  // 数字放不下就缩（同 App 的 ledger-fit）
+  for (const v of document.querySelectorAll('.val')) {
+    const b = v.querySelector('b');
+    let fs = parseFloat(getComputedStyle(b).fontSize);
+    while (v.scrollWidth > v.clientWidth && fs > 16) b.style.fontSize = --fs + 'px';
+  }
+  // 实测：每个组合多高、相邻两个动作的组行之间隔多远
+  const frames = [...document.querySelectorAll('[data-frame]')];
+  const gaps = [];
+  for (const f of frames) {
+    const cards = [...f.querySelectorAll('.card')];
+    for (let i = 1; i < cards.length; i++) {
+      const prev = [...cards[i - 1].querySelectorAll('[data-row]')].pop();
+      const next = cards[i].querySelector('[data-row]');
+      if (prev && next) gaps.push(Math.round(next.getBoundingClientRect().top - prev.getBoundingClientRect().bottom));
+    }
+  }
+  const col = document.querySelector('.val:not(.dur)');
+  document.getElementById('stat').innerHTML =
+    frames.map((f, i) => `${combos[i].name} <b>${Math.round(f.getBoundingClientRect().height)}</b>px`).join(' · ') +
+    ` · 动作之间隔 <b>${gaps.length ? Math.min(...gaps) : '–'}</b>px` +
+    (col ? ` · 重量格宽 <b>${Math.round(col.getBoundingClientRect().width)}</b>px` : '');
+}
+
+document.getElementById('tabs').addEventListener('click', e => {
+  const t = e.target.closest('[data-mode]');
+  if (!t) return;
+  mode = t.dataset.mode;
+  for (const b of document.querySelectorAll('.tab')) b.classList.toggle('on', b === t);
+  render();
+});
+document.getElementById('list').addEventListener('click', e => {
+  const a = e.target.closest('[data-add]');
+  const d = e.target.closest('[data-del]');
+  if (a) {
+    const [ci, ei] = a.dataset.add.split(',').map(Number);
+    const ex = combos[ci].ex[ei];
+    ex.sets.push({ ...(ex.sets[ex.sets.length - 1] ?? (ex.cols[0] === 'd' ? dur('00:00:30') : lift('0', '10'))) });
+  } else if (d) {
+    const [ci, ei, si] = d.dataset.del.split(',').map(Number);
+    combos[ci].ex[ei].sets.splice(si, 1);
+  } else return;
+  render();
+});
+document.fonts.ready.then(render);
+render();
+</script>
+</body>
+</html>

@@ -1889,33 +1889,79 @@ const SEEDED = {
     await page.mouse.move(sb.x + 40, head.y + head.height * 1.5, { steps: 6 });
     await page.mouse.up();
     await members(3);
-    // ⋯ 菜单往下展开：最后一张卡的菜单每一项都得点得到（不落到底栏后面、不钻到吸顶页头底下）。命中测试只有真浏览器给得出来
-    // 屏幕压矮到菜单在卡头下面放不下
+    // 组合 ⋯「收起」（整页一个状态）：菜单 → 状态 → 卡片列表上的类 → 本机记忆这条接线（捏合的识别在 logic-check，手感在 manual-check）。
+    // 收起只是不画大图，成员卡一张都不能少
+    await page.locator('[data-testid="combo-menu"]').click();
+    await page.locator('[data-testid="combo-fold"]').click();
+    await page.locator('.cards-folded').waitFor({ timeout: 3_000 });
+    if ((await page.evaluate(() => localStorage.getItem('fitlog_cards_folded'))) !== '1') throw new Error('collapsing the cards should be remembered on this device');
+    await members(3);
+    // 收起时卡底没有「添加组」那一行，入口是每个动作最后一组把手左边的「＋」：每张成员卡正好一颗看得见，点了加一组
+    const adds = page.locator('.cards-folded .combo-frame [data-testid="set-add"]:visible');
+    if ((await adds.count()) !== 3) throw new Error(`a collapsed combo should show one + per member (on its last set), got ${await adds.count()}`);
+    const rowsBefore = await page.locator('.combo-frame .ledger-row').count();
+    await adds.first().click();
+    await page.waitForFunction(n => document.querySelectorAll('.combo-frame .ledger-row').length === n + 1, rowsBefore, { timeout: 3_000 });
+    if ((await adds.count()) !== 3) throw new Error('after adding a set the + should move to the new last set, still one per member');
+    // ⋯ 菜单往下展开：最后一张卡的菜单每一项都得点得到（不落到底栏后面、不钻到吸顶页头底下）。命中测试只有真浏览器给得出来。
+    // 四种状态各验一遍（用户定：不管在不在组合里、展开还是收起，⋯ 和菜单里每一项都要够得着）：收起时卡只剩一行刊头加组行，
+    // 菜单几乎整张伸到卡外面。屏幕压矮到菜单在卡头下面放不下。回来的是菜单里有几项，菜单留着开着
     const tall = page.viewportSize();
-    await page.setViewportSize({ width: tall.width, height: 660 });
-    await page.locator('.combo-body > [data-card-key]:last-child button[aria-haspopup="menu"]').click();
-    const covered = await page.waitForFunction(
-      () => {
-        const items = [...document.querySelectorAll('.combo-body > [data-card-key]:last-child [role="menuitem"]')];
-        if (!items.length) return null;
-        // 等展开动画（裁剪式，没露出来的部分点不到）走完、卷动停稳（连着两帧位置不变）
-        if (items[0].parentElement.getAnimations().some(a => a.playState === 'running')) return null;
-        const tops = items.map(el => el.getBoundingClientRect().top).join();
-        if (window.__menuTops !== tops) return void (window.__menuTops = tops);
-        const bad = items.filter(el => {
-          const r = el.getBoundingClientRect();
-          const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-          return !at || !el.contains(at);
-        });
-        return { bad: bad.map(el => el.textContent) };
-      },
-      null,
-      { timeout: 3_000, polling: 'raf' },
-    );
-    const { bad } = await covered.jsonValue();
-    await page.setViewportSize(tall);
-    if (bad.length) throw new Error(`card menu items are covered / off-screen: ${JSON.stringify(bad)}`);
+    const anyCard = '[data-fold-area] [data-card-key]:not([data-combo])';
+    const lastMenu = page.locator(anyCard).last().locator('[role="menu"]');
+    const lastMenuReachable = async state => {
+      await page.setViewportSize({ width: tall.width, height: 660 });
+      await page.evaluate(() => void (window.__menuTops = undefined));
+      await page.locator(anyCard).last().locator('button[aria-haspopup="menu"]').click();
+      const covered = await page.waitForFunction(
+        sel => {
+          const items = [...[...document.querySelectorAll(sel)].pop().querySelectorAll('[role="menuitem"]')];
+          if (!items.length) return null;
+          // 等展开动画（裁剪式，没露出来的部分点不到）走完、卷动停稳（连着两帧位置不变）
+          if (items[0].parentElement.getAnimations().some(a => a.playState === 'running')) return null;
+          const tops = items.map(el => el.getBoundingClientRect().top).join();
+          if (window.__menuTops !== tops) return void (window.__menuTops = tops);
+          const bad = items.filter(el => {
+            const r = el.getBoundingClientRect();
+            const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return !at || !el.contains(at);
+          });
+          return { n: items.length, bad: bad.map(el => el.textContent) };
+        },
+        anyCard,
+        { timeout: 3_000, polling: 'raf' },
+      );
+      const { n, bad } = await covered.jsonValue();
+      await page.setViewportSize(tall);
+      if (bad.length) throw new Error(`card menu items are covered / off-screen (${state}): ${JSON.stringify(bad)}`);
+      return n;
+    };
+    // 组合里、收起
+    const inComboFolded = await lastMenuReachable('in a combo, collapsed');
+    // 「换做法」开得出来：做法弹窗常驻挂着，里面有 hook 写在「没开就不画」后面时，一打开整页报错（2026-12-09 起，12-16 才发现）
+    await lastMenu.locator('[role="menuitem"]', { hasText: /换做法|Switch variant/ }).click();
+    await page.locator('[data-testid="variant-option"]').first().click();
+    await page.locator('[data-testid="variant-option"]').first().waitFor({ state: 'detached', timeout: 3_000 });
+    // 组合里、展开
+    await page.locator('[data-testid="combo-menu"]').click();
+    await page.locator('[data-testid="combo-fold"]').click();
+    await page.locator('.cards-folded').waitFor({ state: 'detached', timeout: 3_000 });
+    const inCombo = await lastMenuReachable('in a combo, expanded');
     await page.mouse.click(5, 300);
+    await lastMenu.waitFor({ state: 'detached', timeout: 3_000 });
+    // 拆开：三张单独的卡。展开验一遍，从卡自己的菜单收起（整页一个状态）再验一遍，最后展开回来，别让后面的用例从收起的记忆开始
+    await page.locator('[data-testid="combo-menu"]').click();
+    await page.locator('[data-testid="combo-split"]').click();
+    await page.locator('.combo-frame').waitFor({ state: 'detached', timeout: 3_000 });
+    const alone = await lastMenuReachable('on its own, expanded');
+    await lastMenu.locator('[data-testid="card-fold"]').click();
+    await page.locator('.cards-folded').waitFor({ timeout: 3_000 });
+    const aloneFolded = await lastMenuReachable('on its own, collapsed');
+    if (inComboFolded !== inCombo || aloneFolded !== alone) {
+      throw new Error(`collapsing must not drop menu items: in a combo ${inCombo} → ${inComboFolded}, on its own ${alone} → ${aloneFolded}`);
+    }
+    await lastMenu.locator('[data-testid="card-fold"]').click();
+    await page.locator('.cards-folded').waitFor({ state: 'detached', timeout: 3_000 });
     await backAndDiscard(page);
     // 左右分记的组（审查 C103）：纯函数对了，hook 没把做法传给底稿 / 建卡时连带进来仍是「左 ⇄ 左」，只有走一遍添加入口看得到
     await startWorkout();

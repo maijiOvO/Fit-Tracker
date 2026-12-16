@@ -62,7 +62,7 @@ export function getLoadMode(exercise: Exercise): LoadMode {
  * 只靠父级下发的话 var(--cols) 会解析失败、网格塌成单列。
  */
 export function ledgerCols(metricCount: number): string {
-  // 组号 36 | 各指标 | 把手 | 删组 44
+  // 组号 36 | 各指标 | 把手（收起的组合里：＋ 和把手） | 删组 44
   //
   // 把手列不取 44：它紧挨删组按钮，两个 44 并排会把指标列挤爆，
   // 撞上硬约束 1（抬眼 0.3 秒读到重量和次数）。36 有先例——
@@ -73,7 +73,9 @@ export function ledgerCols(metricCount: number): string {
   const grip = metricCount >= 3 ? 26 : 36;
   // minmax(0,1fr) 而不是 1fr：1fr 的自动最小值是 min-content，
   // 26px 数字撑不下时整行会横向溢出而不是让列收缩。
-  return `36px repeat(${metricCount}, minmax(0, 1fr)) ${grip}px 44px`;
+  // --ledger-tools：把手那一列放几个件。平时 1（只有把手）；训练页收起时是 2，最后一组的把手左边多一颗「＋」
+  //（index.css .cards-folded、SetCapsule 的 onAdd）。只读的历史视图没人设它，取 1。
+  return `36px repeat(${metricCount}, minmax(0, 1fr)) calc(${grip}px * var(--ledger-tools, 1)) 44px`;
 }
 
 /**

@@ -8,7 +8,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MoreHorizontal, StickyNote, Settings as SettingsIcon, Trash2, Plus, Shuffle, Repeat, History, RotateCcw, LogOut } from 'lucide-react';
+import { MoreHorizontal, StickyNote, Settings as SettingsIcon, Trash2, Plus, Shuffle, Repeat, History, RotateCcw, LogOut, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { VariantModal } from './modals/VariantModal';
 import { Exercise, Language, SetLog } from '../../types';
@@ -147,6 +147,9 @@ interface ExerciseCardProps {
   rowDrag?: { pressingSetId: string | null; drawMs: number; done: boolean };
   /** 动作组合的成员：字母和第几种成员色（workbench.memberMark）。卡头、各续段头是字母块，组区左缘一条同色竖带 */
   member?: { letter: string; slot: number };
+  /** 这一页收起了没有（utils/cardFold，整页一个状态）；onFold＝切到另一种。卡上只用来画 ⋯ 菜单里那一项，收起的样子全在 index.css .cards-folded */
+  folded: boolean;
+  onFold: () => void;
 }
 
 /** 组合成员的字母块（颜色由 data-member-slot 取 index.css 的 --member-N） */
@@ -216,6 +219,8 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   segs,
   rowDrag,
   member,
+  folded,
+  onFold,
 }: ExerciseCardProps) {
   const isCn = lang === Language.CN;
   const exerciseName = resolveName(exercise.name);
@@ -368,6 +373,13 @@ export const ExerciseCard = React.memo(function ExerciseCard({
    * §12.13：书签是流里的一个零高节点，夹在两个组块之间。不测量、不挂 ResizeObserver —— 行长高了缝自己会跟着走。
    * 第一组之前的那条缝只在画着第一组的那一段里有。
    */
+  /** 添加组：卡底那一行和（这一页收起时）最后一组把手左边的「＋」共用 */
+  const addSet = (e: React.MouseEvent) => {
+    // 删的是最后一组时，「添加组」上移到删除键底下：连点的第二下不该把组加回来（审查 C40）
+    if (afterRemoveTap(e)) return;
+    haptic(H.tap);
+    onAddSet(exIdx);
+  };
   const paper = (idxs?: number[]) => (
     <div
       className="ledger-paper"
@@ -402,6 +414,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
             rounder={rounder}
             isPR={setIdx === prIdx}
             drag={rowDrag && !set.ghost === rowDrag.done ? { pressing: rowDrag.pressingSetId === String(set.id), drawMs: rowDrag.drawMs } : undefined}
+            onAdd={setIdx === exercise.sets.length - 1 ? addSet : undefined}
           />
           {/* 缝在这一组的整块之后 —— 递减档全都在 SetCapsule 的 fragment 里，
               所以书签自然落在「递减做完」之后，而不是母行之后。 */}
@@ -413,18 +426,14 @@ export const ExerciseCard = React.memo(function ExerciseCard({
       )}
     </div>
   );
-  /* ── 页脚：通栏虚线按钮；有组的重量改离了上次时，左下角多一颗「改回上次」 ── */
+  /* ── 页脚：通栏虚线按钮；有组的重量改离了上次时，左下角多一颗「改回上次」。
+        这一页收起时（index.css .cards-folded）「添加组」挪到最后一组的把手左边，这一行只在一组都没有时才画；「改回上次」缩成一行小字 ── */
   const footer = (
-    <div className="p-3 pt-2">
+    <div className={`card-foot p-3 pt-2${exercise.sets.length ? ' has-sets' : ''}`}>
       <button
         type="button"
-        onClick={e => {
-          // 删的是最后一组时，「添加组」上移到删除键底下：连点的第二下不该把组加回来（审查 C40）
-          if (afterRemoveTap(e)) return;
-          haptic(H.tap);
-          onAddSet(exIdx);
-        }}
-        className="w-full min-h-[44px] border border-dashed border-divider rounded-control text-secondary font-medium flex items-center justify-center gap-2 transition-colors duration-tap ease-paper active:bg-card-hover"
+        onClick={addSet}
+        className="card-add-set w-full min-h-[44px] border border-dashed border-divider rounded-control text-secondary font-medium flex items-center justify-center gap-2 transition-colors duration-tap ease-paper active:bg-card-hover"
       >
         <Plus size={16} strokeWidth={1.75} /> {isCn ? '添加组' : 'Add set'}
       </button>
@@ -436,7 +445,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
             haptic(H.tap);
             for (const x of restorable) onSetUpdate(exIdx, x.setIdx, restoreUpdate(x.set, x.kg, signed));
           }}
-          className="mt-1 -mb-1 min-h-[44px] px-1 text-label font-medium text-secondary flex items-center gap-1.5 transition-opacity duration-tap ease-paper active:opacity-60"
+          className="card-restore mt-1 -mb-1 min-h-[44px] px-1 text-label font-medium text-secondary flex items-center gap-1.5 transition-opacity duration-tap ease-paper active:opacity-60"
         >
           <RotateCcw size={14} strokeWidth={1.75} />
           {restorable.every(x => x.set.prefillRef?.plan) ? (isCn ? '改回计划' : 'Back to plan') : isCn ? '改回上次' : 'Back to last'}
@@ -464,13 +473,14 @@ export const ExerciseCard = React.memo(function ExerciseCard({
             placement="down"
           />
         )}
-        <div className="flex items-baseline gap-3">
+        {/* masthead-top / -menu / -meta / -count / -vol：这一页收起时刊头并成一行「名字 … 做法 组数 ⋯」（index.css） */}
+        <div className="masthead-top flex items-baseline gap-3">
           <h3 className="title-face text-xl text-primary leading-tight flex-1 min-w-0 break-words">
             {member && <MemberChip {...member} />}
             {exerciseName}
           </h3>
 
-          <div className="relative -mr-1 -my-2" ref={menuRef}>
+          <div className="masthead-menu relative -mr-1 -my-2" ref={menuRef}>
             <button
               type="button"
               onClick={() => {
@@ -590,6 +600,20 @@ export const ExerciseCard = React.memo(function ExerciseCard({
                   <SettingsIcon size={16} strokeWidth={1.75} className="text-tertiary" />
                   {isCn ? '动作设置' : 'Exercise settings'}
                 </button>
+                {/* 整页收起 / 展开：两指捏合之外的入口，每张卡的菜单里都有（单手、鼠标、读屏） */}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={menuItem}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onFold();
+                  }}
+                  data-testid="card-fold"
+                >
+                  {folded ? <ChevronsUpDown size={16} strokeWidth={1.75} className="text-tertiary" /> : <ChevronsDownUp size={16} strokeWidth={1.75} className="text-tertiary" />}
+                  {folded ? (isCn ? '全部展开' : 'Expand all') : isCn ? '全部收起' : 'Collapse all'}
+                </button>
                 {/* §6.6：删除入口降级为墨色文字项，不靠颜色喊危险。单击即删、不弹确认，点错了用顶栏的全局撤销 */}
                 <button
                   type="button"
@@ -612,7 +636,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
             ::before 补 44px 热区而不撑大视觉尺寸。 */}
         {/* 组数·容量放在眉批行右侧，不和名字抢第一行：360 宽下两者同一行时
             「杠铃平板卧推」会被挤成「杠铃平板卧 / 推」（2026-10 手机排版摸底）。 */}
-        <div className="flex items-center gap-4 mt-1.5">
+        <div className="masthead-meta flex items-center gap-4 mt-1.5">
           {/* 计划 / 组合里还排着删掉了的动作：开练时跳过 */}
           {plan && isDeletedName(exercise.name) && (
             <span className="text-label font-bold text-tertiary" data-testid="deleted-mark">{isCn ? '已删除' : 'Deleted'}</span>
@@ -661,14 +685,14 @@ export const ExerciseCard = React.memo(function ExerciseCard({
               {lastDateLabel}
             </button>
           )}
-          <span className="ml-auto font-mono text-label text-tertiary tabular-nums whitespace-nowrap">
+          <span className="masthead-count ml-auto font-mono text-label text-tertiary tabular-nums whitespace-nowrap">
             {/* 组合里的卡头有字母块，不再写「第 N 个」 */}
             {!member && <>{isCn ? `第${cardNo ?? exIdx + 1}个` : `#${cardNo ?? exIdx + 1}`} · </>}
             <span className="text-primary font-semibold">{plan ? plannedCount : realSetCount}</span>
             {!plan && ghostSetCount > 0 && <span className="text-tertiary">/{plannedCount}</span>}
             {/* 有分母时按分母定单复数（"1/4 sets"），没分母时还按原来的分子 */}
             {isCn ? '组' : ` ${plural(plan || ghostSetCount > 0 ? plannedCount : realSetCount, 'set')}`}
-            {!plan && <> · {formatVolume(totalVolumeKg(exercise), unit)}</>}
+            {!plan && <span className="masthead-vol"> · {formatVolume(totalVolumeKg(exercise), unit)}</span>}
           </span>
         </div>
         {lastSession && lastOpen && (
@@ -738,7 +762,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
 
       {/* ── 表头：只留列名，单位已内嵌到每行数值右下角（10px 副行已删） ── */}
       <div
-        className="grid items-center px-3 pt-2.5 pb-1 text-micro font-medium text-tertiary"
+        className="ledger-head grid items-center px-3 pt-2.5 pb-1 text-micro font-medium text-tertiary"
         style={{ gridTemplateColumns: cols }}
       >
         <span>#</span>
