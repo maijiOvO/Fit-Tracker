@@ -76,7 +76,8 @@ export type GoalEta = { kind: 'eta'; ts: number } | { kind: 'away' };
 /**
  * 体重目标预计哪天到：最近 4 周的斜率，从最新一条往后推。
  * 固定看最近 4 周，不跟图上的窗口走（一缩放日期就跳），也不拿更早的速度估（减到后面都会慢下来）。
- * 不说（null）：这 4 周的记录不够算斜率（含最近没称）、已经到了、照这个速度要两年以上。
+ * 不说（null）：这 4 周的记录不够算斜率（含最近没称）、已经到了、照这个速度要一年以上。
+ * 一年开外不给日期：慢成那样的斜率多半是称重的日常起伏（每周不到 0.1 就能推出一年半后的某一天），写出某月某日是假精确。
  */
 export function goalEta(points: readonly BodyPoint[], target: number, now: number): GoalEta | null {
   const perDay = dailySlope(points.filter(p => p.ts >= now - 28 * DAY));
@@ -87,7 +88,7 @@ export function goalEta(points: readonly BodyPoint[], target: number, now: numbe
   // 一周动不到 0.05（写出来是 0）也算没在动
   if (Math.abs(perDay * 7) < 0.05 || perDay > 0 !== toGo > 0) return { kind: 'away' };
   const days = toGo / perDay;
-  return days > 730 ? null : { kind: 'eta', ts: latest.ts + days * DAY };
+  return days > 365 ? null : { kind: 'eta', ts: latest.ts + days * DAY };
 }
 
 /**
