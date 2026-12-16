@@ -1,6 +1,6 @@
 /**
  * 一项身体数据的详情：体重和各项指标共用这一张。
- * 从上到下：最新一条 → 时间范围 → 这段时间的读数（变化 / 每周 / 最低 / 最高）→ 趋势图 → 离目标多远 → 全部记录。
+ * 从上到下：最新一条 → 时间范围（档位，或在图上拖动 / 捏合）→ 这段时间的读数（变化 / 每周 / 最低 / 最高）→ 趋势图 → 离目标多远 → 全部记录。
  * 入口有两处（首页体重卡、「我的」页身体数据的卡片），看到的是同一份。
  */
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
@@ -10,12 +10,13 @@ import { KG_TO_LBS } from '../../constants';
 import { storage } from '../../../services/appStorage';
 import { useGoalsContext } from '../../contexts/GoalsContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
-import { metricPoints, seriesTarget, signed1, stepDeltas, trailingMean, weightPoints, windowStats } from '../../utils/bodySeries';
+import { goalEta, metricPoints, seriesTarget, signed1, stepDeltas, trailingMean, weightPoints, windowStats } from '../../utils/bodySeries';
 import { dateFormat } from '../../utils/dateUtils';
 import { formatBodyWeight, plural, unitText } from '../../utils/format';
-import { CHART_RANGES, agoHead, rangeLabel, shortDate, trimNum } from '../../utils/liftDisplay';
-import { type ChartRange, rangeStart } from '../../utils/liftHistory';
+import { BODY_RANGES, type BodyRange, SPAN_WEEK, type TimeWindow, placeWindow, presetWindow, windowBounds } from '../../utils/chartWindow';
+import { agoHead, rangeLabel, shortDate, trimNum } from '../../utils/liftDisplay';
 import { Modal } from '../Modal';
+import { OnboardingTip } from '../OnboardingTip';
 import { RenameModal } from '../modals/RenameModal';
 
 const BodyTrendChart = lazy(() => import('../LazyCharts').then(m => ({ default: m.BodyTrendChart })));
@@ -23,7 +24,7 @@ const BodyTrendChart = lazy(() => import('../LazyCharts').then(m => ({ default: 
 /** 开着哪一项 */
 export type BodyDetailKey = 'weight' | { metric: string };
 
-/** 体重和指标的图共用一个时间范围（键名沿用体重卡原来那个，已选过的不丢） */
+/** 体重和指标的图共用一个档位（键名沿用体重卡原来那个，已选过的不丢）；在图上拖出来的窗口不记，下次打开回到档位 */
 const RANGE_KEY = 'fitlog_weight_chart_range';
 /** 记录先挂这么多条，滚到底再续一段（审查 scale-perf#3：五年每天一条是一千八百行，展开就全挂） */
 const PAGE = 30;
@@ -65,13 +66,22 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
   const shown = lastRef.current;
   const metric = shown === 'weight' ? null : shown.metric;
 
-  const [range, setRange] = useState<ChartRange>(() => {
+  const [range, setRange] = useState<BodyRange>(() => {
     const saved = storage.getItem(RANGE_KEY);
-    return saved && (CHART_RANGES as string[]).includes(saved) ? (saved as ChartRange) : '3m';
+    return saved && (BODY_RANGES as string[]).includes(saved) ? (saved as BodyRange) : '3m';
   });
   useEffect(() => {
     storage.setItem(RANGE_KEY, range);
   }, [range]);
+  /** 在图上拖动 / 捏合出来的窗口；null＝按档位。有它时档位都不亮 */
+  const [free, setFree] = useState<TimeWindow | null>(null);
+  // 每次打开从档位看起：上次拖到哪是那一次的事
+  const open = !!detail;
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setFree(null);
+  }
 
   const view = useMemo(() => {
     if (metric === null) {
@@ -124,9 +134,15 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
   const [renaming, setRenaming] = useState({ open: false, value: '' });
 
   const latest = view.points[view.points.length - 1];
-  const start = range === 'all' ? 0 : rangeStart(range);
-  const stats = latest ? windowStats(view.points, start) : null;
-  const mean = useMemo(() => trailingMean(view.points, start), [view.points, start]);
+  // 「现在」在打开时、记录变了时各取一次：每次重画都取的话窗口一直在挪，均线白算
+  const now = useMemo(() => Date.now(), [open, view.points]);
+  const bounds = useMemo(() => windowBounds(view.points[0]?.ts ?? now, now, SPAN_WEEK), [view.points, now]);
+  // 拖出来的窗口每次都按现在的范围摆一遍：换了一项、删了最早几条之后不会留在没有数据的地方
+  const win = useMemo(() => (free ? placeWindow(free.end - free.start, free.start, 0, bounds) : presetWindow(range, bounds)), [free, range, bounds]);
+  // 已经在「全部」上再拖 / 再张开，窗口没变：档位照亮着
+  const onWindow = (w: TimeWindow) => (w.start !== win.start || w.end !== win.end) && setFree(w);
+  const stats = latest ? windowStats(view.points, win.start, win.end) : null;
+  const mean = useMemo(() => trailingMean(view.points, win.start, win.end), [view.points, win]);
   const time = dateFormat(isCn ? 'zh-CN' : 'en-US', { hour: '2-digit', minute: '2-digit' });
   const dash = '—';
   // 变化是哪几天里的：这段时间只记了后半截时，跨度比选的范围短
@@ -142,6 +158,8 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
     { label: isCn ? '最高' : 'High', value: stats ? trimNum(stats.max) : dash },
   ];
   const toGo = view.target != null && latest ? Math.round((view.target - latest.v) * 10) / 10 : null;
+  // 预计哪天到只给体重：围度一个月量一次，按周外推没有意义
+  const eta = metric === null && view.target != null ? goalEta(view.points, view.target, now) : null;
 
   return (
     <Modal
@@ -179,21 +197,33 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
       )}
 
       <div className="flex gap-0.5 bg-inset rounded-control p-0.5 mt-5" role="group">
-        {CHART_RANGES.map(r => (
-          <button
-            key={r}
-            type="button"
-            onClick={() => setRange(r)}
-            className={`tap-44 flex-1 px-2 py-1 rounded-chip text-xs font-semibold tabular-nums ${r === range ? 'seg-on' : 'text-tertiary'}`}
-            aria-pressed={r === range}
-          >
-            {rangeLabel(r, isCn)}
-          </button>
-        ))}
+        {BODY_RANGES.map(r => {
+          const on = !free && r === range;
+          return (
+            <button
+              key={r}
+              type="button"
+              onClick={() => {
+                setRange(r);
+                setFree(null);
+              }}
+              className={`tap-44 flex-1 px-1 py-1 rounded-chip text-xs font-semibold tabular-nums ${on ? 'seg-on' : 'text-tertiary'}`}
+              aria-pressed={on}
+              data-testid={`body-range-${r}`}
+            >
+              {rangeLabel(r, isCn)}
+            </button>
+          );
+        })}
       </div>
 
+      {/* 图上现在是哪一段：拖动 / 捏合之后档位都不亮，靠这一行知道看的是什么时候 */}
+      <p className="text-micro text-tertiary tabular-nums mt-3" data-testid="body-window">
+        {shortDate(win.start, isCn)} – {shortDate(win.end, isCn)}
+      </p>
+
       {/* 涨跌不上色：增肌期体重涨是好事，方向由正负号说明（2026-10-22 颜色审查） */}
-      <dl className={`grid ${tiles.length === 4 ? 'grid-cols-4' : 'grid-cols-3'} gap-2 mt-3`} data-testid="body-stats">
+      <dl className={`grid ${tiles.length === 4 ? 'grid-cols-4' : 'grid-cols-3'} gap-2 mt-1.5`} data-testid="body-stats">
         {tiles.map(t => (
           <div key={t.label} className="bg-inset rounded-control px-2.5 py-2 min-w-0">
             <dt className="text-micro text-tertiary truncate">{t.label}</dt>
@@ -204,9 +234,12 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
 
       <div className="mt-4">
         <Suspense fallback={<div className="h-[200px]" />}>
-          <BodyTrendChart points={view.points} mean={mean} range={range} lang={lang} unit={view.unit} target={view.target} />
+          <BodyTrendChart points={view.points} mean={mean} win={win} bounds={bounds} onWindow={onWindow}lang={lang} unit={view.unit} target={view.target} />
         </Suspense>
       </div>
+
+      {/* 排在图下面：点「知道了」收起时图不挪位置 */}
+      <OnboardingTip id="chartZoom" className="mt-3" />
 
       {mean && (
         <p className="text-micro text-tertiary mt-2" data-testid="body-trend-note">
@@ -221,6 +254,18 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
             {' · '}
             {toGo === 0 ? (isCn ? '到了' : 'reached') : isCn ? `还差 ${trimNum(Math.abs(toGo))}` : `${trimNum(Math.abs(toGo))} to go`}
           </span>
+          {eta && (
+            <span className="text-tertiary" data-testid="body-goal-eta">
+              {' · '}
+              {eta.kind === 'away'
+                ? isCn
+                  ? '照近 4 周的走向到不了'
+                  : 'not getting closer over the last 4 weeks'
+                : isCn
+                  ? `按近 4 周的速度约 ${shortDate(eta.ts, isCn)}到`
+                  : `around ${shortDate(eta.ts, isCn)} at the last 4 weeks’ pace`}
+            </span>
+          )}
         </p>
       )}
 

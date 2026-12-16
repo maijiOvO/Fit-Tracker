@@ -381,12 +381,8 @@ export function trendPoints(sessions: LiftSession[], metric: string, dir: Metric
   return out;
 }
 
+/** 动作趋势图的档位；各档多长在 utils/chartWindow */
 export type ChartRange = '3m' | '6m' | '1y' | 'all';
-const RANGE_DAYS: Record<Exclude<ChartRange, 'all'>, number> = { '3m': 91, '6m': 183, '1y': 365 };
-
-export function rangeStart(range: ChartRange, now = Date.now()): number {
-  return range === 'all' ? -Infinity : now - RANGE_DAYS[range] * 86400000;
-}
 
 // ---------------------------------------------------------------------------
 // 特别关注

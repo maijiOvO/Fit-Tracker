@@ -43,37 +43,60 @@ export interface WindowStats {
   perWeek: number | null;
 }
 
-/** start 之后的点上的读数；这段时间一条都没有＝ null。数都取到一位小数 */
-export function windowStats(points: readonly BodyPoint[], start: number): WindowStats | null {
-  const win = points.filter(p => p.ts >= start);
+/** 图上这一段（start 到 end，两头都含）的点上的读数；这段时间一条都没有＝ null。数都取到一位小数 */
+export function windowStats(points: readonly BodyPoint[], start: number, end: number): WindowStats | null {
+  const win = points.filter(p => p.ts >= start && p.ts <= end);
   if (!win.length) return null;
   const first = win[0];
   const last = win[win.length - 1];
   const span = last.ts - first.ts;
-  let perWeek: number | null = null;
-  if (win.length >= 3 && span >= 14 * DAY) {
-    const mx = win.reduce((s, p) => s + p.ts, 0) / win.length;
-    const my = win.reduce((s, p) => s + p.v, 0) / win.length;
-    const sxx = win.reduce((s, p) => s + (p.ts - mx) ** 2, 0);
-    const sxy = win.reduce((s, p) => s + (p.ts - mx) * (p.v - my), 0);
-    perWeek = r1((sxy / sxx) * 7 * DAY);
-  }
+  const perDay = dailySlope(win);
   return {
     change: win.length > 1 ? r1(last.v - first.v) : null,
     days: Math.round(span / DAY),
     min: r1(Math.min(...win.map(p => p.v))),
     max: r1(Math.max(...win.map(p => p.v))),
-    perWeek,
+    perWeek: perDay == null ? null : r1(perDay * 7),
   };
+}
+
+/** 一串点每天变多少（最小二乘斜率）；不足 3 条或首尾隔不到 14 天＝ null：一两次称重就能把它带偏 */
+function dailySlope(win: readonly BodyPoint[]): number | null {
+  if (win.length < 3 || win[win.length - 1].ts - win[0].ts < 14 * DAY) return null;
+  const mx = win.reduce((s, p) => s + p.ts, 0) / win.length;
+  const my = win.reduce((s, p) => s + p.v, 0) / win.length;
+  const sxx = win.reduce((s, p) => s + (p.ts - mx) ** 2, 0);
+  const sxy = win.reduce((s, p) => s + (p.ts - mx) * (p.v - my), 0);
+  return (sxy / sxx) * DAY;
+}
+
+/** eta＝照现在的速度哪天到；away＝方向反了或没在动，到不了 */
+export type GoalEta = { kind: 'eta'; ts: number } | { kind: 'away' };
+
+/**
+ * 体重目标预计哪天到：最近 4 周的斜率，从最新一条往后推。
+ * 固定看最近 4 周，不跟图上的窗口走（一缩放日期就跳），也不拿更早的速度估（减到后面都会慢下来）。
+ * 不说（null）：这 4 周的记录不够算斜率（含最近没称）、已经到了、照这个速度要两年以上。
+ */
+export function goalEta(points: readonly BodyPoint[], target: number, now: number): GoalEta | null {
+  const perDay = dailySlope(points.filter(p => p.ts >= now - 28 * DAY));
+  if (perDay == null) return null;
+  const latest = points[points.length - 1];
+  const toGo = target - latest.v;
+  if (r1(toGo) === 0) return null;
+  // 一周动不到 0.05（写出来是 0）也算没在动
+  if (Math.abs(perDay * 7) < 0.05 || perDay > 0 !== toGo > 0) return { kind: 'away' };
+  const days = toGo / perDay;
+  return days > 730 ? null : { kind: 'eta', ts: latest.ts + days * DAY };
 }
 
 /**
  * 7 天均线：每个点＝它往前 7 天内（含自己）各次的平均，和 points 一一对应。
  * 给一周称三次以上的人看走向用；称得不够密时均线只是把原线带偏，不画。
- * 密不密只看 start 之后（图上画出来的那一段）：这段不足 8 条、或不到一半的点在 7 天内凑得齐 3 次＝ null。
+ * 密不密只看图上画出来的那一段（start 到 end）：这段不足 8 条、或不到一半的点在 7 天内凑得齐 3 次＝ null。
  * 以前称得稀、最近天天称的人，看近 3 个月有均线，看全部没有。
  */
-export function trailingMean(points: readonly BodyPoint[], start: number): number[] | null {
+export function trailingMean(points: readonly BodyPoint[], start: number, end: number): number[] | null {
   let lo = 0;
   let sum = 0;
   let shown = 0;
@@ -82,13 +105,49 @@ export function trailingMean(points: readonly BodyPoint[], start: number): numbe
     sum += p.v;
     while (points[lo].ts < p.ts - 7 * DAY) sum -= points[lo++].v;
     const n = i - lo + 1;
-    if (p.ts >= start) {
+    if (p.ts >= start && p.ts <= end) {
       shown++;
       if (n >= 3) dense++;
     }
     return sum / n;
   });
   return shown >= 8 && dense * 2 >= shown ? out : null;
+}
+
+/** 图上的一个点。edge＝线在窗口边上的补点：插值出来的，不是一次记录，不画点、不能点读 */
+export interface ChartDatum {
+  ts: number;
+  val?: number;
+  avg?: number;
+  edge?: true;
+}
+
+/**
+ * 窗口（start 到 end）里要画的那一串：窗口里的记录（shown），加上线穿出窗口的地方在边上的补点（和窗口外最近一条之间插值）。
+ * 这样线一直画到图的边上，而画进去的点全在窗口里 —— 图就不用按窗口裁切。裁切会把贴着右边缘的线尾读数一起切掉一半。
+ * 有均线时补点只带均线的高度：原始值那一串只画点、不连线。lastIndex＝最后一条记录在 data 里的位置（线尾读数挂在它上面），没有＝ −1。
+ */
+export function windowSeries(
+  points: readonly BodyPoint[],
+  mean: readonly number[] | null,
+  start: number,
+  end: number,
+): { data: ChartDatum[]; shown: { ts: number; val: number; avg?: number }[]; lastIndex: number } {
+  let i0 = points.findIndex(p => p.ts >= start);
+  if (i0 < 0) i0 = points.length;
+  let i1 = i0 - 1;
+  while (i1 + 1 < points.length && points[i1 + 1].ts <= end) i1++;
+  const shown = points.slice(i0, i1 + 1).map((p, k) => ({ ts: p.ts, val: p.v, avg: mean?.[i0 + k] }));
+  // 线在 ts 这一刻的高度：夹着它的两条记录 points[i − 1]、points[i] 之间插值；有一边没有记录就没有线
+  const edge = (i: number, ts: number): ChartDatum[] => {
+    const a = points[i - 1];
+    const b = points[i];
+    if (!a || !b || a.ts === ts || b.ts === ts) return [];
+    const k = (ts - a.ts) / (b.ts - a.ts);
+    return [mean ? { ts, avg: mean[i - 1] + (mean[i] - mean[i - 1]) * k, edge: true } : { ts, val: a.v + (b.v - a.v) * k, edge: true }];
+  };
+  const left = edge(i0, start);
+  return { data: [...left, ...shown, ...edge(i1 + 1, end)], shown, lastIndex: shown.length ? left.length + shown.length - 1 : -1 };
 }
 
 /** 列表里每条比上一条（更早的那条）变了多少，按 id 取；最早一条没有 */

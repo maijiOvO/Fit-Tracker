@@ -18,6 +18,8 @@ export const TIPS = {
   dragSet: { cn: '按住 ≡ 拖动，换这一组的先后。', en: 'Hold ≡ and drag to change the order of sets.' },
   /** 训练页的收起 / 展开（utils/cardFold）：捏合没有任何看得见的入口 */
   cardFold: { cn: '两指在动作卡上捏合＝全部收起，张开＝展开；每张卡的 ⋯ 菜单里也有。', en: 'Pinch the cards with two fingers to collapse them all, spread to expand. Also in each card’s ⋯ menu.' },
+  /** 动作详情、身体数据详情的趋势图（useTimeAxisGestures）：拖动和捏合同样没有看得见的入口。两处共用，看过一处就都不出 */
+  chartZoom: { cn: '在图上左右拖＝往前往后看，两指捏合＝缩放；点一下或长按，读某一条的数。', en: 'Drag the chart sideways to move through time, pinch to zoom. Tap or long-press to read an entry.' },
   /** N-06：长按 ＋ 的加速手势 */
   plusHold: { cn: '按住底栏的 ＋ 滑到部位，可直接选部位开练。', en: 'Hold the + button and slide to a body part to start a workout on it.' },
   /** G-11：馆是干什么的、± 的步长从哪来 */

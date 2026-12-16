@@ -101,6 +101,7 @@ await build({
       "export * as FS from './services/fitlogSyncScheduler.ts';",
       "export * as ML from './src/utils/measurementLog.ts';",
       "export * as BS from './src/utils/bodySeries.ts';",
+      "export * as CW from './src/utils/chartWindow.ts';",
       "export * as AP from './services/appPrefs.ts';",
       "export { storage } from './services/appStorage.ts';",
       "export { undoJournal } from './services/undoJournal.ts';",
@@ -3232,10 +3233,10 @@ const bp = (day, v, id = `p${day}`) => ({ id, ts: new Date(2026, 0, 1, 8).getTim
 // 防：区间变化拿窗口外的旧记录当起点（3 个月的变化里混进半年前的数）；只有一条时写成「变化 0」
 t('身体数据区间读数：变化＝窗口里末条 − 首条，窗口外的不算；只有一条不出变化；没有记录＝ null', () => {
   const pts = [bp(0, 90), bp(100, 82), bp(110, 81.26), bp(120, 80.5)];
-  const s = L.BS.windowStats(pts, bp(95, 0).ts);
+  const s = L.BS.windowStats(pts, bp(95, 0).ts, Infinity);
   assert.deepEqual([s.change, s.days, s.min, s.max], [-1.5, 20, 80.5, 82]);
-  assert.equal(L.BS.windowStats(pts, bp(115, 0).ts).change, null);
-  assert.equal(L.BS.windowStats(pts, bp(200, 0).ts), null);
+  assert.equal(L.BS.windowStats(pts, bp(115, 0).ts, Infinity).change, null);
+  assert.equal(L.BS.windowStats(pts, bp(200, 0).ts, Infinity), null);
 });
 
 // 防：每周变化用「末 − 首」算，最后一天的波动就把一个月的速度带偏；点太少、隔太短时也照给
@@ -3243,31 +3244,139 @@ t('身体数据每周变化：按整段的斜率算，不被最后一条带偏�
   // 每天 −0.1，最后一条突然 +1：斜率仍接近 −0.7 / 周，末 − 首会算成 −0.4
   const pts = Array.from({ length: 29 }, (_, d) => bp(d, 80 - d * 0.1));
   pts[28] = bp(28, 80 - 2.8 + 1);
-  const w = L.BS.windowStats(pts, 0).perWeek;
+  const w = L.BS.windowStats(pts, 0, Infinity).perWeek;
   assert.ok(w <= -0.5 && w >= -0.7, `每周 ${w}`);
-  assert.equal(L.BS.windowStats([bp(0, 80), bp(20, 79)], 0).perWeek, null, '只有两条');
-  assert.equal(L.BS.windowStats([bp(0, 80), bp(5, 79.5), bp(10, 79)], 0).perWeek, null, '隔 10 天');
-  assert.equal(L.BS.windowStats([bp(0, 80), bp(7, 79.5), bp(14, 79)], 0).perWeek, -0.5);
+  assert.equal(L.BS.windowStats([bp(0, 80), bp(20, 79)], 0, Infinity).perWeek, null, '只有两条');
+  assert.equal(L.BS.windowStats([bp(0, 80), bp(5, 79.5), bp(10, 79)], 0, Infinity).perWeek, null, '隔 10 天');
+  assert.equal(L.BS.windowStats([bp(0, 80), bp(7, 79.5), bp(14, 79)], 0, Infinity).perWeek, -0.5);
 });
 
 // 防：一周称一次的人也画均线（和原线重合，白占一根线）；均线把 7 天以前的也平均进去
 t('身体数据 7 天均线：每点＝往前 7 天内各次的平均；画出来的那段称得不密（不足 8 条、多数点 7 天内凑不齐 3 次）不画', () => {
   const daily = Array.from({ length: 10 }, (_, d) => bp(d, d % 2 ? 81 : 80));
-  const m = L.BS.trailingMean(daily, 0);
+  const m = L.BS.trailingMean(daily, 0, Infinity);
   assert.equal(m.length, 10);
   assert.equal(m[0], 80);
   assert.equal(m[1], 80.5);
   // 第 9 天的窗口是第 2–9 天（8 条：4 条 80、4 条 81），第 0、1 天已经出窗
   assert.equal(m[9], 80.5);
-  assert.equal(L.BS.trailingMean(daily.slice(0, 7), 0), null, '不足 8 条');
-  assert.equal(L.BS.trailingMean(Array.from({ length: 10 }, (_, i) => bp(i * 8, 80 + i)), 0), null, '8 天一称');
-  assert.equal(L.BS.trailingMean(Array.from({ length: 10 }, (_, i) => bp(i * 4, 80 + i)), 0), null, '4 天一称：7 天内只有两次');
-  assert.ok(L.BS.trailingMean(Array.from({ length: 12 }, (_, i) => bp(i * 2, 80 + i)), 0), '隔天称：画');
+  assert.equal(L.BS.trailingMean(daily.slice(0, 7), 0, Infinity), null, '不足 8 条');
+  assert.equal(L.BS.trailingMean(Array.from({ length: 10 }, (_, i) => bp(i * 8, 80 + i)), 0, Infinity), null, '8 天一称');
+  assert.equal(L.BS.trailingMean(Array.from({ length: 10 }, (_, i) => bp(i * 4, 80 + i)), 0, Infinity), null, '4 天一称：7 天内只有两次');
+  assert.ok(L.BS.trailingMean(Array.from({ length: 12 }, (_, i) => bp(i * 2, 80 + i)), 0, Infinity), '隔天称：画');
   // 以前一个月称一次、最近 10 天天天称：只看最近这段有均线（第一个点的平均带上窗口之前的那条不算数），看全部没有
   const mixed = [...Array.from({ length: 12 }, (_, i) => bp(i * 30, 85)), ...Array.from({ length: 10 }, (_, i) => bp(400 + i, 80))];
-  assert.equal(L.BS.trailingMean(mixed, 0), null);
-  const recent = L.BS.trailingMean(mixed, bp(400, 0).ts);
+  assert.equal(L.BS.trailingMean(mixed, 0, Infinity), null);
+  const recent = L.BS.trailingMean(mixed, bp(400, 0).ts, Infinity);
   assert.deepEqual([recent.length, recent[21]], [22, 80]);
+});
+
+// 防：图拖回到去年那一段，上面的「变化 / 最低 / 最高」还把今年的记录算进去；均线画不画还看着窗口右边之外的点
+t('身体数据读数跟着窗口两头走：窗口右边之外的记录不进变化、高低和每周；均线密不密只看窗口里这一段', () => {
+  const pts = [bp(0, 90), bp(10, 88), bp(20, 86), bp(30, 84), bp(100, 60)];
+  const s = L.BS.windowStats(pts, bp(5, 0).ts, bp(35, 0).ts);
+  assert.deepEqual([s.change, s.days, s.min, s.max, s.perWeek], [-4, 20, 84, 88, -1.4]);
+  assert.equal(L.BS.windowStats(pts, bp(40, 0).ts, bp(90, 0).ts), null, '拖到中间那段空档');
+  // 前 10 天天天称、之后一个月称一次：只看前 10 天有均线，窗口拖到后面稀的那段没有
+  const mixed = [...Array.from({ length: 10 }, (_, i) => bp(i, 80)), ...Array.from({ length: 12 }, (_, i) => bp(40 + i * 30, 85))];
+  assert.ok(L.BS.trailingMean(mixed, 0, bp(9, 1).ts), '只看密的那段');
+  assert.equal(L.BS.trailingMean(mixed, 0, Infinity), null, '看全部');
+  assert.equal(L.BS.trailingMean(mixed, bp(30, 0).ts, Infinity), null, '只看稀的那段');
+});
+
+// 防：窗口外的点进了图（只能靠裁切挡住，裁切会把贴着右边缘的线尾读数切掉一半）；线在窗口里凭空开始；补点被当成一次记录来点读
+t('趋势图窗口里的那一串：点全在窗口里，线出窗口的地方在边上补一个插值点；补点不算记录；有均线时补点只带均线；最后一条压在右边上时它就是线尾', () => {
+  const pts = [bp(0, 80), bp(10, 82), bp(20, 81), bp(30, 85)];
+  const at = d => bp(d, 0).ts;
+  const s = L.BS.windowSeries(pts, null, at(5), at(25));
+  assert.deepEqual(s.data.map(d => [d.ts, d.val, d.edge]), [[at(5), 81, true], [at(10), 82, undefined], [at(20), 81, undefined], [at(25), 83, true]]);
+  assert.deepEqual([s.shown.map(d => d.val), s.lastIndex], [[82, 81], 2]);
+  // 窗口落在两条记录之间：没有记录，线照样穿过去
+  const gap = L.BS.windowSeries(pts, null, at(12), at(18));
+  assert.deepEqual([gap.data.map(d => Math.round(d.val * 10) / 10), gap.shown.length, gap.lastIndex], [[81.8, 81.2], 0, -1]);
+  // 最后一条正好在窗口右边上：右边不补点，线尾读数挂在这一条上
+  const tail = L.BS.windowSeries(pts, null, at(25), at(30));
+  assert.deepEqual([tail.data.map(d => d.val), tail.lastIndex, tail.data[1].edge], [[83, 85], 1, undefined]);
+  assert.deepEqual(L.BS.windowSeries(pts, null, at(40), at(50)).data, [], '最后一条之后：没有线');
+  const m = L.BS.windowSeries(pts, [80, 81, 81, 82], at(5), at(25));
+  assert.deepEqual(m.data.map(d => [d.val, d.avg]), [[undefined, 80.5], [82, 81], [81, 81], [undefined, 81.5]]);
+  assert.ok(s.data.every(d => d.ts >= at(5) && d.ts <= at(25)), '有点落在窗口外');
+});
+
+// 防：预计日期拿半年前的速度估（或跟着图上的窗口跳）；方向反了还硬算出一个日期；两条记录、两个月没称也敢估
+t('体重目标预计哪天到：只按最近 4 周的斜率从最新一条往后推；方向反了或没在动＝到不了；记录不够、最近没称、已经到了、两年开外都不说', () => {
+  const now = bp(60, 0).ts;
+  // 前 30 天每天 −0.5，最近 28 天每天 −0.1：只按后面这段。最新一条是第 60 天的 81.2
+  const pts = [...Array.from({ length: 30 }, (_, d) => bp(d, 100 - d * 0.5)), ...Array.from({ length: 29 }, (_, d) => bp(32 + d, 84 - d * 0.1))];
+  const eta = L.BS.goalEta(pts, 79.2, now);
+  assert.equal(eta.kind, 'eta');
+  assert.equal(Math.round((eta.ts - bp(60, 0).ts) / 86400000), 20, '还差 2、每天 0.1 → 20 天后');
+  assert.deepEqual(L.BS.goalEta(pts, 90, now), { kind: 'away' }, '在减，目标却在上面');
+  assert.deepEqual(L.BS.goalEta(Array.from({ length: 29 }, (_, d) => bp(32 + d, 80)), 79, now), { kind: 'away' }, '没在动');
+  assert.equal(L.BS.goalEta(pts.slice(-2), 79.2, now), null, '只有两条');
+  assert.equal(L.BS.goalEta(pts.slice(-10), 79.2, now), null, '隔不到 14 天');
+  assert.equal(L.BS.goalEta(pts, 79.2, bp(120, 0).ts), null, '最近 4 周没称');
+  assert.equal(L.BS.goalEta(pts, 81.2, now), null, '已经到了');
+  assert.equal(L.BS.goalEta(pts, 0, now), null, '照这个速度要两年以上');
+});
+
+// ---- 趋势图的时间窗口（src/utils/chartWindow.ts）----
+const CW_DAY = 86400000;
+const CW_NOW = new Date(2026, 11, 16, 12).getTime();
+
+// 防：拖到头之后窗口被挤窄（越拖越放大）；捏到底缩成一条缝或放大到没有记录的年份；手指按着的那一天从指下滑走
+t('时间窗口摆放：按住的时刻跟着手指走；出界整段推回、宽度不变；宽度夹在最窄宽度（身体一周、动作一个月）和全部之间', () => {
+  const bounds = { start: CW_NOW - 400 * CW_DAY, end: CW_NOW, minSpan: L.CW.SPAN_WEEK };
+  const w = L.CW.placeWindow(30 * CW_DAY, CW_NOW - 100 * CW_DAY, 0.5, bounds);
+  assert.deepEqual([w.start, w.end], [CW_NOW - 115 * CW_DAY, CW_NOW - 85 * CW_DAY]);
+  // 往右拖过了今天：停在今天，还是 30 天宽
+  const right = L.CW.placeWindow(30 * CW_DAY, CW_NOW - 5 * CW_DAY, 0.1, bounds);
+  assert.deepEqual([right.start, right.end], [CW_NOW - 30 * CW_DAY, CW_NOW]);
+  const left = L.CW.placeWindow(30 * CW_DAY, bounds.start + CW_DAY, 0.9, bounds);
+  assert.deepEqual([left.start, left.end], [bounds.start, bounds.start + 30 * CW_DAY]);
+  // 捏到底：一周；张到头：全部
+  const tight = L.CW.placeWindow(CW_DAY, CW_NOW - 100 * CW_DAY, 0.5, bounds);
+  assert.equal(tight.end - tight.start, 7 * CW_DAY);
+  assert.equal(tight.start + 3.5 * CW_DAY, CW_NOW - 100 * CW_DAY, '缩到底时按住的时刻还在指下');
+  const lift = L.CW.placeWindow(CW_DAY, CW_NOW - 100 * CW_DAY, 0.5, { ...bounds, minSpan: L.CW.SPAN_MONTH });
+  assert.equal(lift.end - lift.start, 30 * CW_DAY, '动作图缩到底是一个月');
+  assert.deepEqual(L.CW.placeWindow(9999 * CW_DAY, CW_NOW - 100 * CW_DAY, 0.5, bounds), { start: bounds.start, end: bounds.end });
+});
+
+// 防：刚记了两条的人点「1 年」，图上是一整年的空白加右下角两个点；只记了一条时窗口宽度是 0（除零）
+t('时间窗口档位：比记录还长的档位只到最早那条之前一点；记录不足一周也有一周宽；档位都截止到现在', () => {
+  const b = L.CW.windowBounds(CW_NOW - 50 * CW_DAY, CW_NOW, L.CW.SPAN_WEEK);
+  const whole = { start: CW_NOW - 52 * CW_DAY, end: CW_NOW };
+  assert.deepEqual(L.CW.presetWindow('1y', b), whole);
+  assert.deepEqual(L.CW.presetWindow('all', b), whole);
+  assert.deepEqual(L.CW.presetWindow('1m', b), { start: CW_NOW - 30 * CW_DAY, end: CW_NOW });
+  assert.deepEqual(L.CW.presetWindow('1w', b), { start: CW_NOW - 7 * CW_DAY, end: CW_NOW });
+  const fresh = L.CW.windowBounds(CW_NOW - 3600000, CW_NOW, L.CW.SPAN_WEEK);
+  assert.equal(fresh.end - fresh.start, 7 * CW_DAY);
+  assert.deepEqual(L.CW.presetWindow('3m', fresh), { start: fresh.start, end: fresh.end });
+  const liftFresh = L.CW.windowBounds(CW_NOW - 3600000, CW_NOW, L.CW.SPAN_MONTH);
+  assert.equal(liftFresh.end - liftFresh.start, 30 * CW_DAY, '只练过一场的动作也有一个月宽');
+});
+
+// 防：刻度按窗口等分（拖动时刻度不动、字在换）；窗口一宽刻度挤成一排；跨年看不出是哪一年
+t('时间轴刻度：落在日历上、拖动不换位置；一周到十年都是 2–6 个且都在窗口里；月刻度一月带年份', () => {
+  const mid = t0 => new Date(t0).getHours() === 0 && new Date(t0).getMinutes() === 0;
+  for (const days of [7, 10, 30, 60, 91, 183, 365, 800, 2000, 3650]) {
+    const win = { start: CW_NOW - days * CW_DAY, end: CW_NOW };
+    const { ticks } = L.CW.calendarTicks(win, true);
+    assert.ok(ticks.length >= 2 && ticks.length <= 6, `${days} 天：${ticks.length} 个刻度`);
+    assert.ok(ticks.every(x => x >= win.start && x <= win.end && mid(x)), `${days} 天：刻度出界或不在零点`);
+  }
+  // 往回拖 3 天：两个窗口都看得到的那几天，刻度是同一批
+  const a = L.CW.calendarTicks({ start: CW_NOW - 30 * CW_DAY, end: CW_NOW }, true).ticks;
+  const b = L.CW.calendarTicks({ start: CW_NOW - 33 * CW_DAY, end: CW_NOW - 3 * CW_DAY }, true).ticks;
+  const shared = a.filter(x => x <= CW_NOW - 3 * CW_DAY);
+  assert.ok(shared.length >= 2 && shared.every(x => b.includes(x)), '拖动后刻度换了位置');
+  assert.ok(a.every(x => new Date(x).getDay() === 1), '按周的刻度落在周一');
+  const year = L.CW.calendarTicks({ start: new Date(2025, 9, 1).getTime(), end: new Date(2026, 3, 1).getTime() }, true);
+  assert.deepEqual(year.ticks.map(year.format), ['11月', '26年1月', '3月']);
+  const week = L.CW.calendarTicks({ start: new Date(2026, 11, 9, 12).getTime(), end: CW_NOW }, false);
+  assert.deepEqual(week.ticks.map(week.format), ['Dec 10', 'Dec 12', 'Dec 14', 'Dec 16']);
 });
 
 t('身体数据列表：每条比更早那条的变化按 id 取，最早一条没有；带号写法负号用 −、取整后是 0 就写 0', () => {

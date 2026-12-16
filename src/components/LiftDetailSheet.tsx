@@ -35,6 +35,9 @@ import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 
+import { SPAN_MONTH, type TimeWindow, placeWindow, presetWindow, windowBounds } from '../utils/chartWindow';
+import { OnboardingTip } from './OnboardingTip';
+
 const LiftTrendChart = lazy(() => import('./LazyCharts').then(m => ({ default: m.LiftTrendChart })));
 
 const RANGE_STORAGE_KEY = 'fitlog_lift_chart_range';
@@ -98,12 +101,17 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
     if (lift) setShown(lift);
   }, [lift]);
   const [chosenRange, setChosenRange] = useState<ChartRange | null>(savedRange);
+  /** 在图上拖动 / 捏合出来的窗口；null＝按档位。有它时档位都不亮。换一个动作、关掉再开都从档位看起 */
+  const [free, setFree] = useState<TimeWindow | null>(null);
+  // 「现在」每个动作打开时取一次：每次重画都取的话，按档位算的窗口一直在挪
+  const now = useMemo(() => Date.now(), [lift?.key]);
   const [expanded, setExpanded] = useState<string | null>(null);
   // 按馆比的器械看哪个馆；null＝最近练的那个
   const [chosenGym, setChosenGym] = useState<string | null>(null);
   useEffect(() => {
     setExpanded(null);
     setChosenGym(null);
+    setFree(null);
   }, [lift?.key]);
   const bodyRef = useRef<HTMLDivElement>(null);
   const scroller = () => bodyRef.current?.parentElement ?? null;
@@ -126,6 +134,7 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
 
   const chooseRange = (r: ChartRange) => {
     setChosenRange(r);
+    setFree(null);
     storage.setItem(RANGE_STORAGE_KEY, r);
   };
 
@@ -141,6 +150,12 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
 
   if (!l) return null;
   const range = chosenRange ?? autoRange(l);
+  // 最窄一个月：一个动作一周练一两次，再窄图上只剩一两场
+  const bounds = windowBounds(l.sessions[0].ts, now, SPAN_MONTH);
+  // 拖出来的窗口每次都按现在的范围摆一遍：换了馆、删了最早几场之后不会留在没有数据的地方
+  const win = free ? placeWindow(free.end - free.start, free.start, 0, bounds) : presetWindow(range, bounds);
+  // 已经在「全部」上再拖 / 再张开，窗口没变：档位照亮着
+  const onWindow = (w: TimeWindow) => (w.start !== win.start || w.end !== win.end) && setFree(w);
   // 没记速度、按距离 ÷ 时长推出来的那一项叫「均速」
   const labelOf = (m: string) => (m === 'speed' && !activeMetrics.includes('speed') ? (isCn ? '均速' : 'Avg speed') : metricLabel(m, lang));
 
@@ -249,23 +264,32 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
             ))}
         </div>
         <div className="flex gap-0.5 bg-inset rounded-control p-0.5" role="group">
-          {CHART_RANGES.map(r => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => chooseRange(r)}
-              className={`tap-44 px-2 py-1 rounded-chip text-xs font-semibold tabular-nums ${r === range ? 'seg-on' : 'text-tertiary'}`}
-              aria-pressed={r === range}
-            >
-              {rangeLabel(r, isCn)}
-            </button>
-          ))}
+          {CHART_RANGES.map(r => {
+            const on = !free && r === range;
+            return (
+              <button
+                key={r}
+                type="button"
+                onClick={() => chooseRange(r)}
+                className={`tap-44 px-2 py-1 rounded-chip text-xs font-semibold tabular-nums ${on ? 'seg-on' : 'text-tertiary'}`}
+                aria-pressed={on}
+                data-testid={`lift-range-${r}`}
+              >
+                {rangeLabel(r, isCn)}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <div className="mt-3">
+      {/* 图上现在是哪一段：拖动 / 捏合之后档位都不亮，靠这一行知道看的是什么时候 */}
+      <p className="text-micro text-tertiary tabular-nums mt-2" data-testid="lift-window">
+        {shortDate(win.start, isCn)} – {shortDate(win.end, isCn)}
+      </p>
+
+      <div className="mt-1.5">
         <Suspense fallback={<div className="h-[220px]" />}>
-          {metric && <LiftTrendChart lift={l} metric={metric} label={labelOf(metric)} range={range} lang={lang} unit={unit} />}
+          {metric && <LiftTrendChart lift={l} metric={metric} label={labelOf(metric)} win={win} bounds={bounds} onWindow={onWindow} lang={lang} unit={unit} />}
         </Suspense>
         <p className="text-micro font-normal text-tertiary mt-1 leading-snug">
           {!metric || hasBest(l, metric, dir)
@@ -277,6 +301,8 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
               : 'Dot: each session'}
           {metric === E1RM && (isCn ? ` · 仅算 ${E1RM_MAX_REPS} 次以内` : ` · sets of ≤${E1RM_MAX_REPS} reps only`)}
         </p>
+        {/* 排在图下面：点「知道了」收起时图不挪位置 */}
+        <OnboardingTip id="chartZoom" className="mt-2" />
       </div>
 
       {/* 逐场 */}

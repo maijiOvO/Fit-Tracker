@@ -1,19 +1,22 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ResponsiveContainer,
   ComposedChart,
   Line,
   XAxis,
   YAxis,
-  Tooltip,
   ReferenceLine,
+  ReferenceDot,
 } from 'recharts';
 import { Language } from '../../types';
-import { type ChartRange, type LiftSummary, hasBest, rangeStart, trendPoints } from '../utils/liftHistory';
+import { type LiftSummary, hasBest, trendPoints } from '../utils/liftHistory';
 import { metricDirOf } from '../utils/exerciseConfig';
 import { formatSet, formatShown, metricUnit, toDisplay, trimNum } from '../utils/liftDisplay';
 import { useTheme } from '../hooks/useTheme';
-import type { BodyPoint } from '../utils/bodySeries';
+import { type BodyPoint, windowSeries } from '../utils/bodySeries';
+import { type TimeWindow, type WindowLimits, calendarTicks } from '../utils/chartWindow';
+import { H, haptic } from '../utils/haptics';
+import { useTimeAxisGestures } from '../hooks/useTimeAxisGestures';
 
 /**
  * 线尾常驻读数（6px 实心方块 + 右侧 mono 13px）：以前读任何数值都必须点 tooltip，出汗手滑场景下那是最差的读数路径。
@@ -67,22 +70,6 @@ function chartPalette(_dark: boolean) {
 }
 
 /**
- * 时间轴刻度：均匀取 4 个，跨度一年以内写月日，再长写年月。
- * 以前刻度只落在数据点上，疏密跟着训练频率走，读不出时间。
- */
-function timeTicks(start: number, end: number, isCn: boolean) {
-  const n = 4;
-  const ticks = Array.from({ length: n }, (_, i) => Math.round(start + ((end - start) * (i + 0.5)) / n));
-  const long = end - start > 400 * 86400000;
-  const format = (ts: number) => {
-    const d = new Date(ts);
-    if (isCn) return long ? `${String(d.getFullYear()).slice(2)}年${d.getMonth() + 1}月` : `${d.getMonth() + 1}月${d.getDate()}日`;
-    return d.toLocaleDateString('en-US', long ? { month: 'short', year: '2-digit' } : { month: 'short', day: 'numeric' });
-  };
-  return { ticks, format };
-}
-
-/**
  * Y 轴：取 1/2/2.5/5×10ⁿ 的整齐步长，上下各留一点空，刻度落在整数上。
  * 以前 domain='auto' 给出 111.9、121.5 这种刻度，读不出数。
  * minStep＝这个指标写出来的精度：步长再小，刻度按显示精度写出来就是一排一样的数（220.5、220.5…，审查 C83 / gap-5#9）
@@ -108,16 +95,9 @@ function niceAxis(values: number[], minStep: number): { domain: [number, number]
   return { domain: [lo, hi], ticks };
 }
 
-
 /** 指标写出来的最小单位（formatShown 的精度）：纵轴步长不能比它小 */
 const shownStep = (metric: string) =>
   metric === 'reps' || metric === 'duration' ? 1 : metric === 'distance' || metric === 'speed' ? 0.01 : 0.1;
-
-/** 窗口起点：'all' 从第一场稍往前一点 */
-function windowStart(range: ChartRange, firstTs: number, now: number) {
-  if (range !== 'all') return rangeStart(range, now);
-  return firstTs - Math.max((now - firstTs) * 0.04, 86400000);
-}
 
 function TooltipBox({ palette, children }: { palette: ReturnType<typeof chartPalette>; children: React.ReactNode }) {
   return (
@@ -140,30 +120,104 @@ function TooltipBox({ palette, children }: { palette: ReturnType<typeof chartPal
 const fullDate = (ts: number, isCn: boolean) =>
   new Date(ts).toLocaleDateString(isCn ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
+/** 绘图区左右各让出多少像素：左边是纵轴刻度的宽度，右边是图的右边距。手势和读数框按它算横向位置 */
+const PLOT_INSET = { left: 40, right: 40 };
+
+/**
+ * 两张趋势图共用的时间轴：横拖平移、捏合缩放（useTimeAxisGestures），加上点读 —— 窗口里离手指最近的那一条。
+ * 点一下再点同一条＝收起；窗口一动就收起。长按后拖着读时，只在换到另一条的那一下轻震。
+ * 不用 recharts 的 Tooltip：它跟着手指走，和拖动平移抢同一个手势。
+ */
+function useTimeAxis<T extends { ts: number }>(
+  boxRef: React.RefObject<HTMLDivElement | null>,
+  shown: T[],
+  win: TimeWindow,
+  bounds: WindowLimits,
+  onWindow: (w: TimeWindow) => void,
+) {
+  const [pickedTs, setPickedTs] = useState<number | null>(null);
+  const mouse = useTimeAxisGestures(boxRef, win, bounds, PLOT_INSET, {
+    onWindow: w => {
+      setPickedTs(null);
+      onWindow(w);
+    },
+    onPick: (frac, how) => {
+      const ts = win.start + frac * (win.end - win.start);
+      const near = shown.reduce<T | null>((best, d) => (!best || Math.abs(d.ts - ts) < Math.abs(best.ts - ts) ? d : best), null);
+      const next = !near || (how === 'tap' && near.ts === pickedTs) ? null : near.ts;
+      if (how === 'scrub' && next != null && next !== pickedTs) haptic(H.tick);
+      setPickedTs(next);
+    },
+  });
+  return { picked: shown.find(d => d.ts === pickedTs), mouse };
+}
+
+/** 图的外框：手势接在它上面。竖向留给页面滚动和弹层下拉，横向和两指归图自己 */
+const boxProps = { className: 'w-full relative select-none', style: { touchAction: 'pan-y' } as const };
+
+/**
+ * 选中那一条的读数框。frac＝它在绘图区横向的位置（0 左缘 … 1 右缘），框放在竖线背着图边的那一侧，不出图；
+ * high＝这个点在上半截：框放到下面（时间轴上方），不盖住这个点和线尾读数。
+ */
+function Readout({
+  frac,
+  high,
+  palette,
+  testId,
+  children,
+}: {
+  frac: number;
+  high: boolean;
+  palette: ReturnType<typeof chartPalette>;
+  testId: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className="absolute z-10 pointer-events-none whitespace-nowrap"
+      style={{
+        ...(high ? { bottom: 36 } : { top: 0 }),
+        left: `calc(${PLOT_INSET.left}px + (100% - ${PLOT_INSET.left + PLOT_INSET.right}px) * ${frac})`,
+        transform: frac > 0.5 ? 'translateX(calc(-100% - 8px))' : 'translateX(8px)',
+      }}
+      data-testid={testId}
+    >
+      <TooltipBox palette={palette}>{children}</TooltipBox>
+    </div>
+  );
+}
+
+/** 点在纵轴的上半截？ */
+const inUpperHalf = (v: number, domain: [number, number]) => (v - domain[0]) * 2 > domain[1] - domain[0];
+
 interface LiftTrendChartProps {
   lift: LiftSummary;
   metric: string;
   /** 指标名（派生的速度写「均速」，调用方定） */
   label: string;
-  range: ChartRange;
+  /** 画哪一段，和它最远能到哪（utils/chartWindow） */
+  win: TimeWindow;
+  bounds: WindowLimits;
+  /** 手势把窗口改成了这样 */
+  onWindow: (w: TimeWindow) => void;
   lang: Language;
   unit: 'kg' | 'lbs';
 }
 
 /**
  * 动作趋势图：阶梯线是「截至当时的历史最好」（只升不降），圆点是每场最好的一组，
- * 实心点＝那一场破了纪录。
+ * 实心点＝那一场破了纪录。画的是 win 这一段，横拖平移、捏合缩放、点读同身体数据那张（useTimeAxis）。
  *
  * 为什么不再连点成线：每场的最好成绩本来就上下波动（轻重日、换馆、状态），
  * 连成平滑曲线读出来的是噪声和并不存在的中间值；
  * 来这里看的是「纪录什么时候、怎么涨上来的」，那是阶梯线。
- * 场地（§12.11）不再画虚线段 —— 没有连线了，换馆的点只是落在线下面，tooltip 里标着馆名。
+ * 场地（§12.11）不再画虚线段 —— 没有连线了，换馆的点只是落在线下面，读数框里标着馆名。
  */
-export function LiftTrendChart({ lift, metric, label, range, lang, unit }: LiftTrendChartProps) {
+export function LiftTrendChart({ lift, metric, label, win, bounds, onWindow, lang, unit }: LiftTrendChartProps) {
   const { resolved } = useTheme();
   const p = chartPalette(resolved === 'dark');
   const isCn = lang === Language.CN;
-  const now = Date.now();
+  const boxRef = useRef<HTMLDivElement>(null);
 
   const dir = metricDirOf(metric);
   const all = trendPoints(lift.sessions, metric, dir).map(pt => ({
@@ -171,112 +225,123 @@ export function LiftTrendChart({ lift, metric, label, range, lang, unit }: LiftT
     val: pt.val == null ? null : toDisplay(metric, pt.val, unit),
     best: toDisplay(metric, pt.best, unit),
   }));
-  if (all.length === 0) return null;
+  const shown = all.filter(pt => pt.ts >= win.start && pt.ts <= win.end);
+  const { picked, mouse } = useTimeAxis(boxRef, shown, win, bounds, onWindow);
 
-  const start = windowStart(range, all[0].ts, now);
-  const inWindow = all.filter(pt => pt.ts >= start);
-  const before = all.filter(pt => pt.ts < start);
-  const data: typeof all = [];
   // 窗口开始前已有的纪录：阶梯线从窗口左缘就该在那个高度
-  if (before.length) data.push({ ts: start, val: null, best: before[before.length - 1].best, pr: false });
-  data.push(...inWindow);
-  // 阶梯线延到今天：最后那段平线的长度就是「多久没破纪录了」
-  data.push({ ts: now, val: null, best: all[all.length - 1].best, pr: false });
+  const carry = all.filter(pt => pt.ts < win.start).pop();
+  const last = shown[shown.length - 1] ?? carry;
+  const data: typeof all = [];
+  if (carry) data.push({ ts: win.start, val: null, best: carry.best, pr: false });
+  data.push(...shown);
+  // 阶梯线延到窗口右缘：窗口到今天时，最后那段平线的长度就是「多久没破纪录了」
+  if (last) data.push({ ts: win.end, val: null, best: last.best, pr: false });
 
   // 没有「最好」的指标（记了距离的动作的时长、只记录不比的自建项）：不画阶梯线，线尾读数挂到最后一场的点上
   const stair = hasBest(lift, metric, dir);
   const values = data.flatMap(d => (d.val == null ? (stair ? [d.best] : []) : stair ? [d.val, d.best] : [d.val]));
-  const yAxis = niceAxis(values, shownStep(metric));
-  const { ticks, format } = timeTicks(start, now, isCn);
+  const yAxis = values.length ? niceAxis(values, shownStep(metric)) : null;
+  const { ticks, format } = calendarTicks(win, isCn);
   const lastIndex = data.length - 1;
   const lastValIndex = data.reduce((at, d, i) => (d.val == null ? at : i), -1);
   const valEndLabel = makeEndLabel(lastValIndex, p.accent, p.tooltipText, v => formatShown(metric, v));
   const suffix = metricUnit(metric, unit);
 
   return (
-    <div className="w-full h-[220px] relative" data-testid="lift-trend-chart">
-      {inWindow.length === 0 && (
+    <div ref={boxRef} {...boxProps} className={`${boxProps.className} h-[220px]`} data-testid="lift-trend-chart" {...mouse}>
+      {shown.length === 0 && (
         <p className="absolute inset-x-0 top-1 text-label text-tertiary text-center pointer-events-none">
-          {isCn ? '这段时间没练过，线是之前的纪录' : 'No sessions in this range; the line is the earlier record'}
+          {carry
+            ? isCn
+              ? '这段时间没练过，线是之前的纪录'
+              : 'No sessions in this range; the line is the earlier record'
+            : isCn
+              ? '这段时间没练过'
+              : 'No sessions in this range'}
         </p>
       )}
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={data} margin={{ top: 16, right: 40, left: 0, bottom: 0 }}>
-          <XAxis
-            dataKey="ts"
-            type="number"
-            scale="time"
-            domain={[start, now]}
-            ticks={ticks}
-            tickFormatter={format}
-            fontSize={11}
-            tickMargin={8}
-            tick={{ fill: p.tick }}
-            axisLine={{ stroke: p.axis }}
-            tickLine={false}
-          />
-          <YAxis
-            domain={yAxis.domain}
-            ticks={yAxis.ticks}
-            tickFormatter={(v: number) => formatShown(metric, v)}
-            fontSize={11}
-            tick={{ fill: p.tick }}
-            axisLine={false}
-            tickLine={false}
-            width={40}
-          />
-          <Tooltip
-            cursor={{ stroke: p.axis, strokeWidth: 1 }}
-            content={({ active, payload }: any) => {
-              const pt = payload?.[0]?.payload;
-              if (!active || !pt || pt.val == null) return null;
-              return (
-                <TooltipBox palette={p}>
-                  <div style={{ color: p.tooltipLabel }}>
-                    {fullDate(pt.ts, isCn)}
-                    {pt.pr && <span style={{ color: p.accent, fontWeight: 700, marginLeft: 6 }}>PR</span>}
-                  </div>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>
-                    {label} {formatShown(metric, pt.val)}{suffix && ` ${suffix}`}
-                  </div>
-                  {pt.set && pt.set.reps > 0 && (
-                    <div style={{ color: p.tooltipLabel }}>{formatSet(pt.set, unit, lift.signed, isCn, lift.rule.tracksWeight)}</div>
-                  )}
-                  {pt.gym && <div style={{ color: p.tooltipLabel }}>{pt.gym}</div>}
-                </TooltipBox>
-              );
-            }}
-          />
-          {stair && (
-            <Line
-              type="stepAfter"
-              dataKey="best"
-              stroke={p.accent}
-              strokeWidth={1.75}
-              dot={makeEndLabel(lastIndex, p.accent, p.tooltipText, v => formatShown(metric, v))}
-              activeDot={false}
-              isAnimationActive={false}
-            />
+      {picked && picked.val != null && yAxis && (
+        <Readout
+          frac={(picked.ts - win.start) / (win.end - win.start)}
+          high={inUpperHalf(picked.val, yAxis.domain)}
+          palette={p}
+          testId="lift-chart-readout"
+        >
+          <div style={{ color: p.tooltipLabel }}>
+            {fullDate(picked.ts, isCn)}
+            {picked.pr && <span style={{ color: p.accent, fontWeight: 700, marginLeft: 6 }}>PR</span>}
+          </div>
+          <div style={{ fontWeight: 600, fontSize: 13 }}>
+            {label} {formatShown(metric, picked.val)}{suffix && ` ${suffix}`}
+          </div>
+          {picked.set && picked.set.reps > 0 && (
+            <div style={{ color: p.tooltipLabel }}>{formatSet(picked.set, unit, lift.signed, isCn, lift.rule.tracksWeight)}</div>
           )}
-          <Line
-            dataKey="val"
-            stroke="none"
-            isAnimationActive={false}
-            dot={(props: any) => {
-              const { cx, cy, payload, index } = props;
-              if (payload?.val == null || cx == null || cy == null) return <g key={index} />;
-              // 没有阶梯线时，最后一场的点换成线尾读数（方块 + 数）
-              if (!stair && index === lastValIndex) return <g key={index}>{valEndLabel({ ...props, value: payload.val })}</g>;
-              return payload.pr ? (
-                <circle key={index} cx={cx} cy={cy} r={4} fill={p.accent} stroke="none" />
-              ) : (
-                <circle key={index} cx={cx} cy={cy} r={3} fill={p.tooltipBg} stroke={p.accent} strokeWidth={1.25} />
-              );
-            }}
-            activeDot={{ r: 5, fill: p.accent, stroke: p.tooltipBg, strokeWidth: 2 }}
-          />
-        </ComposedChart>
-      </ResponsiveContainer>
+          {picked.gym && <div style={{ color: p.tooltipLabel }}>{picked.gym}</div>}
+        </Readout>
+      )}
+      {yAxis && (
+        <ResponsiveContainer width="100%" height="100%">
+          {/* accessibilityLayer 关掉：它让整张图能拿焦点，点一下读数就套上一圈焦点框；它管的键盘读数靠的 Tooltip 这里也没有 */}
+          <ComposedChart data={data} accessibilityLayer={false} margin={{ top: 16, right: PLOT_INSET.right, left: 0, bottom: 0 }}>
+            <XAxis
+              dataKey="ts"
+              type="number"
+              scale="time"
+              domain={[win.start, win.end]}
+              ticks={ticks}
+              tickFormatter={format}
+              fontSize={11}
+              tickMargin={8}
+              tick={{ fill: p.tick }}
+              axisLine={{ stroke: p.axis }}
+              tickLine={false}
+            />
+            <YAxis
+              domain={yAxis.domain}
+              ticks={yAxis.ticks}
+              tickFormatter={(v: number) => formatShown(metric, v)}
+              fontSize={11}
+              tick={{ fill: p.tick }}
+              axisLine={false}
+              tickLine={false}
+              width={PLOT_INSET.left}
+            />
+            {picked && <ReferenceLine x={picked.ts} stroke={p.axis} strokeWidth={1} />}
+            {stair && (
+              <Line
+                type="stepAfter"
+                dataKey="best"
+                stroke={p.accent}
+                strokeWidth={1.75}
+                dot={makeEndLabel(lastIndex, p.accent, p.tooltipText, v => formatShown(metric, v))}
+                activeDot={false}
+                isAnimationActive={false}
+              />
+            )}
+            <Line
+              dataKey="val"
+              stroke="none"
+              isAnimationActive={false}
+              dot={(props: any) => {
+                const { cx, cy, payload, index } = props;
+                if (payload?.val == null || cx == null || cy == null) return <g key={index} />;
+                // 没有阶梯线时，最后一场的点换成线尾读数（方块 + 数）
+                if (!stair && index === lastValIndex) return <g key={index}>{valEndLabel({ ...props, value: payload.val })}</g>;
+                return payload.pr ? (
+                  <circle key={index} cx={cx} cy={cy} r={4} fill={p.accent} stroke="none" />
+                ) : (
+                  <circle key={index} cx={cx} cy={cy} r={3} fill={p.tooltipBg} stroke={p.accent} strokeWidth={1.25} />
+                );
+              }}
+              activeDot={false}
+            />
+            {picked && picked.val != null && (
+              <ReferenceDot x={picked.ts} y={picked.val} r={5} fill={p.accent} stroke={p.tooltipBg} strokeWidth={2} />
+            )}
+          </ComposedChart>
+        </ResponsiveContainer>
+      )}
     </div>
   );
 }
@@ -286,7 +351,11 @@ interface BodyTrendChartProps {
   points: BodyPoint[];
   /** 7 天均线，和 points 一一对应（trailingMean）；称得不够密＝ null，只画原线 */
   mean: number[] | null;
-  range: ChartRange;
+  /** 画哪一段，和它最远能到哪（utils/chartWindow） */
+  win: TimeWindow;
+  bounds: WindowLimits;
+  /** 手势把窗口改成了这样 */
+  onWindow: (w: TimeWindow) => void;
   lang: Language;
   /** 读数后面的单位字样 */
   unit: string;
@@ -295,114 +364,122 @@ interface BodyTrendChartProps {
 }
 
 /**
- * 体重 / 身体指标的趋势：直线连点（连续量，可以连），时间范围可切。
+ * 体重 / 身体指标的趋势：直线连点（连续量，可以连）。画的是 win 这一段（画哪些点在 bodySeries.windowSeries：全在窗口里，图不裁切），横拖平移、捏合缩放、点读（useTimeAxis），纵轴跟着这一段的高低走。
  * 有均线时每次的数退成小点、实线画 7 天平均：天天称的人看的是走向，不是某一天的波动。不画面积填充（渐变填充是塑料感的来源，§6.5）。
  */
-export function BodyTrendChart({ points, mean, range, lang, unit, target }: BodyTrendChartProps) {
+export function BodyTrendChart({ points, mean, win, bounds, onWindow, lang, unit, target }: BodyTrendChartProps) {
   const { resolved } = useTheme();
   const p = chartPalette(resolved === 'dark');
   const isCn = lang === Language.CN;
-  const now = Date.now();
-  if (points.length === 0) return null;
+  const boxRef = useRef<HTMLDivElement>(null);
 
-  const start = windowStart(range, points[0].ts, now);
-  const data = points.map((pt, i) => ({ ts: pt.ts, val: pt.v, avg: mean?.[i] })).filter(d => d.ts >= start);
-  if (data.length === 0) {
-    return (
-      <p className="text-label text-tertiary text-center py-10">
-        {isCn ? '这段时间没有记录' : 'No entries in this range'}
-      </p>
-    );
-  }
-  const vals = data.map(d => d.val);
+  const { data, shown, lastIndex } = windowSeries(points, mean, win.start, win.end);
+  const { picked, mouse } = useTimeAxis(boxRef, shown, win, bounds, onWindow);
+
+  const vals = data.flatMap(d => [d.val, d.avg]).filter((v): v is number => v != null);
+  // 窗口里没有记录、也没有线穿过（最后一条之后、第一条之前）：纵轴按最近那条定
+  if (vals.length === 0 && points.length) vals.push((points.find(pt => pt.ts >= win.start) ?? points[points.length - 1]).v);
   const lo = Math.min(...vals);
   const hi = Math.max(...vals);
   // 目标离得太远（比这段数据自己的高低差还远）就不画线：为了容下它，整条曲线会被压成一条平线
   const showTarget = target != null && target >= lo - Math.max(hi - lo, 1) && target <= hi + Math.max(hi - lo, 1);
-  const yAxis = niceAxis(showTarget ? [...vals, target] : vals, 0.1);
-  const { ticks, format } = timeTicks(start, now, isCn);
-  const lastIndex = data.length - 1;
+  const yAxis = vals.length ? niceAxis(showTarget ? [...vals, target] : vals, 0.1) : null;
+  const { ticks, format } = calendarTicks(win, isCn);
   const endLabel = makeEndLabel(lastIndex, p.accent, p.tooltipText, v => trimNum(v));
+  // 目标线上那行字放哪：竖向写在线朝图里面的一侧（线在下半截就写在线上方，不压时间轴的刻度）；
+  // 横向放在曲线离目标线更远的那一头，不和曲线、线尾读数叠在一起
+  const gapAt = (d: (typeof data)[number] | undefined) => (d && target != null ? Math.abs((d.val ?? d.avg ?? target) - target) : 0);
+  const goalSide = gapAt(data[data.length - 1]) >= gapAt(data[0]) ? 'Right' : 'Left';
+  const goalPos = `inside${yAxis && target != null && inUpperHalf(target, yAxis.domain) ? 'Top' : 'Bottom'}${goalSide}` as const;
 
   return (
-    <div className="w-full h-[200px]" data-testid="body-trend-chart">
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={data} margin={{ top: 16, right: 40, left: 0, bottom: 0 }}>
-          <XAxis
-            dataKey="ts"
-            type="number"
-            scale="time"
-            domain={[start, now]}
-            ticks={ticks}
-            tickFormatter={format}
-            fontSize={11}
-            tickMargin={8}
-            tick={{ fill: p.tick }}
-            axisLine={{ stroke: p.axis }}
-            tickLine={false}
-          />
-          <YAxis
-            domain={yAxis.domain}
-            ticks={yAxis.ticks}
-            tickFormatter={(v: number) => trimNum(v)}
-            fontSize={11}
-            tick={{ fill: p.tick }}
-            axisLine={false}
-            tickLine={false}
-            width={40}
-          />
-          <Tooltip
-            cursor={{ stroke: p.axis, strokeWidth: 1 }}
-            content={({ active, payload }: any) => {
-              const pt = payload?.[0]?.payload;
-              if (!active || !pt) return null;
-              return (
-                <TooltipBox palette={p}>
-                  <div style={{ color: p.tooltipLabel }}>{fullDate(pt.ts, isCn)}</div>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>{trimNum(pt.val)} {unit}</div>
-                  {pt.avg != null && (
-                    <div style={{ color: p.tooltipLabel }}>{isCn ? '7 天平均' : '7-day avg'} {trimNum(pt.avg)}</div>
-                  )}
-                </TooltipBox>
-              );
-            }}
-          />
-          {showTarget && (
-            <ReferenceLine
-              y={target}
-              stroke={p.accent}
-              strokeDasharray="2 4"
-              strokeWidth={1}
-              label={{
-                value: `${isCn ? '目标' : 'Goal'} ${trimNum(target)}`,
-                position: 'insideTopLeft',
-                fill: p.accent,
-                fontSize: 11,
-                fontWeight: 600,
-              }}
+    <div ref={boxRef} {...boxProps} className={`${boxProps.className} h-[200px]`} data-testid="body-trend-chart" {...mouse}>
+      {shown.length === 0 && (
+        <p className="absolute inset-x-0 top-1 text-label text-tertiary text-center pointer-events-none">
+          {isCn ? '这段时间没有记录' : 'No entries in this range'}
+        </p>
+      )}
+      {picked && yAxis && (
+        <Readout
+          frac={(picked.ts - win.start) / (win.end - win.start)}
+          high={inUpperHalf(picked.val, yAxis.domain)}
+          palette={p}
+          testId="body-chart-readout"
+        >
+          <div style={{ color: p.tooltipLabel }}>{fullDate(picked.ts, isCn)}</div>
+          <div style={{ fontWeight: 600, fontSize: 13 }}>{trimNum(picked.val)} {unit}</div>
+          {picked.avg != null && (
+            <div style={{ color: p.tooltipLabel }}>{isCn ? '7 天平均' : '7-day avg'} {trimNum(picked.avg)}</div>
+          )}
+        </Readout>
+      )}
+      {yAxis && (
+        <ResponsiveContainer width="100%" height="100%">
+          {/* accessibilityLayer 关掉：理由同动作那张 */}
+          <ComposedChart data={data} accessibilityLayer={false} margin={{ top: 16, right: PLOT_INSET.right, left: 0, bottom: 0 }}>
+            <XAxis
+              dataKey="ts"
+              type="number"
+              scale="time"
+              domain={[win.start, win.end]}
+              ticks={ticks}
+              tickFormatter={format}
+              fontSize={11}
+              tickMargin={8}
+              tick={{ fill: p.tick }}
+              axisLine={{ stroke: p.axis }}
+              tickLine={false}
             />
-          )}
-          <Line
-            type="linear"
-            dataKey="val"
-            stroke={mean ? 'none' : p.accent}
-            strokeWidth={1.75}
-            dot={(props: any) => {
-              const { cx, cy, index } = props;
-              if (cx == null || cy == null) return <g key={index} />;
-              if (index === lastIndex) return <g key={index}>{endLabel(props)}</g>;
-              // 有均线时点就是每次的数，再多也留着（淡一档）；没有均线时点太密就只留线
-              if (mean) return <circle key={index} cx={cx} cy={cy} r={1.75} fill={p.accent} fillOpacity={0.35} />;
-              return data.length > 40 ? <g key={index} /> : <circle key={index} cx={cx} cy={cy} r={2} fill={p.accent} />;
-            }}
-            activeDot={{ r: 4, fill: p.accent, stroke: p.tooltipBg, strokeWidth: 2 }}
-            isAnimationActive={false}
-          />
-          {mean && (
-            <Line type="linear" dataKey="avg" stroke={p.accent} strokeWidth={1.75} dot={false} activeDot={false} isAnimationActive={false} />
-          )}
-        </ComposedChart>
-      </ResponsiveContainer>
+            <YAxis
+              domain={yAxis.domain}
+              ticks={yAxis.ticks}
+              tickFormatter={(v: number) => trimNum(v)}
+              fontSize={11}
+              tick={{ fill: p.tick }}
+              axisLine={false}
+              tickLine={false}
+              width={PLOT_INSET.left}
+            />
+            {showTarget && (
+              <ReferenceLine
+                y={target}
+                stroke={p.accent}
+                strokeDasharray="2 4"
+                strokeWidth={1}
+                label={{
+                  value: `${isCn ? '目标' : 'Goal'} ${trimNum(target)}`,
+                  position: goalPos,
+                  fill: p.accent,
+                  fontSize: 11,
+                  fontWeight: 600,
+                }}
+              />
+            )}
+            {picked && <ReferenceLine x={picked.ts} stroke={p.axis} strokeWidth={1} />}
+            <Line
+              type="linear"
+              dataKey="val"
+              stroke={mean ? 'none' : p.accent}
+              strokeWidth={1.75}
+              dot={(props: any) => {
+                const { cx, cy, index } = props;
+                // 边上的补点不是一次记录，不画点
+                if (cx == null || cy == null || props.payload?.edge) return <g key={index} />;
+                if (index === lastIndex) return <g key={index}>{endLabel(props)}</g>;
+                // 有均线时点就是每次的数，再多也留着（淡一档）；没有均线时点太密就只留线
+                if (mean) return <circle key={index} cx={cx} cy={cy} r={1.75} fill={p.accent} fillOpacity={0.35} />;
+                return shown.length > 40 ? <g key={index} /> : <circle key={index} cx={cx} cy={cy} r={2} fill={p.accent} />;
+              }}
+              activeDot={false}
+              isAnimationActive={false}
+            />
+            {mean && (
+              <Line type="linear" dataKey="avg" stroke={p.accent} strokeWidth={1.75} dot={false} activeDot={false} isAnimationActive={false} />
+            )}
+            {picked && <ReferenceDot x={picked.ts} y={picked.val} r={4} fill={p.accent} stroke={p.tooltipBg} strokeWidth={2} />}
+          </ComposedChart>
+        </ResponsiveContainer>
+      )}
     </div>
   );
 }

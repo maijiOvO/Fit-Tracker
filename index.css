@@ -493,6 +493,13 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* 趋势图：recharts 把每一层画在 <g tabindex="-1"> 里，点一下图那一层就拿到焦点，
+   Android WebView 会沿着那条线的外框画一圈橙色焦点环（桌面浏览器点鼠标不出，只有真机看得到）。
+   图上的点读是自己画的，不靠焦点。 */
+.recharts-wrapper :focus {
+  outline: none;
+}
+
 body {
   -webkit-user-select: none;
   user-select: none;
