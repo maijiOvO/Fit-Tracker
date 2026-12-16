@@ -2,13 +2,13 @@
  * 动作组合的框（2026-12-06，替掉把几个动作合成一张卡的 AlternatingCard）。
  *
  * 组合只是把几张动作卡框在一起、起个名字：框里是一张张完整的 ExerciseCard（children），调重量、做法、历史、设置都在各自的卡上，
- * 这里一样都不重做。框自己只管五件事：名字、整组拖动（长按刊头）、往里添加动作、组排成轮换 / 逐个、拆开。
+ * 这里一样都不重做。框自己只管六件事：名字、整组拖动（长按刊头）、往里添加动作、组排成轮换 / 逐个、拆开、全部删除。
  * 动作在组合里的先后、拖进拖出，走成员卡自己刊头上的长按（按动作排的位置条，NewWorkoutTab）。
  * 行序和指针的规则在 utils/workbench 文件头。
  */
 import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ListOrdered, MoreHorizontal, Pencil, Plus, Repeat, Scissors } from 'lucide-react';
+import { ListOrdered, MoreHorizontal, Pencil, Plus, Repeat, Scissors, Trash2 } from 'lucide-react';
 import { useBackClose } from '../hooks/useBackClose';
 import { useMenuDismiss } from '../hooks/useMenuDismiss';
 import { LongPressAffordance } from './LongPressAffordance';
@@ -120,6 +120,8 @@ interface Props {
   onRename: (name: string) => void;
   onAddMember: () => void;
   onSplit: () => void;
+  /** 组合连同里面的动作一起删 */
+  onDeleteAll: () => void;
   /** 组现在是不是轮换着排的（进行中看没练的，编辑练完的训练看练过的）；onArrange(true)＝排成轮换，false＝一个做完再做下一个。排计划时不传（没有做的先后） */
   alternating: boolean;
   onArrange?: (alt: boolean) => void;
@@ -133,7 +135,7 @@ interface Props {
   children: React.ReactNode;
 }
 
-export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, isCn, nameTaken, onRename, onAddMember, onSplit, alternating, onArrange, dragHandle, children }) => {
+export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, isCn, nameTaken, onRename, onAddMember, onSplit, onDeleteAll, alternating, onArrange, dragHandle, children }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [naming, setNaming] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -204,6 +206,11 @@ export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, is
               <button type="button" role="menuitem" className={menuItem} onClick={pick(onSplit)} data-testid="combo-split">
                 <Scissors size={16} strokeWidth={1.75} className="text-tertiary" />
                 {isCn ? '拆开' : 'Split'}
+              </button>
+              {/* 和动作卡菜单的「删除动作」同一个位置、同一种分隔；点了就删，点错了用顶栏的撤销 */}
+              <button type="button" role="menuitem" className={`${menuItem} border-t border-divider mt-1 pt-1`} onClick={pick(onDeleteAll)} data-testid="combo-delete-all">
+                <Trash2 size={16} strokeWidth={1.75} className="text-tertiary" />
+                {isCn ? '全部删除' : 'Delete all'}
               </button>
             </div>
           )}

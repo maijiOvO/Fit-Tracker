@@ -1362,8 +1362,9 @@ const AppWithAuthShell: React.FC = () => {
             planNew={planNew}
             onDiscardPlan={planMode ? discardPlanEditing : undefined}
             template={templateMode}
-            onDeleteExerciseFromSession={exIdx => {
-              const remaining = (currentWorkout.exercises ?? []).filter((_, i) => i !== exIdx);
+            // 一张卡的「删除动作」传一个下标，组合的「全部删除」传整组的
+            onDeleteExerciseFromSession={exIdxs => {
+              const remaining = (currentWorkout.exercises ?? []).filter((_, i) => !exIdxs.includes(i));
               /**
                * 新训练删光动作 = 这场不存在了（remove-last-exercise-not-persisted）。
                * 自动落盘以「有动作」为前提，删光后既不写也不删，库里会留下删之前那一版，

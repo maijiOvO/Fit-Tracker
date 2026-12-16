@@ -116,7 +116,7 @@ export interface NewWorkoutTabProps {
   onOpenMetricModal: (name: string, exIdx?: number, focus?: 'gym') => void;
   /** 动作设置弹窗里「在 X」一段的挂载点，交给弹窗所属的那张卡 */
   metricSlot?: { exIdx: number; el: HTMLElement | null } | null;
-  onDeleteExerciseFromSession: (exIdx: number) => void;
+  onDeleteExerciseFromSession: (exIdxs: number[]) => void;
   /** 打开日期时间选择器：编辑旧训练改日期；训练中改到过去＝补录 */
   onChangeDate?: () => void;
   /** 打开场地选择器（§12.11）。编辑旧训练时同样可用 —— 那是补标历史的唯一入口。 */
@@ -1126,7 +1126,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                       return { ...w, exercises: list };
                     });
                   })}
-                  onDeleteExercise={cardFn('deleteExercise', onDeleteExerciseFromSession)}
+                  onDeleteExercise={cardFn('deleteExercise', (idx: number) => onDeleteExerciseFromSession([idx]))}
                   dragHandle={handleOf(ex.id, rowReorder, rowIdx)}
                   segs={
                     segs &&
@@ -1197,6 +1197,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                     onRename={name => setExs(list => renameGroup(list, card.group!, name))}
                     onAddMember={() => onPickerOpenChange(true, null, card.group)}
                     onSplit={() => setExs(list => splitGroup(list, card.group!, lineDone))}
+                    onDeleteAll={() => onDeleteExerciseFromSession(members.map(m => exs.indexOf(m)))}
                     alternating={isAlternating(exs, card.group, lineDone)}
                     onArrange={canArrange ? alt => setExs(list => arrangeGroup(list, card.group!, alt, lineDone)) : undefined}
                     dragHandle={handleOf(card.key, reorder, slotOf(ci))}
