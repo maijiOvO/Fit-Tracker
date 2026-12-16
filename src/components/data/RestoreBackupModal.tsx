@@ -397,7 +397,7 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
           </>
         )}
 
-        {phase.kind === 'ready' && cur && loaded && local && (
+        {phase.kind === 'ready' && cur && cur.workouts !== undefined && local && (
           <>
             <div className="ui-card p-4 space-y-1" data-testid="restore-summary" data-workouts={cur.workouts}>
               <p className="text-primary font-semibold text-base">

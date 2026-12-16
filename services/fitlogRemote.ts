@@ -683,7 +683,7 @@ export function mergeLocalWithRemote(
 ): FitlogRemoteSnapshot {
   // 本机活着的行不该有本机墓碑（旧版撤销删除后被杀会留下）：摘掉，不拿它删本机这条
   const own = { ...(local.tombstones ?? readTombstones()) };
-  const alive: [keyof typeof own, { id: string }[]][] = [
+  const alive: [keyof typeof own, ({ id: string }[] | undefined)][] = [
     ['workouts', local.workouts],
     ['goals', local.goals],
     ['weightLogs', local.weightLogs],

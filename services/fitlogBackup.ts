@@ -403,7 +403,7 @@ function normalizeSnapshot(s: Obj): { snapshot: FitlogRemoteSnapshot; skipped: n
 }
 
 /** 计数按规整后的条数 */
-const countsOf = (s: FitlogRemoteSnapshot, scheduled = s.scheduledWorkouts.length) => ({
+const countsOf = (s: FitlogRemoteSnapshot, scheduled = s.scheduledWorkouts?.length ?? 0) => ({
   workouts: s.workouts.length,
   weightLogs: s.weightLogs.length,
   goals: s.goals.length,
@@ -629,7 +629,7 @@ export function dedupeSameNameCustoms(merged: FitlogRemoteSnapshot, localIds: Se
   for (const [lose, win] of loserOf) overrides[lose] = { ...overrides[lose], mergedInto: win, hidden: true };
   return {
     ...merged,
-    customExerciseDefsFromDb: merged.customExerciseDefsFromDb.map(absorb),
+    customExerciseDefsFromDb: (merged.customExerciseDefsFromDb ?? []).map(absorb),
     goals: merged.goals.map(g => (g.lift && liftKey(g.lift) !== g.lift ? { ...g, lift: liftKey(g.lift) } : g)),
     prefs: { ...merged.prefs, customExercises: merged.prefs.customExercises.map(absorb), exerciseOverrides: overrides, appPrefs },
   };
@@ -896,7 +896,7 @@ export function localDataSummary(s: FitlogRemoteSnapshot) {
     weightLogs: s.weightLogs.length,
     customMetrics: s.customMetrics.length,
     goals: s.goals.length,
-    scheduledWorkouts: s.scheduledWorkouts.length,
+    scheduledWorkouts: s.scheduledWorkouts?.length ?? 0,
     customExercises: s.prefs.customExercises.length,
     gyms: Object.values(s.prefs.appPrefs?.gyms ?? {}).filter(g => g !== '').length,
   };

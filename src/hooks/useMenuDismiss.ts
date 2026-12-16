@@ -37,7 +37,7 @@ function swallowPress(down: PointerEvent): void {
 }
 
 /** ref：点在它里面不算「外面」（菜单本身，连同开关它的 ⋯） */
-export function useMenuDismiss(open: boolean, ref: RefObject<HTMLElement>, close: () => void): void {
+export function useMenuDismiss(open: boolean, ref: RefObject<HTMLElement | null>, close: () => void): void {
   const closeRef = useRef(close);
   closeRef.current = close;
   useEffect(() => {

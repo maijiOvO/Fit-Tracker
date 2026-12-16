@@ -591,8 +591,8 @@ function GymProfileForm({
     setP({ ...p, [key]: n !== null && n > 0 && n <= RIG_NUM_MAX ? { ...c, s: Math.round(n * 100) / 100 } : c });
   };
 
+  const gymName = normalizeGym(nm) ?? '';
   const save = () => {
-    const n = normalizeGym(nm) ?? '';
     // 空名、新建撞上已有的馆 / 改名改成另一个已有的馆（不做合并）、新名字带半角「|」：都拦下（gymNameIssue）
     const issue = gymNameIssue(nm, name, taken);
     if (issue === 'empty') {
@@ -602,8 +602,8 @@ function GymProfileForm({
     if (issue === 'taken') {
       setErr(
         name
-          ? isCn ? `已有「${n}」，换个名字` : `"${n}" already exists — pick another name`
-          : isCn ? `已有「${n}」，请回列表编辑它` : `"${n}" already exists — edit it from the list`,
+          ? isCn ? `已有「${gymName}」，换个名字` : `"${gymName}" already exists — pick another name`
+          : isCn ? `已有「${gymName}」，请回列表编辑它` : `"${gymName}" already exists — edit it from the list`,
       );
       return;
     }
@@ -611,7 +611,7 @@ function GymProfileForm({
       setErr(isCn ? '馆名里不能有「|」' : "Gym names can't contain |");
       return;
     }
-    if (first) onSave(n, p);
+    if (first) onSave(gymName, p);
     else setReview(true);
   };
   /** 单位和片子不一样的档。可以是有意的（kg 馆里一台 lb 的龙门架），所以只标出来、不拦 */
@@ -682,7 +682,7 @@ function GymProfileForm({
     );
     return (
       <div className="gym-form" data-testid="gym-profile-review">
-        <p className="text-small text-primary font-semibold">{isCn ? `核对「${normalizeGym(nm)}」每类器材的单位` : `Check the unit of each kind of gear at ${normalizeGym(nm)}`}</p>
+        <p className="text-small text-primary font-semibold">{isCn ? `核对「${gymName}」每类器材的单位` : `Check the unit of each kind of gear at ${gymName}`}</p>
         <p className="text-micro text-tertiary">
           {isCn ? '动作卡上的数和 ± 一档都按这里的单位。改单位会把那一档换成该单位的常见值。' : 'Card numbers and ± steps follow these units. Changing a unit resets that step to its common value.'}
         </p>
@@ -721,7 +721,7 @@ function GymProfileForm({
         )}
         {name && <SavedRigs gym={name} isCn={isCn} plateUnit={p.plateUnit} />}
         {name && <GymAddon gym={name} isCn={isCn} plateUnit={p.plateUnit} />}
-        <button type="button" className="ui-btn-primary w-full min-h-[48px] mt-2" onClick={() => onSave(normalizeGym(nm), p)} data-testid="gym-review-confirm">
+        <button type="button" className="ui-btn-primary w-full min-h-[48px] mt-2" onClick={() => onSave(gymName, p)} data-testid="gym-review-confirm">
           {name ? (isCn ? '保存' : 'Save') : starting ? (isCn ? '保存并开练' : 'Save and start') : isCn ? '保存并使用' : 'Save and use'}
         </button>
         <button type="button" className="w-full min-h-[44px] text-label text-secondary" onClick={() => setReview(false)} data-testid="gym-review-back">

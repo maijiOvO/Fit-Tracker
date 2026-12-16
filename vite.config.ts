@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 /**
@@ -12,10 +12,10 @@ import react from '@vitejs/plugin-react';
  * 万一 demo 的 dist 留在目录里被拿去打 APK，闸门要能一眼看出不对
  * —— 混成 dev 就分不清它和普通 `npm run build` 的产物了。
  */
-function emitBuildEnv(resolved: string, demo: boolean, solo: boolean) {
+function emitBuildEnv(resolved: string, demo: boolean, solo: boolean): Plugin {
   return {
     name: 'fitlog-emit-build-env',
-    generateBundle(this: { emitFile: (f: unknown) => void }) {
+    generateBundle() {
       this.emitFile({
         type: 'asset',
         fileName: 'fitlog-build-env.json',
