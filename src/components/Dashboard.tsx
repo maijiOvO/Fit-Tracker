@@ -1,16 +1,16 @@
-import React, { lazy, Suspense, useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { DateTimePicker } from './DateTimePicker';
 import { SetCapsule } from './SetCapsule';
 import {
   Trophy, PlusCircle, Plus,
-  Scale, TrendingUp, History, ChevronDown, ChevronUp,
+  Scale, ChevronRight,
   Clock, CalendarCheck
 } from 'lucide-react';
-import { Language, WeightEntry } from '../../types';
+import { Language } from '../../types';
 import { translations } from '../../translations';
 import { formatBodyWeight, plural, unitText } from '../utils/format';
-import { CHART_RANGES, rangeLabel, shortDate } from '../utils/liftDisplay';
-import { type ChartRange, type LiftSummary } from '../utils/liftHistory';
+import { agoLabel } from '../utils/liftDisplay';
+import { type LiftSummary } from '../utils/liftHistory';
 import { liftGroupOf } from '../utils/partGroup';
 import { mergeOverride } from '../utils/exerciseOverride';
 import { DEFAULT_EXERCISES } from '../constants/exercises';
@@ -27,18 +27,16 @@ import { RestoreFromBackupLink } from './data/RestoreFromBackupLink';
 import { weightBaseline, weightDelta } from '../utils/weightSummary';
 import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 import { useScheduleContext } from '../contexts/ScheduleContext';
-import { dateFormat } from '../utils/dateUtils';
+import { isToday } from '../utils/dateUtils';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { DASHBOARD_VIEW_KEY } from '../utils/timelineFocus';
 import { useLocalDataHealth } from '../hooks/useLocalDataHealth';
 import { LocalLossCard, LocalReadErrorCard } from './data/LocalDataCards';
 import { OnboardingTip, useTips } from './OnboardingTip';
 
-const WeightTrendChart = lazy(() => import('./LazyCharts').then(m => ({ default: m.WeightTrendChart })));
 
 type DashboardView = 'timeline' | 'pr';
 const GRANULARITY_STORAGE_KEY = 'fitlog_timeline_granularity';
-const WEIGHT_RANGE_STORAGE_KEY = 'fitlog_weight_chart_range';
 
 /** 必须由 App 注入的交互（依赖 Tab 切换、Modal、Workout 变更等） */
 export interface DashboardActions {
@@ -60,7 +58,8 @@ export interface DashboardActions {
   onResumeFinishedWorkout: (workoutId: string) => void;
   onDeleteExerciseRecord: (e: React.MouseEvent, workoutId: string, exerciseIds: string[]) => void;
   onLogWeight: () => void;
-  onEditWeight: (entry: WeightEntry) => void;
+  /** 点体重卡：打开体重详情 */
+  onOpenWeight: () => void;
 }
 
 interface DashboardProps {
@@ -103,15 +102,12 @@ const Dashboard: React.FC<DashboardProps> = ({
         return d && mergeOverride(d, exerciseOverrides[id]);
       }, customTags);
   }, [customExercises, exerciseOverrides, customTags]);
-  const openLift =
-    selectedPRProject && selectedPRProject !== '__WEIGHT__'
-      ? lifts.find(l => l.key === selectedPRProject) ?? null
-      : null;
+  const openLift = selectedPRProject ? lifts.find(l => l.key === selectedPRProject) ?? null : null;
   // 选中的动作已经没有记录了（删光、那一场被接回工作台）：选中值当场清掉。详情开不开只由 lifts.find 推导，
-  // 不清的话这个动作以后再有记录（撤销、再练一次），详情会自己弹出来。'__WEIGHT__' 是体重卡的展开，不归这里管；
+  // 不清的话这个动作以后再有记录（撤销、再练一次），详情会自己弹出来。
   // 还在读库时 lifts 是空的，别误清。动作还在时不动（审查 B5：编辑回来详情还开着）
   useEffect(() => {
-    if (hydration !== 'ready' || !selectedPRProject || selectedPRProject === '__WEIGHT__' || openLift) return;
+    if (hydration !== 'ready' || !selectedPRProject || openLift) return;
     dropResume();
     setSelectedPRProject(null);
   }, [selectedPRProject, openLift, hydration]);
@@ -140,13 +136,6 @@ const Dashboard: React.FC<DashboardProps> = ({
     [prefs, unit, lang],
   );
 
-  const [weightRange, setWeightRange] = useState<ChartRange>(() => {
-    const saved = storage.getItem(WEIGHT_RANGE_STORAGE_KEY);
-    return saved && (CHART_RANGES as string[]).includes(saved) ? (saved as ChartRange) : '3m';
-  });
-  useEffect(() => {
-    storage.setItem(WEIGHT_RANGE_STORAGE_KEY, weightRange);
-  }, [weightRange]);
   const [granularity, setGranularity] = useState<TimelineGranularity>(() => {
     const saved = storage.getItem(GRANULARITY_STORAGE_KEY);
     return saved === 'day' || saved === 'week' || saved === 'month' || saved === 'year' ? saved : 'day';
@@ -168,16 +157,19 @@ const Dashboard: React.FC<DashboardProps> = ({
     const s = weightBaseline(weightEntries);
     if (!s) return null;
     const d = weightDelta(weightEntries, unit);
+    const at = new Date(s.latest.date).getTime();
     return {
       value: formatBodyWeight(s.latest.weight, unit),
       delta: d?.text ?? null,
       days: d?.days ?? 30,
+      // 不是今天称的就写出是多久以前：卡上这个数看着像「现在」，两个月前的也一样
+      ago: isToday(new Date(at)) ? null : agoLabel(at, lang === Language.CN),
     };
-  }, [weightEntries, unit]);
+  }, [weightEntries, unit, lang]);
 
-  // 新手指引：体重卡上一条；练过一场以后再提醒「按住 ＋」。一屏一条
+  // 新手指引：练过一场以后提醒「按住 ＋」
   const { unseen: tipUnseen } = useTips();
-  const homeTip = tipUnseen('weightCard') ? 'weightCard' : workouts.length > 0 && tipUnseen('plusHold') ? 'plusHold' : null;
+  const homeTip = workouts.length > 0 && tipUnseen('plusHold') ? 'plusHold' : null;
 
   // 本机数据读不出：数据还在库里，不能显示成全新用户的空状态（上架审查 C14）
   if (health.readFailing || hydration === 'error') {
@@ -303,11 +295,12 @@ const Dashboard: React.FC<DashboardProps> = ({
       ))}
 
       {homeTip && <OnboardingTip id={homeTip} />}
-      {/* 体重：单行摘要，点击展开趋势 */}
+      {/* 体重：单行摘要。整行点开详情（趋势、读数、全部记录，和「我的 → 身体数据」里那张是同一份）；＋ 直接记一条 */}
       <div className="ui-card px-4 py-3">
         <div
           className="flex items-center gap-3 cursor-pointer min-h-[44px]"
-          onClick={() => setSelectedPRProject(selectedPRProject === '__WEIGHT__' ? null : '__WEIGHT__')}
+          onClick={weightSummary ? actions.onOpenWeight : actions.onLogWeight}
+          data-testid="weight-card"
         >
           <Scale size={16} strokeWidth={2} className="text-accent flex-shrink-0" />
           <div className="flex-1 min-w-0 flex items-baseline gap-2 flex-wrap">
@@ -327,6 +320,9 @@ const Dashboard: React.FC<DashboardProps> = ({
                 </span>
               </span>
             )}
+            {weightSummary?.ago && (
+              <span className="text-xs text-tertiary" data-testid="weight-ago">{weightSummary.ago}</span>
+            )}
           </div>
           <button
             type="button"
@@ -340,42 +336,8 @@ const Dashboard: React.FC<DashboardProps> = ({
           >
             <Plus size={18} strokeWidth={2} />
           </button>
-          <span className="text-tertiary flex-shrink-0">
-            {selectedPRProject === '__WEIGHT__' ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-          </span>
+          <ChevronRight size={18} className="text-tertiary flex-shrink-0" />
         </div>
-
-        {selectedPRProject === '__WEIGHT__' && (
-          <div className="border-t border-divider mt-5 pt-5">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <p className="ui-section-label flex items-center gap-2">
-                <TrendingUp size={12} strokeWidth={1.75} />
-                {translations.weightTrend[lang]}
-              </p>
-              <div className="flex gap-0.5 bg-inset rounded-control p-0.5" role="group">
-                {CHART_RANGES.map(r => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => setWeightRange(r)}
-                    className={`tap-44 px-2 py-1 rounded-chip text-xs font-semibold tabular-nums ${r === weightRange ? 'seg-on' : 'text-tertiary'}`}
-                    aria-pressed={r === weightRange}
-                  >
-                    {rangeLabel(r, isCn)}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <Suspense fallback={<div className="h-[200px]" />}>
-              <WeightTrendChart weightEntries={weightEntries} range={weightRange} lang={lang} unit={unit} />
-            </Suspense>
-
-            <WeightHistoryList
-              entries={weightEntries}
-              onEdit={actions.onEditWeight}
-            />
-          </div>
-        )}
       </div>
 
       {/* 视图切换：按时间 / 按动作 PR。
@@ -513,69 +475,5 @@ const Dashboard: React.FC<DashboardProps> = ({
     </div>
   );
 };
-
-/** 体重记录先挂这么多条，滚到列表底再续一段（审查 scale-perf#3：五年每天一条是一千八百行、两万多个节点，展开就全挂） */
-const PAGE_WEIGHTS = 30;
-
-/** 体重卡展开后的记录列表：在自己的滚动框里分段挂载 */
-function WeightHistoryList({
-  entries,
-  onEdit,
-}: {
-  entries: WeightEntry[];
-  onEdit: DashboardActions['onEditWeight'];
-}) {
-  const { lang, unit } = useUserSettingsContext();
-  const isCn = lang === Language.CN;
-  // 日期走共用的 shortDate：不是今年的带年份（审查 C89），同年的和原来一样
-  const time = dateFormat(isCn ? 'zh-CN' : 'en-US', { hour: '2-digit', minute: '2-digit' });
-  const stamp = (iso: string) => {
-    const d = new Date(iso);
-    return `${shortDate(d.getTime(), isCn)} ${time.format(d)}`;
-  };
-  const [limit, setLimit] = useState(PAGE_WEIGHTS);
-  const hasMore = entries.length > limit;
-  const boxRef = useRef<HTMLDivElement>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = sentinelRef.current;
-    if (!hasMore || !el) return;
-    // root 必须是这个 300px 的滚动框：按视口看，框里滚到底时哨兵可能一直在视口外，更早的记录就够不着了
-    const io = new IntersectionObserver(
-      es => {
-        if (es.some(e => e.isIntersecting)) setLimit(n => n + PAGE_WEIGHTS);
-      },
-      { root: boxRef.current, rootMargin: '200px 0px' },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [hasMore, limit]);
-
-  return (
-    <div ref={boxRef} className="mt-6 space-y-3 max-h-[300px] overflow-y-auto custom-scrollbar pr-1 pt-4 border-t border-divider">
-      <h4 className="ui-section-label flex items-center gap-2 mb-2">
-        <History size={12} strokeWidth={1.75} />
-        {isCn ? '体重记录' : 'Weight history'} ({entries.length})
-      </h4>
-      {/* 整行点开编辑弹窗：改数、改日期、删除都在里面（删除要确认） */}
-      {entries.slice(0, limit).map(entry => (
-        <button
-          key={entry.id}
-          type="button"
-          onClick={() => onEdit(entry)}
-          className="tap-44 w-full bg-inset p-3 rounded-control flex justify-between items-center text-left active:opacity-70"
-          data-testid="weight-row"
-        >
-          <span className="font-mono font-medium text-small text-primary tabular-nums">
-            {formatBodyWeight(entry.weight, unit)}
-            <span className="text-tertiary text-xs ml-1">{unitText(unit)}</span>
-          </span>
-          <span className="text-xs text-tertiary">{stamp(entry.date)}</span>
-        </button>
-      ))}
-      {hasMore && <div ref={sentinelRef} aria-hidden className="h-px" />}
-    </div>
-  );
-}
 
 export default Dashboard;

@@ -11,8 +11,6 @@ interface MeasurementModalProps {
   open: boolean;
   lang: Language;
   editingMeasurementId: string | null;
-  /** 名字写进标题、不出输入框：往已有指标里记一条、或改某一条 */
-  nameFixed: boolean;
   measureForm: MeasurementForm;
   setMeasureForm: (form: MeasurementForm) => void;
   onClose: () => void;
@@ -24,7 +22,6 @@ export const MeasurementModal: React.FC<MeasurementModalProps> = ({
   open,
   lang,
   editingMeasurementId,
-  nameFixed,
   measureForm,
   setMeasureForm,
   onClose,
@@ -39,13 +36,11 @@ export const MeasurementModal: React.FC<MeasurementModalProps> = ({
     <Modal
       isOpen={open}
       onClose={onClose}
-      // 标题说清这一下是在干什么：改哪个指标的旧记录 / 给哪个指标记一条 / 建新指标
+      // 标题说清这一下是在干什么：改哪个指标的旧记录 / 给哪个指标记一条（建新指标在 BodyLogModal）
       title={
         editingMeasurementId
           ? isCn ? `编辑${measureForm.name}` : `Edit ${measureForm.name}`
-          : nameFixed
-            ? isCn ? `记录${measureForm.name}` : `Log ${measureForm.name}`
-            : isCn ? '新建指标' : 'New metric'
+          : isCn ? `记录${measureForm.name}` : `Log ${measureForm.name}`
       }
       testId="measure-modal"
       size="sm"
@@ -56,24 +51,12 @@ export const MeasurementModal: React.FC<MeasurementModalProps> = ({
           confirmLabel={translations.save[lang]}
           onCancel={onClose}
           onConfirm={onSubmit}
-          confirmDisabled={!measureForm.name.trim() || !measureForm.value.trim() || !measureForm.date}
+          confirmDisabled={!measureForm.value.trim() || !measureForm.date}
           confirmTestId="measure-save"
         />
       }
     >
       <div className="space-y-4">
-        {!nameFixed && (
-          <div>
-            <span className={label}>{isCn ? '指标名称' : 'Metric name'}</span>
-            <input
-              className="ui-input"
-              value={measureForm.name}
-              onChange={e => setMeasureForm({ ...measureForm, name: e.target.value })}
-              placeholder={isCn ? '如：腰围' : 'e.g. Waist'}
-              data-testid="measure-name"
-            />
-          </div>
-        )}
         <div className="grid grid-cols-2 gap-3">
           <div>
             <span className={label}>{isCn ? '数值' : 'Value'}</span>
@@ -93,13 +76,19 @@ export const MeasurementModal: React.FC<MeasurementModalProps> = ({
           </div>
           <div>
             <span className={label}>{isCn ? '单位' : 'Unit'}</span>
-            <input
-              className="ui-input"
-              value={measureForm.unit}
-              onChange={e => setMeasureForm({ ...measureForm, unit: e.target.value })}
-              placeholder="cm"
-              autoCapitalize="off"
-            />
+            {/* 新记一条跟这一项的单位走、不给改（一条写成别的单位，曲线和变化量就断开，审查 I-07）；
+                改旧记录时留着能改：记错单位的那一条靠这里纠正 */}
+            {editingMeasurementId ? (
+              <input
+                className="ui-input"
+                value={measureForm.unit}
+                onChange={e => setMeasureForm({ ...measureForm, unit: e.target.value })}
+                placeholder="cm"
+                autoCapitalize="off"
+              />
+            ) : (
+              <div className="ui-input text-secondary" data-testid="measure-unit-fixed">{measureForm.unit || '—'}</div>
+            )}
           </div>
         </div>
         <label className="block">

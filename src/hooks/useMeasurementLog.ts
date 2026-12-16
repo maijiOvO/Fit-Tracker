@@ -1,7 +1,7 @@
 /**
  * 身体指标的录入 / 编辑 / 删除
  */
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Language, Measurement } from '../../types';
 import { db } from '../../services/db';
 import { deleteMetric as deleteMetricRows } from '../../services/metricDelete';
@@ -11,7 +11,7 @@ import { useGoalsContext } from '../contexts/GoalsContext';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { localYmd } from '../utils/dateUtils';
-import { MetricGlance, canonicalMetricName, latestByMetric, metricRename, moveToLocalDay } from '../utils/measurementLog';
+import { canonicalMetricName, latestByMetric, metricRename, moveToLocalDay } from '../utils/measurementLog';
 
 export interface MeasurementForm {
   name: string;
@@ -24,24 +24,19 @@ export interface MeasurementForm {
 export interface UseMeasurementLogResult {
   showMeasureModal: boolean;
   editingMeasurementId: string | null;
-  /** 弹窗里名字不给改：往已有指标里记一条、或改某一条时（改名会把这条挪到另一个指标里去） */
-  measureNameFixed: boolean;
   measureForm: MeasurementForm;
   setMeasureForm: React.Dispatch<React.SetStateAction<MeasurementForm>>;
-  expandedMetric: string | null;
-  setExpandedMetric: React.Dispatch<React.SetStateAction<string | null>>;
-
-  latestMetrics: MetricGlance[];
 
   handleSaveMeasurement: () => Promise<void>;
   /** 删掉正在改的那一条（入口只在「修改记录」弹窗里），先确认 */
   handleDeleteMeasurement: () => Promise<void>;
   triggerEditMeasurement: (item: Measurement) => void;
-  /** 整项改名（绑它的目标跟着改指；新名字已有就是并进去，先确认）；改成同名不写库 */
-  renameMetric: (from: string, to: string) => Promise<void>;
+  /** 整项改名（绑它的目标跟着改指；新名字已有就是并进去，先确认）；改成同名不写库。返回改成的名字，没改＝ null */
+  renameMetric: (from: string, to: string) => Promise<string | null>;
   /** 整项删除：先弹确认框（§12.5 例外），确定后删掉这个名字下的全部记录 */
   deleteMetric: (name: string) => Promise<void>;
-  openAddMeasurementEntry: (presetName?: string) => void;
+  /** 往这一项里记一条（新指标在 BodyLogModal 里建） */
+  openAddMeasurementEntry: (name: string) => void;
   closeMeasureModal: () => void;
 }
 
@@ -56,16 +51,12 @@ export function useMeasurementLog(): UseMeasurementLogResult {
 
   const [showMeasureModal, setShowMeasureModal] = useState(false);
   const [editingMeasurementId, setEditingMeasurementId] = useState<string | null>(null);
-  const [measureNameFixed, setMeasureNameFixed] = useState(false);
   const [measureForm, setMeasureForm] = useState<MeasurementForm>({
     name: '',
     value: '',
-    unit: 'cm',
+    unit: '',
     date: localYmd(new Date()),
   });
-  const [expandedMetric, setExpandedMetric] = useState<string | null>(null);
-
-  const latestMetrics = useMemo(() => latestByMetric(measurements), [measurements]);
   /** 正在存：连点 / 弹窗退场中再点「保存」不再多记一条（审查 C74）。只在 finally 里放开 */
   const savingRef = useRef(false);
 
@@ -114,7 +105,7 @@ export function useMeasurementLog(): UseMeasurementLogResult {
   const renameMetric = useCallback(
     async (from: string, to: string) => {
       const { rows, goals: moved, merge } = metricRename(measurements, goals, from, to, new Date().toISOString());
-      if (rows.length === 0) return;
+      if (rows.length === 0) return null;
       // 撞名＝两项并成一项，记录混在一起分不回来：先问（§12.5 例外）
       if (merge) {
         const ok = await confirm({
@@ -125,13 +116,13 @@ export function useMeasurementLog(): UseMeasurementLogResult {
           confirmLabel: isCn ? '并入' : 'Merge',
           danger: true,
         });
-        if (!ok) return;
+        if (!ok) return null;
       }
       // 记录和绑它的目标同一个事务写：全局撤销记成一步、一下撤回。id 不变，不用墓碑
       await db.saveMany('custom_metrics', rows, moved.map(g => ({ store: 'goals', id: g.id, row: { ...g } })));
       await Promise.all([settingsCtx.reloadFromIndexedDb(), refreshGoals()]);
       scheduleDebouncedFitlogPush();
-      setExpandedMetric(rows[0].name);
+      return rows[0].name;
     },
     [confirm, goals, isCn, measurements, refreshGoals, settingsCtx],
   );
@@ -154,7 +145,6 @@ export function useMeasurementLog(): UseMeasurementLogResult {
         await deleteMetricRows(measurements, name);
         await settingsCtx.reloadFromIndexedDb();
         scheduleDebouncedFitlogPush();
-        setExpandedMetric(null);
       } catch (err) {
         console.error(err);
       }
@@ -184,29 +174,26 @@ export function useMeasurementLog(): UseMeasurementLogResult {
 
   const triggerEditMeasurement = useCallback((item: Measurement) => {
     setEditingMeasurementId(item.id);
-    setMeasureNameFixed(true);
     setMeasureForm({ name: item.name, value: item.value.toString(), unit: item.unit, date: localYmd(new Date(item.date)) });
     setShowMeasureModal(true);
   }, []);
 
   /**
    * 新记一条（审查 A18）：一律清掉「正在改哪一条」——原来「改 → 取消 → 新记」会以编辑态打开、保存时把那一条覆盖掉。
-   * 单位预填这个指标最近一条用的（腰围记 cm 的下次还是 cm）；没指定指标就沿用上一次表单的单位
+   * 单位跟这个指标最近一条用的（腰围记 cm 的下次还是 cm），弹窗里不给改
    */
   const openAddMeasurementEntry = useCallback(
-    (presetName?: string) => {
+    (name: string) => {
       setEditingMeasurementId(null);
-      setMeasureNameFixed(!!presetName);
-      const latest = presetName ? latestMetrics.find(m => m.name === presetName) : undefined;
-      setMeasureForm(f => ({
-        name: presetName || '',
+      setMeasureForm({
+        name,
         value: '',
-        unit: latest?.unit ?? (presetName ? '' : f.unit),
+        unit: latestByMetric(measurements).find(m => m.name === name)?.unit ?? '',
         date: localYmd(new Date()),
-      }));
+      });
       setShowMeasureModal(true);
     },
-    [latestMetrics],
+    [measurements],
   );
 
   /** 关弹窗：编辑态一起清掉，下次打开不会还挂着那一条 */
@@ -218,12 +205,8 @@ export function useMeasurementLog(): UseMeasurementLogResult {
   return {
     showMeasureModal,
     editingMeasurementId,
-    measureNameFixed,
     measureForm,
     setMeasureForm,
-    expandedMetric,
-    setExpandedMetric,
-    latestMetrics,
     handleSaveMeasurement,
     handleDeleteMeasurement,
     triggerEditMeasurement,

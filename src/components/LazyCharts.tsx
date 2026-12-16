@@ -3,39 +3,22 @@ import {
   ResponsiveContainer,
   ComposedChart,
   Line,
-  Area,
   XAxis,
   YAxis,
   Tooltip,
   ReferenceLine,
 } from 'recharts';
-import { Language, type Measurement } from '../../types';
-import { KG_TO_LBS } from '../constants';
+import { Language } from '../../types';
 import { type ChartRange, type LiftSummary, hasBest, rangeStart, trendPoints } from '../utils/liftHistory';
 import { metricDirOf } from '../utils/exerciseConfig';
 import { formatSet, formatShown, metricUnit, toDisplay, trimNum } from '../utils/liftDisplay';
 import { useTheme } from '../hooks/useTheme';
-import { metricSeries } from '../utils/measurementLog';
-import { unitText } from '../utils/format';
+import type { BodyPoint } from '../utils/bodySeries';
 
 /**
- * 版画插图的两样零件：45° 斜线 pattern（取代渐变面积填充 —— 那是塑料感的来源），
- * 与末点常驻读数（6px 实心方块 + 右侧 mono 13px）。
- *
- * 末点标签是本节最实用的一条：以前读任何数值都必须点 tooltip，
- * 出汗手滑场景下那是最差的读数路径。
+ * 线尾常驻读数（6px 实心方块 + 右侧 mono 13px）：以前读任何数值都必须点 tooltip，出汗手滑场景下那是最差的读数路径。
+ * fmt 按指标写（时长 1:30:00、距离两位小数，审查 C82：原来一律 trimNum，时长写成 5400）
  */
-function HatchDefs({ id, color }: { id: string; color: string }) {
-  return (
-    <defs>
-      <pattern id={id} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <line x1="0" y1="0" x2="0" y2="6" stroke={color} strokeWidth="1" strokeOpacity="0.08" />
-      </pattern>
-    </defs>
-  );
-}
-
-/** 线尾读数；fmt 按指标写（时长 1:30:00、距离两位小数，审查 C82：原来一律 trimNum，时长写成 5400） */
 function makeEndLabel(lastIndex: number, color: string, textColor: string, fmt: (v: number) => string) {
   return function EndLabel(props: any) {
     const { cx, cy, index, value } = props;
@@ -298,41 +281,51 @@ export function LiftTrendChart({ lift, metric, label, range, lang, unit }: LiftT
   );
 }
 
-interface WeightTrendChartProps {
-  weightEntries: { date: string; weight: number }[];
+interface BodyTrendChartProps {
+  /** 这一项的全部点（显示单位，从早到晚）：窗口在这里切 */
+  points: BodyPoint[];
+  /** 7 天均线，和 points 一一对应（trailingMean）；称得不够密＝ null，只画原线 */
+  mean: number[] | null;
   range: ChartRange;
   lang: Language;
-  unit: 'kg' | 'lbs';
+  /** 读数后面的单位字样 */
+  unit: string;
+  /** 目标值（显示单位）：离这段数据不远才画成一条线 */
+  target: number | null;
 }
 
-/** 体重趋势：直线连点（体重是连续量，可以连），时间范围可切 */
-export function WeightTrendChart({ weightEntries, range, lang, unit }: WeightTrendChartProps) {
+/**
+ * 体重 / 身体指标的趋势：直线连点（连续量，可以连），时间范围可切。
+ * 有均线时每次的数退成小点、实线画 7 天平均：天天称的人看的是走向，不是某一天的波动。不画面积填充（渐变填充是塑料感的来源，§6.5）。
+ */
+export function BodyTrendChart({ points, mean, range, lang, unit, target }: BodyTrendChartProps) {
   const { resolved } = useTheme();
   const p = chartPalette(resolved === 'dark');
   const isCn = lang === Language.CN;
   const now = Date.now();
+  if (points.length === 0) return null;
 
-  const all = weightEntries
-    .map(e => ({ ts: new Date(e.date).getTime(), val: unit === 'lbs' ? e.weight * KG_TO_LBS : e.weight }))
-    .sort((a, b) => a.ts - b.ts);
-  if (all.length === 0) return null;
-
-  const start = windowStart(range, all[0].ts, now);
-  const data = all.filter(d => d.ts >= start);
+  const start = windowStart(range, points[0].ts, now);
+  const data = points.map((pt, i) => ({ ts: pt.ts, val: pt.v, avg: mean?.[i] })).filter(d => d.ts >= start);
   if (data.length === 0) {
     return (
       <p className="text-label text-tertiary text-center py-10">
-        {isCn ? '这段时间没有称重记录' : 'No weigh-ins in this range'}
+        {isCn ? '这段时间没有记录' : 'No entries in this range'}
       </p>
     );
   }
-  const yAxis = niceAxis(data.map(d => d.val), 0.1);
+  const vals = data.map(d => d.val);
+  const lo = Math.min(...vals);
+  const hi = Math.max(...vals);
+  // 目标离得太远（比这段数据自己的高低差还远）就不画线：为了容下它，整条曲线会被压成一条平线
+  const showTarget = target != null && target >= lo - Math.max(hi - lo, 1) && target <= hi + Math.max(hi - lo, 1);
+  const yAxis = niceAxis(showTarget ? [...vals, target] : vals, 0.1);
   const { ticks, format } = timeTicks(start, now, isCn);
   const lastIndex = data.length - 1;
   const endLabel = makeEndLabel(lastIndex, p.accent, p.tooltipText, v => trimNum(v));
 
   return (
-    <div className="w-full h-[200px]" data-testid="weight-trend-chart">
+    <div className="w-full h-[200px]" data-testid="body-trend-chart">
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={data} margin={{ top: 16, right: 40, left: 0, bottom: 0 }}>
           <XAxis
@@ -366,138 +359,48 @@ export function WeightTrendChart({ weightEntries, range, lang, unit }: WeightTre
               return (
                 <TooltipBox palette={p}>
                   <div style={{ color: p.tooltipLabel }}>{fullDate(pt.ts, isCn)}</div>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>{trimNum(pt.val)} {unitText(unit)}</div>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}>{trimNum(pt.val)} {unit}</div>
+                  {pt.avg != null && (
+                    <div style={{ color: p.tooltipLabel }}>{isCn ? '7 天平均' : '7-day avg'} {trimNum(pt.avg)}</div>
+                  )}
                 </TooltipBox>
               );
             }}
           />
-          <Line
-            type="linear"
-            dataKey="val"
-            stroke={p.accent}
-            strokeWidth={1.75}
-            dot={(props: any) => {
-              const { cx, cy, index } = props;
-              if (cx == null || cy == null) return <g key={index} />;
-              if (index === lastIndex) return <g key={index}>{endLabel(props)}</g>;
-              return data.length > 40 ? <g key={index} /> : <circle key={index} cx={cx} cy={cy} r={2} fill={p.accent} />;
-            }}
-            activeDot={{ r: 4, fill: p.accent, stroke: p.tooltipBg, strokeWidth: 2 }}
-            isAnimationActive={false}
-          />
-        </ComposedChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-// MetricChart 组件
-interface MetricChartProps {
-  metricName: string;
-  measurements: Measurement[];
-  lang: Language;
-}
-
-export function MetricChart({ metricName, measurements, lang }: MetricChartProps) {
-  const { resolved } = useTheme();
-  const p = chartPalette(resolved === 'dark');
-  // 只画和最新一条同单位的点（cm、in 混着画会连成锯齿），已按日期排好
-  const data = metricSeries(measurements, metricName).points.map(m => ({
-    date: new Date(m.date).toLocaleDateString(lang === Language.CN ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric' }),
-    val: Number(m.value.toFixed(2)),
-    unit: m.unit,
-    timestamp: new Date(m.date).getTime(),
-  }));
-
-  if (data.length === 0) return null;
-
-  const timestamps = data.map(d => d.timestamp);
-  const minTime = Math.min(...timestamps);
-  const maxTime = Math.max(...timestamps);
-  const timeRange = maxTime - minTime || 1;
-
-  const timestampToDate = data.reduce((acc, d) => {
-    acc[d.timestamp] = d.date;
-    return acc;
-  }, {} as Record<number, string>);
-
-  const lastIndex = data.length - 1;
-  const best = Math.max(...data.map(d => d.val));
-  const isCn = lang === Language.CN;
-  const hatchId = `hatch-metric-${metricName.replace(/[^a-zA-Z0-9]/g, '')}`;
-  const unitSuffix = data[lastIndex]?.unit ? ` ${data[lastIndex].unit}` : '';
-
-  return (
-    <div className="w-full h-[180px] mt-4 anim-reveal">
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={data} margin={{ top: 16, right: 44, left: -22, bottom: 0 }}>
-          <HatchDefs id={hatchId} color={p.accent} />
-          <XAxis
-            dataKey="timestamp"
-            type="number"
-            scale="time"
-            domain={[minTime - timeRange * 0.05, maxTime + timeRange * 0.05]}
-            tickFormatter={ts => timestampToDate[ts] || ''}
-            stroke={p.axis}
-            fontSize={12}
-            tickMargin={12}
-            interval="preserveStartEnd"
-            tick={{ fill: p.tick }}
-            axisLine={false}
-            tickLine={false}
-          />
-          <YAxis
-            stroke={p.axis}
-            fontSize={12}
-            tick={{ fill: p.tick }}
-            axisLine={false}
-            tickLine={false}
-            domain={['auto', 'auto']}
-          />
-          <Tooltip
-            contentStyle={{
-              backgroundColor: p.tooltipBg,
-              borderRadius: '4px',
-              border: `1px solid ${p.tooltipBorder}`,
-              padding: '10px 12px',
-            }}
-            itemStyle={{ fontWeight: '600', color: p.tooltipText, fontSize: '13px' }}
-            labelStyle={{ display: 'none' }}
-            formatter={(value: number) => [trimNum(value), metricName]}
-          />
-          {data.length > 1 && (
+          {showTarget && (
             <ReferenceLine
-              y={best}
+              y={target}
               stroke={p.accent}
               strokeDasharray="2 4"
               strokeWidth={1}
               label={{
-                // 中性的「最高」：围度、体脂不是越大越好，不叫纪录（审查 C76）
-                value: `${isCn ? '最高' : 'High'} ${trimNum(best)}`,
-                position: 'right',
+                value: `${isCn ? '目标' : 'Goal'} ${trimNum(target)}`,
+                position: 'insideTopLeft',
                 fill: p.accent,
                 fontSize: 11,
                 fontWeight: 600,
               }}
             />
           )}
-          <Area
-            type="monotone"
-            dataKey="val"
-            stroke="none"
-            fill={`url(#${hatchId})`}
-            fillOpacity={1}
-            isAnimationActive={false}
-          />
           <Line
-            type="monotone"
+            type="linear"
             dataKey="val"
-            stroke={p.accent}
+            stroke={mean ? 'none' : p.accent}
             strokeWidth={1.75}
-            dot={makeEndLabel(lastIndex, p.accent, p.tooltipText, v => trimNum(v) + unitSuffix)}
-            activeDot={{ r: 3, fill: p.accent, stroke: 'none' }}
+            dot={(props: any) => {
+              const { cx, cy, index } = props;
+              if (cx == null || cy == null) return <g key={index} />;
+              if (index === lastIndex) return <g key={index}>{endLabel(props)}</g>;
+              // 有均线时点就是每次的数，再多也留着（淡一档）；没有均线时点太密就只留线
+              if (mean) return <circle key={index} cx={cx} cy={cy} r={1.75} fill={p.accent} fillOpacity={0.35} />;
+              return data.length > 40 ? <g key={index} /> : <circle key={index} cx={cx} cy={cy} r={2} fill={p.accent} />;
+            }}
+            activeDot={{ r: 4, fill: p.accent, stroke: p.tooltipBg, strokeWidth: 2 }}
             isAnimationActive={false}
           />
+          {mean && (
+            <Line type="linear" dataKey="avg" stroke={p.accent} strokeWidth={1.75} dot={false} activeDot={false} isAnimationActive={false} />
+          )}
         </ComposedChart>
       </ResponsiveContainer>
     </div>

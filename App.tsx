@@ -116,6 +116,8 @@ import { useAltComboCollector } from './src/hooks/useAltComboCollector';
 import { useWorkoutMutations, type ActiveTab } from './src/hooks/useWorkoutMutations';
 import { useWeightLog } from './src/hooks/useWeightLog';
 import { useMeasurementLog } from './src/hooks/useMeasurementLog';
+import { BodyDetailSheet, type BodyDetailKey } from './src/components/body/BodyDetailSheet';
+import { BodyLogModal } from './src/components/body/BodyLogModal';
 import { useAvatarUpload } from './src/hooks/useAvatarUpload';
 import { useExportData } from './src/hooks/useExportData';
 import { useImportData } from './src/hooks/useImportData';
@@ -176,7 +178,6 @@ const AppWithAuthShell: React.FC = () => {
   const lang = settingsCtx.lang;
   const isCn = lang === Language.CN;
   const unit = settingsCtx.unit;
-  const measurements = settingsCtx.measurements;
 
   const workouts = workoutCtx.workouts;
   const currentWorkout = workoutCtx.currentWorkout;
@@ -504,17 +505,13 @@ const AppWithAuthShell: React.FC = () => {
     handleLogWeight,
     handleDeleteEditingWeight,
     triggerEditWeight,
-  } = useWeightLog(() => setSelectedPRProject('__WEIGHT__'));
+  } = useWeightLog();
 
   const {
     showMeasureModal,
     editingMeasurementId,
-    measureNameFixed,
     measureForm,
     setMeasureForm,
-    expandedMetric,
-    setExpandedMetric,
-    latestMetrics,
     handleSaveMeasurement,
     handleDeleteMeasurement,
     triggerEditMeasurement,
@@ -523,6 +520,10 @@ const AppWithAuthShell: React.FC = () => {
     openAddMeasurementEntry,
     closeMeasureModal,
   } = useMeasurementLog();
+  /** 身体数据：开着哪一项的详情、一次记几项的弹层开没开（add＝展开「添加指标」） */
+  const [bodyDetail, setBodyDetail] = useState<BodyDetailKey | null>(null);
+  const [bodyLog, setBodyLog] = useState<false | 'log' | 'add'>(false);
+  const closeBodyDetail = useCallback(() => setBodyDetail(null), []);
 
   const { fileInputRef, handleAvatarUpload, handleAvatarRemove } = useAvatarUpload();
   const handleExportData = useExportData(setDataBusy);
@@ -747,7 +748,7 @@ const AppWithAuthShell: React.FC = () => {
       onSaveWorkoutAsTemplate: (workoutId: string) => setComboDraft(comboDraftOf({ workoutId })),
       onDeleteExerciseRecord: handleDeleteExerciseRecord,
       onLogWeight: openNewWeight,
-      onEditWeight: triggerEditWeight,
+      onOpenWeight: () => setBodyDetail('weight'),
     }),
     [
       handleEditWorkout,
@@ -758,7 +759,6 @@ const AppWithAuthShell: React.FC = () => {
       handleStartScheduledSession,
       handleDeleteExerciseRecord,
       openNewWeight,
-      triggerEditWeight,
       handleExportData,
       handleImportData,
       startWorkoutGuarded,
@@ -778,7 +778,7 @@ const AppWithAuthShell: React.FC = () => {
 
   const handleToggleLanguage = useCallback(() => {
     const nextLang = lang === Language.CN ? Language.EN : Language.CN;
-    if (selectedPRProject && selectedPRProject !== '__WEIGHT__') {
+    if (selectedPRProject) {
       // 切换语言时把当前所选 PR 项目同步成另一语言的名字，保持高亮
       const allDef = [...DEFAULT_EXERCISES, ...prefs.customExercises];
       const def = allDef.find(d => {
@@ -1114,11 +1114,25 @@ const AppWithAuthShell: React.FC = () => {
         onDelete={handleDeleteEditingWeight}
       />
 
+      <BodyDetailSheet
+        detail={bodyDetail}
+        onClose={closeBodyDetail}
+        onLog={d => (d === 'weight' ? openNewWeight() : openAddMeasurementEntry(d.metric))}
+        onEditWeight={triggerEditWeight}
+        onEditMeasurement={triggerEditMeasurement}
+        // 改了名详情跟到新名字上（并进另一项也是）
+        onRenameMetric={async (from, to) => {
+          const name = await renameMetric(from, to);
+          if (name) setBodyDetail({ metric: name });
+        }}
+        onDeleteMetric={deleteMetric}
+      />
+      <BodyLogModal open={bodyLog} onClose={() => setBodyLog(false)} />
+
       <MeasurementModal
         open={showMeasureModal}
         lang={lang}
         editingMeasurementId={editingMeasurementId}
-        nameFixed={measureNameFixed}
         measureForm={measureForm}
         setMeasureForm={setMeasureForm}
         onClose={closeMeasureModal}
@@ -1408,25 +1422,19 @@ const AppWithAuthShell: React.FC = () => {
           <Suspense fallback={<TabSuspenseFallback />}>
             <ProfileTab
               avatarUrl={avatarUrl}
-              measurements={measurements}
               lang={lang}
               heatmapData={heatmapData}
               onPickDay={ymd => {
                 wantTimelineDay(ymd);
                 setActiveTab('dashboard');
               }}
-              latestMetrics={latestMetrics}
-              expandedMetric={expandedMetric}
               fileInputRef={fileInputRef}
               onAvatarUpload={handleAvatarUpload}
               onAvatarRemove={handleAvatarRemove}
               onToggleLanguage={handleToggleLanguage}
-              onShowMeasureModal={() => openAddMeasurementEntry()}
-              onToggleMetric={name => setExpandedMetric(name)}
-              onEditMeasurement={m => triggerEditMeasurement(m)}
-              onAddMeasurementEntry={name => openAddMeasurementEntry(name)}
-              onRenameMetric={renameMetric}
-              onDeleteMetric={deleteMetric}
+              onOpenBody={setBodyDetail}
+              onLogWeight={openNewWeight}
+              onLogBody={setBodyLog}
               setShowResetAccountModal={setShowResetAccountModal}
               devMode={devMode}
               onToggleDevMode={envLocked ? undefined : handleToggleDevMode}

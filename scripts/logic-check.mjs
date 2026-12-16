@@ -99,6 +99,7 @@ await build({
       "export * as FB from './services/fitlogBackup.ts';",
       "export * as FS from './services/fitlogSyncScheduler.ts';",
       "export * as ML from './src/utils/measurementLog.ts';",
+      "export * as BS from './src/utils/bodySeries.ts';",
       "export * as AP from './services/appPrefs.ts';",
       "export { storage } from './services/appStorage.ts';",
       "export { undoJournal } from './services/undoJournal.ts';",
@@ -3221,6 +3222,113 @@ t('身体指标目标：那一项一条记录都没有了报 missing；有记录
   assert.equal(viewOf(goal, { measurements: [] }).missing, true);
   const inch = viewOf(goal, { measurements: [{ id: '1', name: '腰围', value: 33, unit: 'in', date: '2026-06-02T00:00:00Z' }] });
   assert.deepEqual([inch.missing, inch.current], [undefined, null]);
+});
+
+
+// ---- 身体数据：区间读数、均线、一次记几项（src/utils/bodySeries.ts）----
+const bp = (day, v, id = `p${day}`) => ({ id, ts: new Date(2026, 0, 1, 8).getTime() + day * 86400000, v });
+
+// 防：区间变化拿窗口外的旧记录当起点（3 个月的变化里混进半年前的数）；只有一条时写成「变化 0」
+t('身体数据区间读数：变化＝窗口里末条 − 首条，窗口外的不算；只有一条不出变化；没有记录＝ null', () => {
+  const pts = [bp(0, 90), bp(100, 82), bp(110, 81.26), bp(120, 80.5)];
+  const s = L.BS.windowStats(pts, bp(95, 0).ts);
+  assert.deepEqual([s.change, s.days, s.min, s.max], [-1.5, 20, 80.5, 82]);
+  assert.equal(L.BS.windowStats(pts, bp(115, 0).ts).change, null);
+  assert.equal(L.BS.windowStats(pts, bp(200, 0).ts), null);
+});
+
+// 防：每周变化用「末 − 首」算，最后一天的波动就把一个月的速度带偏；点太少、隔太短时也照给
+t('身体数据每周变化：按整段的斜率算，不被最后一条带偏；不足 3 条或隔不到 14 天不给', () => {
+  // 每天 −0.1，最后一条突然 +1：斜率仍接近 −0.7 / 周，末 − 首会算成 −0.4
+  const pts = Array.from({ length: 29 }, (_, d) => bp(d, 80 - d * 0.1));
+  pts[28] = bp(28, 80 - 2.8 + 1);
+  const w = L.BS.windowStats(pts, 0).perWeek;
+  assert.ok(w <= -0.5 && w >= -0.7, `每周 ${w}`);
+  assert.equal(L.BS.windowStats([bp(0, 80), bp(20, 79)], 0).perWeek, null, '只有两条');
+  assert.equal(L.BS.windowStats([bp(0, 80), bp(5, 79.5), bp(10, 79)], 0).perWeek, null, '隔 10 天');
+  assert.equal(L.BS.windowStats([bp(0, 80), bp(7, 79.5), bp(14, 79)], 0).perWeek, -0.5);
+});
+
+// 防：一周称一次的人也画均线（和原线重合，白占一根线）；均线把 7 天以前的也平均进去
+t('身体数据 7 天均线：每点＝往前 7 天内各次的平均；画出来的那段称得不密（不足 8 条、多数点 7 天内凑不齐 3 次）不画', () => {
+  const daily = Array.from({ length: 10 }, (_, d) => bp(d, d % 2 ? 81 : 80));
+  const m = L.BS.trailingMean(daily, 0);
+  assert.equal(m.length, 10);
+  assert.equal(m[0], 80);
+  assert.equal(m[1], 80.5);
+  // 第 9 天的窗口是第 2–9 天（8 条：4 条 80、4 条 81），第 0、1 天已经出窗
+  assert.equal(m[9], 80.5);
+  assert.equal(L.BS.trailingMean(daily.slice(0, 7), 0), null, '不足 8 条');
+  assert.equal(L.BS.trailingMean(Array.from({ length: 10 }, (_, i) => bp(i * 8, 80 + i)), 0), null, '8 天一称');
+  assert.equal(L.BS.trailingMean(Array.from({ length: 10 }, (_, i) => bp(i * 4, 80 + i)), 0), null, '4 天一称：7 天内只有两次');
+  assert.ok(L.BS.trailingMean(Array.from({ length: 12 }, (_, i) => bp(i * 2, 80 + i)), 0), '隔天称：画');
+  // 以前一个月称一次、最近 10 天天天称：只看最近这段有均线（第一个点的平均带上窗口之前的那条不算数），看全部没有
+  const mixed = [...Array.from({ length: 12 }, (_, i) => bp(i * 30, 85)), ...Array.from({ length: 10 }, (_, i) => bp(400 + i, 80))];
+  assert.equal(L.BS.trailingMean(mixed, 0), null);
+  const recent = L.BS.trailingMean(mixed, bp(400, 0).ts);
+  assert.deepEqual([recent.length, recent[21]], [22, 80]);
+});
+
+t('身体数据列表：每条比更早那条的变化按 id 取，最早一条没有；带号写法负号用 −、取整后是 0 就写 0', () => {
+  const d = L.BS.stepDeltas([bp(0, 80, 'a'), bp(1, 80.3, 'b'), bp(2, 79.9, 'c')]);
+  assert.deepEqual([d.get('a'), d.get('b'), d.get('c')], [undefined, 0.3, -0.4]);
+  assert.deepEqual([L.BS.signed1(1.24), L.BS.signed1(-0.5), L.BS.signed1(-0.04)], ['+1.2', '−0.5', '0']);
+});
+
+// 防：体重点按 kg 画进 lb 的图；指标把换过单位之前的点也带上
+t('身体数据的点：体重按顶栏单位换算、从早到晚；指标只留和最新一条同单位的', () => {
+  const w = L.BS.weightPoints([
+    { id: '2', userId: 'u', weight: 81, date: '2026-03-02T00:00:00.000Z' },
+    { id: '1', userId: 'u', weight: 80, date: '2026-03-01T00:00:00.000Z' },
+  ], 'lbs');
+  assert.deepEqual(w.map(p => p.id), ['1', '2']);
+  assert.ok(Math.abs(w[0].v - 176.37) < 0.01);
+  const m = (id, value, unit, date) => ({ id, userId: 'u', name: '腰围', value, unit, date });
+  const s = L.BS.metricPoints([m('1', 31.5, 'in', '2026-03-01T00:00:00.000Z'), m('2', 80, 'cm', '2026-04-01T00:00:00.000Z'), m('3', 79, 'CM', '2026-05-01T00:00:00.000Z')], '腰围');
+  assert.deepEqual([s.unit, s.points.map(p => p.v)], ['CM', [80, 79]]);
+});
+
+// 防：详情里的目标线认错目标（别的指标、别的单位）；体重目标值按 kg 存，这里不换算
+t('身体数据的目标线：体重取体重目标，指标按名字（不分大小写）和单位认；几个都对得上取最近建的', () => {
+  const g = (id, type, targetValue, createdAt, measure) => ({ id, userId: 'u', type, title: '', targetValue, unit: 'kg', startDate: createdAt, createdAt, updatedAt: createdAt, measure });
+  const goals = [
+    g('1', 'weight', 80, '2026-01-01T00:00:00.000Z'),
+    g('2', 'weight', 78, '2026-02-01T00:00:00.000Z'),
+    g('3', 'measure', 85, '2026-01-01T00:00:00.000Z', { name: 'Waist', unit: 'cm' }),
+    g('4', 'measure', 33, '2026-03-01T00:00:00.000Z', { name: 'waist', unit: 'in' }),
+  ];
+  assert.equal(L.BS.seriesTarget(goals, 'weight'), 78);
+  assert.equal(L.BS.seriesTarget(goals, { name: 'waist', unit: 'CM' }), 85);
+  assert.equal(L.BS.seriesTarget(goals, { name: '臂围', unit: 'cm' }), null);
+});
+
+// 防 N-02：在指标里另建一项「体重」，和首页的体重分成两份；切了语言同一项又被当成没建过
+t('常见指标：建过的（两种语言的名字都算）不再给；长度单位跟顶栏；「体重」不是指标', () => {
+  const cn = L.BS.presetChoices(['Waist', '体脂 '], true, 'kg');
+  assert.ok(!cn.some(p => p.name === '腰围' || p.name === '体脂'));
+  assert.deepEqual(cn[0], { name: '胸围', unit: 'cm' });
+  const en = L.BS.presetChoices([], false, 'lbs');
+  assert.deepEqual([en[0], en[1]], [{ name: 'Body fat', unit: '%' }, { name: 'Waist', unit: 'in' }]);
+  assert.deepEqual(['体重', ' Weight ', 'Bodyweight', '腰围'].map(L.BS.isWeightName), [true, true, true, false]);
+});
+
+// 防：一次记几项时 id 相撞只存下一条；补记的日期各条不一致；lb 用户的体重按 kg 存进去
+t('一次记几项：各条同一个日期、id 互不相同；体重夹到范围后存 kg；没填体重就不出体重那条；将来的日期按今天', () => {
+  const now = new Date(2026, 11, 11, 9, 30, 0, 0);
+  const b = L.BS.buildBodyBatch(
+    { ymd: '2026-12-01', weight: 180, unit: 'lbs', values: [{ name: '腰围', unit: ' cm ', value: 80 }, { name: '体脂', unit: '%', value: 15 }] },
+    now,
+    'u',
+  );
+  assert.ok(Math.abs(b.weight.weight - 180 * LB) < 1e-3);
+  const day = new Date(b.weight.date);
+  assert.deepEqual([day.getMonth(), day.getDate(), day.getHours(), day.getMinutes()], [11, 1, 9, 30]);
+  assert.deepEqual(b.rows.map(r => [r.name, r.value, r.unit, r.date === b.weight.date]), [['腰围', 80, 'cm', true], ['体脂', 15, '%', true]]);
+  assert.equal(new Set([b.weight.id, ...b.rows.map(r => r.id)]).size, 3);
+  const none = L.BS.buildBodyBatch({ ymd: '2027-01-01', weight: null, unit: 'kg', values: [{ name: '腰围', unit: 'cm', value: 80 }] }, now, 'u');
+  assert.equal(none.weight, null);
+  assert.equal(none.rows[0].date, now.toISOString());
+  assert.ok(Math.abs(L.BS.buildBodyBatch({ ymd: '2026-12-11', weight: 5, unit: 'kg', values: [] }, now, 'u').weight.weight - 20) < 1e-9, '5 kg 夹到 20');
 });
 
 t('自判点击：随手点带出的几像素滑动仍算点击；滑远了、按到长按那么久不算', () => {

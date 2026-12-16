@@ -31,10 +31,7 @@ export interface UseWeightLogResult {
   triggerEditWeight: (entry: WeightEntry) => void;
 }
 
-export function useWeightLog(
-  /** 触发 dashboard 切到该项目，沿用旧行为 */
-  onWeightSaved?: () => void,
-): UseWeightLogResult {
+export function useWeightLog(): UseWeightLogResult {
   const settingsCtx = useUserSettingsContext();
   const { toast, confirmDelete } = useUiOverlay();
 
@@ -93,14 +90,12 @@ export function useWeightLog(
       await settingsCtx.refreshWeightEntries();
       scheduleDebouncedFitlogPush();
       closeWeightInput();
-      onWeightSaved?.();
     } finally {
       savingRef.current = false;
     }
   }, [
     closeWeightInput,
     editingWeightId,
-    onWeightSaved,
     settingsCtx,
     unit,
     weightEntries,
