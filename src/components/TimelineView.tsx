@@ -22,7 +22,7 @@ import { plural } from '../utils/format';
 import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
 import { dateFormat, dayOfWeekIndex, localYmd, monthDay } from '../utils/dateUtils';
 import { hasWorkSets, timelineHeadNames } from '../utils/workbench';
-import { clearTimelineDay, peekTimelineDay, timelineLimitFor } from '../utils/timelineFocus';
+import { clearTimelineDay, peekTimelineDay, peekTimelineGroup, timelineLimitFor } from '../utils/timelineFocus';
 import { appPrefsNow } from '../../services/appPrefs';
 import { realSets } from '../utils/prDetect';
 import { sessionDurationMin } from '../utils/sessionDuration';
@@ -313,7 +313,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
     <div
       data-testid={`timeline-session-${w.id}`}
       data-day={localYmd(new Date(w.date))}
-      className={`ui-card-interactive relative scroll-mt-24 px-3 py-2.5 transition-ui touch-pan-y ${
+      className={`ui-card-interactive relative scroll-mt-32 px-3 py-2.5 transition-ui touch-pan-y ${
         isExpanded ? 'ring-2 ring-accent/60' : ''
       }${menuOpen ? ' z-30 shadow-overlay' : ''}`}
       {...pressHandlers}
@@ -632,7 +632,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     window.addEventListener('scroll', keep, { passive: true });
     return () => window.removeEventListener('scroll', keep);
   }, [limit]);
-  // 从「我的」页点格子过来：展开到包含那天，卡挂上之后滚到那天第一张卡（一场都没有就放弃）
+  // 从「我的」页活跃度过来：展开到包含那天，卡挂上之后滚到那天第一张卡（一场都没有就放弃）
   useEffect(() => {
     const day = peekTimelineDay();
     if (!day) return;
@@ -641,11 +641,14 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       setLimit(need);
       return;
     }
+    const toGroup = peekTimelineGroup();
     clearTimelineDay();
     if (!need) return;
     // 不在清理里取消：开发模式的严格模式会把这个 effect 跑两遍，第一遍已经把「想看的那天」清了
     requestAnimationFrame(() => {
-      document.querySelector(`[data-day="${day}"]`)?.scrollIntoView({ block: 'start' });
+      const card = document.querySelector(`[data-day="${day}"]`);
+      // 「看这周 / 看这月」滚到那一组的组头：先要看到的是这一组的合计
+      ((toGroup && card?.closest('[data-group]')) || card)?.scrollIntoView({ block: 'start' });
     });
   }, [workouts, limit]);
   useEffect(() => {
@@ -759,7 +762,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         }
 
         return (
-          <div key={group.key} className="space-y-2">
+          <div key={group.key} data-group className="space-y-2 scroll-mt-32">
             {sectionTitle}
             {/* 组头：可折叠 */}
             <button

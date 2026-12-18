@@ -1,10 +1,11 @@
 /**
- * 两指在训练页的卡片列表上捏合 / 张开＝整页收起 / 展开（规则和门槛在 utils/cardFold.pinchTrack）。
- * 全 App 唯一的双指手势；别的手势遇到第二指都是作废（scrubFeel.scrubGate、useCardReorder）。
+ * 两指在一块区域上捏合 / 张开，一手出一次（规则和门槛在 utils/cardFold.pinchTrack）。
+ * 用它的两处：训练页的卡片列表＝整页收起 / 展开，「我的」页的活跃度热力图＝换一档刻度。
+ * 趋势图的连续缩放是另一套（useTimeAxisGestures）；别的手势遇到第二指都是作废（scrubFeel.scrubGate、useCardReorder）。
  *
- * - 走原生 touch 监听：卡片区域是 touch-action: pan-y，页面一滚指针事件就被浏览器取消，认不出两指。
+ * - 走原生 touch 监听：这些区域跟着页面竖滚，页面一滚指针事件就被浏览器取消，认不出两指。
  * - 平时只挂被动监听，不拖慢滚动；两指落定的那一下才挂一条非被动的 touchmove 拦页面滚动（同 useCardReorder 抬起之后的做法）。
- * - 两指都要落在卡片列表里（[data-fold-area]，吸顶页头和底栏不算）；第二指落下前第一指已经在滚页面的不认。
+ * - 两指都要落在 area 里（训练页是卡片列表，吸顶页头和底栏不算）；第二指落下前第一指已经在滚页面的不认。
  * - 认成两指的这一手，手指抬起带出的点按全吞掉：组号点一下就是「做完」，输入框点一下弹键盘。
  */
 import { useEffect, useRef } from 'react';
@@ -14,10 +15,11 @@ import { pinchTrack, type PinchTrack } from '../utils/cardFold';
 const SWALLOW_MS = 300;
 
 /**
+ * area：两指都得落在它里面的那块区域（CSS 选择器）。
  * blocked：此刻不让捏（键盘开着、面板开着、正在拖动排序）。
  * onPinch：认成了一次；mid＝两指中点（视口坐标）。已经是那个状态的由调用方自己略过。
  */
-export function useFoldPinch(blocked: boolean, onPinch: (dir: 'in' | 'out', mid: { x: number; y: number }) => void): void {
+export function usePinch(area: string, blocked: boolean, onPinch: (dir: 'in' | 'out', mid: { x: number; y: number }) => void): void {
   const blockedRef = useRef(blocked);
   blockedRef.current = blocked;
   const onPinchRef = useRef(onPinch);
@@ -36,7 +38,7 @@ export function useFoldPinch(blocked: boolean, onPinch: (dir: 'in' | 'out', mid:
       const r = pinchTrack(track, pts);
       track = r.next;
       if (track?.phase === 'two' && was !== 'two') {
-        const inArea = Array.from(e.touches).every(t => (t.target as Element).closest('[data-fold-area]'));
+        const inArea = Array.from(e.touches).every(t => (t.target as Element).closest(area));
         if (blockedRef.current || !inArea) track = { phase: 'void' };
         else {
           swallowing = true;
@@ -75,5 +77,5 @@ export function useFoldPinch(blocked: boolean, onPinch: (dir: 'in' | 'out', mid:
       window.removeEventListener('click', click, true);
       window.removeEventListener('touchmove', holdScroll);
     };
-  }, []);
+  }, [area]);
 }

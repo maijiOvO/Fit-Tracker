@@ -28,7 +28,7 @@ import { translations } from '../../translations';
 import { ExerciseCard, MemberChip, type PRPool } from './ExerciseCard';
 import { ComboFrame, Panel, panelBtn } from './ComboFrame';
 import { cardFoldDefault, rememberCardFold } from '../utils/cardFold';
-import { useFoldPinch } from '../hooks/useFoldPinch';
+import { usePinch } from '../hooks/usePinch';
 import {
   applySetUpdate,
   arrangeGroup,
@@ -666,7 +666,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     });
     if (anchor && top !== undefined) window.scrollBy({ top: anchor.getBoundingClientRect().top - top, behavior: 'instant' });
   };
-  useFoldPinch(keyboardUp || pickerOpen || !!(reorder.strip || rowReorder.strip || setReorder.strip), (dir, mid) => {
+  usePinch('[data-fold-area]', keyboardUp || pickerOpen || !!(reorder.strip || rowReorder.strip || setReorder.strip), (dir, mid) => {
     const on = dir === 'in';
     if (folded === on) return;
     // 锚在两指中点下的那一块：单独的卡、组合里的成员卡、组合里的续段占位

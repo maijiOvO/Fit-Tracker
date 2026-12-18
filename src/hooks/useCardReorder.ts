@@ -224,7 +224,7 @@ export function useCardReorder({ count, onReorder }: Options): Result {
     if (d.onButton) swallowUntilRef.current = performance.now() + 400;
   }, []);
 
-  // 长按还没按满时落下第二根手指：这一下不是长按（多半是在捏合收起，useFoldPinch），计时作废。
+  // 长按还没按满时落下第二根手指：这一下不是长按（多半是在捏合收起，usePinch），计时作废。
   // 第二指常落在热区外面，热区自己的 pointerdown 看不到它，所以听在 window 上
   useEffect(() => {
     const onTouch = (e: TouchEvent) => {

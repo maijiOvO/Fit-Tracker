@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { ActivityHeatmap, HeatmapDay } from './ActivityHeatmap';
-import { Camera, ChevronRight, Activity } from 'lucide-react';
+import type { HeatScale } from '../utils/heatmapDays';
+import { Camera, ChevronRight } from 'lucide-react';
 import { PrefsSheet } from './PrefsSheet';
 import { BackupGlance } from './data/DataSafetySection';
 import type { SyncStatus } from '../hooks/useFitlogSync';
@@ -21,8 +22,8 @@ interface ProfileTabProps {
   avatarUrl: string | undefined;
   lang: Language;
   heatmapData: HeatmapValue[];
-  /** 点活跃度里有训练的格子：回首页按时间定位到那一天 */
-  onPickDay: (ymd: string) => void;
+  /** 活跃度点读行的「看这天 / 周 / 月」：回首页按时间定位到那一天 */
+  onPickDay: (ymd: string, scale: HeatScale) => void;
   onAvatarUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   /** 移除头像（带确认）；只在有头像时出现 */
   onAvatarRemove: () => void;
@@ -125,21 +126,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
       {/* Training Heatmap */}
       <div className="w-full bg-card border border-divider rounded-card p-5">
-        {/* 「近3个月」那个角标去掉了：范围随展开/收起变化，写死会说谎；
-            实际范围由热力图自己的摘要行报（§3：中文不 uppercase、不加字距）。 */}
-        <div className="flex items-center gap-2 mb-3 px-1">
-          <Activity size={13} className="text-accent" strokeWidth={1.75} />
-          <h3 className="text-label font-medium text-secondary">
-            {lang === Language.CN ? '训练活跃度' : 'Activity'}
-          </h3>
-        </div>
-        
-        <ActivityHeatmap
-          days={heatmapData}
-          lang={lang}
-          prDays={prDays}
-          onPickDay={day => onPickDay(day.date)}
-        />
+        <ActivityHeatmap days={heatmapData} lang={lang} prDays={prDays} onJump={onPickDay} />
       </div>
 
       <BodySection onOpen={onOpenBody} onLogWeight={onLogWeight} onLog={onLogBody} />

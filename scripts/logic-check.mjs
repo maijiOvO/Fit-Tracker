@@ -60,7 +60,7 @@ await build({
       "export * as S from './src/utils/exerciseSearch.ts';",
       "export { trackScrub, scrubGate, ENGAGE_PX } from './src/utils/scrubFeel.ts';",
       "export * as CF from './src/utils/cardFold.ts';",
-      "export { buildHeatmapDays, heatmapCells } from './src/utils/heatmapDays.ts';",
+      "export { buildHeatmapDays, heatmapCells, heatmapWeekRows, heatmapMonthRows, heatScaleStep } from './src/utils/heatmapDays.ts';",
       "export { timelineLimitFor } from './src/utils/timelineFocus.ts';",
       "export { buildNameIndex, byDisplayName, findNameClash, ownValue, rawKeysIn, warmPartsFor } from './src/utils/nameIndex.ts';",
       "export * as LI from './src/utils/liftIdentity.ts';",
@@ -2261,6 +2261,80 @@ t('热力图网格按日期键：午夜拨夏令时的时区里今天那格在�
     assert.equal(cells[0].date, '2026-08-24');
     assert.equal(cells.find(c => c.date === '2026-11-20').level, 2);
   });
+});
+
+t('热力图周刻度：一周归七天里占多数的那个月，跨年那周不另起一行；「每周开始于」周日时整周跟着挪', () => {
+  const day = date => ({ date, sets: 10, sessions: 1 });
+  withTZ('Asia/Shanghai', () => {
+    // 防的错：按一周第一天归月（11/30–12/6 会落到 11 月那行）、跨年那一周多出一行只有一格的「1 月」
+    const rows = L.heatmapWeekRows([day('2026-11-30'), day('2026-12-02'), day('2026-12-31'), day('2027-01-02')], '2027-01-02', new Set(['2026-12-02']));
+    assert.deepEqual(rows.map(r => r.key), ['2026-12']);
+    const [dec] = rows;
+    assert.deepEqual(dec.cells.map(c => c.start), ['2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28']);
+    assert.deepEqual({ ...dec.cells[0] }, { start: '2026-11-30', end: '2026-12-06', days: 2, sets: 20, prDays: 1, level: 2, lastDay: '2026-12-02', current: false });
+    assert.equal(dec.cells[4].current, true, '今天（1/2）落在 12/28 那一周');
+    assert.equal(dec.cells[4].lastDay, '2027-01-02');
+    // 行尾按日历月：12/2、12/31 两天；11/30 和 1/2 不是 12 月的
+    assert.equal(dec.days, 2);
+  });
+  withTZ('Asia/Shanghai', () => {
+    L.AP.writeAppPrefs({ weekStart: 'sun' }, 1);
+    try {
+      const rows = L.heatmapWeekRows([day('2026-11-03'), day('2026-11-29'), day('2026-12-05')], '2026-12-18', new Set());
+      const dec = rows.find(r => r.key === '2026-12');
+      assert.equal(dec.cells[0].start, '2026-11-29', '周日开头：11/29–12/5 是 12 月的第一周');
+      assert.equal(dec.cells[0].days, 2);
+      assert.equal(rows.find(r => r.key === '2026-11').cells.at(-1).end, '2026-11-28');
+    } finally {
+      L.AP.writeAppPrefs(undefined, 0);
+    }
+  });
+});
+
+t('热力图周刻度：最多往回 12 个月、没练过也有本月一行；今天以后的不算；午夜拨夏令时的时区里周周相接', () => {
+  const day = (date, sets = 10) => ({ date, sets, sessions: 1 });
+  withTZ('Asia/Shanghai', () => {
+    assert.deepEqual(L.heatmapWeekRows([], '2026-12-18', new Set()).map(r => r.key), ['2026-12']);
+    const rows = L.heatmapWeekRows([day('2024-03-05'), day('2026-12-19')], '2026-12-18', new Set());
+    assert.equal(rows.length, 12);
+    assert.equal(rows[0].key, '2026-01');
+    // 防的错：补录到明天的那场让本周先亮起来（日刻度不画未来格）
+    assert.equal(rows.at(-1).cells.at(-1).days, 0);
+    // 分档：一周 1 / 2 / 3 / 4 天以上
+    const lv = n => L.heatmapWeekRows(['14', '15', '16', '17', '18'].slice(0, n).map(d => day(`2026-12-${d}`)), '2026-12-18', new Set()).at(-1).cells.at(-1).level;
+    assert.deepEqual([0, 1, 2, 3, 4, 5].map(lv), [0, 1, 2, 3, 4, 4]);
+  });
+  const nextKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10); };
+  for (const [tz, today] of [['America/Santiago', '2026-11-24'], ['Africa/Cairo', '2026-04-27']]) {
+    withTZ(tz, () => {
+      const cells = L.heatmapWeekRows([day('2025-01-01')], today, new Set()).flatMap(r => r.cells);
+      for (let i = 1; i < cells.length; i++) assert.equal(cells[i].start, nextKey(cells[i - 1].end), `${tz} 第 ${i} 周接着上一周`);
+      assert.equal(cells.at(-1).current, true, `${tz} 最后一格是本周`);
+    });
+  }
+});
+
+t('热力图月刻度：从第一次训练那年排到今年，没到的月份留空；月末取对（闰年 2 月）；一个月 1–4 / 5–8 / 9–12 / 13 天以上分四档', () => {
+  const day = date => ({ date, sets: 5, sessions: 1 });
+  const dec = n => Array.from({ length: n }, (_, i) => day(`2026-12-${String(i + 1).padStart(2, '0')}`));
+  withTZ('Asia/Shanghai', () => {
+    const rows = L.heatmapMonthRows([day('2024-02-29'), day('2024-03-01'), ...dec(5)], '2026-12-18', new Set(['2026-12-03']));
+    assert.deepEqual(rows.map(r => r.key), ['2024', '2025', '2026']);
+    assert.deepEqual({ ...rows[0].cells[1] }, { start: '2024-02-01', end: '2024-02-29', days: 1, sets: 5, prDays: 0, level: 1, lastDay: '2024-02-29', current: false });
+    assert.equal(rows[0].days, 2);
+    assert.equal(rows[1].days, 0);
+    assert.deepEqual({ ...rows[2].cells[11] }, { start: '2026-12-01', end: '2026-12-31', days: 5, sets: 25, prDays: 1, level: 2, lastDay: '2026-12-05', current: true });
+    const mid = L.heatmapMonthRows([], '2026-06-15', new Set())[0].cells;
+    assert.deepEqual(mid.map(c => c === null), [false, false, false, false, false, false, true, true, true, true, true, true]);
+    const lv = n => L.heatmapMonthRows(dec(n), '2026-12-18', new Set())[0].cells[11].level;
+    assert.deepEqual([0, 1, 4, 5, 8, 9, 12, 13, 18].map(lv), [0, 1, 1, 2, 2, 3, 3, 4, 4]);
+  });
+});
+
+// 防的是：方向写反，或者在最粗 / 最细那档再捏一下走出档位表（档位变成 undefined，热力图整块画不出来）
+t('热力图捏合换档：捏合往粗走一档、张开往细走一档，到头不动', () => {
+  assert.deepEqual(['day', 'week', 'month'].map(s => L.heatScaleStep(s, 'in')), ['week', 'month', 'month']);
+  assert.deepEqual(['day', 'week', 'month'].map(s => L.heatScaleStep(s, 'out')), ['day', 'day', 'week']);
 });
 
 t('到下一个本地零点：圣地亚哥那天的零点不存在也是 30 分钟；上海 23:59:30 是 30 秒（C78 的定时器）', () => {
@@ -6050,7 +6124,7 @@ t('重置确认词：trim 后不分大小写；少一个字母、别的词不过
   assert.ok(!ok('重置', L.Language.EN) && !ok('reset', L.Language.CN), '各用各的词');
 });
 
-// 防的是：捏合收起被别的两指情形误触发，或者该出的时候不出（utils/cardFold.pinchTrack；useFoldPinch 每个 touch 事件喂一次屏上全部触点）
+// 防的是：捏合收起被别的两指情形误触发，或者该出的时候不出（utils/cardFold.pinchTrack；usePinch 每个 touch 事件喂一次屏上全部触点）
 t('组合捏合：相向 / 相背过门槛各出一次，斜着也认；一指不动、两指同向、第一指先滚起来、没过门槛、第三指、抬起一指都不出', () => {
   const P = (id, x, y) => ({ id, x, y });
   const run = frames => {

@@ -29,14 +29,13 @@ import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 import { useScheduleContext } from '../contexts/ScheduleContext';
 import { isToday } from '../utils/dateUtils';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
-import { DASHBOARD_VIEW_KEY } from '../utils/timelineFocus';
+import { DASHBOARD_VIEW_KEY, GRANULARITY_STORAGE_KEY } from '../utils/timelineFocus';
 import { useLocalDataHealth } from '../hooks/useLocalDataHealth';
 import { LocalLossCard, LocalReadErrorCard } from './data/LocalDataCards';
 import { OnboardingTip, useTips } from './OnboardingTip';
 
 
 type DashboardView = 'timeline' | 'pr';
-const GRANULARITY_STORAGE_KEY = 'fitlog_timeline_granularity';
 
 /** 必须由 App 注入的交互（依赖 Tab 切换、Modal、Workout 变更等） */
 export interface DashboardActions {

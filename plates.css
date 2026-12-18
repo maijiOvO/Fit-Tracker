@@ -538,7 +538,7 @@
   white-space: nowrap;
 }
 
-/* 热力图镁粉点：破纪录那天格子中间一颗白点，描一圈深线（镁粉白在浅色格子上要看得见） */
+/* 热力图镁粉点：破纪录那天格子右上角一颗白点（中间写着日期），描一圈深线（镁粉白在浅色格子上要看得见） */
 .heat-pr::after,
 .heat-pr-dot {
   content: '';
@@ -548,7 +548,7 @@
   background: var(--chalk);
   box-shadow: 0 0 0 1px var(--text-on-chalk);
 }
-.heat-pr::after { position: absolute; inset: 0; margin: auto; }
+.heat-pr::after { position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; }
 .heat-pr-dot { display: inline-block; }
 
 /* 小号配片（MiniPlates）：计划卡用。一侧从里到外，高按直径比例，片宽 4px */

@@ -1426,8 +1426,8 @@ const AppWithAuthShell: React.FC = () => {
               avatarUrl={avatarUrl}
               lang={lang}
               heatmapData={heatmapData}
-              onPickDay={ymd => {
-                wantTimelineDay(ymd);
+              onPickDay={(ymd, scale) => {
+                wantTimelineDay(ymd, scale);
                 setActiveTab('dashboard');
               }}
               fileInputRef={fileInputRef}

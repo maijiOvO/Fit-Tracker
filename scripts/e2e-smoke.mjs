@@ -1045,11 +1045,16 @@ const SEEDED = {
     const logged = ((await remoteSnap())?.weightLogs || []).filter(w => w.id !== 'seed_w1');
     if (logged.length !== 1 || Math.abs(logged[0].weight - 80) > 0.05) throw new Error(`176.4 lbs should reach the remote as one ~80 kg entry, got ${JSON.stringify(logged)}`);
 
-    // 点活跃度里有训练的格子：回首页并落到那一天的卡；空白格不是按钮
+    // 活跃度点读：点一格只选中它；没练的那天没有「看这天」，有训练的那天点「看这天」回首页并落到那一天的卡
+    // 没练的那天取四天前：种子在 1 / 2 / 3 / 5 天前都有训练
     await page.locator('nav button', { hasText: /^我的$|^Profile$/ }).click();
-    await page.locator(`button[aria-label^="${torontoYmd(1)}"]`).click();
+    const heatCell = n => page.locator(`[data-testid="heatmap-cell-${torontoYmd(n)}"]`);
+    await heatCell(4).click();
+    await page.locator(`[data-testid="heatmap-cell-${torontoYmd(4)}"][aria-pressed="true"]`).waitFor({ timeout: 3_000 });
+    if (await page.locator('[data-testid="heatmap-jump"]').count()) throw new Error('没练的那天不该有「看这天」');
+    await heatCell(1).click();
+    await page.locator('[data-testid="heatmap-jump"]').click();
     await page.locator(`[data-testid="timeline-session-${W_HEAT.id}"]`).waitFor({ state: 'visible', timeout: 5_000 });
-    if (await page.locator(`button[aria-label^="${torontoYmd(3)}"]`).count()) throw new Error('空白格不该是按钮');
     const loggedDay = new Date(logged[0].date).toLocaleDateString('en-CA', { timeZone: TZ });
     if (loggedDay !== torontoYmd(1)) throw new Error(`weight back-dated to yesterday should be stored on ${torontoYmd(1)}, got ${loggedDay}`);
     // 新上传：先清掉存的那份，好看出这次上传写了什么

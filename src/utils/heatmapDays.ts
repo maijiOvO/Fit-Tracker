@@ -52,6 +52,136 @@ export function heatmapCells(days: HeatmapDay[], todayKey: string): HeatmapCell[
   return out;
 }
 
+/** 一格代表多久。周、月两档和首页时间线的同名档位是同一个意思 */
+export type HeatScale = 'day' | 'week' | 'month';
+
+/** 从细到粗 */
+const SCALE_ORDER: HeatScale[] = ['day', 'week', 'month'];
+
+/** 在图上两指捏合（in）＝看得更久，往粗走一档；张开（out）＝往细走一档；到头不动 */
+export function heatScaleStep(scale: HeatScale, dir: 'in' | 'out'): HeatScale {
+  return SCALE_ORDER[SCALE_ORDER.indexOf(scale) + (dir === 'in' ? 1 : -1)] ?? scale;
+}
+
+/** 周 / 月刻度的一格 */
+export interface HeatBucket {
+  /** 这一格的第一天、最后一天（日期键） */
+  start: string;
+  end: string;
+  /** 练了几天：周、月两档的深浅按它分，不按组数——「一周练几次」是这两档要读的东西 */
+  days: number;
+  sets: number;
+  /** 破了纪录的天数 */
+  prDays: number;
+  level: number;
+  /** 这一格里最近练的那天，跳时间线时定位用；没练过是 null */
+  lastDay: string | null;
+  /** 今天落在这一格里 */
+  current: boolean;
+}
+
+/** 一行格子：周刻度一行一个月（key 是 YYYY-MM），月刻度一行一年（key 是 YYYY）。days 是这个月 / 这一年练了几天 */
+export interface HeatRow {
+  key: string;
+  days: number;
+  /** null 是还没到的月份，只占位 */
+  cells: (HeatBucket | null)[];
+}
+
+/** 一周练 1 / 2 / 3 / 4 天以上 */
+const weekLevel = (days: number): number => Math.min(days, 4);
+/** 一个月练 1–4 / 5–8 / 9–12 / 13 天以上：和周刻度同一个读法，每深一档约等于每周多练一次 */
+const monthLevel = (days: number): number => Math.min(Math.ceil(days / 4), 4);
+
+const ymOf = (key: string): string => key.slice(0, 7);
+
+/** [start, end] 这一段的合计。今天以后的日子不算（和日刻度不画未来格同一个口径） */
+function bucketOf(
+  days: HeatmapDay[],
+  start: string,
+  end: string,
+  todayKey: string,
+  prDays: Set<string>,
+  levelOf: (days: number) => number,
+): HeatBucket {
+  const last = end < todayKey ? end : todayKey;
+  const hit = days.filter(d => d.date >= start && d.date <= last);
+  return {
+    start,
+    end,
+    days: hit.length,
+    sets: hit.reduce((n, d) => n + d.sets, 0),
+    prDays: hit.filter(d => prDays.has(d.date)).length,
+    level: levelOf(hit.length),
+    lastDay: hit.reduce<string | null>((m, d) => (m === null || d.date > m ? d.date : m), null),
+    current: start <= todayKey && todayKey <= end,
+  };
+}
+
+/** 最多往回排几个月 */
+const WEEK_ROWS = 12;
+
+/**
+ * 周刻度：一格一周，一行一个月，从第一次训练那个月（最多往回 WEEK_ROWS 个月）排到今天所在那一周。
+ * 一周归它第 4 天所在的月份——七天里占多数的那个月：11/30–12/6 这一周算 12 月，不是 11 月。
+ * 行尾的天数按日历月算，和月刻度同一个月的那一格是同一个数。
+ */
+export function heatmapWeekRows(days: HeatmapDay[], todayKey: string, prDays: Set<string>): HeatRow[] {
+  const [ty, tm, td] = todayKey.split('-').map(Number);
+  const weekStartOf = (y: number, m: number, d: number) => new Date(y, m - 1, d - dayOfWeekIndex(new Date(y, m - 1, d)));
+  const ymOfWeek = (ws: Date) => ymOf(localYmd(new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + 3)));
+
+  const thisWeek = weekStartOf(ty, tm, td);
+  const lastYm = ymOfWeek(thisWeek);
+  const first = days.reduce<string | null>((m, d) => (m === null || d.date < m ? d.date : m), null);
+  let firstYm = lastYm;
+  if (first && first < todayKey) {
+    const [fy, fm, fd] = first.split('-').map(Number);
+    firstYm = ymOfWeek(weekStartOf(fy, fm, fd));
+  }
+  const [ly, lm] = lastYm.split('-').map(Number);
+  const capYm = ymOf(localYmd(new Date(ly, lm - 1 - (WEEK_ROWS - 1), 1)));
+  const startYm = firstYm > capYm ? firstYm : capYm;
+
+  const [sy, sm] = startYm.split('-').map(Number);
+  const from = weekStartOf(sy, sm, 1);
+  const rows = new Map<string, HeatBucket[]>();
+  // 每格单独用 new Date(y, m, d + 7i) 算（同 heatmapCells）：带时刻的游标在午夜拨夏令时的时区会走偏
+  for (let i = 0; ; i++) {
+    const ws = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 7 * i);
+    if (ws.getTime() > thisWeek.getTime()) break;
+    const ym = ymOfWeek(ws);
+    // startYm 的 1 号所在那一周可能算上个月的
+    if (ym < startYm) continue;
+    const end = localYmd(new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + 6));
+    const list = rows.get(ym) ?? [];
+    list.push(bucketOf(days, localYmd(ws), end, todayKey, prDays, weekLevel));
+    rows.set(ym, list);
+  }
+  return [...rows.entries()].map(([ym, cells]) => ({
+    key: ym,
+    days: days.filter(d => ymOf(d.date) === ym && d.date <= todayKey).length,
+    cells,
+  }));
+}
+
+/** 月刻度：一格一个月，一行一年，从第一次训练那年排到今年；今年还没到的月份是 null */
+export function heatmapMonthRows(days: HeatmapDay[], todayKey: string, prDays: Set<string>): HeatRow[] {
+  const thisYear = Number(todayKey.slice(0, 4));
+  const thisYm = ymOf(todayKey);
+  const firstYear = days.reduce((y, d) => Math.min(y, Number(d.date.slice(0, 4))), thisYear);
+  const out: HeatRow[] = [];
+  for (let y = firstYear; y <= thisYear; y++) {
+    const cells = Array.from({ length: 12 }, (_, m) => {
+      const start = localYmd(new Date(y, m, 1));
+      if (ymOf(start) > thisYm) return null;
+      return bucketOf(days, start, localYmd(new Date(y, m + 1, 0)), todayKey, prDays, monthLevel);
+    });
+    out.push({ key: String(y), days: cells.reduce((n, c) => n + (c?.days ?? 0), 0), cells });
+  }
+  return out;
+}
+
 /** currentWorkoutId：还在练的那一场不算（审查 B10）：练到一半格子先亮了、连续周数先涨了，结束前一放弃又掉回去 */
 export function buildHeatmapDays(workouts: WorkoutSession[], currentWorkoutId?: string): HeatmapDay[] {
   if (!workouts || workouts.length === 0) return [];
