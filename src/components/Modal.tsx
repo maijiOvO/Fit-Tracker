@@ -42,6 +42,8 @@ interface ModalProps {
   onClose: () => void;
   title?: string;
   subtitle?: string;
+  /** 标题行右边、关闭键左边的一颗键（只看的弹层放单位键：弹层盖住了顶栏那颗） */
+  headerAction?: React.ReactNode;
   children: React.ReactNode;
   /** 底部操作区。用 <ModalFooter> 包一层以获得统一的取消/确认比例。 */
   footer?: React.ReactNode;
@@ -78,6 +80,7 @@ export const Modal: React.FC<ModalProps> = ({
   onClose,
   title,
   subtitle,
+  headerAction,
   children,
   footer,
   variant = 'center',
@@ -201,16 +204,19 @@ export const Modal: React.FC<ModalProps> = ({
               )}
               {subtitle && <p className="text-label text-secondary mt-1">{subtitle}</p>}
             </div>
-            {showCloseButton && (
-              <button
-                type="button"
-                onClick={onClose}
-                className="-mr-2 -mt-1 w-11 h-11 flex-shrink-0 flex items-center justify-center text-tertiary"
-                aria-label={isCn ? '关闭' : 'Close'}
-              >
-                <X size={20} strokeWidth={1.75} />
-              </button>
-            )}
+            <div className="flex items-center gap-1 flex-shrink-0">
+              {headerAction}
+              {showCloseButton && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="-mr-2 -mt-1 w-11 h-11 flex-shrink-0 flex items-center justify-center text-tertiary"
+                  aria-label={isCn ? '关闭' : 'Close'}
+                >
+                  <X size={20} strokeWidth={1.75} />
+                </button>
+              )}
+            </div>
           </div>
         )}
 

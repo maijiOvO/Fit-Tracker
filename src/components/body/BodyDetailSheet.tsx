@@ -16,6 +16,7 @@ import { formatBodyWeight, plural, unitText } from '../../utils/format';
 import { BODY_RANGES, type BodyRange, SPAN_WEEK, type TimeWindow, placeWindow, presetWindow, windowBounds } from '../../utils/chartWindow';
 import { agoHead, rangeLabel, shortDate, trimNum } from '../../utils/liftDisplay';
 import { Modal } from '../Modal';
+import { UnitKey } from '../UnitKey';
 import { OnboardingTip } from '../OnboardingTip';
 import { RenameModal } from '../modals/RenameModal';
 
@@ -168,6 +169,8 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
       variant="sheet"
       size="full"
       title={view.name}
+      // 围度的单位是自己填的字（cm、%），不换算；只有体重跟着 kg / lb
+      headerAction={metric === null ? <UnitKey className="-mt-1" /> : undefined}
       subtitle={`${rows.length} ${isCn ? '条记录' : plural(rows.length, 'entry', 'entries')}`}
       className="h-[92dvh] flex flex-col"
       bodyClassName="flex-1 min-h-0 overflow-y-auto custom-scrollbar pb-8"

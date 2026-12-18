@@ -11,6 +11,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Flame } from 'lucide-react';
 import { Modal } from './Modal';
+import { UnitKey } from './UnitKey';
 import { Language, WeightEntry } from '../../types';
 import { MAX_FEATURED } from '../../services/appPrefs';
 import {
@@ -348,6 +349,7 @@ function FeaturedEditor({ open, onClose, lifts, ids, onSave, lang, unit }: Featu
       variant="sheet"
       size="full"
       title={isCn ? '特别关注' : 'Spotlight'}
+      headerAction={<UnitKey className="-mt-1" />}
       subtitle={isCn ? `最多 ${MAX_FEATURED} 个，按勾选顺序` : `Up to ${MAX_FEATURED}, in pick order`}
       className="max-h-[85dvh] flex flex-col"
       bodyClassName="flex-1 min-h-0 overflow-y-auto custom-scrollbar"

@@ -25,9 +25,8 @@ import { appPrefsNow } from '../../services/appPrefs';
 import { seedMetricsOf } from '../utils/metricDefaults';
 import { mergeOverride } from '../utils/exerciseOverride';
 import { ExerciseCategory } from '../constants/exercises';
-import { detectPRs, sessionSummary, stampsInUnit, PRHit } from '../utils/prDetect';
+import { detectPRs, sessionSummary, PRHit } from '../utils/prDetect';
 import { prRuleFor, prSetsOf } from '../utils/prRecords';
-import { KG_TO_LBS } from '../constants';
 import { COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, hasWorkSets, isDefaultTitle, logAsDone, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, templateDropFull, toRecorded, userTitle } from '../utils/workbench';
 import { setIsDraft, toGhostSets } from '../utils/setValues';
 import { useLoadRounder, roundPrefill, snapForNewVariant, useCardUnit } from './useLoadRounder';
@@ -75,8 +74,8 @@ export interface ColophonState {
   setCount: number;
   /** 练了多少分钟；补记 / 忘了结束的场算不出就不显示（sessionDurationMin） */
   durationMin: number | null;
-  volume: number;
-  unitLabel: string;
+  /** 总容量和 PB 牌上的数都存 kg：刊末页按当下的显示单位换，页上的单位键切得动 */
+  volumeKg: number;
   stamps: PRHit[];
   extraCount: number;
   /**
@@ -569,7 +568,6 @@ export function useWorkoutMutations({
             return { name: r.key, signed: cards.some(isSignedEx), metrics, now: r.now, last: r.last, ...(r.lastGym ? { lastGym: r.lastGym } : {}) };
           });
       const summary = sessionSummary(finalWorkout);
-      const volume = unit === 'lbs' ? summary.volumeKg * KG_TO_LBS : summary.volumeKg;
       // ctxFinishWorkout 才写 finishedAt；刊末页要的就是「到现在为止」，口径和时间线一致（补录的场没有 startTime，不显示）
       const durationMin = sessionDurationMin({ ...finalWorkout, finishedAt: new Date().toISOString() });
 
@@ -584,9 +582,8 @@ export function useWorkoutMutations({
         exerciseCount: summary.exerciseCount,
         setCount: summary.setCount,
         durationMin,
-        volume,
-        unitLabel: unit,
-        stamps: stampsInUnit(pr.stamps, unit, KG_TO_LBS),
+        volumeKg: summary.volumeKg,
+        stamps: pr.stamps,
         extraCount: pr.extraCount,
         vsLast,
       });

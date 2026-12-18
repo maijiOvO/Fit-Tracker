@@ -10,6 +10,7 @@
 import React, { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Edit2, Trash2 } from 'lucide-react';
 import { Modal } from './Modal';
+import { UnitKey } from './UnitKey';
 import { Exercise, Language } from '../../types';
 import { translations } from '../../translations';
 import {
@@ -210,6 +211,7 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
       variant="sheet"
       size="full"
       title={l.key}
+      headerAction={l.rule.tracksWeight ? <UnitKey className="-mt-1" /> : undefined}
       subtitle={`${l.sessions.length} ${isCn ? '场' : plural(l.sessions.length, 'session')}`}
       className="h-[92dvh] flex flex-col"
       bodyClassName="flex-1 min-h-0 overflow-y-auto custom-scrollbar pb-8"

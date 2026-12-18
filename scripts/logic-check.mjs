@@ -3443,6 +3443,23 @@ t('一次记几项：各条同一个日期、id 互不相同；体重夹到范�
   assert.ok(Math.abs(L.BS.buildBodyBatch({ ymd: '2026-12-11', weight: 5, unit: 'kg', values: [] }, now, 'u').weight.weight - 20) < 1e-9, '5 kg 夹到 20');
 });
 
+// 防：弹窗里切单位看一眼再存，154 lb 被磨成 69.9 kg（回头显示 154.1 lb）；或者认回过头，手改过的数被旧值盖掉
+t('填体重时切单位：数没再改就认回切之前的精确值，改过就按新填的算', () => {
+  const kg = L.BS.bodyWeightKg(154, 'lbs');
+  assert.ok(Math.abs(kg - 154 * LB) < 1e-3);
+  // 切到 kg 显示成 69.9，原样存：还是 154 lb 那个数
+  assert.equal(L.BS.bodyWeightKg(69.9, 'kg', kg), kg);
+  // 切回 lb 显示成 154，也认回
+  assert.equal(L.BS.bodyWeightKg(154, 'lbs', kg), kg);
+  // 在 kg 下改成了 70：按 70 存
+  assert.equal(L.BS.bodyWeightKg(70, 'kg', kg), 70);
+  assert.ok(Math.abs(L.BS.bodyWeightKg(155, 'lbs', kg) - 155 * LB) < 1e-3);
+  // 一次记几项的那张表走同一条路
+  const now = new Date(2026, 11, 16, 9, 0, 0, 0);
+  assert.equal(L.BS.buildBodyBatch({ ymd: '2026-12-16', weight: 69.9, unit: 'kg', anchorKg: kg, values: [] }, now, 'u').weight.weight, kg);
+  assert.equal(L.BS.buildBodyBatch({ ymd: '2026-12-16', weight: 69.9, unit: 'kg', values: [] }, now, 'u').weight.weight, 69.9);
+});
+
 t('自判点击：随手点带出的几像素滑动仍算点击；滑远了、按到长按那么久不算', () => {
   const { judgeTap, TAP_SLOP_PX, isLostTap } = L.TAP;
   assert.equal(judgeTap(0, 0, 80, 500), 'tap');

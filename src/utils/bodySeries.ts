@@ -203,6 +203,16 @@ export function presetChoices(existing: readonly string[], isCn: boolean, unit: 
 /** 「体重」不是一项指标：它有自己的记录和单位换算，建成指标就分成两份，首页和体重目标都读不到 */
 export const isWeightName = (name: string): boolean => ['体重', 'weight', 'body weight', 'bodyweight'].includes(name.trim().toLowerCase());
 
+/**
+ * 表单里填的体重（显示单位，一位小数）→ kg。
+ * anchorKg＝这一格里的数原本对应的精确值（编辑的那一条，或切单位前换出来的）：填的还是它在这个单位下的写法就认回它。
+ * 弹窗里切单位、切回来、原样保存，154 lb 不会变成 69.9 kg、再显示成 154.1 lb（同 goalProgress.targetFromShown）。
+ */
+export function bodyWeightKg(shown: number, unit: 'kg' | 'lbs', anchorKg?: number | null): number {
+  if (anchorKg != null && r1(unit === 'lbs' ? anchorKg * KG_TO_LBS : anchorKg) === r1(shown)) return anchorKg;
+  return parseWeight(shown, unit);
+}
+
 export interface BodyBatch {
   weight: WeightEntry | null;
   rows: Measurement[];
@@ -210,10 +220,10 @@ export interface BodyBatch {
 
 /**
  * 一次记几项：填了的各存一条，同一个日期。今天＝现在，补记＝那天的这个钟点；晚于今天的按今天。
- * 体重按显示单位收、夹到体重范围后存 kg。id 逐条错开 1ms（同一毫秒里几条不能撞）。
+ * 体重按显示单位收、夹到体重范围后存 kg（anchorKg 见 bodyWeightKg）。id 逐条错开 1ms（同一毫秒里几条不能撞）。
  */
 export function buildBodyBatch(
-  input: { ymd: string; weight: number | null; unit: 'kg' | 'lbs'; values: { name: string; unit: string; value: number }[] },
+  input: { ymd: string; weight: number | null; unit: 'kg' | 'lbs'; anchorKg?: number | null; values: { name: string; unit: string; value: number }[] },
   now: Date,
   userId: string,
 ): BodyBatch {
@@ -225,7 +235,7 @@ export function buildBodyBatch(
     weight:
       input.weight == null
         ? null
-        : { id: String(base), userId, weight: parseWeight(clampBodyweightD(input.weight, input.unit), input.unit), date, updatedAt: nowIso },
+        : { id: String(base), userId, weight: bodyWeightKg(clampBodyweightD(input.weight, input.unit), input.unit, input.anchorKg), date, updatedAt: nowIso },
     rows: input.values.map((v, i) => ({
       id: String(base + 1 + i),
       userId,

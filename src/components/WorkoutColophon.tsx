@@ -10,16 +10,19 @@
  *
  * 必须可点击跳过 —— 任何位置点一下就走。
  */
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Language } from '../../types';
-import { PRHit, isMetricKind } from '../utils/prDetect';
+import { PRHit, isMetricKind, stampsInUnit } from '../utils/prDetect';
+import { KG_TO_LBS } from '../constants';
+import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useCountUp } from '../hooks/useCountUp';
 import { haptic, H } from '../utils/haptics';
 import { plural, unitText } from '../utils/format';
 import { bestSetText, formatMetric, gymLabel, metricUnit, recordLabel } from '../utils/liftDisplay';
 import type { ColophonState } from '../hooks/useWorkoutMutations';
 import { useBackClose } from '../hooks/useBackClose';
+import { UnitKey } from './UnitKey';
 
 interface Props {
   open: boolean;
@@ -32,9 +35,8 @@ interface Props {
   setCount: number;
   /** 练了多少分钟；null 不显示这一项（补记的、忘了结束的） */
   durationMin: number | null;
-  /** 总容量，已按当前单位换算 */
-  volume: number;
-  unitLabel: string;
+  /** 总容量和 PB 牌上的数是 kg，这里按显示单位换 */
+  volumeKg: number;
   stamps: PRHit[];
   /** >2 枚时合并的「另 N 项刷新」 */
   extraCount: number;
@@ -47,10 +49,10 @@ interface Props {
 const VS_LAST_MAX = 3;
 
 /** 次数纪录在多重的时候做的：「· 60 kg」，辅助的写「· 辅助 30 kg」 */
-function atLoad(s: PRHit, isCn: boolean): string {
+function atLoad(s: PRHit, isCn: boolean, u: string): string {
   if (s.atKg === undefined || s.atKg === 0) return s.atKg === 0 ? (isCn ? ' · 自重' : ' · bodyweight') : '';
   const w = trim(Math.abs(s.atKg));
-  return s.atKg < 0 ? (isCn ? ` · 辅助 ${w} ${unitText(s.unitLabel)}` : ` · assisted ${w} ${unitText(s.unitLabel)}`) : ` · ${w} ${unitText(s.unitLabel)}`;
+  return s.atKg < 0 ? (isCn ? ` · 辅助 ${w} ${u}` : ` · assisted ${w} ${u}`) : ` · ${w} ${u}`;
 }
 
 function trim(n: number): string {
@@ -66,28 +68,34 @@ export const WorkoutColophon: React.FC<Props> = ({
   exerciseCount,
   setCount,
   durationMin,
-  volume,
-  unitLabel,
-  stamps,
+  volumeKg,
+  stamps: stampsKg,
   extraCount,
   vsLast,
   onDone,
 }) => {
   const isCn = lang === Language.CN;
+  const { unit: wu } = useUserSettingsContext();
+  const u = unitText(wu);
+  const stamps = stampsInUnit(stampsKg, wu, KG_TO_LBS);
+  const volume = wu === 'lbs' ? volumeKg * KG_TO_LBS : volumeKg;
   const hasPR = stamps.length > 0;
+  const hasLoad = Math.round(volume) > 0 || stamps.some(s => s.unitLabel || s.atKg) || vsLast.some(v => v.metrics.includes('weight'));
+  /** 在这页切过单位：是想看清数，不再自己收，总容量也不重新滚一遍 */
+  const [held, setHeld] = useState(false);
   // 有氧的牌：数是存储单位（km、km/h、秒），按指标写（距离跟首选项换 mi，时长写 1:00 → 1:30）
-  const wu = unitLabel === 'lbs' ? 'lbs' : 'kg';
   const cardioNum = (s: PRHit, v: number) => (isMetricKind(s.kind) ? formatMetric(s.kind, v, wu) : trim(v));
   const cardioUnit = (kind: PRHit['kind']) => (metricUnit(kind, wu) ? ` ${metricUnit(kind, wu)}` : '');
   const firedRef = useRef(false);
 
   // 总容量 count-up：这是「因为你刚做完这场而产生」的数字，可以动（§5.4）
   // 总容量一律取整：过千也不带小数（1000 以上写一位小数是 formatVolume 除以 1000 之后的写法，这里没除）
-  const volumeText = useCountUp(volume, { durationMs: 700, decimals: 0, disabled: !open });
+  const volumeText = useCountUp(volume, { durationMs: 700, decimals: 0, disabled: !open || held });
 
   useEffect(() => {
     if (!open) {
       firedRef.current = false;
+      setHeld(false);
       return;
     }
     // §5.7 第 1 条：先发震动再启动画，马达机械启动天然落后。
@@ -106,10 +114,10 @@ export const WorkoutColophon: React.FC<Props> = ({
   // 自动收尾只给非 PR：约 1900ms 后自己收（可以提前点掉）。
   // PR 那天留在这页，等用户点任意处才收——破纪录值得多看一眼。
   useEffect(() => {
-    if (!open || hasPR) return;
+    if (!open || hasPR || held) return;
     const t = window.setTimeout(onDone, 1900);
     return () => window.clearTimeout(t);
-  }, [open, hasPR, onDone]);
+  }, [open, hasPR, held, onDone]);
 
   // 安卓返回键＝收起这页（审查 B11）
   useBackClose(open, onDone);
@@ -131,6 +139,12 @@ export const WorkoutColophon: React.FC<Props> = ({
       aria-label={isCn ? '点击继续' : 'Tap to continue'}
       data-testid="workout-colophon"
     >
+      {/* 顶栏那颗键的位置。这页点任意处就收，键上的那一下不往下传；页上没有带重量的数（只练有氧）时不出 */}
+      {hasLoad && (
+        <span className="absolute right-6 top-14 md:top-[calc(env(safe-area-inset-top)+1.5rem)]" onClick={e => e.stopPropagation()}>
+          <UnitKey onSwitch={() => setHeld(true)} />
+        </span>
+      )}
       {/* 刊头：期号 */}
       {issueNo !== null && (
         <p className="anim-stagger font-mono text-label text-tertiary tabular-nums" style={{ ['--i' as string]: 0 }}>
@@ -176,7 +190,7 @@ export const WorkoutColophon: React.FC<Props> = ({
             {/* 破纪录那天总容量还是主角；平常的日子降成和组数同级，主角让给下面的「比上次」（D6） */}
             <span className={`block font-mono font-semibold ${hasPR ? 'text-data-xl' : 'text-data-md'} text-primary tabular-nums`}>{volumeText}</span>
             <span className="text-micro text-tertiary">
-              {isCn ? '总容量' : 'volume'} {unitText(unitLabel)}
+              {isCn ? '总容量' : 'volume'} {u}
             </span>
           </span>
         )}
@@ -186,8 +200,7 @@ export const WorkoutColophon: React.FC<Props> = ({
       {!hasPR && vsLast.length > 0 && (
         <div className="anim-stagger mt-8 space-y-1 text-center" style={{ ['--i' as string]: 4 }} data-testid="colophon-vs-last">
           {vsLast.slice(0, VS_LAST_MAX).map((v, i) => {
-            const u = unitLabel === 'lbs' ? 'lbs' : 'kg';
-            const text = (s: typeof v.now) => bestSetText(s, v.metrics, u, v.signed, isCn, lang);
+            const text = (s: typeof v.now) => bestSetText(s, v.metrics, wu, v.signed, isCn, lang);
             return (
               <p key={i} className="text-label text-secondary">
                 {v.name}{' '}
@@ -232,7 +245,7 @@ export const WorkoutColophon: React.FC<Props> = ({
                 </span>{' '}
                 {/* 次数纪录接在两个数后面，写量词；别的写种类名 */}
                 {s.kind === 'reps' ? (isCn ? '次' : 'reps') : recordLabel(s.kind, lang)}
-                {s.kind === 'reps' ? atLoad(s, isCn) : isMetricKind(s.kind) ? cardioUnit(s.kind) : s.unitLabel ? ` ${unitText(s.unitLabel)}` : ''}
+                {s.kind === 'reps' ? atLoad(s, isCn, u) : isMetricKind(s.kind) ? cardioUnit(s.kind) : s.unitLabel ? ` ${u}` : ''}
                 {s.kind === 'reps' && s.prev <= 0 && (isCn ? ' · 新纪录' : ' · new record')}
               </span>
             </div>

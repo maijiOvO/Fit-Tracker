@@ -26,6 +26,7 @@ import { latestByMetric, sameUnit } from '../../utils/measurementLog';
 import { Modal, ModalFooter } from '../Modal';
 import { Seg } from '../prefsRows';
 import { ScrubNumber } from '../ScrubNumber';
+import { UnitKey } from '../UnitKey';
 import { unitText } from '../../utils/format';
 
 const TYPE_LABEL = { weight: 'goalWeight', strength: 'goalStrength', frequency: 'goalFrequency', measure: 'goalMeasure' } as const;
@@ -270,7 +271,7 @@ export function GoalFormModal({
               className="flex-1"
               inputClassName="ledger-input text-left"
             />
-            <span className="ledger-unit self-center">{unitLabel}</span>
+            {load ? <UnitKey className="self-center" /> : <span className="ledger-unit self-center">{unitLabel}</span>}
           </label>
           </div>
         </div>

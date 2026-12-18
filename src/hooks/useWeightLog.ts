@@ -5,6 +5,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { Language, WeightEntry } from '../../types';
 import { db } from '../../services/db';
 import { KG_TO_LBS } from '../constants';
+import { bodyWeightKg } from '../utils/bodySeries';
 import { clampBodyweightD } from '../utils/load';
 import { localYmd } from '../utils/dateUtils';
 import { formatBodyWeight, unitText } from '../utils/format';
@@ -29,6 +30,8 @@ export interface UseWeightLogResult {
   /** 删正在编辑的这一条（先确认） */
   handleDeleteEditingWeight: () => Promise<void>;
   triggerEditWeight: (entry: WeightEntry) => void;
+  /** 弹窗里的单位键：已填的数换成新单位下的写法 */
+  convertWeightInput: (next: 'kg' | 'lbs') => void;
 }
 
 export function useWeightLog(): UseWeightLogResult {
@@ -46,6 +49,8 @@ export function useWeightLog(): UseWeightLogResult {
   const [editingWeightId, setEditingWeightId] = useState<string | null>(null);
   /** 正在存：写库的空档里第二下「保存」不再多记一条（X3-06）。只在 finally 里放开 */
   const savingRef = useRef(false);
+  /** 这一格里的数对应的精确 kg：编辑时是那一条的原值，切单位时是切之前换出来的（bodyWeightKg） */
+  const anchorKg = useRef<number | null>(null);
 
   const closeWeightInput = useCallback(() => {
     setShowWeightInput(false);
@@ -55,12 +60,21 @@ export function useWeightLog(): UseWeightLogResult {
 
   const openNewWeight = useCallback(() => {
     setEditingWeightId(null);
+    anchorKg.current = null;
     setWeightInputValue('');
     setWeightInputDate(localYmd(new Date()));
     setShowWeightInput(true);
   }, []);
 
-  const parseWeightToKg = (val: number) => (unit === 'kg' ? val : val / KG_TO_LBS);
+  const convertWeightInput = useCallback(
+    (next: 'kg' | 'lbs') => {
+      const n = Number(weightInputValue);
+      if (!weightInputValue.trim() || !Number.isFinite(n)) return;
+      anchorKg.current = bodyWeightKg(n, unit, anchorKg.current);
+      setWeightInputValue(formatBodyWeight(anchorKg.current, next));
+    },
+    [unit, weightInputValue],
+  );
 
   const handleLogWeight = useCallback(async () => {
     if (!weightInputValue || !weightInputDate) return;
@@ -80,7 +94,7 @@ export function useWeightLog(): UseWeightLogResult {
         id: editingWeightId || Date.now().toString(),
         userId: FITLOG_SOLO_USER_ID,
         // 20~300 kg（显示单位下的等值）以外的不是体重，是手滑：输入框失焦也夹，这里是写进库前的最后一道
-        weight: parseWeightToKg(clampBodyweightD(w, unit === 'lbs' ? 'lbs' : 'kg')),
+        weight: bodyWeightKg(clampBodyweightD(w, unit), unit, anchorKg.current),
         date: moveToLocalDay(old?.date ?? now, day),
         updatedAt: now,
       };
@@ -124,6 +138,7 @@ export function useWeightLog(): UseWeightLogResult {
   const triggerEditWeight = useCallback(
     (entry: WeightEntry) => {
       setEditingWeightId(entry.id);
+      anchorKg.current = entry.weight;
       setWeightInputDate(localYmd(new Date(entry.date)));
       const currentVal = unit === 'kg' ? entry.weight : entry.weight * KG_TO_LBS;
       setWeightInputValue(currentVal.toFixed(1).replace(/\.0$/, ''));
@@ -144,5 +159,6 @@ export function useWeightLog(): UseWeightLogResult {
     handleLogWeight,
     handleDeleteEditingWeight,
     triggerEditWeight,
+    convertWeightInput,
   };
 }

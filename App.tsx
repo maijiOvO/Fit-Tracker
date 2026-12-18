@@ -505,6 +505,7 @@ const AppWithAuthShell: React.FC = () => {
     handleLogWeight,
     handleDeleteEditingWeight,
     triggerEditWeight,
+    convertWeightInput,
   } = useWeightLog();
 
   const {
@@ -1104,6 +1105,7 @@ const AppWithAuthShell: React.FC = () => {
         open={showWeightInput}
         lang={lang}
         unit={unit}
+        onSwitchUnit={convertWeightInput}
         weightInputValue={weightInputValue}
         setWeightInputValue={setWeightInputValue}
         date={weightInputDate}
@@ -1758,8 +1760,7 @@ const AppWithAuthShell: React.FC = () => {
         exerciseCount={colophon?.exerciseCount ?? 0}
         setCount={colophon?.setCount ?? 0}
         durationMin={colophon?.durationMin ?? null}
-        volume={colophon?.volume ?? 0}
-        unitLabel={colophon?.unitLabel ?? 'kg'}
+        volumeKg={colophon?.volumeKg ?? 0}
         stamps={colophon?.stamps ?? []}
         extraCount={colophon?.extraCount ?? 0}
         vsLast={colophon?.vsLast ?? []}

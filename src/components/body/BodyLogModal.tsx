@@ -12,7 +12,7 @@ import { FITLOG_SOLO_USER_ID } from '../../../services/fitlogSolo';
 import { scheduleDebouncedFitlogPush } from '../../../services/fitlogSyncScheduler';
 import { useUiOverlay } from '../../contexts/UiOverlayContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
-import { buildBodyBatch, isWeightName, presetChoices } from '../../utils/bodySeries';
+import { bodyWeightKg, buildBodyBatch, isWeightName, presetChoices } from '../../utils/bodySeries';
 import { localYmd } from '../../utils/dateUtils';
 import { NAME_MAX, formatBodyWeight, unitText } from '../../utils/format';
 import { bodyweightRangeD } from '../../utils/load';
@@ -20,6 +20,7 @@ import { canonicalMetricName, latestByMetric } from '../../utils/measurementLog'
 import { trimNum } from '../../utils/liftDisplay';
 import { Modal, ModalFooter } from '../Modal';
 import { ScrubNumber } from '../ScrubNumber';
+import { UnitKey } from '../UnitKey';
 
 const WEIGHT = '\u0000weight';
 
@@ -43,12 +44,15 @@ export const BodyLogModal: React.FC<BodyLogModalProps> = ({ open, onClose }) => 
   const [custom, setCustom] = useState({ name: '', unit: '' });
   /** 正在存：写库的空档里第二下「保存」不再多记一份。只在 finally 里放开 */
   const savingRef = useRef(false);
+  /** 体重那一格切单位前换出来的精确 kg（bodyWeightKg）：切过去看一眼再存，不把 154 lb 存成 69.9 kg */
+  const anchorKg = useRef<number | null>(null);
 
   // 每次打开都是一张新表
   useEffect(() => {
     if (!open) return;
     setDate(localYmd(new Date()));
     setValues({});
+    anchorKg.current = null;
     setAdded([]);
     setAdding(open === 'add');
     setCustom({ name: '', unit: '' });
@@ -85,6 +89,7 @@ export const BodyLogModal: React.FC<BodyLogModalProps> = ({ open, onClose }) => 
           ymd: date,
           weight: values[WEIGHT] ?? null,
           unit,
+          anchorKg: anchorKg.current,
           values: [...metrics, ...added].flatMap(m => (values[m.name] == null ? [] : [{ name: m.name, unit: m.unit, value: values[m.name]! }])),
         },
         new Date(),
@@ -102,8 +107,16 @@ export const BodyLogModal: React.FC<BodyLogModalProps> = ({ open, onClose }) => 
     }
   };
 
+  /** 体重行的单位键：已填的数换成新单位下的写法 */
+  const convertWeight = (next: 'kg' | 'lbs') => {
+    const n = values[WEIGHT];
+    if (n == null) return;
+    anchorKg.current = bodyWeightKg(n, unit, anchorKg.current);
+    setValues(v => ({ ...v, [WEIGHT]: Number(formatBodyWeight(anchorKg.current!, next)) }));
+  };
+
   const row = (key: string, label: string, unitLabel: string, last: string | undefined, weight: boolean) => (
-    <label key={key} className="grid grid-cols-[minmax(0,1fr)_7.5rem_2rem] items-center gap-3 py-1.5" data-testid="body-log-row">
+    <label key={key} className="grid grid-cols-[minmax(0,1fr)_7.5rem_2.75rem] items-center gap-3 py-1.5" data-testid="body-log-row">
       <span className="text-small font-medium text-primary truncate">{label}</span>
       <ScrubNumber
         value={values[key] ?? null}
@@ -121,7 +134,7 @@ export const BodyLogModal: React.FC<BodyLogModalProps> = ({ open, onClose }) => 
         fill
         className="ui-input"
       />
-      <span className="text-xs text-tertiary truncate">{unitLabel}</span>
+      {weight ? <UnitKey onSwitch={convertWeight} /> : <span className="text-xs text-tertiary truncate">{unitLabel}</span>}
     </label>
   );
 

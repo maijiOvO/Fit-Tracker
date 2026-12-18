@@ -51,6 +51,7 @@ import { OnboardingTip } from './OnboardingTip';
 import { useBackClose } from '../hooks/useBackClose';
 import { NAME_MAX, plural } from '../utils/format';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { UnitKey } from './UnitKey';
 
 const NO_EQUIPS: ReadonlySet<string> = new Set();
 /** 弹层滑入 / 滑出的时长；挡板多留 50ms 盖住浏览器补发的 click */
@@ -1505,13 +1506,15 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
               ✓ {sessionAdded}
             </span>
           )}
+          {/* 每行「上次 60 kg × 5」按显示单位写，这一屏盖住了顶栏那颗 */}
+          {!arranging && <UnitKey className="ml-auto" />}
           {!pickOne && <button
             type="button"
             onClick={toggleArranging}
             aria-pressed={arranging}
             // 次要操作：主色纯文字，不跟搜索框、动作行共用一种灰块（2026-10-23 界面审查）；整理中＝淡底表示「开着」
-            className={`ml-auto flex-shrink-0 min-h-[44px] px-2.5 rounded-control text-small font-semibold text-accent flex items-center whitespace-nowrap transition-colors active:bg-accent-soft ${
-              arranging ? 'bg-accent-soft' : ''
+            className={`flex-shrink-0 min-h-[44px] px-2.5 rounded-control text-small font-semibold text-accent flex items-center whitespace-nowrap transition-colors active:bg-accent-soft ${
+              arranging ? 'ml-auto bg-accent-soft' : ''
             }`}
             data-testid="region-arrange"
           >
@@ -1521,7 +1524,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className={`${pickOne ? 'ml-auto ' : ''}w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-control text-secondary hover:bg-card-hover active:scale-press-sm transition-ui`}
+              className={`w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-control text-secondary hover:bg-card-hover active:scale-press-sm transition-ui`}
               aria-label={pickOne ? (isCn ? '关闭' : 'Close') : isCn ? '完成' : 'Done'}
               data-testid="picker-sheet-close"
             >

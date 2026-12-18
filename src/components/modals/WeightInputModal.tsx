@@ -4,6 +4,7 @@ import { Language } from '../../../types';
 import { translations } from '../../../translations';
 import { Modal, ModalFooter } from '../Modal';
 import { ScrubNumber } from '../ScrubNumber';
+import { UnitKey } from '../UnitKey';
 import { bodyweightRangeD } from '../../utils/load';
 import { unitText } from '../../utils/format';
 import { localYmd } from '../../utils/dateUtils';
@@ -12,6 +13,8 @@ interface WeightInputModalProps {
   open: boolean;
   lang: Language;
   unit: 'kg' | 'lbs';
+  /** 单位键切之前：把已填的数换成新单位下的写法（useWeightLog.convertWeightInput） */
+  onSwitchUnit: (next: 'kg' | 'lbs') => void;
   weightInputValue: string;
   setWeightInputValue: (v: string) => void;
   date: string;
@@ -26,6 +29,7 @@ export const WeightInputModal: React.FC<WeightInputModalProps> = ({
   open,
   lang,
   unit,
+  onSwitchUnit,
   weightInputValue,
   setWeightInputValue,
   date,
@@ -57,6 +61,8 @@ export const WeightInputModal: React.FC<WeightInputModalProps> = ({
       <label className="ledger-field justify-start gap-3 px-4 py-3 bg-inset border border-divider rounded-control">
         <Scale size={20} strokeWidth={1.75} className="text-tertiary flex-shrink-0 self-center" />
         <ScrubNumber
+          // 切了单位重新挂一次：autoFocus 把焦点和键盘拿回来，接着就能打新单位下的数
+          key={unit}
           value={weightInputValue.trim() === '' || !Number.isFinite(Number(weightInputValue)) ? null : Number(weightInputValue)}
           onCommit={n => setWeightInputValue(n === null ? '' : String(n))}
           allowEmpty
@@ -72,7 +78,7 @@ export const WeightInputModal: React.FC<WeightInputModalProps> = ({
           className="flex-1"
           inputClassName="ledger-input text-left"
         />
-        <span className="ledger-unit self-center">{unitText(unit)}</span>
+        <UnitKey onSwitch={onSwitchUnit} className="self-center" />
       </label>
       <label className="block mt-3">
         <span className="ui-section-label block mb-1">{isCn ? '日期' : 'Date'}</span>
