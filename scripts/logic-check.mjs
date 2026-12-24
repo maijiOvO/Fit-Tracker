@@ -2924,8 +2924,8 @@ t('入册口径手动结束和自动收尾共用：全零行丢掉、工作台�
   const typed = { id: 's1', weight: 60, reps: 5, ghost: true, touched: { weight: true }, prefillRef: { kg: 55, unit: 'kg' }, draftAuto: false };
   const zero = { id: 's2', weight: 0, reps: 0, ghost: true };
   const draft = { id: 's3', weight: 50, reps: 8, ghost: true, prefillRef: { kg: 50, unit: 'kg' }, draftAuto: true };
-  const w = { id: 'w', title: '', date: '2026-11-20T10:00:00.000Z', exercises: [{ id: 'e', name: '深蹲', sets: [typed, zero, draft] }] };
-  const r = L.toRecorded(w, { isCn: true, scheduleId: 'p1' });
+  const w = { id: 'w', title: '', date: '2026-11-20T10:00:00.000Z', fromSchedule: { scheduleId: 'p1' }, exercises: [{ id: 'e', name: '深蹲', sets: [typed, zero, draft] }] };
+  const r = L.toRecorded(w, { isCn: true });
   assert.equal(r.exercises[0].sets.length, 2);
   for (const s of r.exercises[0].sets) {
     assert.equal(s.ghost, false);

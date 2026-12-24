@@ -148,21 +148,12 @@ export interface UseWorkoutMutationsResult {
   /** 计划模式里排的是模板（不属于哪一天） */
   templateMode: boolean;
 
-  /**
-   * 开新训练前的防误结束拆场闸门（FAB / 案头两个入口共用）。
-   * 10 分钟内刚结束过一场就先问「继续刚才的『XX』？」，
-   * 选继续＝恢复那一场回工作台，选否＝执行 proceed() 走正常新建。
-   */
-  startWorkoutGuarded: (proceed: () => void) => Promise<void>;
   /** 把一场已结束的训练接回工作台（时间线「继续这场」） */
   resumeWorkout: (w: WorkoutSession) => Promise<void>;
   /** 进入 new tab 后自动弹出添加动作弹层（FAB 印谱开练） */
   pendingScrollToPicker: boolean;
   setPendingScrollToPicker: React.Dispatch<React.SetStateAction<boolean>>;
 
-  /** 给计划训练保存后回写日程状态使用，由调用方在 useEffect 中触发 */
-  activeScheduleIdRef: React.MutableRefObject<string | null>;
-  /** 刚结束的那场按计划练的：哪条计划、哪场训练（App 的 effect 把计划标成完成后清掉） */
   /** 「继续这场」接回来的训练 id：删光动作时不整场删 */
   resumedWorkoutIdsRef: React.MutableRefObject<Set<string>>;
   /** 切换一张卡的练法（第 8 条）；undefined＝标准 */
@@ -227,7 +218,6 @@ export function useWorkoutMutations({
   const pastOnly = (w: WorkoutSession) => planDraftKey === null && (!!editingWorkoutId || isBackdated(w));
   const [pendingScrollToPicker, setPendingScrollToPicker] = useState(false);
 
-  const activeScheduleIdRef = useRef<string | null>(null);
   /**
    * 「继续这场」接回来的训练 id。它们里面有真正练过的组，删光动作时不能像新训练那样整场删掉
    * （App.tsx onDeleteExerciseFromSession）。resumeWorkout 会剥掉 finishedAt，数据上分不出来，只能记在这里。
@@ -437,7 +427,6 @@ export function useWorkoutMutations({
     const id = currentWorkout.id;
     setCurrentWorkout(workoutCtx.createNewWorkout());
     setEditingWorkoutId(null);
-    activeScheduleIdRef.current = null;
     setActiveTab('dashboard');
     if (!id) return;
     try {
@@ -529,10 +518,8 @@ export function useWorkoutMutations({
         return;
       }
 
-      // 计划关联：开练时记在这场上的 fromSchedule 为准（App 被回收后接回来的也认得），ref 兜旧数据
-      const scheduleId = bench.fromSchedule?.scheduleId ?? activeScheduleIdRef.current;
       // 和自动收尾（WorkoutContext.settle*）同一个口径；上面已经判过有可入册的组
-      const finalWorkout = toRecorded(bench, { isCn, scheduleId })!;
+      const finalWorkout = toRecorded(bench, { isCn })!;
 
       // PR 判定必须在写库【之前】算：写完之后 workouts 里就含本场了，
       // 拿它当「历史」会把自己和自己比，永远不可能破纪录。
@@ -587,9 +574,6 @@ export function useWorkoutMutations({
         extraCount: pr.extraCount,
         vsLast,
       });
-
-      // 计划关联跟着这一场写完了，别挂到下一场上（plan-session-leaks-schedule-id）
-      activeScheduleIdRef.current = null;
 
       setSaveStatus('saved');
 
@@ -1304,7 +1288,7 @@ export function useWorkoutMutations({
 
       /**
        * 和 FAB 一样先选馆（App 的 startAtGym），选好再铺（planCards，审查 A12）。
-       * fromSchedule 开练时就记在这场上：App 被回收、接回来再结束，计划照样标完成。
+       * 按哪条计划练的只记在这场的 fromSchedule 上：跟着这场落盘、接回、撤销，别在内存里另存一份。
        */
       const make: StartMaker = (gym, gyms) => {
         const empty = workoutCtx.createNewWorkout();
@@ -1364,24 +1348,12 @@ export function useWorkoutMutations({
       workoutCtx.replaceWorkbench(resumed);
       await refreshFromDb();
       setEditingWorkoutId(null);
-      // 计划关联跟着一起回来，否则续练完这场就丢了 fromSchedule（被并那场的计划标记 absorbIntoResumed 已带过来）
-      activeScheduleIdRef.current = resumed.fromSchedule?.scheduleId ?? null;
       setActiveTab('new');
       scheduleDebouncedFitlogPush();
       if (absorbed) toast(isCn ? '进行中的训练已并进这场' : 'Merged the workout in progress into this one', 'info');
     },
     [isCn, refreshFromDb, setActiveTab, toast, workoutCtx],
   );
-
-  /**
-   * 开新一场（2026-10-11 用户定）：**不再**问「继续刚才那场？」。结束本身已经有一道确认，两道叠着，
-   * 每场都多一次点 + 一个弹窗。误点结束的补救挪到时间线：刚结束 10 分钟内长按那张卡有「继续这场」。
-   */
-  const startWorkoutGuarded = useCallback(async (proceed: () => void) => {
-    // 新开的一场和任何计划都无关（plan-session-leaks-schedule-id）
-    activeScheduleIdRef.current = null;
-    proceed();
-  }, []);
 
   const comboFullMsg = isCn ? `一个动作组合最多 ${COMBO_MAX} 个动作` : `A combo holds up to ${COMBO_MAX} exercises`;
 
@@ -1708,11 +1680,9 @@ export function useWorkoutMutations({
     saveAsTemplate,
     planMode: planDraftKey !== null,
     templateMode: planDraftKey !== null && planIsTemplate(planDraftKey),
-    startWorkoutGuarded,
     resumeWorkout,
     pendingScrollToPicker,
     setPendingScrollToPicker,
-    activeScheduleIdRef,
     addExerciseToWorkout,
     moveCard,
     resumedWorkoutIdsRef,

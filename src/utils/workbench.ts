@@ -1149,19 +1149,18 @@ export const retitleForDate = (title: string, date: Date): string =>
 export const recordedTitle = (title: string, isCn: boolean, date: string): string => title?.trim() || defaultWorkoutTitle(isCn, new Date(date));
 
 /**
- * 一场要入册的样子（不含 status / finishedAt，由写库的一方补）：只留 willRecord 的组、补缺省标题和日期、挂上计划。
+ * 一场要入册的样子（不含 status / finishedAt，由写库的一方补）：只留 willRecord 的组、补缺省标题和日期；按哪条计划练的（fromSchedule）在这场身上，原样带着。
  * 一组可入册的都没有就是 null。手动结束和自动收尾（WorkoutContext.settle*）共用这一份，口径不会分叉。
  */
-export function toRecorded(w: WorkoutSession, opts: { isCn: boolean; scheduleId?: string | null; fallbackDate?: string }): WorkoutSession | null {
+export function toRecorded(w: WorkoutSession, opts: { isCn: boolean }): WorkoutSession | null {
   const exercises = recordedExercises(w.exercises);
   if (exercises.length === 0) return null;
-  const date = w.date || opts.fallbackDate || new Date().toISOString();
+  const date = w.date || new Date().toISOString();
   return {
     ...w,
     exercises,
     title: recordedTitle(w.title, opts.isCn, date),
     date,
-    ...(opts.scheduleId ? { fromSchedule: { scheduleId: opts.scheduleId } } : {}),
   };
 }
 
@@ -1170,7 +1169,7 @@ export function toRecorded(w: WorkoutSession, opts: { isCn: boolean; scheduleId?
  * 规则 5（2026-12-08）：开了场就走也照数记，不看有没有点过组号。
  */
 export function settledSession(w: WorkoutSession, lastChange: number, opts: { isCn: boolean }): WorkoutSession | null {
-  const rec = toRecorded(w, { isCn: opts.isCn, scheduleId: w.fromSchedule?.scheduleId });
+  const rec = toRecorded(w, opts);
   if (!rec) return null;
   return { ...rec, status: 'completed', finishedAt: new Date(lastChange).toISOString(), updatedAt: new Date().toISOString() };
 }

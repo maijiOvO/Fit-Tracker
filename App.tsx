@@ -354,7 +354,6 @@ const AppWithAuthShell: React.FC = () => {
     saveAsTemplate,
     planMode,
     templateMode,
-    startWorkoutGuarded,
     resumeWorkout,
     pendingScrollToPicker,
     setPendingScrollToPicker,
@@ -362,7 +361,6 @@ const AppWithAuthShell: React.FC = () => {
     moveCard,
     switchExerciseVariant,
     resumedWorkoutIdsRef,
-    activeScheduleIdRef,
   } = useWorkoutMutations({
     setActiveTab,
     getPreviousTab: () => previousTab,
@@ -413,7 +411,7 @@ const AppWithAuthShell: React.FC = () => {
       if (backToLive()) return;
       pickGymThen((gym, gyms) => {
         if (backToLive()) return;
-        void startWorkoutGuarded(async () => {
+        void (async () => {
           // 复制为今天 / 从计划开始会把工作台上正在练的那场换下来：先替它收尾，别留一场没人管的未结束训练（上架审查 C02）
           const ended = await workoutCtx.settleWorkbench();
           const base = make(gym, gyms);
@@ -424,10 +422,10 @@ const AppWithAuthShell: React.FC = () => {
           setActiveTab('new');
           after?.(w);
           if (ended !== null) toast(isCn ? `进行中的「${ended}」已结束，记进时间线` : `"${ended}" has been finished and saved to your timeline`, 'info');
-        });
+        })();
       }, { pinned });
     },
-    [isCn, pickGymThen, startWorkoutGuarded, setEditingWorkoutId, setActiveTab, toast, workoutCtx],
+    [isCn, pickGymThen, setEditingWorkoutId, setActiveTab, toast, workoutCtx],
   );
 
   /** 复制为今天 / 从计划开练：先检查、确认，再和 FAB 一样先选馆（审查 A12） */
@@ -447,19 +445,15 @@ const AppWithAuthShell: React.FC = () => {
     async (scheduleId: string) => {
       const plan = await prepareScheduledSession(scheduleId);
       if (!plan) return;
-      // 计划关联同时记在 ref（旧口径）和这一场的 fromSchedule 上（make 里写的）
       const row = scheduleCtx.schedules.find(s => s.id === scheduleId) ?? scheduleCtx.templates.find(s => s.id === scheduleId);
       await startAtGym(
         plan.make,
-        () => {
-          // 从模板开练不关联计划（schedules 里没有模板）
-          activeScheduleIdRef.current = scheduleCtx.schedules.some(s => s.id === scheduleId) ? scheduleId : null;
-        },
+        undefined,
         plan.replaces,
         row?.gym ? { gym: row.gym, kind: row.status === 'template' ? 'combo' : 'plan' } : undefined,
       );
     },
-    [activeScheduleIdRef, prepareScheduledSession, scheduleCtx.schedules, scheduleCtx.templates, startAtGym],
+    [prepareScheduledSession, scheduleCtx.schedules, scheduleCtx.templates, startAtGym],
   );
 
   /**
@@ -762,7 +756,6 @@ const AppWithAuthShell: React.FC = () => {
       openNewWeight,
       handleExportData,
       handleImportData,
-      startWorkoutGuarded,
       startAtGym,
       resumeWorkout,
       workouts,

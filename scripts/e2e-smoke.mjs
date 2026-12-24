@@ -2329,6 +2329,26 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await item.waitFor({ state: 'visible', timeout: 5_000 });
       const scheduleId = (await item.getAttribute('data-testid')).replace('schedule-item-', '');
 
+      // 从计划开练后撤销，再练完一场无关的：计划仍是计划中，那场也不标「来自计划」
+      await page.locator(`[data-testid="schedule-start-${scheduleId}"]`).click();
+      await pickStartGym(page);
+      await page.locator('.ui-card h3', { hasText: BENCH }).first().waitFor({ timeout: 5_000 });
+      await page.locator('[data-testid="global-undo"]').last().click();
+      await page.locator('.ui-card h3', { hasText: BENCH }).first().waitFor({ state: 'detached', timeout: 5_000 });
+      await page.locator('[data-testid="open-picker-sheet"]').click();
+      await sheet.locator('input[type="text"]').fill('杠铃划船');
+      await sheet.locator('[data-testid="picker-sheet-exercise"]', { hasText: '杠铃划船' }).first().click({ timeout: 5_000 });
+      await page.locator('[data-testid="picker-done"]').click();
+      await page.locator('.ledger-row').first().locator('[data-testid="ledger-field-reps"] input').fill('5');
+      await page.locator('[data-testid="finish-button"]').click();
+      await dismissColophon(page);
+      const undone = await remoteSnap();
+      const planNow = (undone?.scheduledWorkouts || []).find(x => x.id === scheduleId);
+      if (planNow?.status !== 'planned' || (undone.workouts || []).some(x => x.fromSchedule?.scheduleId === scheduleId)) {
+        throw new Error(`an unrelated workout took over the plan after undo: ${JSON.stringify({ status: planNow?.status, linked: planNow?.linkedWorkoutId })}`);
+      }
+      await page.locator('nav button', { hasText: /训练计划|Plan/ }).click();
+
       await page.locator(`[data-testid="schedule-start-${scheduleId}"]`).click();
       await pickStartGym(page);
       const names = await page.locator('.ui-card h3').allInnerTexts();
