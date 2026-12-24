@@ -5,6 +5,7 @@ import { translations } from '../../../translations';
 import { FITLOG_SOLO_USER_ID } from '../../../services/fitlogSolo';
 import { KG_TO_LBS } from '../../constants';
 import { useGoalsContext, useUiOverlay, useUserSettingsContext } from '../../contexts';
+import { useSave } from '../../hooks/useSave';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useLibraryLift } from '../../hooks/useLibraryLift';
 import {
@@ -92,8 +93,9 @@ export function GoalFormModal({
     return d.title ? d : { ...d, title: autoOf(d) };
   });
   const [assist, setAssist] = useState((goal?.targetValue ?? 0) < 0);
-  /** 连点保存、退场中再点：只存一次 */
-  const state = useRef<'idle' | 'saving' | 'saved'>('idle');
+  const run = useSave();
+  /** 存过了：弹窗退场中再点不再存一份 */
+  const saved = useRef(false);
   const isCn = lang === Language.CN;
 
   const bound = boundOf(draft.type === 'strength' ? draft.lift : undefined);
@@ -129,10 +131,10 @@ export function GoalFormModal({
     setDraft({ ...draft, target: n == null ? null : load ? sign * targetFromShown(n, unit, prev) : n });
   };
   const save = async () => {
-    if (state.current !== 'idle' || !canSaveGoal(draft, signedWeight)) return;
-    state.current = 'saving';
-    await saveGoal(buildGoal({ ...draft, title: isLangAutoTitle(draft.type, draft.title) ? '' : draft.title }, goal, { id: Date.now().toString(), userId: FITLOG_SOLO_USER_ID, now: new Date().toISOString() }));
-    state.current = 'saved';
+    if (saved.current || !canSaveGoal(draft, signedWeight)) return;
+    const next = buildGoal({ ...draft, title: isLangAutoTitle(draft.type, draft.title) ? '' : draft.title }, goal, { id: Date.now().toString(), userId: FITLOG_SOLO_USER_ID, now: new Date().toISOString() });
+    if (!(await run(() => saveGoal(next)))) return;
+    saved.current = true;
     onClose();
   };
 
@@ -291,8 +293,7 @@ export function GoalFormModal({
                 impact: isCn ? '只删这个目标，训练和身体记录不受影响。' : 'Only the goal is removed. Your workouts and body logs stay.',
               });
               if (!ok) return;
-              void deleteGoal(goal.id);
-              onClose();
+              if (await run(() => deleteGoal(goal.id))) onClose();
             }}
             className="tap-44 inline-flex items-center gap-1.5 text-small font-medium text-secondary active:opacity-60"
             data-testid="goal-delete"

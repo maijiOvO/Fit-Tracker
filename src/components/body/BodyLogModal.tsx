@@ -11,6 +11,7 @@ import { db } from '../../../services/db';
 import { FITLOG_SOLO_USER_ID } from '../../../services/fitlogSolo';
 import { scheduleDebouncedFitlogPush } from '../../../services/fitlogSyncScheduler';
 import { useUiOverlay } from '../../contexts/UiOverlayContext';
+import { useSave } from '../../hooks/useSave';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { bodyWeightKg, buildBodyBatch, isWeightName, presetChoices } from '../../utils/bodySeries';
 import { localYmd } from '../../utils/dateUtils';
@@ -42,8 +43,7 @@ export const BodyLogModal: React.FC<BodyLogModalProps> = ({ open, onClose }) => 
   const [added, setAdded] = useState<{ name: string; unit: string }[]>([]);
   const [adding, setAdding] = useState(false);
   const [custom, setCustom] = useState({ name: '', unit: '' });
-  /** 正在存：写库的空档里第二下「保存」不再多记一份。只在 finally 里放开 */
-  const savingRef = useRef(false);
+  const run = useSave();
   /** 体重那一格切单位前换出来的精确 kg（bodyWeightKg）：切过去看一眼再存，不把 154 lb 存成 69.9 kg */
   const anchorKg = useRef<number | null>(null);
 
@@ -81,30 +81,26 @@ export const BodyLogModal: React.FC<BodyLogModalProps> = ({ open, onClose }) => 
   const filled = Object.values(values).some(v => v != null);
 
   const save = async () => {
-    if (!filled || !date || savingRef.current) return;
-    savingRef.current = true;
-    try {
-      const batch = buildBodyBatch(
-        {
-          ymd: date,
-          weight: values[WEIGHT] ?? null,
-          unit,
-          anchorKg: anchorKg.current,
-          values: [...metrics, ...added].flatMap(m => (values[m.name] == null ? [] : [{ name: m.name, unit: m.unit, value: values[m.name]! }])),
-        },
-        new Date(),
-        FITLOG_SOLO_USER_ID,
-      );
-      // 体重和各项指标跨两张表，一个事务写完：中途被杀不会只存下一半
-      await db.saveMany('custom_metrics', batch.rows, batch.weight ? [{ store: 'weightLogs', id: batch.weight.id, row: { ...batch.weight } }] : []);
-      await reloadFromIndexedDb();
-      scheduleDebouncedFitlogPush();
-      onClose();
-    } catch (error: any) {
-      toast((isCn ? '保存失败：' : 'Save failed: ') + (error?.message || error), 'error');
-    } finally {
-      savingRef.current = false;
-    }
+    if (!filled || !date) return;
+    const batch = buildBodyBatch(
+      {
+        ymd: date,
+        weight: values[WEIGHT] ?? null,
+        unit,
+        anchorKg: anchorKg.current,
+        values: [...metrics, ...added].flatMap(m => (values[m.name] == null ? [] : [{ name: m.name, unit: m.unit, value: values[m.name]! }])),
+      },
+      new Date(),
+      FITLOG_SOLO_USER_ID,
+    );
+    // 体重和各项指标跨两张表，一个事务写完：中途被杀不会只存下一半
+    const ok = await run(
+      () => db.saveMany('custom_metrics', batch.rows, batch.weight ? [{ store: 'weightLogs', id: batch.weight.id, row: { ...batch.weight } }] : []),
+      reloadFromIndexedDb,
+    );
+    if (!ok) return;
+    scheduleDebouncedFitlogPush();
+    onClose();
   };
 
   /** 体重行的单位键：已填的数换成新单位下的写法 */

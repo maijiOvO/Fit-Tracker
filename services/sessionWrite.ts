@@ -39,6 +39,19 @@ async function commitWithPlans(ops: RowOp[], plans: ScheduledWorkout[]): Promise
   if (plans.length && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(PLANS_WRITTEN_EVENT));
 }
 
+/**
+ * 改已存的一场（改动作时间、删一条动作记录）。盖上新的更新时间，另一台设备合并时才会取这份；
+ * 没结束的旧场不盖：盖了会越过 workbenchPersist 的 SETTLE_SINCE_MS，被自动收尾，没动过的底稿变成假组。
+ * 按 id 只读一行：整表读的空档里按撤销，撤掉的是更早那一步。没有这场返回 false。
+ */
+export async function patchSession(workoutId: string, patch: (w: WorkoutSession) => WorkoutSession): Promise<boolean> {
+  const w = await db.get<WorkoutSession>('workouts', workoutId);
+  if (!w) return false;
+  const ended = !!w.finishedAt || w.status === 'completed';
+  await db.save('workouts', { ...patch(w), ...(ended ? { updatedAt: new Date().toISOString() } : {}) });
+  return true;
+}
+
 /** 写一场结束了的训练 */
 export async function writeFinished(w: WorkoutSession, bySystem: boolean, extra: RowOp[] = []): Promise<void> {
   await commitWithPlans([sessionOp(w), ...extra], await donePlans(w, bySystem));

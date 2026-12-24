@@ -8,6 +8,7 @@ import { translations } from '../../translations';
 import { useScheduleContext } from '../contexts';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
+import { useNotSaved } from '../hooks/useSave';
 import { planBodyParts } from '../utils/planBench';
 import { keepScheduleView, monthOfKey, readScheduleView } from '../utils/scheduleFocus';
 import PlanRowList from './PlanRowList';
@@ -80,6 +81,7 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartSchedule
   const { schedules, schedulesByDate, updateSchedule, deleteSchedule } = useScheduleContext();
   const { getTagName, resolveName } = useExercisePrefs();
   const { confirmDelete } = useUiOverlay();
+  const notSaved = useNotSaved();
 
   const todayKey = useToday();
   // 接着上次看的那天（同一天之内；隔了天就从今天起）
@@ -236,10 +238,8 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartSchedule
 
   const weekDays = rotateWeekdays(lang === Language.CN ? ['日', '一', '二', '三', '四', '五', '六'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
 
-  /** 标记跳过：一点就生效，点错了用顶栏的全局撤销（2026-10-25，原来是撤销条） */
-  const markSkipped = async (s: ScheduledWorkout) => {
-    await updateSchedule({ ...s, status: 'skipped', updatedAt: new Date().toISOString() });
-  };
+  /** 计划卡上的改动（标记跳过、改回、移出动作）一点就生效，点错了用顶栏的全局撤销 */
+  const write = (s: ScheduledWorkout, patch: Partial<ScheduledWorkout>) => void updateSchedule({ ...s, ...patch }).catch(notSaved);
   // 规则 1：删已存盘的计划先确认（写计划名或日期）
   const onDelete = async (s: ScheduledWorkout) => {
     haptic(H.tap);
@@ -249,7 +249,7 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartSchedule
       impact: cn ? '只删这份计划，练过的记录不受影响。' : 'Only the plan is removed. Your logged workouts stay.',
     });
     if (!ok) return;
-    await deleteSchedule(s.id);
+    await deleteSchedule(s.id).catch(notSaved);
   };
 
   return (
@@ -439,7 +439,7 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartSchedule
                     unit={unit}
                     onRemove={row => {
                       const exercises = s.exercises.filter(r => resolveName(r.name) !== resolveName(row.name));
-                      void updateSchedule({ ...s, exercises, bodyParts: planBodyParts(exercises), updatedAt: new Date().toISOString() });
+                      write(s, { exercises, bodyParts: planBodyParts(exercises) });
                     }}
                   />
                 )}
@@ -457,7 +457,7 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartSchedule
                       {translations.scheduleStartSession[lang]}
                     </button>
                     <button
-                      onClick={() => markSkipped(s)}
+                      onClick={() => write(s, { status: 'skipped' })}
                       className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control border border-divider text-secondary text-small hover:text-primary hover:bg-card-hover transition"
                     >
                       <Ban size={14} strokeWidth={1.75} />
@@ -469,7 +469,7 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartSchedule
                 {s.status === 'skipped' && (
                   <div className="flex items-center gap-2 pt-1">
                     <button
-                      onClick={() => void updateSchedule({ ...s, status: 'planned', updatedAt: new Date().toISOString() })}
+                      onClick={() => write(s, { status: 'planned' })}
                       data-testid={`schedule-unskip-${s.id}`}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control border border-divider text-secondary text-small hover:text-primary hover:bg-card-hover transition"
                     >

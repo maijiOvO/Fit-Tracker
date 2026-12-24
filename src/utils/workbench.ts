@@ -1146,6 +1146,8 @@ export const retitleForDate = (title: string, date: Date): string =>
   isDefaultTitle(title) ? defaultWorkoutTitle(DEFAULT_TITLE_CN.test(title), date) : title;
 
 /** 入册的标题（结束、自动收尾、保存编辑）：首尾空白去掉，没写的补兜底「训练 日期」 */
+export const benchEndedText = (title: string, isCn: boolean): string =>
+  isCn ? `进行中的「${title}」已结束，记进时间线` : `"${title}" has been finished and saved to your timeline`;
 export const recordedTitle = (title: string, isCn: boolean, date: string): string => title?.trim() || defaultWorkoutTitle(isCn, new Date(date));
 
 /**

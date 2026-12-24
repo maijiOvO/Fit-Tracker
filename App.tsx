@@ -32,10 +32,8 @@ import React, {
 import { Exercise, ExerciseDefinition, Language, type ScheduledWorkout, WorkoutSession } from './types';
 import type { GymProfile } from './src/utils/loadable';
 import { prefillSourceLookup, type LastHit } from './src/utils/prefillSource';
-import { db } from './services/db';
-import { isRemoteConfigured, readPrefsFromLocalStorage } from './services/fitlogRemote';
+import { isRemoteConfigured } from './services/fitlogRemote';
 import { switchDataEnv } from './services/fitlogRemoteSync';
-import { scheduleDebouncedFitlogPush } from './services/fitlogSyncScheduler';
 
 import {
   BODY_PARTS,
@@ -43,7 +41,9 @@ import {
   ExerciseCategory,
 } from './src/constants/exercises';
 import { attrsPatch, regionsPatch, type Resistance } from './src/utils/exerciseAttrs';
-import { hasDoneSets, normalizeGroups } from './src/utils/workbench';
+import { benchEndedText, hasDoneSets } from './src/utils/workbench';
+import { notSavedText, useNotSaved } from './src/hooks/useSave';
+import { BENCH_EXPIRED_EVENT } from './src/contexts/WorkoutContext';
 import { writeDuration } from './src/utils/setWrite';
 import { resetWordOk } from './src/utils/resetWord';
 import { usedGyms } from './src/utils/gyms';
@@ -167,6 +167,7 @@ const AppWithAuth: React.FC = () => {
 
 const AppWithAuthShell: React.FC = () => {
   const { toast, confirm } = useUiOverlay();
+  const notSaved = useNotSaved();
 
   const { avatarUrl, setAvatarUrl } = useAvatar();
   const workoutCtx = useWorkoutContext();
@@ -299,7 +300,7 @@ const AppWithAuthShell: React.FC = () => {
   const gymOptions = useMemo(() => usedGyms(workouts, workoutCtx.getLiveWorkbench()), [workouts, currentWorkout]);
 
   // ============== 业务 hooks ==============
-  const { syncStatus, setSyncStatus, lastSyncedAt, pushState, performFullSync, loadLocalData, whenBooted } =
+  const { syncStatus, setSyncStatus, lastSyncedAt, pushState, performFullSync, loadLocalData, applyStoredPrefs, whenBooted } =
     useFitlogSync();
   useAltComboCollector();
   /** 导出 / 导入在忙：自己一个状态，不再借同步的（原来导出时首选项那一行会显示「同步中」，审查 B12） */
@@ -342,7 +343,7 @@ const AppWithAuthShell: React.FC = () => {
     addExerciseToWorkout,
     moveCard,
     switchExerciseVariant,
-    resumedWorkoutIdsRef,
+    deleteExercises,
   } = useWorkoutMutations({
     setActiveTab,
     getPreviousTab: () => previousTab,
@@ -397,18 +398,25 @@ const AppWithAuthShell: React.FC = () => {
           // 先铺再收尾：铺底稿读点按这一刻的历史和档案，等一次写库就可能只换了一半（库里的改名还没写完）
           const base = make(gym, gyms);
           // 复制为今天 / 从计划开始会把工作台上正在练的那场换下来：替它收尾，别留一场没人管的未结束训练（上架审查 C02）
-          const ended = await workoutCtx.settleWorkbench();
+          // 没存上就停在原来这场：照换的话，它没写成的组再也没人补
+          let ended: string | null;
+          try {
+            ended = await workoutCtx.settleWorkbench();
+          } catch (err) {
+            notSaved(err);
+            return;
+          }
           // 记上这个馆（空白开练的 make 不带馆）；底稿已经按这个馆铺好的，同一个馆不会重挑
           const w = gym && switchGymRef.current ? switchGymRef.current(base, gym, gyms) : base;
           workoutCtx.replaceWorkbench(w);
           setEditingWorkoutId(null);
           setActiveTab('new');
           after?.(w);
-          if (ended !== null) toast(isCn ? `进行中的「${ended}」已结束，记进时间线` : `"${ended}" has been finished and saved to your timeline`, 'info');
+          if (ended !== null) toast(benchEndedText(ended, isCn), 'info');
         })();
       }, { pinned });
     },
-    [isCn, pickGymThen, setEditingWorkoutId, setActiveTab, toast, workoutCtx],
+    [isCn, notSaved, pickGymThen, setEditingWorkoutId, setActiveTab, toast, workoutCtx],
   );
 
   /** 复制为今天 / 从计划开练：先检查、确认，再和 FAB 一样先选馆（审查 A12） */
@@ -457,7 +465,7 @@ const AppWithAuthShell: React.FC = () => {
       pickGymThen(
         (picked, fresh) => {
           if (!picked) return;
-          if (schedule) void scheduleCtx.updateSchedule({ ...schedule, gym: picked, updatedAt: new Date().toISOString() });
+          if (schedule) void scheduleCtx.updateSchedule({ ...schedule, gym: picked }).catch(notSaved);
           enterPlanEditing(schedule, date, entry, { gym: picked, gyms: fresh });
         },
         {
@@ -466,7 +474,7 @@ const AppWithAuthShell: React.FC = () => {
         },
       );
     },
-    [enterPlanEditing, gymOptions, pickGymThen, scheduleCtx, settingsCtx.appPrefs.gyms, workoutCtx],
+    [enterPlanEditing, gymOptions, notSaved, pickGymThen, scheduleCtx, settingsCtx.appPrefs.gyms, workoutCtx],
   );
 
 
@@ -521,12 +529,7 @@ const AppWithAuthShell: React.FC = () => {
       await switchDataEnv(next ? 'dev' : 'prod');
       setDevModeState(next);
 
-      const refreshedPrefs = readPrefsFromLocalStorage();
-      prefs.applyPrefsFromSnapshot(refreshedPrefs);
-      if (refreshedPrefs.lang) settingsCtx.setLang(refreshedPrefs.lang as Language);
-      if (refreshedPrefs.unit) settingsCtx.setUnit(refreshedPrefs.unit);
-      settingsCtx.reloadAppPrefs();
-      setAvatarUrl(refreshedPrefs.avatarDataUrl || undefined);
+      applyStoredPrefs();
       await loadLocalData();
       toast(
         isCn
@@ -665,10 +668,22 @@ const AppWithAuthShell: React.FC = () => {
   // 本机库（IndexedDB）写不进去：db.ts 重试过一次仍失败才发，连败只发一次。这里只弹一次提示；
   // 失败期间常驻的是顶栏和训练页头部的红签（LocalDataAlert，上架审查 C13：原来是让同步图标变红，单机版没有那颗按钮）
   useEffect(() => {
-    const failed = () => toast(isCn ? '刚才的记录没存进本机' : "Your last change wasn't saved on this device", 'error');
+    const failed = () => toast(notSavedText(isCn), 'error');
     window.addEventListener('fitlog:db-write-failed', failed);
     return () => window.removeEventListener('fitlog:db-write-failed', failed);
   }, [isCn, toast]);
+
+  // 停在训练页放到过期：那场已经收尾，留在页面上是一张没选馆的空场，加动作就绕过了「开练先选馆」。编辑旧训练、排计划时不会收到
+  useEffect(() => {
+    const onExpired = (e: Event) => {
+      if (activeTab !== 'new') return;
+      const { title } = (e as CustomEvent<{ title: string | null }>).detail;
+      setActiveTab('dashboard');
+      if (title !== null) toast(benchEndedText(title, isCn), 'info');
+    };
+    window.addEventListener(BENCH_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(BENCH_EXPIRED_EVENT, onExpired);
+  }, [activeTab, isCn, setActiveTab, toast]);
 
   /** 工作台里有一场进行中的训练（不是在编辑旧训练）：FAB 变「回到训练」，首页顶上一行「进行中」 */
   const inProgress = !editingWorkoutId && !!currentWorkout.id && (currentWorkout.exercises?.length ?? 0) > 0;
@@ -707,7 +722,7 @@ const AppWithAuthShell: React.FC = () => {
       onStartNewWorkout: () => resumeOrStart(() => startAtGym(() => workoutCtx.createNewWorkout())),
       onResumeFinishedWorkout: (id: string) => {
         const w = workouts.find(x => x.id === id);
-        if (w) void resumeWorkout(w);
+        if (w) void resumeWorkout(w).catch(notSaved);
       },
       onEditWorkout: handleEditWorkout,
       onDeleteWorkout: handleDeleteWorkout,
@@ -1334,39 +1349,7 @@ const AppWithAuthShell: React.FC = () => {
             planNew={planNew}
             onDiscardPlan={planMode ? discardPlanEditing : undefined}
             template={templateMode}
-            // 一张卡的「删除动作」传一个下标，组合的「全部删除」传整组的
-            onDeleteExerciseFromSession={exIdxs => {
-              const remaining = (currentWorkout.exercises ?? []).filter((_, i) => !exIdxs.includes(i));
-              /**
-               * 新训练删光动作 = 这场不存在了（remove-last-exercise-not-persisted）。
-               * 自动落盘以「有动作」为前提，删光后既不写也不删，库里会留下删之前那一版，
-               * 时间线多出一场没练过的训练。这里直接从库里删掉并写墓碑（防拉取复活）。
-               * 编辑旧训练时不这么做：那是在改历史，静默删整场太重，保持原样（库里不变）。
-               * 「继续这场」接回来的也不这么做（用户定）：里面有真正练过的组，删光多半是误操作。
-               */
-              const workoutId = currentWorkout.id;
-              const dropWhole =
-                remaining.length === 0 &&
-                !editingWorkoutId &&
-                !!workoutId &&
-                !resumedWorkoutIdsRef.current.has(workoutId);
-              // 删的是动作组合成员：组里只剩一个就拆掉（normalize）。
-              // 删光且整场删掉了：工作台换一个新 id —— 旧 id 已写墓碑，「删了加回来」接着练的话，
-              // 同一个 id 会在下次同步时被墓碑连库带云一起抹掉（撤销条去掉后这是正常路径，2026-10-18 审查）
-              setCurrentWorkout({
-                ...currentWorkout,
-                ...(dropWhole ? { id: workoutCtx.createNewWorkout().id } : {}),
-                exercises: normalizeGroups(remaining),
-              });
-              if (dropWhole) {
-                void db
-                  .delete('workouts', workoutId)
-                  .then(() => workoutCtx.refreshFromDb())
-                  .then(() => scheduleDebouncedFitlogPush())
-                  .catch(err => console.error('Drop emptied workout failed:', err));
-              }
-              // 单击即删，不给撤销条：点错了用顶栏的全局撤销（2026-10-25；做完过组的也一样，工作台和那场的记录一起撤回）
-            }}
+            onDeleteExerciseFromSession={deleteExercises}
           />
         )}
 
@@ -1439,9 +1422,8 @@ const AppWithAuthShell: React.FC = () => {
           title={comboDraft.title}
           notes={comboDraft.notes}
           rows={comboDraft.rows}
-          onSave={(title, rows) => {
-            setComboDraft(null);
-            void saveAsTemplate({ title, notes: comboDraft.notes, gym: comboDraft.gym }, rows);
+          onSave={async (title, rows) => {
+            if (await saveAsTemplate({ title, notes: comboDraft.notes, gym: comboDraft.gym }, rows)) setComboDraft(null);
           }}
           onClose={() => setComboDraft(null)}
         />

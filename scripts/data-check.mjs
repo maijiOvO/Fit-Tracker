@@ -123,6 +123,13 @@ globalThis.indexedDB = idb.indexedDB;
 
 const D = await bundle({}, 'data.mjs');
 const S = await bundle({ VITE_FITLOG_SOLO: 'true' }, 'data-solo.mjs');
+/** 配了服务器的自用版：拉取合并 */
+const N = await bundle({ VITE_API_URL: 'http://nas.test', VITE_API_KEY: 'k' }, 'data-nas.mjs', [], [
+  "export { db } from './services/db.ts';",
+  "export { storage } from './services/appStorage.ts';",
+  "export { collectLocalSnapshot } from './services/fitlogRemote.ts';",
+  "export { pullAndMergeFitlogRemoteDetailed } from './services/fitlogRemoteSync.ts';",
+].join('\n'));
 const R = await bundle(
   { VITE_FITLOG_SOLO: 'true' },
   'data-realdb.mjs',
@@ -132,7 +139,7 @@ const R = await bundle(
     "export { undoJournal } from './services/undoJournal.ts';",
     "export * as T from './services/fitlogTombstones.ts';",
     "export * as FB from './services/fitlogBackup.ts';",
-    "export { writeAbsorbed, writeFinished, removeSession } from './services/sessionWrite.ts';",
+    "export * from './services/sessionWrite.ts';",
     "export * as WP from './services/workbenchPersist.ts';",
     "export { storage } from './services/appStorage.ts';",
     "export { deleteMetric } from './services/metricDelete.ts';",
@@ -1545,6 +1552,93 @@ await t('导入：做法按合上覆盖层后的做法表认 —— 删掉的不
   assert.deepEqual(removed.newDefs.map(d => d.name.en), ['Calf Raise (Machine)']);
   const own = importAs(['Calf Raise (Machine)'], [], { calf_raise: { variants: [{ id: 'v_1', name: '固定器械' }] } });
   assert.deepEqual(recs(own).map(e => [e.name, e.variantId, e.variantName]), [['提踵', 'v_1', '固定器械']]);
+});
+
+await t('启动补动作时间：一批写完、不进用户开着的那一步 —— 按撤销只撤用户那一下', async () => {
+  const J = D.undoJournal;
+  const bare = id => ({ id, userId: 'u_solo', date: iso(400), title: id, exercises: [{ id: `${id}_x`, name: '硬拉', sets: [] }] });
+  for (const id of ['o1', 'o2', 'o3']) await D.db.save('workouts', bare(id));
+  const seeded = idb.writes('workouts');
+  J.beginStep('改单位');
+  D.storage.setItem('fitlog_unit', 'lbs');
+  await D.migrateLocalData();
+  J.beginStep('');
+  assert.equal(idb.writes('workouts') - seeded, 1);
+  const res = await J.undo();
+  assert.deepEqual(res.stores, []);
+  assert.ok((await D.db.getAll('workouts')).every(w => w.exercises[0].exerciseTime));
+  J.clear();
+});
+
+// ── 拉取合并期间本机又存了东西 ──────────
+const pullWhile = async (table, act) => {
+  const remote = { ...(await N.collectLocalSnapshot()), weightLogs: [{ id: 'far', userId: 'u_solo', weight: 80, date: iso(1), updatedAt: iso(1) }] };
+  const { fetch } = globalThis;
+  const getAll = N.db.getAll;
+  globalThis.fetch = async () => new Response(JSON.stringify(remote), { headers: { 'Content-Type': 'application/json' } });
+  let armed = false;
+  N.db.getAll = async n => {
+    if (n === 'prs') armed = true; // 前面 userId 迁移也整表读，等到真正收快照那一轮
+    const rows = await getAll.call(N.db, n);
+    if (n === table && armed) await act();
+    return rows;
+  };
+  try {
+    return await N.pullAndMergeFitlogRemoteDetailed();
+  } finally {
+    globalThis.fetch = fetch;
+    N.db.getAll = getAll;
+  }
+};
+const near = { id: 'near', userId: 'u_solo', weight: 72, date: iso(0), updatedAt: iso(0) };
+const weightIds = async () => (await N.db.getAll('weightLogs')).map(w => w.id).sort();
+
+await t('拉取合并：读完本机之后、换表之前存的一笔体重、写的备注、删的一场都留着，服务器的也进来', async () => {
+  await N.db.save('workouts', SEED[0]);
+  let once = false;
+  const r = await pullWhile('customExercises', async () => {
+    if (once) return;
+    once = true;
+    await N.db.save('weightLogs', near);
+    await N.db.delete('workouts', SEED[0].id);
+    N.storage.setItem('fitlog_exercise_notes', JSON.stringify({ 硬拉: '新备注' }));
+  });
+  assert.equal(r.kind, 'merged');
+  assert.deepEqual(await weightIds(), ['far', 'near']);
+  assert.deepEqual(await N.db.getAll('workouts'), []);
+  assert.deepEqual(JSON.parse(N.storage.getItem('fitlog_exercise_notes')), { 硬拉: '新备注' });
+});
+
+await t('拉取合并：换表那一刻已经发起、还没落地的写入也不丢', async () => {
+  let once = false;
+  let going;
+  await pullWhile('scheduledWorkouts', async () => {
+    if (once) return;
+    once = true;
+    going = N.db.save('weightLogs', near);
+  });
+  await going;
+  assert.deepEqual(await weightIds(), ['far', 'near']);
+});
+
+await t('拉取合并：一直有新写入就放弃这次，不算拉成功（紧接着的推送会盖掉没合并的服务器数据）', async () => {
+  let k = 0;
+  const r = await pullWhile('customExercises', () => N.db.save('weightLogs', { ...near, id: `n${k++}` }));
+  assert.equal(r.kind, 'locked');
+  assert.equal((await weightIds()).length, k);
+});
+
+await t('改已存的一场里的一张卡：盖新的更新时间，另一台合并时取这份；没结束的旧场不盖（盖了会被自动收尾造出假组）', async () => {
+  const cut = w => ({ ...w, exercises: [] });
+  await R.db.save('workouts', SEED[0]);
+  assert.equal(await R.patchSession(SEED[0].id, cut), true);
+  const mine = await R.collectLocalSnapshot();
+  assert.deepEqual(R.mergeLocalWithRemote({ ...mine, workouts: [SEED[0]] }, mine).workouts[0].exercises, []);
+  const open = { ...SEED[1], status: undefined, finishedAt: undefined };
+  await R.db.save('workouts', open);
+  await R.patchSession(open.id, cut);
+  assert.equal((await R.db.get('workouts', open.id)).updatedAt, open.updatedAt);
+  assert.equal(await R.patchSession('没有这场', cut), false);
 });
 
 await t('启动迁移 userId：读整表的时候不压住撤销日志，这段时间里用户的改动照样能撤（上架审查 C19）', async () => {

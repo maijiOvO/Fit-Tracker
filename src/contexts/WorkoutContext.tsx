@@ -96,20 +96,25 @@ interface WorkoutContextType {
   /**
    * 工作台上这场要被换掉（复制为今天、从计划开始、继续另一场）：先按入册口径替它收尾，
    * 结束时刻取最后一次改动；一组有数的都没有就删掉。不清工作台，由调用方换上新的。编辑草稿不碰。
-   * 返回记进时间线的那场的标题，没记成（删了、没有可收的、写失败）是 null。
+   * 返回记进时间线的那场的标题，没有可记的（删了、没有可收的）是 null。写库失败抛出去：调用方得停下，别把还没存上的这场换掉。
    */
   settleWorkbench: () => Promise<string | null>;
   /**
    * 收掉过期的未结束场（上架审查 C01–C03）：工作台那场闲置满 12 小时就收尾并清空工作台，库里其余过期的一起收。
-   * 返回工作台这场是不是被收掉了（FAB「回到训练」据此改成开新的一场）。
+   * 工作台这场被收掉了返回它的标题（整场没有可记的、删掉了的 title 是 null），没收是 null（FAB「回到训练」据此改成开新的一场）。
    */
-  settleStale: () => Promise<boolean>;
+  settleStale: () => Promise<{ title: string | null } | null>;
+  /** 读库失败过、现在又读得出来，四类数据都重读完了（useFitlogSync）：补上启动时没做成的接回，首页撤掉「读不出」 */
+  recoverHydration: () => Promise<void>;
   /**
    * 启动时从本机库读训练：loading 读着、ready 读到了、error 读不出（上架审查 C14）。
    * 读不出时首页不能显示成全新用户的空状态（数据其实还在库里）；读着的时候也不闪「还没有训练记录」。
    */
   hydration: 'loading' | 'ready' | 'error';
 }
+
+/** 回到前台时工作台那场过期、被收掉了，也没有别的场可接回：detail 同 settleStale 的返回值 */
+export const BENCH_EXPIRED_EVENT = 'fitlog:bench-expired';
 
 const WorkoutContext = createContext<WorkoutContextType | undefined>(undefined);
 
@@ -267,29 +272,25 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   const settleWorkbench = useCallback(async () => {
     const w = liveWorkbench();
     if (!w) return null;
-    try {
-      const rec = await settleOne(w, saverRef.current!.lastChange(w.id) ?? Date.now());
-      await afterSettle();
-      return rec?.title ?? null;
-    } catch (err) {
-      console.error('[WorkoutContext] 收尾被换下的训练失败:', err);
-      return null;
-    }
+    const rec = await settleOne(w, saverRef.current!.lastChange(w.id) ?? Date.now());
+    await afterSettle();
+    return rec?.title ?? null;
   }, [refreshFromDb]);
 
-  const settleStale = useCallback(async (): Promise<boolean> => {
+  const settleStale = useCallback(async () => {
     let wrote = false;
-    let benchSettled = false;
+    let benchSettled: { title: string | null } | null = null;
     try {
       const w = liveWorkbench();
       if (w) {
         const last = saverRef.current!.lastChange(w.id) ?? lastChangeMs(w);
         if (isStale(last)) {
-          await settleOne(w, last);
+          const rec = await settleOne(w, last);
           const empty = createEmptyWorkout();
           currentWorkoutRef.current = empty;
           setCurrentWorkout(empty);
-          wrote = benchSettled = true;
+          benchSettled = { title: rec?.title ?? null };
+          wrote = true;
         }
       }
       const benchId = currentWorkoutRef.current.id;
@@ -325,6 +326,11 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
     return () => window.removeEventListener('fitlog:db-read-failed', onReadFailed);
   }, []);
 
+  const recoverHydration = useCallback(async () => {
+    await restoreInProgress();
+    setHydration('ready');
+  }, [restoreInProgress]);
+
   // 本机训练数的水位：读到了就记下；库被清空后恢复回来（覆盖恢复、自用版从 NAS 拉回）够数了就撤掉丢失标记（localCensus）
   useEffect(() => {
     if (hydration !== 'ready') return;
@@ -335,8 +341,11 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   // 回前台：进程活着时工作台那场也要会过期（C03），收掉之后工作台空了，库里若还有在练的照常接回
   useEffect(() => {
-    const onVisible = () => {
-      if (!document.hidden) void settleStale().then(restoreInProgress);
+    const onVisible = async () => {
+      if (document.hidden) return;
+      const ended = await settleStale();
+      await restoreInProgress();
+      if (ended && !liveWorkbench()) window.dispatchEvent(new CustomEvent(BENCH_EXPIRED_EVENT, { detail: ended }));
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
@@ -504,9 +513,10 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
       keepWorkbenchWith,
       settleWorkbench,
       settleStale,
+      recoverHydration,
       hydration,
     }),
-    [workouts, currentWorkout, deleteWorkout, setLiveWorkout, createNewWorkout, persistCurrentWorkout, persistAside, finishWorkout, setDraftWorkoutId, saveEditedWorkout, renameGymInList, refreshFromDb, restoreInProgress, liveWorkbench, replaceWorkbench, whenHydrated, discardWorkbenchWith, keepWorkbenchWith, settleWorkbench, settleStale, hydration],
+    [workouts, currentWorkout, deleteWorkout, setLiveWorkout, createNewWorkout, persistCurrentWorkout, persistAside, finishWorkout, setDraftWorkoutId, saveEditedWorkout, renameGymInList, refreshFromDb, restoreInProgress, liveWorkbench, replaceWorkbench, whenHydrated, discardWorkbenchWith, keepWorkbenchWith, settleWorkbench, settleStale, recoverHydration, hydration],
   );
 
   return <WorkoutContext.Provider value={value}>{children}</WorkoutContext.Provider>;

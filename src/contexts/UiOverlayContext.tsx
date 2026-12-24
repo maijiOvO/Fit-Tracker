@@ -91,7 +91,8 @@ export const UiOverlayProvider: React.FC<UiOverlayProviderProps> = ({
     const id = `toast-${++toastIdRef.current}`;
     const durationMs = 3500;
     const expiresAt = Date.now() + durationMs;
-    setToasts(prev => [...prev.slice(-4), { id, message, variant, expiresAt, durationMs }]);
+    // 同一句还挂着就换成新的这条，不叠两条一样的
+    setToasts(prev => [...prev.filter(t => t.message !== message).slice(-4), { id, message, variant, expiresAt, durationMs }]);
     window.setTimeout(() => dismissToast(id), durationMs);
   }, [dismissToast]);
 

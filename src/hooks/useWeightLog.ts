@@ -14,6 +14,7 @@ import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler'
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
+import { useSave } from './useSave';
 
 export interface UseWeightLogResult {
   showWeightInput: boolean;
@@ -36,7 +37,7 @@ export interface UseWeightLogResult {
 
 export function useWeightLog(): UseWeightLogResult {
   const settingsCtx = useUserSettingsContext();
-  const { toast, confirmDelete } = useUiOverlay();
+  const { confirmDelete } = useUiOverlay();
 
   const lang = settingsCtx.lang;
   const isCn = lang === Language.CN;
@@ -47,8 +48,7 @@ export function useWeightLog(): UseWeightLogResult {
   const [weightInputValue, setWeightInputValue] = useState('');
   const [weightInputDate, setWeightInputDate] = useState(() => localYmd(new Date()));
   const [editingWeightId, setEditingWeightId] = useState<string | null>(null);
-  /** 正在存：写库的空档里第二下「保存」不再多记一条（X3-06）。只在 finally 里放开 */
-  const savingRef = useRef(false);
+  const save = useSave();
   /** 这一格里的数对应的精确 kg：编辑时是那一条的原值，切单位时是切之前换出来的（bodyWeightKg） */
   const anchorKg = useRef<number | null>(null);
 
@@ -80,36 +80,29 @@ export function useWeightLog(): UseWeightLogResult {
     if (!weightInputValue || !weightInputDate) return;
     const w = Number(weightInputValue);
     if (!Number.isFinite(w)) return;
-    if (savingRef.current) return;
-    savingRef.current = true;
-    try {
-      const now = new Date().toISOString();
-      // 不能记到将来：日期框 max 是今天，手打的更晚的日子也按今天算
-      const today = localYmd(new Date());
-      const day = weightInputDate > today ? today : weightInputDate;
-      // 改某一条：日期没动就保留原来的时刻；新记：今天＝现在，补记＝那天的这个钟点（同一天两条分得出先后）
-      const old = editingWeightId ? weightEntries.find(we => we.id === editingWeightId) : undefined;
+    const now = new Date().toISOString();
+    // 不能记到将来：日期框 max 是今天，手打的更晚的日子也按今天算
+    const today = localYmd(new Date());
+    const day = weightInputDate > today ? today : weightInputDate;
+    // 改某一条：日期没动就保留原来的时刻；新记：今天＝现在，补记＝那天的这个钟点（同一天两条分得出先后）
+    const old = editingWeightId ? weightEntries.find(we => we.id === editingWeightId) : undefined;
 
-      const entry: WeightEntry = {
-        id: editingWeightId || Date.now().toString(),
-        userId: FITLOG_SOLO_USER_ID,
-        // 20~300 kg（显示单位下的等值）以外的不是体重，是手滑：输入框失焦也夹，这里是写进库前的最后一道
-        weight: bodyWeightKg(clampBodyweightD(w, unit), unit, anchorKg.current),
-        date: moveToLocalDay(old?.date ?? now, day),
-        updatedAt: now,
-      };
-      await db.save('weightLogs', entry);
-
-      // 体重目标的当前值在目标卡上现算（goalProgress.weightGoalCurrent），不再写回 goals
-      await settingsCtx.refreshWeightEntries();
-      scheduleDebouncedFitlogPush();
-      closeWeightInput();
-    } finally {
-      savingRef.current = false;
-    }
+    const entry: WeightEntry = {
+      id: editingWeightId || Date.now().toString(),
+      userId: FITLOG_SOLO_USER_ID,
+      // 20~300 kg（显示单位下的等值）以外的不是体重，是手滑：输入框失焦也夹，这里是写进库前的最后一道
+      weight: bodyWeightKg(clampBodyweightD(w, unit), unit, anchorKg.current),
+      date: moveToLocalDay(old?.date ?? now, day),
+      updatedAt: now,
+    };
+    // 体重目标的当前值在目标卡上现算（goalProgress.weightGoalCurrent），不再写回 goals
+    if (!(await save(() => db.save('weightLogs', entry), settingsCtx.reloadFromIndexedDb))) return;
+    scheduleDebouncedFitlogPush();
+    closeWeightInput();
   }, [
     closeWeightInput,
     editingWeightId,
+    save,
     settingsCtx,
     unit,
     weightEntries,
@@ -126,14 +119,8 @@ export function useWeightLog(): UseWeightLogResult {
       impact: isCn ? '只删这一条体重记录。' : 'Only this weight entry is removed.',
     });
     if (!ok) return;
-    try {
-      await settingsCtx.deleteWeightEntry(entry.id);
-      closeWeightInput();
-    } catch (error) {
-      console.error('Delete failed', error);
-      toast(isCn ? '删除失败' : 'Delete failed', 'error');
-    }
-  }, [closeWeightInput, confirmDelete, editingWeightId, isCn, settingsCtx, toast, unit, weightEntries]);
+    if (await save(() => settingsCtx.deleteWeightEntry(entry.id))) closeWeightInput();
+  }, [closeWeightInput, confirmDelete, editingWeightId, isCn, save, settingsCtx, unit, weightEntries]);
 
   const triggerEditWeight = useCallback(
     (entry: WeightEntry) => {

@@ -4,7 +4,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
 import './plates.css';
-import { pushFitlogRemoteSnapshot, pullAndMergeFitlogRemote } from './services/fitlogRemoteSync';
+import { pushFitlogRemoteSnapshot, pullAndMergeFitlogRemoteDetailed } from './services/fitlogRemoteSync';
 import { fetchRemoteSnapshot } from './services/fitlogRemote';
 import { cancelPendingFitlogPush } from './services/fitlogSyncScheduler';
 import { getDataEnv, isEnvLocked, isDemo, isSolo, isOffline, dbName, statePath, storagePrefix } from './services/appEnv';
@@ -60,7 +60,7 @@ if (typeof window !== 'undefined' && !isOffline()) {
     flush: () => pushFitlogRemoteSnapshot(),
     // 作废排队中的防抖推送：e2e 往 mock 远端塞夹具前先调它 + flush，免得晚到的 PUT 把夹具盖掉
     cancelPendingPush: () => cancelPendingFitlogPush(),
-    pull: () => pullAndMergeFitlogRemote(),
+    pull: () => pullAndMergeFitlogRemoteDetailed(),
     fetchRemote: () => fetchRemoteSnapshot(),
     // 备份链路的探针。导出/导入/回滚都绕不开文件选择器与下载，
     // e2e 摸不到 —— 只能从这里直接调服务层做真实往返验证。

@@ -60,7 +60,7 @@ const MODULES = {
 /** 要真网络 / 真 DOM，或会改掉模块里记着的环境：不随机喂 */
 const NO_FUZZ = new Set([
   'AE.setDataEnv', 'RS.switchDataEnv', 'TP.installTapLog', 'DB.db', 'DB.FitLogDB', 'UJ.undoJournal',
-  'RS.pullAndMergeFitlogRemote', 'RS.pullAndMergeFitlogRemoteDetailed', 'RS.pushFitlogRemoteSnapshot',
+  'RS.pullAndMergeFitlogRemoteDetailed', 'RS.pushFitlogRemoteSnapshot',
   'FR.fetchRemoteSnapshot', 'FR.fetchRemoteSnapshotResult', 'FR.putRemoteSnapshot',
 ]);
 

@@ -1379,6 +1379,12 @@ const SEEDED = {
     await menuOn(latest.id, /继续这场|Resume/);
     await page.locator('[data-testid="finish-button"]').first().waitFor({ timeout: 5_000 });
     await until(async () => (await page.locator('.ledger-row.is-ghost').count()) === ghostsBefore, `${ghostsBefore} draft rows back after resume`);
+    // 被系统回收后重开：「是接回来的」只剩结束记号认得
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('html[data-fitlog-boot="done"]').waitFor({ state: 'attached', timeout: 15_000 });
+    await page.locator('nav [data-testid="nav-fab"], nav button').first().waitFor();
+    if (!(await page.locator('.ledger-row').first().isVisible().catch(() => false))) await page.getByRole('button', { name: /回到训练|Back to workout/ }).first().click();
+    await page.locator('.ledger-row').first().waitFor({ timeout: 5_000 });
     const t0 = await workoutTombstones();
     const cards = page.locator('.ui-card').filter({ has: page.locator('[data-testid="ledger-field-weight"]') });
     for (let n = await cards.count(); n > 0; n--) {

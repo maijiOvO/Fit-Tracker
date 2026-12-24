@@ -804,10 +804,7 @@ export function compareForOverwrite(parsed: ParsedBackup, local: FitlogRemoteSna
  */
 type RollbackRow = { id: string; createdAt: string; snapshot: FitlogRemoteSnapshot; appliedAt?: string; writtenIds?: string[] };
 
-async function findRollbackRow(): Promise<RollbackRow | undefined> {
-  const rows = await db.getAll<RollbackRow>(ROLLBACK_STORE);
-  return rows.find((r) => r.id === ROLLBACK_ID);
-}
+const findRollbackRow = () => db.get<RollbackRow>(ROLLBACK_STORE, ROLLBACK_ID);
 
 /** 7 天内的才算还在；过期的读成没有、报错，但不删 —— 时钟调快过的话，调回来它又在期限里了（上架审查 C67） */
 const rollbackFresh = (row: RollbackRow) => Date.now() - new Date(row.createdAt).getTime() < ROLLBACK_MAX_AGE_MS;
@@ -872,7 +869,7 @@ export async function rollbackFromCrash(): Promise<'pushed' | 'not-configured' |
  *   - 没落进去：库已经是新的、首选项和墓碑还是旧的（进程在两步之间被杀）—— 照标记行补写，下次启动再删行。
  */
 export async function finishPendingOverwrite(): Promise<void> {
-  const row = (await db.getAll<OverwritePendingRow>(ROLLBACK_STORE)).find(r => r.id === OVERWRITE_PENDING_ID);
+  const row = await db.get<OverwritePendingRow>(ROLLBACK_STORE, OVERWRITE_PENDING_ID);
   if (!row) return;
   if (storage.getItem(OVERWRITE_TOKEN_KEY) === row.token) {
     await undoJournal.withoutJournal(() => db.delete(ROLLBACK_STORE, OVERWRITE_PENDING_ID));
@@ -883,7 +880,7 @@ export async function finishPendingOverwrite(): Promise<void> {
 
 /** 启动时接在 finishPendingOverwrite 之后：跟行一起落库的墓碑还没落到 localStorage 就补上（见 fitlogTombstones） */
 export async function finishPendingTombstones(): Promise<void> {
-  const row = (await db.getAll<TombstoneRow>(ROLLBACK_STORE)).find(r => r.id === TOMBSTONE_ROW_ID);
+  const row = await db.get<TombstoneRow>(ROLLBACK_STORE, TOMBSTONE_ROW_ID);
   if (!row) return;
   if (tombstoneRowLanded(row)) await undoJournal.withoutJournal(() => db.delete(ROLLBACK_STORE, TOMBSTONE_ROW_ID));
   else applyTombstoneRow(row);

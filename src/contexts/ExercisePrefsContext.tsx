@@ -912,8 +912,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       if (keys.some(k => next[k])) for (const k of keys) delete next[k];
       else next = { ...next, [resolveName(exerciseName)]: Date.now() };
       writeJSON(LS_KEYS.starredExercises, next);
+      // 只打收藏自己的时间戳：连整块首选项的一起推到现在，会盖掉别处刚加的动作和备注
       storage.setItem(LS_KEYS.starredLastUpdate, Date.now().toString());
-      markPrefsUpdated();
       scheduleDebouncedFitlogPush();
       return next;
     });

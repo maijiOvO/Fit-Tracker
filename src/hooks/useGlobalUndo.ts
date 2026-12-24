@@ -49,7 +49,7 @@ export function useGlobalUndoHost(deps: GlobalUndoDeps): void {
         // 什么都没写，不用重读
         toast(
           isCn
-            ? '这一步无法撤销'
+            ? '这一步撤不了：读不到改之前的样子，更早的也撤不了'
             : "Can't undo this step: the earlier version couldn't be read, so older changes can't be undone either",
           'error',
         );

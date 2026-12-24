@@ -20,7 +20,13 @@ export const LocalDataAlert: React.FC<{ isCn: boolean }> = ({ isCn }) => {
     if (readFailing) return window.location.reload();
     persistCurrentWorkout();
     storage.retry();
-    toast(isCn ? '本机存储已满，清理空间后自动补存' : "Can't save on this phone: changes stay in memory and are saved once there's space", 'error');
+    // 只有工作台这场和 localStorage 里的设置记着没写成的那份；目标、体重、计划这些没人替它补
+    toast(
+      isCn
+        ? '正在练的这场和设置会自动补存，其它没存上的请再存一次'
+        : 'Your current workout and settings save themselves once there is space. Save anything else again',
+      'error',
+    );
   };
   return (
     <button

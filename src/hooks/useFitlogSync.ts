@@ -51,7 +51,9 @@ export interface UseFitlogSyncResult {
   /** 推送这一头的实况：有改动没推上去 / 最近一次推送失败 / 都推上去了（首选项「同步」一行，审查 B12） */
   pushState: SyncState;
   performFullSync: () => Promise<void>;
-  loadLocalData: () => Promise<void>;
+  /** 四类都读到了返回 true */
+  loadLocalData: () => Promise<boolean>;
+  applyStoredPrefs: () => void;
   /** 启动流程（迁移 → 续完馆改名 → 拉取合并 → 补字段 → 重读）走完；出错也算走完 */
   whenBooted: () => Promise<void>;
 }
@@ -66,7 +68,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
   const { refreshFromDb: refreshSchedules } = useScheduleContext();
   const settingsCtx = useUserSettingsContext();
   const { setAvatarUrl } = useAvatar();
-  const { reloadLangUnit } = settingsCtx;
+  const { reloadLangUnit, reloadAppPrefs } = settingsCtx;
   const { toast } = useUiOverlay();
 
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
@@ -94,9 +96,9 @@ export function useFitlogSync(): UseFitlogSyncResult {
   const whenBooted = useCallback(() => bootedRef.current!.promise, []);
 
   const loadLocalData = useCallback(
-    async () => {
+    async (): Promise<boolean> => {
       try {
-        await Promise.all([
+        const [ok] = await Promise.all([
           workoutCtx.refreshFromDb(),
           goalsCtx.refreshFromDb(),
           // 计划也重读：它的 Provider 挂载时读库早于启动拉取，合并进来的计划不重读就得等下次打开 App 才出现
@@ -105,25 +107,22 @@ export function useFitlogSync(): UseFitlogSyncResult {
         ]);
         // 拉取 / 恢复进来的行里可能有过期没结束的场：照启动时一样收尾（上架审查 C01）
         await workoutCtx.settleStale();
+        return ok;
       } catch (error) {
         console.error('加载本地数据失败:', error);
+        return false;
       }
     },
     [workoutCtx, goalsCtx, settingsCtx, refreshSchedules],
   );
 
-  const handleSnapshotApply = useCallback(
-    (p: ReturnType<typeof readPrefsFromLocalStorage>) => {
-      applyPrefsFromSnapshot(p);
-      if (p.lang) settingsCtx.setLang(p.lang as Language);
-      if (p.unit) settingsCtx.setUnit(p.unit);
-      settingsCtx.reloadAppPrefs();
-      if (typeof p.avatarDataUrl === 'string' && p.avatarDataUrl) {
-        setAvatarUrl(p.avatarDataUrl);
-      }
-    },
-    [applyPrefsFromSnapshot, settingsCtx, setAvatarUrl],
-  );
+  /** 存储里的首选项换过了（拉取、撤销、切数据环境）：界面照它重来一遍。键不在的回到默认，头像空的清掉 */
+  const applyStoredPrefs = useCallback(() => {
+    applyPrefsFromSnapshot(readPrefsFromLocalStorage());
+    reloadLangUnit();
+    reloadAppPrefs();
+    setAvatarUrl(storage.getItem('fitlog_avatar_data_url') || undefined);
+  }, [applyPrefsFromSnapshot, reloadAppPrefs, reloadLangUnit, setAvatarUrl]);
 
   // 应用初始化（仅一次）
   useEffect(() => {
@@ -157,7 +156,9 @@ export function useFitlogSync(): UseFitlogSyncResult {
             }
           } else {
             try {
-              await pullAndMergeFitlogRemoteDetailed();
+              const { kind } = await pullAndMergeFitlogRemoteDetailed();
+              // 没网、超时是返回 failed，不抛
+              historyComplete = kind === 'merged' || kind === 'remote-empty';
             } catch (e) {
               historyComplete = false;
               console.warn('[fitlog] 启动时远端拉取失败，继续使用本地数据:', e);
@@ -174,7 +175,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
           wrote = true;
         }
         if (remote || wrote) {
-          handleSnapshotApply(readPrefsFromLocalStorage());
+          applyStoredPrefs();
           await loadLocalData();
         }
         // 没人用了的自建记录项定义清掉（旧版本的「恢复默认」留下的，F-05）。读库抛错就整步不做
@@ -209,28 +210,37 @@ export function useFitlogSync(): UseFitlogSyncResult {
     const retry = () => {
       if (document.visibilityState === 'visible' && isRemoteConfigured() && isPushDirty()) scheduleDebouncedFitlogPush(0);
     };
+    // 推送前补拉进来了东西；全局撤销 / 重做写回了本机（useGlobalUndo）
     const onPulled = () => {
-      handleSnapshotApply(readPrefsFromLocalStorage());
+      applyStoredPrefs();
       void loadLocalData();
     };
     document.addEventListener('visibilitychange', retry);
     window.addEventListener('online', retry);
-    // 全局撤销 / 重做写回了本机（useGlobalUndo）：同一条路重读，再按存储现状刷新语言 / 单位 / 头像 ——
-    // 拉取的「缺字段不覆盖本机」管不到撤回第一次写入（键没了，界面还停在撤销前，上架审查 C80）
-    const onLocalRestored = () => {
-      onPulled();
-      reloadLangUnit();
-      setAvatarUrl(storage.getItem('fitlog_avatar_data_url') || undefined);
-    };
     window.addEventListener('fitlog:pulled', onPulled);
-    window.addEventListener('fitlog:local-restored', onLocalRestored);
+    window.addEventListener('fitlog:local-restored', onPulled);
     return () => {
-      window.removeEventListener('fitlog:local-restored', onLocalRestored);
+      window.removeEventListener('fitlog:local-restored', onPulled);
       document.removeEventListener('visibilitychange', retry);
       window.removeEventListener('online', retry);
       window.removeEventListener('fitlog:pulled', onPulled);
     };
-  }, [handleSnapshotApply, loadLocalData, reloadLangUnit, setAvatarUrl]);
+  }, [applyStoredPrefs, loadLocalData]);
+
+  // 读库失败过（首页停在「读不出本机数据」），现在又读得出了：目标、体重、计划自己读失败后不会重试，四类都重读、
+  // 全读到才放行。重读期间的成败翻转也会派发这个事件，不接着再来一轮
+  const { recoverHydration } = workoutCtx;
+  const recoveringRef = useRef(false);
+  useEffect(() => {
+    const onReadOk = async () => {
+      if (recoveringRef.current) return;
+      recoveringRef.current = true;
+      if (await loadLocalData()) await recoverHydration();
+      recoveringRef.current = false;
+    };
+    window.addEventListener('fitlog:db-read-ok', onReadOk);
+    return () => window.removeEventListener('fitlog:db-read-ok', onReadOk);
+  }, [loadLocalData, recoverHydration]);
 
   const performFullSync = useCallback(async () => {
     if (!isRemoteConfigured()) return;
@@ -253,7 +263,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
       }
       // 拉取什么都没带来：本机没被改写，不必重读
       if (pulled.kind !== 'merged' || pulled.changed) {
-        handleSnapshotApply(pulled.kind === 'merged' ? pulled.prefs : readPrefsFromLocalStorage());
+        applyStoredPrefs();
         await loadLocalData();
       }
       if (pulled.kind === 'failed') {
@@ -272,7 +282,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
     } finally {
       syncLockRef.current = false;
     }
-  }, [handleSnapshotApply, loadLocalData, settingsCtx.lang, toast]);
+  }, [applyStoredPrefs, loadLocalData, settingsCtx.lang, toast]);
 
-  return { syncStatus, setSyncStatus, lastSyncedAt, pushState, performFullSync, loadLocalData, whenBooted };
+  return { syncStatus, setSyncStatus, lastSyncedAt, pushState, performFullSync, loadLocalData, applyStoredPrefs, whenBooted };
 }

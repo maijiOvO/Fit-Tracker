@@ -37,8 +37,8 @@ export interface GymRename {
 const readStamp = (): number => Number(storage.getItem(STAMP_KEY)) || 0;
 
 async function readDbMarks(): Promise<GymRename[]> {
-  const rows = await db.getAll<{ id: string; marks?: unknown }>('backups');
-  const marks = rows.find(r => r.id === GYM_RENAME_ROW_ID)?.marks;
+  // 按 id 取：这张表里可能躺着几 MB 的回滚副本，每次启动都要走这里
+  const marks = (await db.get<{ marks?: unknown }>('backups', GYM_RENAME_ROW_ID))?.marks;
   if (!Array.isArray(marks)) return [];
   return (marks as GymRename[]).filter(m => !!m && !!m.from && !!m.to && !!m.profile && typeof m.at === 'number');
 }

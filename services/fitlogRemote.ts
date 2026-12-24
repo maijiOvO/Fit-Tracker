@@ -406,8 +406,8 @@ export function mergeFitlogPrefs(
   if (
     remote.starredExercises &&
     typeof remote.starredExercises === 'object' &&
-    Object.keys(remote.starredExercises).length > 0 &&
-    remoteStarTs >= localStarTs
+    // 取消了最后一个收藏也得能同步过来；时间一样（包括两边都没打过）时空的不盖本机
+    (remoteStarTs > localStarTs || (remoteStarTs === localStarTs && Object.keys(remote.starredExercises).length > 0))
   ) {
     finalStarred = remote.starredExercises;
   }
@@ -599,13 +599,17 @@ export async function migrateLocalData(): Promise<boolean> {
     wrote = true;
   }
 
+  const timed: WorkoutSession[] = [];
   for (const workout of allW) {
     if (workout.userId !== userId || !Array.isArray(workout.exercises)) continue;
     const t = new Date(workout.date).getTime();
     if (!workout.date || Number.isNaN(t)) continue;
     if (!workout.exercises.some(ex => !ex?.exerciseTime)) continue;
     const at = new Date(t).toISOString();
-    await db.save('workouts', { ...workout, exercises: workout.exercises.map(ex => (ex?.exerciseTime ? ex : { ...ex, exerciseTime: at })) });
+    timed.push({ ...workout, exercises: workout.exercises.map(ex => (ex?.exerciseTime ? ex : { ...ex, exerciseTime: at })) });
+  }
+  if (timed.length) {
+    await undoJournal.withoutJournal(() => db.saveMany('workouts', timed));
     wrote = true;
   }
 

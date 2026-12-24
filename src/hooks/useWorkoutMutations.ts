@@ -12,7 +12,7 @@ import { dateFormat, localYmd } from '../utils/dateUtils';
 import { plural } from '../utils/format';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { db } from '../../services/db';
-import { removeSession, writeAbsorbed } from '../../services/sessionWrite';
+import { patchSession, removeSession, writeAbsorbed } from '../../services/sessionWrite';
 import { readFinishMarks } from '../../services/finishMarks';
 import { writeBench } from '../../services/workbenchPersist';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
@@ -27,8 +27,9 @@ import { mergeOverride } from '../utils/exerciseOverride';
 import { ExerciseCategory } from '../constants/exercises';
 import { detectPRs, sessionSummary, PRHit } from '../utils/prDetect';
 import { prRuleFor, prSetsOf } from '../utils/prRecords';
-import { COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, hasWorkSets, isDefaultTitle, logAsDone, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, templateDropFull, toRecorded, userTitle } from '../utils/workbench';
+import { benchEndedText, COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, hasWorkSets, isDefaultTitle, logAsDone, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, templateDropFull, toRecorded, userTitle } from '../utils/workbench';
 import { setIsDraft, toGhostSets } from '../utils/setValues';
+import { useNotSaved } from './useSave';
 import { useLoadRounder, roundPrefill, snapForNewVariant, useCardUnit } from './useLoadRounder';
 import { plateUnitOf } from '../utils/plates';
 import { useGymScopedPR } from './useLoadKind';
@@ -141,8 +142,8 @@ export interface UseWorkoutMutationsResult {
   discardPlanEditing: () => void;
   /** 一份计划或一场练过的训练能存成动作组合的样子（确认面板列的就是它）；里面没有动作返回 null（已提示） */
   comboDraftOf: (from: { plan: ScheduledWorkout } | { workoutId: string }) => ComboDraft | null;
-  /** 存成一个动作组合：名字和行是确认面板里定下的 */
-  saveAsTemplate: (src: { title?: string; notes?: string; gym?: string }, rows: ScheduledExercise[]) => Promise<void>;
+  /** 存成一个动作组合：名字和行是确认面板里定下的。没存上返回 false（面板留着，起的名字还在） */
+  saveAsTemplate: (src: { title?: string; notes?: string; gym?: string }, rows: ScheduledExercise[]) => Promise<boolean>;
   /** 工作台上是计划草稿（editingWorkoutId 这时是计划工作台的 id，不是哪一场训练） */
   planMode: boolean;
   /** 计划模式里排的是模板（不属于哪一天） */
@@ -154,8 +155,8 @@ export interface UseWorkoutMutationsResult {
   pendingScrollToPicker: boolean;
   setPendingScrollToPicker: React.Dispatch<React.SetStateAction<boolean>>;
 
-  /** 「继续这场」接回来的训练 id：删光动作时不整场删 */
-  resumedWorkoutIdsRef: React.MutableRefObject<Set<string>>;
+  /** 从工作台删掉这几张卡（下标）；新训练删光＝这场不存在了 */
+  deleteExercises: (exIdxs: number[]) => void;
   /** 切换一张卡的练法（第 8 条）；undefined＝标准 */
   switchExerciseVariant: (exerciseId: string, variantId: string | undefined, name?: string) => void;
   /**
@@ -183,6 +184,7 @@ export function useWorkoutMutations({
   const scheduleCtx = useScheduleContext();
   const settingsCtx = useUserSettingsContext();
   const { confirm, confirmDelete, toast } = useUiOverlay();
+  const notSaved = useNotSaved();
   const { resolveName, getActiveMetrics, liftKey, variantsOf, variantIdOf, mergeAliasOf, signedLoadOf, seedMetricsIfUnset, findExerciseDef, exerciseOverrides, exerciseMetricConfigs, isDeletedName } = useExercisePrefs();
   /** 「杠铃片」馆档案：底稿按今天的馆和单位就近取整（docs/design-plates.md §3） */
   const rounderFor = useLoadRounder();
@@ -309,7 +311,7 @@ export function useWorkoutMutations({
     }
     if (editingWorkoutId && hasUnsavedChanges && orig) {
       wroteDraftRef.current = true;
-      // 写失败 db.ts 已经提示过（reportWrite），这里不再报
+      // 自动落盘：没写成有红签（LocalDataAlert），下一次改动会再写
       void db.save('backups', { id: EDIT_DRAFT_ID, base: orig.key, draft: currentWorkout } satisfies EditDraftRow).catch(() => {});
     } else if (wroteDraftRef.current) {
       wroteDraftRef.current = false;
@@ -420,34 +422,64 @@ export function useWorkoutMutations({
   );
 
   /**
+   * 整场从库里删掉（工作台已经先换成空的：先删库的话，自动落盘会把它又写回去）。
+   * 没删成就把它放回工作台：库里那场和「工作台是这一场」的记号都还在，不放回的话下次回到前台它会自己冒出来
+   */
+  const dropSession = useCallback(async (bench: WorkoutSession) => {
+    try {
+      await removeSession(bench.id);
+    } catch (err) {
+      notSaved(err);
+      if (!workoutCtx.getLiveWorkbench()) workoutCtx.replaceWorkbench(bench);
+      return;
+    }
+    await refreshFromDb();
+    scheduleDebouncedFitlogPush();
+  }, [notSaved, refreshFromDb, workoutCtx]);
+
+  /**
    * 放弃进行中的这场：从库里删掉 + 写墓碑（防拉取复活），工作台清空。
    * 不留「N 动作 0 组」的空场在时间线里（workbench-not-restored 的连带后果）。
    */
   const discardCurrentWorkout = useCallback(async () => {
-    const id = currentWorkout.id;
+    const bench = currentWorkout;
     setCurrentWorkout(workoutCtx.createNewWorkout());
     setEditingWorkoutId(null);
     setActiveTab('dashboard');
-    if (!id) return;
-    try {
-      await removeSession(id);
-      await refreshFromDb();
-      scheduleDebouncedFitlogPush();
-    } catch (err) {
-      console.error('[useWorkoutMutations] 放弃训练失败:', err);
-    }
-  }, [currentWorkout.id, refreshFromDb, setActiveTab, setCurrentWorkout, workoutCtx]);
+    if (bench.id) await dropSession(bench);
+  }, [currentWorkout, dropSession, setActiveTab, setCurrentWorkout, workoutCtx]);
+
+  /** 这场是「继续这场」接回来的（库里本来有一条结束过的记录）。重启后内存里的没了，靠结束记号认（services/finishMarks） */
+  const isResumed = (id: string) => resumedWorkoutIdsRef.current.has(id) || readFinishMarks().some(m => m.id === id);
+
+  /**
+   * 一张卡的「删除动作」传一个下标，组合的「全部删除」传整组的。单击即删，点错了用顶栏的全局撤销。
+   * 新训练删光动作 = 这场不存在了（remove-last-exercise-not-persisted）：自动落盘以「有动作」为前提，删光后既不写也不删，
+   * 库里会留下删之前那一版，所以从库里删掉并写墓碑。编辑旧训练时不这么做：那是在改历史，静默删整场太重。
+   * 「继续这场」接回来的也不这么做（用户定）：里面有真正练过的组，删光多半是误操作。
+   */
+  const deleteExercises = useCallback(
+    (exIdxs: number[]) => {
+      const bench = currentWorkout;
+      const remaining = (bench.exercises ?? []).filter((_, i) => !exIdxs.includes(i));
+      const dropWhole = remaining.length === 0 && !editingWorkoutId && !!bench.id && !isResumed(bench.id);
+      // 删的是动作组合成员：组里只剩一个就拆掉（normalize）。
+      // 整场删掉的工作台换一个新 id：旧 id 已写墓碑，「删了加回来」接着练的话，下次同步会被墓碑连库带云一起抹掉（2026-10-18 审查）
+      setCurrentWorkout({ ...bench, ...(dropWhole ? { id: workoutCtx.createNewWorkout().id } : {}), exercises: normalizeGroups(remaining) });
+      if (dropWhole) void dropSession(bench);
+    },
+    [currentWorkout, dropSession, editingWorkoutId, setCurrentWorkout, workoutCtx],
+  );
 
   /**
    * 「放弃这场」（2026-12-08 用户定）：首页进行中卡和训练页最底下两处入口。记了组（结束时会入册的组）先确认，什么都没记一点就放弃。
    * 「继续这场」接回来的场库里本来有一条结束过的记录，放弃就是删掉整场，确认框要写明。
-   * 重启后接回过没有只能靠结束记号认（services/finishMarks）。
    */
   const handleDiscardWorkout = useCallback(async () => {
     const bench = workoutCtx.getLiveWorkbench();
     const sets = recordedExercises(bench?.exercises).reduce((n, ex) => n + ex.sets.length, 0);
     if (bench && sets) {
-      const resumed = resumedWorkoutIdsRef.current.has(bench.id) || readFinishMarks().some(m => m.id === bench.id);
+      const resumed = isResumed(bench.id);
       const ok = await confirm({
         title: isCn ? '放弃这场训练？' : 'Discard this workout?',
         message: resumed
@@ -585,9 +617,10 @@ export function useWorkoutMutations({
         setSaveStatus('idle');
       }, 1200);
     } catch (error) {
-      console.error('[useWorkoutMutations] 结束训练失败:', error);
       setSaveStatus('error');
-      toast(isCn ? '结束训练失败' : 'Failed to end workout', 'error');
+      console.error('[useWorkoutMutations] 结束训练失败:', error);
+      if (editingWorkoutId) notSaved(error);
+      else toast(isCn ? '结束训练失败' : 'Failed to end workout', 'error');
     }
   }, [
     currentWorkout,
@@ -954,9 +987,8 @@ export function useWorkoutMutations({
       // 按动作历史的一行是这场里这个项目的全部卡（同场多卡合成一场，C84）：一次写库删掉，撤销一次全回来
 
       const ids = new Set(exerciseIds);
-      const load = async () => (await db.getAll<WorkoutSession>('workouts')).find(w => w.id === workoutId);
       try {
-        const workout = await load();
+        const workout = await db.get<WorkoutSession>('workouts', workoutId);
         if (!workout) {
           toast(isCn ? '训练记录不存在' : 'Workout not found', 'error');
           return;
@@ -978,17 +1010,14 @@ export function useWorkoutMutations({
         });
         if (!ok) return;
         // 确认框开着时同步可能改过这一场：按确认后的库里那行删，不拿弹框前读到的旧行盖回去
-        const fresh = await load();
-        if (!fresh) return;
-        await db.save('workouts', { ...fresh, exercises: fresh.exercises.filter(ex => !ids.has(ex.id)) });
+        if (!(await patchSession(workoutId, w => ({ ...w, exercises: w.exercises.filter(ex => !ids.has(ex.id)) })))) return;
         await refreshFromDb();
         scheduleDebouncedFitlogPush();
       } catch (error) {
-        console.error('Error deleting exercise record:', error);
-        toast(isCn ? '删除失败' : 'Delete failed', 'error');
+        notSaved(error);
       }
     },
-    [confirmDelete, dayLabel, handleDeleteWorkout, isCn, refreshFromDb, toast],
+    [confirmDelete, dayLabel, handleDeleteWorkout, isCn, notSaved, refreshFromDb, toast],
   );
 
   /**
@@ -1225,8 +1254,8 @@ export function useWorkoutMutations({
       try {
         await (existing ? scheduleCtx.updateSchedule(next) : scheduleCtx.addSchedule(next));
       } catch (err) {
-        // 写失败 db.ts 已经提示过（reportWrite）：留在页面上，草稿还在
-        console.error('[useWorkoutMutations] 保存计划失败:', err);
+        // 留在页面上，草稿还在
+        notSaved(err);
         return;
       }
       writePlanDraft(draftKey, null);
@@ -1266,22 +1295,22 @@ export function useWorkoutMutations({
       const same = planRev(tpl);
       if (scheduleCtx.templates.some(t => planRev(t) === same)) {
         toast(isCn ? '已经有一个一样的动作组合了' : 'There is already an identical combo', 'info');
-        return;
+        return true;
       }
-      if (savingPlanRef.current) return;
+      if (savingPlanRef.current) return false;
       savingPlanRef.current = true;
       try {
         await scheduleCtx.addSchedule(tpl);
       } catch (err) {
-        // 写失败 db.ts 已经提示过（reportWrite）
-        console.error('[useWorkoutMutations] 存为模板失败:', err);
-        return;
+        notSaved(err);
+        return false;
       } finally {
         savingPlanRef.current = false;
       }
       toast(isCn ? '已存为动作组合，在「计划 › 动作组合」里' : 'Saved as a combo (Plan › Combos)', 'success');
+      return true;
     },
-    [isCn, scheduleCtx, toast],
+    [isCn, notSaved, scheduleCtx, toast],
   );
 
   const handleStartScheduledSession = useCallback(
@@ -1346,19 +1375,20 @@ export function useWorkoutMutations({
       const bench = workoutCtx.getLiveWorkbench();
       const live = bench && bench.id !== w.id ? bench : null;
       const absorbed = live && absorbIntoResumed(w, live);
-      if (live && !absorbed) await workoutCtx.settleWorkbench();
+      const ended = live && !absorbed ? await workoutCtx.settleWorkbench() : null;
       const { finishedAt: _fa, status: _st, ...rest } = w;
       const resumed: WorkoutSession = absorbed || { ...rest, updatedAt: new Date().toISOString() };
-      resumedWorkoutIdsRef.current.add(resumed.id);
       // 先写库再换工作台。被并那场内容没变，工作台这时不会再把它落盘写回来（createWorkbenchSaver）
       if (live && absorbed) await writeAbsorbed(resumed, live.id, true);
       else await writeBench(resumed);
+      resumedWorkoutIdsRef.current.add(resumed.id);
       workoutCtx.replaceWorkbench(resumed);
       await refreshFromDb();
       setEditingWorkoutId(null);
       setActiveTab('new');
       scheduleDebouncedFitlogPush();
       if (absorbed) toast(isCn ? '进行中的训练已并进这场' : 'Merged the workout in progress into this one', 'info');
+      else if (ended !== null) toast(benchEndedText(ended, isCn), 'info');
     },
     [isCn, refreshFromDb, setActiveTab, toast, workoutCtx],
   );
@@ -1693,6 +1723,6 @@ export function useWorkoutMutations({
     setPendingScrollToPicker,
     addExerciseToWorkout,
     moveCard,
-    resumedWorkoutIdsRef,
+    deleteExercises,
   };
 }

@@ -10,6 +10,7 @@ import { scheduleDebouncedFitlogPush } from '../../../services/fitlogSyncSchedul
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useUiOverlay } from '../../contexts/UiOverlayContext';
 import { useWorkoutContext } from '../../contexts/WorkoutContext';
+import { useSave } from '../../hooks/useSave';
 import { signLegacySets } from '../../utils/load';
 import { loadWord } from '../../utils/setWrite';
 import { plural } from '../../utils/format';
@@ -26,6 +27,7 @@ export const LegacySignAsk: React.FC<{
   const { signedLoadOf, takeSignEdit, stableIdOf, resolveName } = useExercisePrefs();
   const { workouts, refreshFromDb } = useWorkoutContext();
   const { toast } = useUiOverlay();
+  const save = useSave();
   const [ask, setAsk] = useState<{ keys: Set<string>; sets: number; name: string } | null>(null);
 
   // 只在 signedLoadOf 换了的时候比（改动落地的那次渲染）
@@ -57,21 +59,16 @@ export const LegacySignAsk: React.FC<{
     setAsk({ keys, sets, name });
   }, [signedLoadOf]);
 
-  const answer = (mode: 'assisted' | 'weighted') => {
+  const answer = async (mode: 'assisted' | 'weighted') => {
     if (!ask) return;
-    setAsk(null);
     const hit = (ex: Exercise) => ask.keys.has(stableIdOf(ex));
     const stamp = new Date().toISOString();
     const rows = signLegacySets(workouts.filter(w => w.id !== bench.id), hit, mode).rows.map(w => ({ ...w, updatedAt: stamp }));
+    // 历史写成了才改工作台、关弹窗：没写成的话两边口径不一样，这一问也不会再来第二次
+    if (!(await save(() => db.saveMany('workouts', rows), refreshFromDb))) return;
     mapBench(w => signLegacySets([w], hit, mode).rows[0] ?? w);
-    void db.saveMany('workouts', rows).then(
-      () => {
-        scheduleDebouncedFitlogPush();
-        return refreshFromDb();
-      },
-      // 写失败有常驻提示（db-write-failed）
-      () => {},
-    );
+    setAsk(null);
+    if (rows.length) scheduleDebouncedFitlogPush();
   };
 
   return (
@@ -92,10 +89,10 @@ export const LegacySignAsk: React.FC<{
               ? `「${ask.name}」以前记的这些重量没写是辅助还是负重，不改就按负重算。`
               : `These ${ask.name} sets don't say assisted or weighted. Left as is, they count as weighted.`}
           </p>
-          <button type="button" className={panelBtn} onClick={() => answer('assisted')} data-testid="legacy-sign-assisted">
+          <button type="button" className={panelBtn} onClick={() => void answer('assisted')} data-testid="legacy-sign-assisted">
             {loadWord(-1, isCn)}
           </button>
-          <button type="button" className={panelBtn} onClick={() => answer('weighted')} data-testid="legacy-sign-weighted">
+          <button type="button" className={panelBtn} onClick={() => void answer('weighted')} data-testid="legacy-sign-weighted">
             {loadWord(1, isCn)}
           </button>
           <button type="button" className={panelBtn} onClick={() => setAsk(null)}>

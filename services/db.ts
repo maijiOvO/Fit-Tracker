@@ -73,6 +73,11 @@ export class FitLogDB {
   private openedAs: string | null = null;
   /** 进行中的 open：并发的首批读写共用这一个，不各开一条连接 */
   private opening: Promise<void> | null = null;
+  /**
+   * 发起过几次用户数据的写入。拉取合并据此判断「读完本机到整表替换之间又写过没有」，所以在发起时就数，不等落地。
+   * 只写 backups 的不算：编辑草稿每改一下写一次，它也不在被替换的表里
+   */
+  writesStarted = 0;
 
   private applySchema(db: IDBDatabase): void {
     for (const name of REQUIRED_STORES) {
@@ -258,6 +263,7 @@ export class FitLogDB {
 
   /** 写入一条并等事务提交（oncomplete）；重试一次仍出错或被中止才 reject。先记进撤销日志（services/undoJournal.ts） */
   save(storeName: string, item: any): Promise<void> {
+    if (storeName !== 'backups') this.writesStarted++;
     return undoJournal.track(
       undoJournal.recordRows(storeName, [{ id: String(item?.id), after: item }]).then(() => this.guarded(() => this.rawPut(storeName, item))),
     );
@@ -278,6 +284,7 @@ export class FitLogDB {
    */
   commit(ops: RowOp[]): Promise<void> {
     if (!ops.length) return Promise.resolve();
+    if (ops.some(o => o.store !== 'backups')) this.writesStarted++;
     const marks: TombstoneMark[] = ops.flatMap(o => (!o.row && TOMBSTONE_OF[o.store] ? [{ store: TOMBSTONE_OF[o.store], id: o.id, on: true }] : []));
     undoJournal.recordMarks(marks);
     return undoJournal.track(
@@ -303,6 +310,7 @@ export class FitLogDB {
   }
 
   clear(storeName: string): Promise<void> {
+    this.writesStarted++;
     return undoJournal.track(undoJournal.recordReplace(storeName, []).then(() => this.guarded(() => this.rawClear(storeName))));
   }
 
@@ -350,6 +358,7 @@ export class FitLogDB {
    * 原来逐行各开一个事务，中途失败就只撤了一半（上架审查 C18）。失败先重试一次，仍失败报出去并 reject。
    */
   writeRows(ops: RowOp[], marks: TombstoneMark[]): Promise<void> {
+    this.writesStarted++;
     return this.guarded(() => this.rawWriteRows(ops, marks));
   }
 

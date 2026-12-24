@@ -1,7 +1,7 @@
 /**
  * 身体指标的录入 / 编辑 / 删除
  */
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Language, Measurement } from '../../types';
 import { db } from '../../services/db';
 import { deleteMetric as deleteMetricRows } from '../../services/metricDelete';
@@ -9,6 +9,7 @@ import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler'
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { useGoalsContext } from '../contexts/GoalsContext';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
+import { useSave } from './useSave';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { localYmd } from '../utils/dateUtils';
 import { canonicalMetricName, latestByMetric, metricRename, moveToLocalDay } from '../utils/measurementLog';
@@ -57,8 +58,7 @@ export function useMeasurementLog(): UseMeasurementLogResult {
     unit: '',
     date: localYmd(new Date()),
   });
-  /** 正在存：连点 / 弹窗退场中再点「保存」不再多记一条（审查 C74）。只在 finally 里放开 */
-  const savingRef = useRef(false);
+  const save = useSave();
 
   const handleSaveMeasurement = useCallback(async () => {
     // 名字去掉首尾空格、只差大小写的并到已有那项：「腰围 」「waist」原来会和「腰围」「Waist」成两个指标（审查 C79）
@@ -67,40 +67,23 @@ export function useMeasurementLog(): UseMeasurementLogResult {
       toast(isCn ? '还没填完' : 'Some fields are empty', 'error');
       return;
     }
-    if (savingRef.current) return;
-    savingRef.current = true;
-
-    try {
-      const now = new Date().toISOString();
-      // 改某一条：日期没动就保留原来的时刻；新记：今天＝现在，补记＝那天的这个钟点
-      const existing = editingMeasurementId ? measurements.find(m => m.id === editingMeasurementId) : undefined;
-      const dateToUse = moveToLocalDay(existing?.date ?? now, measureForm.date);
-
-      const entry: Measurement = {
-        id: editingMeasurementId || Date.now().toString(),
-        userId: FITLOG_SOLO_USER_ID,
-        name,
-        value: parseFloat(measureForm.value),
-        unit: measureForm.unit.trim(),
-        date: dateToUse,
-        updatedAt: now,
-      };
-
-      await db.save('custom_metrics', entry);
-      await settingsCtx.reloadFromIndexedDb();
-      scheduleDebouncedFitlogPush();
-
-      setShowMeasureModal(false);
-      setEditingMeasurementId(null);
-    } catch (error: any) {
-      toast(
-        (isCn ? '保存失败：' : 'Save failed: ') + (error?.message || error),
-        'error',
-      );
-    } finally {
-      savingRef.current = false;
-    }
-  }, [editingMeasurementId, isCn, measureForm, measurements, settingsCtx, toast]);
+    const now = new Date().toISOString();
+    // 改某一条：日期没动就保留原来的时刻；新记：今天＝现在，补记＝那天的这个钟点
+    const existing = editingMeasurementId ? measurements.find(m => m.id === editingMeasurementId) : undefined;
+    const entry: Measurement = {
+      id: editingMeasurementId || Date.now().toString(),
+      userId: FITLOG_SOLO_USER_ID,
+      name,
+      value: parseFloat(measureForm.value),
+      unit: measureForm.unit.trim(),
+      date: moveToLocalDay(existing?.date ?? now, measureForm.date),
+      updatedAt: now,
+    };
+    if (!(await save(() => db.save('custom_metrics', entry), settingsCtx.reloadFromIndexedDb))) return;
+    scheduleDebouncedFitlogPush();
+    setShowMeasureModal(false);
+    setEditingMeasurementId(null);
+  }, [editingMeasurementId, isCn, measureForm, measurements, save, settingsCtx, toast]);
 
   const renameMetric = useCallback(
     async (from: string, to: string) => {
@@ -119,12 +102,15 @@ export function useMeasurementLog(): UseMeasurementLogResult {
         if (!ok) return null;
       }
       // 记录和绑它的目标同一个事务写：全局撤销记成一步、一下撤回。id 不变，不用墓碑
-      await db.saveMany('custom_metrics', rows, moved.map(g => ({ store: 'goals', id: g.id, row: { ...g } })));
-      await Promise.all([settingsCtx.reloadFromIndexedDb(), refreshGoals()]);
+      const ok = await save(
+        () => db.saveMany('custom_metrics', rows, moved.map(g => ({ store: 'goals', id: g.id, row: { ...g } }))),
+        () => Promise.all([settingsCtx.reloadFromIndexedDb(), refreshGoals()]),
+      );
+      if (!ok) return null;
       scheduleDebouncedFitlogPush();
       return rows[0].name;
     },
-    [confirm, goals, isCn, measurements, refreshGoals, settingsCtx],
+    [confirm, goals, isCn, measurements, refreshGoals, save, settingsCtx],
   );
 
   /**
@@ -141,15 +127,9 @@ export function useMeasurementLog(): UseMeasurementLogResult {
         confirmLabel: isCn ? '删除' : 'Delete',
       });
       if (!ok) return;
-      try {
-        await deleteMetricRows(measurements, name);
-        await settingsCtx.reloadFromIndexedDb();
-        scheduleDebouncedFitlogPush();
-      } catch (err) {
-        console.error(err);
-      }
+      if (await save(() => deleteMetricRows(measurements, name), settingsCtx.reloadFromIndexedDb)) scheduleDebouncedFitlogPush();
     },
-    [confirm, isCn, measurements, settingsCtx],
+    [confirm, isCn, measurements, save, settingsCtx],
   );
 
   const handleDeleteMeasurement = useCallback(async () => {
@@ -161,16 +141,11 @@ export function useMeasurementLog(): UseMeasurementLogResult {
       impact: isCn ? `只删 ${day} 记的这一条。` : `Only the entry logged on ${day} is removed.`,
     });
     if (!ok) return;
-    try {
-      await db.delete('custom_metrics', row.id);
-      await settingsCtx.reloadFromIndexedDb();
-      scheduleDebouncedFitlogPush();
-      setShowMeasureModal(false);
-      setEditingMeasurementId(null);
-    } catch (err) {
-      console.error(err);
-    }
-  }, [confirmDelete, editingMeasurementId, isCn, measurements, settingsCtx]);
+    if (!(await save(() => db.delete('custom_metrics', row.id), settingsCtx.reloadFromIndexedDb))) return;
+    scheduleDebouncedFitlogPush();
+    setShowMeasureModal(false);
+    setEditingMeasurementId(null);
+  }, [confirmDelete, editingMeasurementId, isCn, measurements, save, settingsCtx]);
 
   const triggerEditMeasurement = useCallback((item: Measurement) => {
     setEditingMeasurementId(item.id);

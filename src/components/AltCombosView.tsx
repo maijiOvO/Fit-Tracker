@@ -13,6 +13,7 @@ import { Language, ScheduledExercise, ScheduledWorkout } from '../../types';
 import { translations } from '../../translations';
 import { appPrefsNow } from '../../services/appPrefs';
 import { useExercisePrefs, useScheduleContext, useUiOverlay, useUserSettingsContext } from '../contexts';
+import { useNotSaved } from '../hooks/useSave';
 import { useComboItems } from '../hooks/useAltComboCollector';
 import { useCardReorder } from '../hooks/useCardReorder';
 import { useDoneWorkouts } from '../hooks/useLiftSummaries';
@@ -159,6 +160,7 @@ const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => 
   const { templates, addSchedule, updateSchedule, deleteSchedule } = useScheduleContext();
   const { resolveName, variantIdOf, variantTag, findExerciseDef, isDeletedName, restoreLibraryExercise } = useExercisePrefs();
   const { confirmDelete } = useUiOverlay();
+  const notSaved = useNotSaved();
   const todayKey = useToday();
   const items = useComboItems();
   const { workouts } = useDoneWorkouts();
@@ -177,7 +179,7 @@ const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => 
 
   /**
    * 这一条在计划表里的那一份；收录的还没有就现存一份（时刻照清单里的，列表里不挪位置），清单那条标删除。
-   * 写失败 db.ts 已经提示过，返回 null。连点两下只存一份：第二下拿到的是第一下正在存的那一份。
+   * 没存上弹提示、返回 null。连点两下只存一份：第二下拿到的是第一下正在存的那一份。
    */
   const saving = useRef(new Map<string, Promise<ScheduledWorkout | null>>());
   const saved = (item: ComboItem): Promise<ScheduledWorkout | null> => {
@@ -194,7 +196,7 @@ const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => 
     try {
       await addSchedule(tpl);
     } catch (err) {
-      console.error('[AltCombosView] 存动作组合失败:', err);
+      notSaved(err);
       saving.current.delete(item.key);
       return null;
     }
@@ -212,7 +214,7 @@ const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => 
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const editing = editingId !== null ? templates.find(t => t.id === editingId) : undefined;
-  const write = (t: ScheduledWorkout, patch: Partial<ScheduledWorkout>) => void updateSchedule({ ...t, ...patch, updatedAt: new Date().toISOString() });
+  const write = (t: ScheduledWorkout, patch: Partial<ScheduledWorkout>) => void updateSchedule({ ...t, ...patch }).catch(notSaved);
 
   return (
     <div className="space-y-3" data-testid="combos-view">
@@ -327,8 +329,14 @@ const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => 
               impact: isCn ? '只删这个组合，练过的记录不受影响。' : 'Only the combo is removed. Your logged workouts stay.',
             });
             if (!ok) return;
+            // 删成了再关、再动收录清单
+            try {
+              await deleteSchedule(editing.id);
+            } catch (err) {
+              notSaved(err);
+              return;
+            }
             setEditingId(null);
-            void deleteSchedule(editing.id);
             const members = comboItems([editing], {}, resolveName, variantIdOf)[0].entry.members;
             changeAppPrefs({ altCombos: hideAltCombosOf(appPrefsNow().altCombos, members, editing.title?.trim(), Date.now()) });
           }}

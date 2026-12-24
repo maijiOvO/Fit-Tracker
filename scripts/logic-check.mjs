@@ -3898,6 +3898,18 @@ await tj('撤销 C17：「并入上一场」一步两行，任一行读不到前
   }
 });
 
+await tj('撤销：早期没有 updatedAt 的行写回时也盖上现在，另一台合并时取撤销后的值', async () => {
+  const t = journalRig();
+  t.s('weightLogs').set('w', { id: 'w', weight: 70 });
+  J.beginStep('改体重');
+  await t.save('weightLogs', { id: 'w', weight: 72, updatedAt: '2026-01-01T00:00:00.000Z' });
+  J.beginStep('');
+  await J.undo();
+  const row = t.s('weightLogs').get('w');
+  assert.equal(row.weight, 70);
+  assert.ok(row.updatedAt > '2026-01-01');
+});
+
 await tj('撤销 C17：删除的前像还没读回这一步就结束了 → 不当成「删了个不存在的」丢掉，撤销把它原样放回', async () => {
   const t = journalRig();
   t.s('workouts').set('g1', { id: 'g1', name: '腿日' });
@@ -3910,7 +3922,7 @@ await tj('撤销 C17：删除的前像还没读回这一步就结束了 → 不�
   t.ctl.getDelay = 0;
   const r = await J.undo();
   assert.ok(r);
-  assert.deepEqual(t.s('workouts').get('g1'), { id: 'g1', name: '腿日' });
+  assert.equal(t.s('workouts').get('g1')?.name, '腿日');
 });
 
 await tj('撤销 C18：写回失败 → 不抛、报 failed，这一步还在撤销栈、行一行没动（不撤一半）、键没写；再按一次写完，重做也回得去', async () => {

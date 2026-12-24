@@ -490,8 +490,8 @@ async function apply(direction: 'undo' | 'redo'): Promise<UndoApplied | null> {
       out.stores.push(store);
       for (const [id, c] of m) {
         const v = pick(c);
-        // 写回的行盖上现在的时间：同步合并时这一份是新的
-        ops.push({ store, id, row: v && ('updatedAt' in v ? { ...v, updatedAt: now } : v) });
+        // 写回的行盖上现在的时间：同步合并时这一份是新的。早期的行没有这个字段，也得盖
+        ops.push({ store, id, row: v && { ...v, updatedAt: now } });
       }
     }
     suppressed++;

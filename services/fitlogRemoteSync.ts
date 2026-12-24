@@ -7,6 +7,7 @@ import {
   writeSnapshotLocally,
   migrateRecordsToSoloUserId,
   isRemoteConfigured,
+  readPrefsFromLocalStorage,
   RemoteError,
 } from './fitlogRemote';
 import type { FitlogSyncedPrefs } from './fitlogSnapshotTypes';
@@ -75,7 +76,7 @@ export function markLocalAuthoritative(): void {
 
 /**
  * 一次拉取的结局。只有 merged / remote-empty 之后推送才是安全的：
- * failed（没读到远端）和 locked（另一次拉取还在进行、这次根本没拉）时推送，
+ * failed（没读到远端）和 locked（另一次拉取还在进行，或拉的时候本机一直在写、没合并成）时推送，
  * 等于拿本地去盖一份没合并进来的远端。
  */
 export type PullOutcome =
@@ -96,15 +97,23 @@ export async function pullAndMergeFitlogRemoteDetailed(): Promise<PullOutcome> {
     const remote = await fetchRemoteSnapshotResult();
     if (remote.status === 'empty') return { kind: 'remote-empty' };
     if (remote.status === 'failed') return { kind: 'failed', reason: remote.reason };
-    const local = await collectLocalSnapshot();
-    const merged = mergeLocalWithRemote(local, remote.snapshot);
-    // 远端没有本机不知道的东西（单设备的常态）：不整库重写，撤销历史也留着 —— 它仍然对得上本机，
-    // 撤销不会盖掉任何别处的改动。原先无条件清，手动点一下同步撤销就没了（审查 D9 / E7）
-    if (!mergeChangesLocal(local, merged)) return { kind: 'merged', prefs: merged.prefs, changed: false };
-    // 拉进来的是别处的改动：不进撤销日志，而且之前的撤销历史作废（撤销会把它们盖掉）
-    // 首选项写满时库已经换成合并结果了（照抛，标记行下次启动补写）：撤销历史照样作废
-    await undoJournal.withoutJournal(() => writeSnapshotLocally(merged)).finally(() => undoJournal.clear());
-    return { kind: 'merged', prefs: merged.prefs, changed: true };
+    // 读本机、合并、整表替换之间用户还在用 App：这期间又写过东西就重读重算，否则刚存的会被整表替换抹掉
+    for (let i = 0; i < 3; i++) {
+      const started = db.writesStarted;
+      await undoJournal.settle();
+      const local = await collectLocalSnapshot();
+      const merged = mergeLocalWithRemote(local, remote.snapshot);
+      // 远端没有本机不知道的东西（单设备的常态）：不整库重写，撤销历史也留着 —— 它仍然对得上本机，
+      // 撤销不会盖掉任何别处的改动。原先无条件清，手动点一下同步撤销就没了（审查 D9 / E7）
+      if (!mergeChangesLocal(local, merged)) return { kind: 'merged', prefs: merged.prefs, changed: false };
+      if (db.writesStarted !== started || JSON.stringify(readPrefsFromLocalStorage()) !== JSON.stringify(local.prefs)) continue;
+      // 拉进来的是别处的改动：不进撤销日志，而且之前的撤销历史作废（撤销会把它们盖掉）
+      // 首选项写满时库已经换成合并结果了（照抛，标记行下次启动补写）：撤销历史照样作废
+      await undoJournal.withoutJournal(() => writeSnapshotLocally(merged)).finally(() => undoJournal.clear());
+      return { kind: 'merged', prefs: merged.prefs, changed: true };
+    }
+    // 一直有新写入：这次不换，等下一次拉
+    return { kind: 'locked' };
   })();
   try {
     const r = await inflight;
@@ -116,12 +125,6 @@ export async function pullAndMergeFitlogRemoteDetailed(): Promise<PullOutcome> {
   } finally {
     inflight = null;
   }
-}
-
-/** 只要合并后的 prefs（没合并成就是 null）的调用方用这个 */
-export async function pullAndMergeFitlogRemote(): Promise<FitlogSyncedPrefs | null> {
-  const r = await pullAndMergeFitlogRemoteDetailed();
-  return r.kind === 'merged' ? r.prefs : null;
 }
 
 export async function pushFitlogRemoteSnapshot(): Promise<void> {
@@ -189,7 +192,7 @@ export async function switchDataEnv(next: DataEnv): Promise<void> {
     // 那个环境刚恢复 / 重置过还没推上去：以本机为准先推，别拉回来盖掉
     if (isRemoteConfigured()) {
       if (isLocalAuthoritative()) await pushFitlogRemoteSnapshot().catch(e => console.warn('[fitlog] 切换环境后推送失败:', e));
-      else await pullAndMergeFitlogRemote();
+      else await pullAndMergeFitlogRemoteDetailed();
     }
     window.dispatchEvent(new CustomEvent(ENV_SWITCHED_EVENT));
   } catch (e) {

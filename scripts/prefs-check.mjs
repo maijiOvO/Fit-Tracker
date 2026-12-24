@@ -106,6 +106,12 @@ t('单位：远端是没升级的设备（没有 appPrefs），本机切过 —�
   assert.equal(m.lang, 'en');
 });
 
+t('收藏：另一台取消了最后一个（远端空、时间更新）—— 跟着清空；两边都没打过时间戳时空的不盖本机', () => {
+  const mine = ts => ({ ...empty(), starredExercises: { 深蹲: 1 }, starredLastUpdateMs: ts });
+  assert.deepEqual(P.mergeFitlogPrefs(mine(1000), { ...empty(), starredLastUpdateMs: 2000 }).starredExercises, {});
+  assert.deepEqual(P.mergeFitlogPrefs(mine(0), empty()).starredExercises, { 深蹲: 1 });
+});
+
 t('单位：另一台设备后切的（远端 appPrefs 新）—— 远端赢', () => {
   const local = { ...empty(), unit: 'kg', appPrefs: { unit: 'kg', lang: 'cn' }, appPrefsUpdatedMs: 300 };
   const remote = { ...empty(), unit: 'lbs', appPrefs: { unit: 'lbs' }, appPrefsUpdatedMs: 900 };

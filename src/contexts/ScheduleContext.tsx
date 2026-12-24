@@ -12,11 +12,14 @@ interface ScheduleContextType {
   /** 训练模板（status 'template'，没有日期），新建的在前 */
   templates: ScheduledWorkout[];
   addSchedule: (s: ScheduledWorkout) => Promise<void>;
+  /** 改一份：更新时间在这里盖，调用方不用管 */
   updateSchedule: (s: ScheduledWorkout) => Promise<void>;
   deleteSchedule: (id: string) => Promise<void>;
   refreshFromDb: () => Promise<void>;
   schedulesByDate: (date: string) => ScheduledWorkout[];
 }
+
+const byDay = (a: ScheduledWorkout, b: ScheduledWorkout) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 
 const ScheduleContext = createContext<ScheduleContextType | undefined>(undefined);
 
@@ -29,7 +32,7 @@ export const ScheduleProvider: React.FC<{ children: ReactNode }> = ({ children }
     const rows = await db.getAll<ScheduledWorkout>('scheduledWorkouts');
     // 从库里读进来这一层规整目标值（上架审查 C77）：存量计划、恢复进来的计划都兜住，开练和计划卡不用再各自防
     const clean = rows.map(r => cleanPlanRow(r) as ScheduledWorkout);
-    setSchedules(clean.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)));
+    setSchedules(clean.sort(byDay));
     return clean;
   }, []);
   const refreshFromDb = useCallback(async () => {
@@ -53,15 +56,14 @@ export const ScheduleProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   const addSchedule = async (s: ScheduledWorkout) => {
     await db.save('scheduledWorkouts', s);
-    setSchedules(prev => [...prev, s].sort((a, b) => (a.date < b.date ? -1 : 1)));
+    setSchedules(prev => [...prev, s].sort(byDay));
     scheduleDebouncedFitlogPush();
   };
 
-  const updateSchedule = async (s: ScheduledWorkout) => {
+  const updateSchedule = async (row: ScheduledWorkout) => {
+    const s = { ...row, updatedAt: new Date().toISOString() };
     await db.save('scheduledWorkouts', s);
-    setSchedules(prev =>
-      prev.map(p => (p.id === s.id ? s : p)).sort((a, b) => (a.date < b.date ? -1 : 1)),
-    );
+    setSchedules(prev => prev.map(p => (p.id === s.id ? s : p)).sort(byDay));
     scheduleDebouncedFitlogPush();
   };
 
