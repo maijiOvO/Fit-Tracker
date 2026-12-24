@@ -23,7 +23,7 @@
 - 正文、数值、可点的控件文字下限 11px；计数、部位 / 器材小标签、分组副字、时间线副行、底栏标签这类辅助小字允许 9–10.5px。
 
 **字体工程**
-- 字体全部自托管子集（`scripts/build-fonts.mjs` 扫源码收字），不走 Google Fonts：国内被墙、健身房地下室没信号正是核心场景。
+- 字体全部自托管子集（`scripts/build-fonts.mjs`，收字 = 固定清单 + 扫源码，规则在 `scripts/charset.mjs`），不走 Google Fonts：国内被墙、健身房地下室没信号正是核心场景。
   加了新文案要重跑 `npm run build:fonts`，dev server 不会自动重建子集，漏了会静默掉回系统字。
 - 正文字体 `font-display: optional`（中文兜底与目标字度量差太大，晚到的 swap 会让整个列表重排）。
   代价由 `src/utils/fontGuard.ts` 兜：探测 DOM 没用上字体就本会话一次性重载。

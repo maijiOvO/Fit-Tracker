@@ -5,7 +5,7 @@
  *
  * 这些原先是 e2e-backup.mjs 里一步一步点界面验的；规则全在 services 里，界面只是转一手。
  * 这里照 prefs-check 的写法：esbuild 打成临时 ESM，node:assert 直接跑。浏览器才有的两样换成内存版 ——
- * IndexedDB（services/db）和 Capacitor（fitlogFolder 的 mock 文件夹走的是 localStorage，原样用）。
+ * IndexedDB（memIndexedDB.mjs，上面跑真的 services/db.ts）和 Capacitor（fitlogFolder 的 mock 文件夹走的是 localStorage，原样用）。
  * e2e 只留「卸载后从文件夹恢复」那一条完整路径。
  *
  * 用法：node scripts/data-check.mjs
@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
+import { memIndexedDB } from './memIndexedDB.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dir = mkdtempSync(join(tmpdir(), 'data-check-'));
@@ -25,7 +26,6 @@ const stubs = {
   setup(b) {
     b.onResolve({ filter: /^@capacitor\/core$/ }, () => ({ path: 'capacitor', namespace: 'stub' }));
     b.onResolve({ filter: /^@capacitor\/(filesystem|share)$/ }, a => ({ path: a.path.slice('@capacitor/'.length), namespace: 'stub' }));
-    b.onResolve({ filter: /^\.(\/services)?\/db$/ }, () => ({ path: 'db', namespace: 'stub' }));
     // isNativePlatform 读全局开关：saveTextFile 的原生分支（分享）要能测；getPlatform 一直是 web，文件夹照旧走 mock
     b.onLoad({ filter: /^capacitor$/, namespace: 'stub' }, () => ({
       contents: `export const Capacitor = { isNativePlatform: () => !!globalThis.__native, getPlatform: () => 'web' };
@@ -38,30 +38,6 @@ const stubs = {
       loader: 'js',
     }));
     b.onLoad({ filter: /^share$/, namespace: 'stub' }, () => ({ contents: `export const Share = { share: o => globalThis.__share(o) };`, loader: 'js' }));
-    // 内存版 IndexedDB：每个 store 一张 id → 行的表
-    b.onLoad({ filter: /^db$/, namespace: 'stub' }, () => ({
-      contents: `const stores = new Map();
-        const s = n => { if (!stores.has(n)) stores.set(n, new Map()); return stores.get(n); };
-        export const db = {
-          async init() {}, async reopen() {},
-          async getAll(n) { return [...s(n).values()].map(x => structuredClone(x)); },
-          async save(n, x) { s(n).set(x.id, structuredClone(x)); },
-          // 一张表写好几条、一个事务：全成或全不成（抛错由用例替换这个方法注入）；calls 给用例数调了几次
-          async saveMany(n, rows, also = []) { this.saveManyCalls = (this.saveManyCalls ?? 0) + 1; for (const x of rows) s(n).set(x.id, structuredClone(x)); for (const o of also) s(o.store).set(o.id, structuredClone(o.row)); },
-          async upsert(n, x) { s(n).set(x.id, structuredClone(x)); },
-          async delete(n, id) { s(n).delete(id); },
-          async deleteMany(n, ids) { for (const id of ids) s(n).delete(id); },
-          async clear(n) { s(n).clear(); },
-          // 多表一个事务：同步写完，要么全写要么（抛在写之前）全不写；挂起 / 抛错由用例替换这个方法注入
-          async replaceStores(replace, extra = {}) {
-            for (const [n, rows] of replace) { s(n).clear(); for (const x of rows) s(n).set(x.id, structuredClone(x)); }
-            for (const [n, x] of extra.put ?? []) s(n).set(x.id, structuredClone(x));
-            for (const [n, id] of extra.del ?? []) s(n).delete(id);
-          },
-          __reset() { stores.clear(); this.saveManyCalls = 0; },
-        };`,
-      loader: 'js',
-    }));
   },
 };
 
@@ -115,6 +91,19 @@ async function bundle(env, file, plugins = [stubs], entry = null) {
   return import(pathToFileURL(outfile).href);
 }
 
+/**
+ * 整份自检的「现在」从当天中午走起：用例会造「几分钟前写的备份」，零点前后真实时钟会把它们推到昨天。
+ * 只平移、不冻住：有用例靠前后两次时刻不同判断写过没有。要在下面 import 打好的包之前换掉。
+ * 用 Proxy 而不是子类：structuredClone 出来的 Date 仍然 instanceof Date，parse / UTC 原样透传。
+ */
+const noonShift = new Date().setHours(12, 0, 0, 0) - Date.now();
+const RealDate = Date;
+const shiftedNow = () => RealDate.now() + noonShift;
+globalThis.Date = new Proxy(RealDate, {
+  construct: (T, args) => (args.length ? new T(...args) : new T(shiftedNow())),
+  get: (T, key) => (key === 'now' ? shiftedNow : T[key]),
+});
+
 /** 内存版 localStorage（appStorage、mock 文件夹都走它） */
 const mem = new Map();
 globalThis.localStorage = {
@@ -128,101 +117,12 @@ globalThis.localStorage = {
   },
 };
 
-/**
- * 有事务语义的内存 IndexedDB：给要跑真 services/db.ts 的用例（墓碑、几行同一个事务）。
- * 事务排队执行，请求写在暂存上，全部做完才落下；中途抛错或 abort 就整笔丢掉。
- */
-function txIndexedDB() {
-  const data = new Map();
-  const ctl = { failDelete: null, failPut: null };
-  let chain = Promise.resolve();
-  const conn = {
-    version: 8,
-    objectStoreNames: { contains: n => data.has(n) },
-    createObjectStore: n => void data.set(n, new Map()),
-    close() {},
-    transaction(names) {
-      const queue = [];
-      let staged;
-      let aborted = false;
-      const tx = { error: null, abort: () => void (aborted = true) };
-      const request = run => {
-        const req = {};
-        queue.push(() => {
-          req.result = run();
-          req.onsuccess?.({ target: req });
-        });
-        return req;
-      };
-      tx.objectStore = name => {
-        const rows = () => staged.get(name);
-        return {
-          transaction: tx,
-          get: id => request(() => structuredClone(rows().get(id))),
-          getAll: () => request(() => structuredClone([...rows().values()])),
-          put: row =>
-            request(() => {
-              if (ctl.failPut === row.id) throw new Error('killed');
-              rows().set(row.id, structuredClone(row));
-            }),
-          delete: id =>
-            request(() => {
-              if (ctl.failDelete === id) throw new Error('killed');
-              rows().delete(id);
-            }),
-          clear: () => request(() => void rows().clear()),
-        };
-      };
-      chain = chain.then(
-        () =>
-          new Promise(done =>
-            setImmediate(() => {
-              staged = new Map([names].flat().map(n => [n, new Map(data.get(n))]));
-              try {
-                while (queue.length && !aborted) queue.shift()();
-              } catch (err) {
-                aborted = true;
-                tx.error = err;
-              }
-              if (aborted) tx.onabort?.();
-              else {
-                for (const [n, m] of staged) data.set(n, m);
-                tx.oncomplete?.();
-              }
-              done();
-            }),
-          ),
-      );
-      return tx;
-    },
-  };
-  let opened = false;
-  return {
-    ctl,
-    reset: () => {
-      for (const m of data.values()) m.clear();
-      ctl.failDelete = ctl.failPut = null;
-    },
-    indexedDB: {
-      open: () => {
-        const req = {};
-        setTimeout(() => {
-          if (!opened) req.onupgradeneeded?.({ oldVersion: 0, target: { result: conn } });
-          opened = true;
-          req.result = conn;
-          req.onsuccess?.({ target: { result: conn } });
-        });
-        return req;
-      },
-    },
-  };
-}
+/** 三份包都跑真的 services/db.ts，共用这一个内存库 */
+const idb = memIndexedDB();
+globalThis.indexedDB = idb.indexedDB;
 
 const D = await bundle({}, 'data.mjs');
 const S = await bundle({ VITE_FITLOG_SOLO: 'true' }, 'data-solo.mjs');
-/** R 用真的 services/db.ts（配上面的内存 IndexedDB） */
-const idb = txIndexedDB();
-globalThis.indexedDB = idb.indexedDB;
 const R = await bundle(
   { VITE_FITLOG_SOLO: 'true' },
   'data-realdb.mjs',
@@ -246,8 +146,6 @@ rmSync(dir, { recursive: true, force: true });
 let n = 0;
 const t = async (name, fn) => {
   mem.clear();
-  D.db.__reset();
-  S.db.__reset();
   idb.reset();
   R.undoJournal.clear();
   await fn();
@@ -629,8 +527,7 @@ const workoutsIn = name => JSON.parse(folderFs()[name].text).snapshot.workouts.m
 const statusOf = () => S.getBackupStatus();
 const setStatus = s => S.storage.setItem('fitlog_backup_status', JSON.stringify(s));
 
-// 防：恢复了较旧的一份后，补写那次 / 下一次清理把当天更早、内容更新的那份删掉（gap-1）。
-// 00:00–00:01 跑时「now−1 分钟」落到昨天，同一天的前提不成立，这条测不到
+// 防：恢复了较旧的一份后，补写那次 / 下一次清理把当天更早、内容更新的那份删掉（gap-1）
 await t('新装机恢复较旧的一份：补写不清理；之后当天更早、带着本机没有的训练的那份留着、进 held', async () => {
   soloFolder();
   const now = new Date();
@@ -649,7 +546,7 @@ await t('新装机恢复较旧的一份：补写不清理；之后当天更早�
 });
 
 // 防：personal 版覆盖时给被换掉的 id 记墓碑，旧机上恢复了较旧的一份后，当天更早那份新备份按内容判「都交代过了」被删（gap-1 / D11）。
-// 单机版不记这类墓碑，上一条用例已覆盖；00:00–00:01 跑时同一天的前提不成立，同上
+// 单机版不记这类墓碑，上一条用例已覆盖
 await t('personal 覆盖成较旧的一份：比它新的自动备份钉住，之后的清理不删；文件里没写时刻就全钉', async () => {
   localStorage.setItem('fitlog_mock_folder', '1');
   D.setBackupFolder(FOLDER);
@@ -1237,7 +1134,7 @@ for (const [label, M] of [['单机', S], ['personal', D]]) {
     await putAll(M, [W('a'), W('n')]);
     M.writeTombstones({ workouts: ['x'] });
     const B1 = await fileNow(M);
-    M.db.__reset();
+    idb.reset();
     mem.clear();
     await putAll(M, [W('a'), W('x')]);
     M.writeTombstones({ workouts: ['n'] });
@@ -1294,7 +1191,7 @@ await t('单机：覆盖成旧备份后合并新备份，按真实的改动时�
   await putAll(S, [{ ...W('w1', 6, [[105, 6]]), updatedAt: new Date(t2).toISOString() }, W('w_eve', 0)]);
   S.writePrefsToLocalStorage(PREFS(t2, { exerciseNotes: { 卧推: '新备注' }, appPrefs: { gyms: { 铁馆: GYM([25, 20, 10]) } } }));
   const B2 = await fileNow(S);
-  S.db.__reset();
+  idb.reset();
   mem.clear();
   await S.applyBackup(S.parseBackupFile(B1));
   await S.mergeBackup(S.parseBackupFile(B2));
@@ -1417,7 +1314,7 @@ await t('合并时两边各一条同名自建动作：归成 id 较老的那条�
   for (const k of ['autoUpdateRule', 'label', 'category', 'dataSource', 'currentValue']) assert.ok(!(k in goals.g1), k);
 
   mem.clear();
-  S.db.__reset();
+  idb.reset();
   S.writePrefsToLocalStorage(PREFS(200, { customExercises: [def('3000', '悍马卧推'), def('3001', '悍马卧推')] }));
   await S.mergeBackup(S.parseBackupFile(JSON.stringify({ app: 'Fit Tracker', formatVersion: 2, exportedAt: iso(3), snapshot: snapP(PREFS(100)) })));
   assert.deepEqual(S.readPrefsFromLocalStorage().exerciseOverrides, {});
@@ -1425,7 +1322,7 @@ await t('合并时两边各一条同名自建动作：归成 id 较老的那条�
   // 从动作库删掉的（只打 hidden，定义还在）不参与配对：否则较老的已删那条赢，正在用的被藏，两条都看不见
   for (const [bk, loc, gone] of [['4000', '5000', '4000'], ['6000', '5500', '5500']]) {
     mem.clear();
-    S.db.__reset();
+    idb.reset();
     const hid = (id) => (id === gone ? { exerciseOverrides: { [id]: { hidden: true } } } : {});
     S.writePrefsToLocalStorage(PREFS(200, { customExercises: [def(loc, '删过的臀桥')], ...hid(loc) }));
     await S.mergeBackup(S.parseBackupFile(JSON.stringify({ app: 'Fit Tracker', formatVersion: 2, exportedAt: iso(3), snapshot: snapP(PREFS(100, { customExercises: [def(bk, '删过的臀桥')], ...hid(bk) })) })));
@@ -1684,12 +1581,13 @@ await t('馆改名续完：标记还在、首选项已挪 —— 库里还叫 A 
   D.writeAppPrefs({ gyms: { A: '', C: profile } }, 1);
   D.storage.setItem(RENAME_KEY, JSON.stringify([{ from: 'A', to: 'C', profile }]));
   for (const [id, gym] of [['a1', 'A'], ['a2', 'A'], ['a3', 'C'], ['b1', 'B']]) await D.db.save('workouts', gymRow(id, gym));
+  const seeded = idb.writes('workouts');
   assert.equal(await D.resumeGymRenames(), 1);
   assert.deepEqual([...(await gymsOf())].sort(), [['a1', 'C'], ['a2', 'C'], ['a3', 'C'], ['b1', 'B']]);
-  assert.equal(D.db.saveManyCalls, 1, '剩下的两场一个事务写完');
+  assert.equal(idb.writes('workouts') - seeded, 1, '剩下的两场一个事务写完');
   assert.equal(D.storage.getItem(RENAME_KEY), null);
   assert.equal(await D.resumeGymRenames(), 0);
-  assert.equal(D.db.saveManyCalls, 1, '幂等：第二次不再写库');
+  assert.equal(idb.writes('workouts') - seeded, 1, '幂等：第二次不再写库');
 });
 
 await t('馆改名续完：只记下了标记、首选项还没挪 —— 补一次挪档案和器械设置（A 留墓碑、A|… 的键挪到 C|…）', async () => {

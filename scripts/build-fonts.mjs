@@ -8,81 +8,25 @@
  *      而那正是这个 App 的核心场景。sw.js 明确跳过跨域请求，Service Worker 帮不上忙。
  *   2. 完整中文字重 8–24MB，打进 APK 不现实；切成只含实际用字的子集后是几百 KB（Noto Sans SC 约 390KB、得意黑约 186KB）。
  *
- * 字符集从源码扫出来（over-include 是安全方向：多切几个字只多几 KB，
+ * 收哪些字见 charset.mjs（over-include 是安全方向：多切几个字只多几 KB，
  * 少切一个字就是线上一个豆腐块 □）。新加中文文案后重跑本脚本即可。
  *
  * 幂等：字符集没变就跳过。fonts/ 被 .gitignore 挡着，
  * 新克隆的仓库里源文件不在——此时脚本静默跳过，用仓库里已提交的 woff2 产物。
  */
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import subsetFont from 'subset-font';
+import { BASE, collectCharset, charsetListPath } from './charset.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_DIR = join(ROOT, 'fonts');
 const OUT_DIR = join(ROOT, 'public', 'fonts');
 const STAMP = join(OUT_DIR, '.charset-hash');
 
-/* ── 1. 收集字符集 ───────────────────────────────────────────── */
-
-/** 无论源码里有没有出现，都必须切进去的底座。 */
-const BASE =
-  // 可打印 ASCII
-  Array.from({ length: 0x7e - 0x20 + 1 }, (_, i) => String.fromCharCode(0x20 + i)).join('') +
-  // 常用符号与箭头
-  '°×÷±−–—…·•→←↑↓✓✗≈≥≤™©®' +
-  // 中文标点（全角）
-  '　。，、；：？！“”‘’（）《》〈〉【】「」『』…—～·﹒／＋－＝％＃＠＆＊' +
-  // 全角数字与字母偶尔会从旧数据里漏进来
-  '０１２３４５６７８９' +
-  // 2026-11-23 精简文案时从源码里消失的字：用户自己起的名字里可能还在用（「战绳」），留在子集里
-  '战征您' +
-  // 2026-12-06 删掉合并成一张卡的交替卡（简称算法的注释）时消失的字，同上留着
-  '甲乙丙';
-
-// Ma Shan Zheng（印章体）2026-10-22 退役：部位印改正文粗体方印（「杠铃片」阶段二），不再切印章子集。
-
-const SCAN_EXT = new Set(['.ts', '.tsx', '.html']);
-const SCAN_DIRS = ['src', 'services'];
-const SCAN_FILES = ['translations.ts', 'types.ts', 'App.tsx', 'index.tsx', 'index.html'];
-
-function walk(dir, acc = []) {
-  for (const name of readdirSync(dir)) {
-    const p = join(dir, name);
-    const st = statSync(p);
-    if (st.isDirectory()) walk(p, acc);
-    else if (SCAN_EXT.has(name.slice(name.lastIndexOf('.')))) acc.push(p);
-  }
-  return acc;
-}
-
-function collectCharset() {
-  const files = [
-    ...SCAN_FILES.map((f) => join(ROOT, f)).filter(existsSync),
-    ...SCAN_DIRS.flatMap((d) => (existsSync(join(ROOT, d)) ? walk(join(ROOT, d)) : [])),
-  ];
-  const chars = new Set(BASE);
-  for (const f of files) {
-    for (const ch of readFileSync(f, 'utf8')) {
-      const cp = ch.codePointAt(0);
-      // 只挑 CJK 与中文标点；ASCII 已由 BASE 兜底，代码里的标识符不用管
-      if (
-        (cp >= 0x4e00 && cp <= 0x9fff) || // CJK 统一表意
-        (cp >= 0x3400 && cp <= 0x4dbf) || // 扩展 A
-        (cp >= 0x3000 && cp <= 0x303f) || // CJK 标点
-        (cp >= 0xff00 && cp <= 0xffef) || // 全角
-        (cp >= 0x2000 && cp <= 0x206f) // 通用标点（… — ' " 等）
-      ) {
-        chars.add(ch);
-      }
-    }
-  }
-  return [...chars].sort().join('');
-}
-
-/* ── 2. 字体清单 ─────────────────────────────────────────────── */
+/* ── 1. 字体清单 ─────────────────────────────────────────────── */
 
 const FONTS = [
   {
@@ -91,19 +35,18 @@ const FONTS = [
     // 400/500/600/700 全走同一个可变文件；把轴夹到实际用得到的范围以省体积
     variationAxes: { wght: { min: 400, max: 700, default: 400 } },
     expectAxis: { tag: 'wght', min: 400, max: 700 },
-    full: true,
   },
-  // 「杠铃片」§2：宋体与 IBM Plex Mono 退役，换得意黑（标题）与 Barlow Condensed（数字）
+  // 「杠铃片」§2：得意黑（标题）与 Barlow Condensed（数字）
   // 得意黑只用于 ≥20px 的标题，但标题里会出现用户自建的动作名，所以按全站字符集切
-  { file: 'Smiley_Sans/SmileySans-Oblique.ttf', out: 'smiley-sans.woff2', full: true },
+  { file: 'Smiley_Sans/SmileySans-Oblique.ttf', out: 'smiley-sans.woff2' },
   { file: 'Barlow_Condensed/BarlowCondensed-SemiBold.ttf', out: 'barlow-condensed-600.woff2', latinOnly: true },
   { file: 'Barlow_Condensed/BarlowCondensed-Bold.ttf', out: 'barlow-condensed-700.woff2', latinOnly: true },
 ];
 
-/* ── 3. 校验：轴有没有活下来 ─────────────────────────────────── */
+/* ── 2. 校验：轴有没有活下来 ─────────────────────────────────── */
 
 /**
- * 可变字体的默认实例是最细的一档（Sans 默认 wght=100，Serif 默认 200）。
+ * 可变字体的默认实例是最细的一档（Noto Sans SC 默认 wght=100）。
  * 轴一旦在子集化中丢了，全站中文会变成发丝体——现象很像「字体没加载」，
  * 极易误判。所以这里直接读产物的 fvar 表断言。
  */
@@ -147,7 +90,7 @@ function readMetrics(buf) {
   };
 }
 
-/* ── 4. 跑 ───────────────────────────────────────────────────── */
+/* ── 3. 跑 ───────────────────────────────────────────────────── */
 
 const kb = (n) => `${(n / 1024).toFixed(1)}KB`;
 
@@ -163,7 +106,9 @@ async function main() {
   }
 
   mkdirSync(OUT_DIR, { recursive: true });
-  const charset = collectCharset();
+  // 清单丢了照样能切，只是悄悄少几百个字，所以在这里拦
+  if (!existsSync(charsetListPath(ROOT))) throw new Error(`[fonts] 缺少固定字清单 ${charsetListPath(ROOT)}`);
+  const charset = [...collectCharset(ROOT)].sort().join('');
   const hash = createHash('sha256').update(charset).update(JSON.stringify(FONTS)).digest('hex');
   const allOutputsExist = FONTS.every((f) => existsSync(join(OUT_DIR, f.out)));
 

@@ -25,7 +25,7 @@ grep -ril "<关键词>" G:\我的云端硬盘\DevNotes
 
 ## 文档与测试
 
-文档索引在 `docs/README.md`。测试分三层：`npm run check`（纯规则，秒级）、`npm run e2e`（关键路径，连 check 约一分钟）、
+文档索引在 `docs/README.md`。测试分三层：`npm run check`（纯规则 + 类型检查，十秒左右）、`npm run e2e`（关键路径，连 check 约一分钟）、
 `docs/manual-check.md`（真机手感 / 观感）。给我的命令按全局规则写 PowerShell 5.1。
 
 ## 写回知识库
@@ -46,6 +46,6 @@ grep -ril "<关键词>" G:\我的云端硬盘\DevNotes
 - **防御只写在数据进来的那一层**（IndexedDB / 远端 / 文件 / CSV）；门面（`storage`、`haptic`、`db`）内部不抛，调用方不再包 try/catch，类型非空的值不写 `?.`。
 - **纯转发不写**：函数体只有 `return other(...)` 就直接用 `other`；删一个读取处时顺手 grep 它的传入处，两头一起删。
 - **注释跟代码一起改**：改一段代码先读它头上的注释；不用 `void x` 压 `noUnusedLocals`；仓库没有 eslint，别写 `eslint-disable`。
-- **删带中文的代码或注释前核字体子集**：`node scripts/diff/charset-diff.mjs <main> <分支>`，A 有 B 没有的字必须为空（build-fonts 按源码全文含注释收集字符）。
+- **字体收哪些字由清单固定**：`scripts/charset-base.txt` 只增不减，新文案的字由扫描自动收进来；删带中文的代码或注释不用再核对，只有删的字不在清单里（建清单之后才加的）又想给用户起的名字留着，才把它补进清单。
 - **删任何防御前先查 DevNotes**：`sw.js`、`fontGuard`、`appEnv`、同步、备份里的判断多半在防记过的坑，删了就在原处写一行为什么现在不需要。
 - **纯逻辑先有最下层用例，大改后跑对照**：取整 / 合并 / 排序 / 纪录判定进 `scripts/*-check.mjs` 并先见过红；多文件重构用 `scripts/diff/`（见其 README）比主仓与分支。

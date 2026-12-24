@@ -4973,8 +4973,10 @@ t('种子记录项：任何一场记过数就不种（含那一场自己和之�
     for (const k of ['weight', 'e1rm', 'reps', 'volume', 'distance', 'speed', 'duration']) assert.ok((kinds.get(k) ?? 0) > 5, `${k}: ${kinds.get(k)}`);
   });
 
-  t('单个动作 4000 场的汇总耗时约是 1000 场的 4 倍', () => {
-    // 防的错：C36 的根因退回来 —— 每场把此前全部组从头扫，单个动作 O(场次²)，2000 场切一次页要一秒
+  t('单个动作 8000 场的汇总耗时随场次线性涨', () => {
+    // 防的错：C36 的根因退回来 —— 每场把此前全部组从头扫，单个动作 O(场次²)，2000 场切一次页要一秒。
+    // 两边差 16 倍：累计式的比值在 16 上下，从头扫的过百，上限 40 离两头都远。
+    // 500 场那边一次采样连跑 16 遍、两边交替取样，机器忙时受的干扰才对等
     const one = count =>
       Array.from({ length: count }, (_, k) => ({
         id: `p${k}`,
@@ -4982,20 +4984,22 @@ t('种子记录项：任何一场记过数就不种（含那一场自己和之�
         exercises: [{ id: `p${k}e`, name: '动作2', category: 'STRENGTH', sets: Array.from({ length: 6 }, (_, j) => ({ id: `s${j}`, weight: 40 + Math.floor(rnd() * 120) / 2, reps: 1 + Math.floor(rnd() * 12) })) }],
       }));
     const p = { ...params, gymScoped: () => false };
-    const time = ws => {
-      let best = Infinity;
-      for (let r = 0; r < 5; r++) {
-        const t0 = performance.now();
-        for (let k = 0; k < 5; k++) L.buildLiftSummaries({ workouts: ws, ...p });
-        best = Math.min(best, performance.now() - t0);
-      }
-      return best;
+    const time = (ws, reps) => {
+      const t0 = performance.now();
+      for (let k = 0; k < reps; k++) L.buildLiftSummaries({ workouts: ws, ...p });
+      return (performance.now() - t0) / reps;
     };
-    const w1 = one(1000);
-    const w4 = one(4000);
-    time(w1);
-    const ratio = time(w4) / time(w1);
-    assert.ok(ratio < 10, `t4000 / t1000 = ${ratio.toFixed(1)}`);
+    const few = one(500);
+    const many = one(8000);
+    time(few, 16); // 预热
+    let tFew = Infinity;
+    let tMany = Infinity;
+    for (let r = 0; r < 5; r++) {
+      tFew = Math.min(tFew, time(few, 16));
+      tMany = Math.min(tMany, time(many, 1));
+    }
+    const ratio = tMany / tFew;
+    assert.ok(ratio < 40, `t8000 / t500 = ${ratio.toFixed(1)}`);
   });
 
   t('做完的训练：进行中那场开 / 关、换了新数组但内容没变，都返回同一个数组（汇总不重算）', () => {

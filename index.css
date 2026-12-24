@@ -8,7 +8,7 @@
 
    全部自托管：走 fonts.googleapis.com = 国内被墙 + 健身房地下室没信号，
    而那正是本 App 的核心场景（sw.js 明确跳过跨域请求，SW 帮不上忙）。
-   子集由 scripts/build-fonts.mjs 从源码扫字符生成，见该文件注释。
+   子集由 scripts/build-fonts.mjs 生成，收哪些字见 scripts/charset.mjs。
 
    font-display: optional 而非 swap —— 中文兜底字体与目标字体度量差异大，
    一次晚到的 swap 会让整个滚动列表重排。optional 给约 100ms 阻塞期、
