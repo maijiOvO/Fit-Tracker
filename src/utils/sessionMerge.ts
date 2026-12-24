@@ -3,7 +3,7 @@
  * 纯函数，hook 只管写库。
  */
 import type { Exercise, WorkoutSession } from '../../types';
-import { hasDoneSets, insertDoneCards, warmFirst } from './workbench';
+import { buildCards, hasDoneSets, insertDoneCards, warmFirst } from './workbench';
 import { MAX_MIN } from './sessionDuration';
 import { isBackdated } from './sessionDate';
 
@@ -101,8 +101,9 @@ export function planMergeIntoPrevious(
 
 /**
  * 「继续这场」接回 w 时，工作台上正在练的 live 是误结束之后新开的那场（两场都不是补录、live 的 date 不早于 w）：
- * live 的动作接在 w 后面，返回接回后的 w（去掉 finishedAt / status）；其余情形 null，由调用方先替 live 收尾再接回。
- * w 结束时只留了入册的组，live 接在后面仍是「指针以上都是做过的」。备注、计划标记、馆和并入上一场一样带过来。
+ * 返回并好的 w（去掉 finishedAt / status）；其余情形 null，由调用方先替 live 收尾再接回。
+ * w 接回的是结束前的工作台快照，可能带着没做的组：live 里练过的卡（整个组合算一张）插在它们前面，一组没练的排到最后，
+ * 指针才停在练过的那截之后。练到一半的那张卡整张算练过，不为它拆卡。备注、计划标记、馆和并入上一场一样带过来。
  * 2026-11-24 作者定：误结束后又开了一场，本意就是一场，接回时并回去、不弹确认（§12.5.3，点错了用顶栏撤销）。
  */
 export function absorbIntoResumed(
@@ -113,7 +114,11 @@ export function absorbIntoResumed(
   // w 是补录场也不并：它的 finishedAt 是录入那一刻，时间线照样给「继续这场」，而今天这场 date 必然不早于它（审查 D3）
   if (isBackdated(w) || isBackdated(live) || Date.parse(live.date) < Date.parse(w.date)) return null;
   const { finishedAt: _fa, status: _st, ...rest } = w;
-  return { ...rest, ...carriedFields(w, live), exercises: warmFirst([...(w.exercises ?? []), ...newCards(w.exercises ?? [], live.exercises ?? [])]), updatedAt: now };
+  const base = w.exercises ?? [];
+  const added = newCards(base, live.exercises ?? []);
+  const started = new Set(buildCards(added).filter(c => added.some(e => c.exIds.includes(e.id) && e.sets.some(s => !s.ghost))).flatMap(c => c.exIds));
+  const exercises = [...insertDoneCards(base, added.filter(e => started.has(e.id))), ...added.filter(e => !started.has(e.id))];
+  return { ...rest, ...carriedFields(w, live), exercises: warmFirst(exercises), updatedAt: now };
 }
 
 /**

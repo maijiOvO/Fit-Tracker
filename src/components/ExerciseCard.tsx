@@ -15,12 +15,12 @@ import { Exercise, Language, SetLog } from '../../types';
 import { translations } from '../../translations';
 import { formatExerciseTime, monthDay } from '../utils/dateUtils';
 import { SetCapsule, weightScrubFor } from './SetCapsule';
-import { formatLoad, markTouched, restoreKgOf, restoreUpdate, shownWeight, signedLoadText, snapOthers, weightFromShown } from '../utils/setWrite';
+import { formatLoad, markTouched, restoreKgOf, restoreUpdate, rowSign, scrubRange, shownWeight, signedLoadText, snapOthers, weightFromShown } from '../utils/setWrite';
 import { useValueScrub } from '../hooks/useValueScrub';
 import { LongPressAffordance } from './LongPressAffordance';
 import { RestBookmark } from './RestBookmark';
 import { getLoadMode, ledgerCols, metricUnitLabel } from '../utils/exerciseConfig';
-import { loadCapD, setVolumeKg, signedKg } from '../utils/load';
+import { setVolumeKg, signedKg } from '../utils/load';
 import { haptic, H } from '../utils/haptics';
 import { formatVolume, plural, unitText } from '../utils/format';
 import { LoadHero, MachineMissingNote } from './PlateGlyph';
@@ -31,7 +31,6 @@ import { prRuleFor, prSetsOf, recordAtAmong, type PRSet } from '../utils/prRecor
 import { tick } from '../utils/tick';
 import { afterRemoveTap } from '../utils/tap';
 import { heroFocus } from '../utils/scrubFeel';
-import { carrySign } from '../utils/workbench';
 import { useBackClose } from '../hooks/useBackClose';
 import { useMenuDismiss } from '../hooks/useMenuDismiss';
 import { ExerciseHistorySheet } from './LiftDetailSheet';
@@ -249,7 +248,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   const { idx: focusIdx, live: heroLive } = heroFocus(exercise.sets, selectedSetId);
   const focusSet = focusIdx >= 0 ? exercise.sets[focusIdx] : undefined;
   const shownOf = (s: SetLog) =>
-    shownWeight(s.weight, signed && (s.bodyweightMode === 'assisted' || (!s.bodyweightMode && loadMode === 'assisted')) ? -1 : 1, unit);
+    shownWeight(s.weight, rowSign(signed ? exercise : null, s), unit);
   const focusValue = focusSet ? shownOf(focusSet) : 0;
   /**
    * 大图也能拖（2026-10-18 用户定）：步长 / 方向 / 吸附和组行重量格同一份（weightScrubFor），
@@ -262,10 +261,9 @@ export const ExerciseCard = React.memo(function ExerciseCard({
    */
   const restorable = exercise.sets.flatMap((set, setIdx) => {
     if (!set.ghost) return [];
-    const kg = restoreKgOf(set, signed ? carrySign(exercise, set) : 1, unit, rounder?.snapKg);
+    const kg = restoreKgOf(set, rowSign(signed ? exercise : null, set), unit, rounder?.snapKg);
     return kg === undefined ? [] : [{ set, setIdx, kg }];
   });
-  const du = unit === 'lbs' ? 'lbs' : 'kg';
   /** 大图拖动 / 点「改成能挂的」：写回选中的（或待做的）那一组 */
   const writeHero = (raw: number, opts?: { holdFollow?: boolean }) => {
     if (!focusSet) return;
@@ -291,8 +289,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
     // 配重片刻度轨每过一片：咔哒 + 短振（其余大图照旧一下点击感）
     ...(heroFeel.axis === 'y' ? { onDetent: tick } : {}),
     disabled: !heroLive,
-    max: Math.max(loadCapD(du, signed), Math.abs(focusValue)),
-    ...(signed ? { min: -Math.max(loadCapD(du, signed), Math.abs(focusValue)) } : {}),
+    ...scrubRange(focusValue, unit, signed),
   });
   // 底稿行不计入「M组」——它还不是数据（§12.6）
   const realSetCount = exercise.sets.filter(s => !s.ghost).length;
@@ -408,7 +405,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
             // 书签落在第 k 条缝 → 它正下方那一行是第 k 组（下标 k）
             selected={selectedSetId === String(set.id)}
             onNumTap={onNumTap ? () => onNumTap(String(set.id)) : undefined}
-            signed={signed ? { sign: s => carrySign(exercise, s) } : undefined}
+            signedCard={signed ? exercise : null}
             onDurationClick={() => handleDurationClick(setIdx)}
             loadKind={loadKind}
             rounder={rounder}

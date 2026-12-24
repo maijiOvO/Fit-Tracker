@@ -963,6 +963,12 @@ button {
   box-shadow: inset 2px 0 0 var(--divider);
   border-bottom: 1px solid var(--divider);
 }
+/* 历史里的递减档和母组一个尺寸（.ledger-row.is-readonly），缩进只留引文竖线 */
+.ledger-subrow.is-readonly {
+  min-height: 30px;
+  padding: 0 2px;
+  border-bottom: 0;
+}
 
 /* 「＋ 再加一档递减」＝引文块的最后一行，不是浮在行间的一个按钮。
    原来它是 ml-6 的裸 button：既不在 --cols 网格上，也没有引文竖线，

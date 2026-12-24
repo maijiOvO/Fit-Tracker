@@ -573,6 +573,76 @@ t('训练中关掉记录项（上架审查 gap-2#2）：目标动作指针以下
   assert.equal(W.V.pruneDraftToMetrics(exs, e => e.name === '农夫行走', ['weight', 'reps', 'distance']), exs, '没变化不换对象');
 });
 
+// 防：关掉次数 / 重量只清母组，递减档里的旧数照样入册、下一场再抄出来
+t('训练中关掉记录项：没改过的递减档一起清（重量连号和参考一起），手改过的那一格留着；两项都关时没改过的档整个去掉', () => {
+  const sub = (id, extra = {}) => ({ id, weight: 30, reps: 8, bodyweightMode: 'assisted', prefillRef: { kg: -30, unit: 'kg' }, draftAuto: true, ...extra });
+  const exs = [{ id: 'A', name: '引体', sets: [{ id: 'a1', weight: 0, reps: 0, duration: 30, ghost: true, subSets: [sub('d1'), sub('d2', { touched: { reps: true } })] }] }];
+  const noReps = W.V.pruneDraftToMetrics(exs, () => true, ['weight', 'duration'])[0].sets[0].subSets;
+  assert.deepEqual(noReps.map(x => [x.weight, x.reps]), [[30, 0], [30, 8]]);
+  const noWeight = W.V.pruneDraftToMetrics(exs, () => true, ['reps', 'duration'])[0].sets[0].subSets;
+  assert.deepEqual(noWeight[0], { id: 'd1', weight: 0, reps: 8 });
+  const none = W.V.pruneDraftToMetrics(exs, () => true, ['duration'])[0].sets[0].subSets;
+  assert.deepEqual(none.map(x => x.id), ['d2']);
+  assert.equal(W.V.pruneDraftToMetrics(exs, () => true, ['weight', 'reps', 'duration']), exs, '没变化不换对象');
+});
+
+// 防：添加组把上一组递减档整个展开，关掉的次数、待做标记（want / signWas）跟着进新的一组
+t('添加组：照上一组的值，递减档只抄开着的项、换新 id、不带工作台标记；没有上一组就是一行空的', () => {
+  const last = {
+    id: 'L', weight: 60, reps: 8, plateUnit: 'lbs', seq: 5, touched: { weight: true }, prefillRef: { kg: 60, unit: 'kg' },
+    subSets: [{ id: 'Ld', weight: 50, reps: 6, plateUnit: 'lbs', want: 48, signWas: 'assisted', checkWeight: true, movedKg: -5, touched: { reps: true } }],
+  };
+  assert.deepEqual(W.V.nextSetFrom(last, 'n', ['weight'], 'kg', true), {
+    id: 'n', weight: 60, reps: 0, plateUnit: 'kg', ghost: true, added: true, subSets: [{ id: 'n_sub0', weight: 50, reps: 0, plateUnit: 'kg' }],
+  });
+  assert.equal('subSets' in W.V.nextSetFrom(last, 'n', ['duration'], 'kg', true), false, '重量次数都关着：递减档不抄');
+  assert.deepEqual(W.V.nextSetFrom(undefined, 'n', ['weight'], 'kg', false), { id: 'n', weight: 0, reps: 0, ghost: false, added: true });
+});
+
+// 防：大图自己写的认号规则把「卡上辅助、组上写着 normal」的旧组当成负重，一拖就改了号
+t('认号只有一份：组上写了按组，normal 往卡上找；递减档跟母组；不带正负一律当正数', () => {
+  const card = { ...ex('A', [[30, 8], [0, 8]]), instanceConfig: { bodyweightMode: 'assisted' } };
+  card.sets[0].bodyweightMode = 'normal';
+  assert.equal(W.SW.rowSign(card, card.sets[0]), -1);
+  assert.equal(W.SW.rowSign(card, card.sets[1]), -1, '0 的组沿用上一组');
+  assert.equal(W.SW.rowSign(card, { id: 'd', weight: 20, reps: 5 }, card.sets[0]), -1);
+  assert.equal(W.SW.rowSign(card, { id: 'd', weight: 20, reps: 5, bodyweightMode: 'weighted' }, card.sets[0]), 1);
+  assert.equal(W.SW.rowSign(null, { ...card.sets[0], bodyweightMode: 'assisted' }), 1);
+});
+
+// 防：次数关着时手动加的一档带着看不见的次数入册；两个入口（长按组号、操作条）各算各的
+t('手动加一档：从上一行走一档，接着最后一档走；关着的重量 / 次数写 0', () => {
+  const card = ex('A', [[20, 8]]);
+  card.sets[0].bodyweightMode = 'assisted';
+  const o = { unit: 'kg', rounder: null, dropStep: 5 };
+  const bare = ({ id: _id, ...x }) => x;
+  const row = card.sets[0];
+  assert.deepEqual(bare(W.SW.nextSubSet(row, -1, { ...o, signedCard: card, metrics: ['weight', 'reps'] })), { weight: 25, plateUnit: 'kg', bodyweightMode: 'assisted', reps: 8 });
+  assert.deepEqual(bare(W.SW.nextSubSet({ ...row, bodyweightMode: undefined }, -1, { ...o, signedCard: null, metrics: ['weight'] })), { weight: 15, plateUnit: 'kg', bodyweightMode: undefined, reps: 0 });
+  assert.deepEqual(bare(W.SW.nextSubSet(row, -1, { ...o, signedCard: card, metrics: ['reps'] })), { weight: 0, reps: 8 });
+  const two = { ...row, subSets: [{ id: 'd', weight: 25, reps: 5 }] };
+  assert.equal(W.SW.nextSubSet(two, -1, { ...o, signedCard: card, metrics: ['weight', 'reps'] }).weight, 30);
+});
+
+// 防：「越小越好」的自建项清空存成 0，变成永远破不了的纪录
+t('打字：自建项清空＝没记（undefined），打 0 就是 0；次数清空照旧是 0；打到一半的不写', () => {
+  assert.equal(W.SW.typedValue('custom_用时', ''), undefined);
+  assert.equal(W.SW.typedValue('custom_用时', '0'), 0);
+  assert.equal(W.SW.typedValue('reps', ' '), 0);
+  assert.equal(W.SW.typedValue('custom_用时', '-'), null);
+});
+
+// 防：0.25 的步长被收成一位小数，走成 0.5 → 0.8 → 1.1
+t('横拖一档：步长 0.25 连走落在 0.25 的格子上；换算残留第一档先取整', () => {
+  let v = 0.25;
+  const seen = [];
+  for (let i = 0; i < 6; i++) seen.push((v = W.S.nextScrubValue(v, 1, 0.25, true)));
+  assert.deepEqual(seen, [0.5, 0.75, 1, 1.25, 1.5, 1.75]);
+  assert.equal(W.S.nextScrubValue(132.28, 1, 1, false), 133);
+  assert.equal(W.S.nextScrubValue(132.28, -1, 1, false), 132);
+  assert.equal(W.S.nextScrubValue(1.23, 1, 0.1, false, 0.1), 1.3);
+});
+
 t('改值只改这一组（2026-11-23 用户定）：重量、次数、时长、正负号，别的组一律不变', () => {
   // 防的错：改第 1 组把后面没动过的组一起带着变（10-15 起的「保持差值」），真机上要逐组改回去
   const r = exs => W.flatRows(exs)[0];

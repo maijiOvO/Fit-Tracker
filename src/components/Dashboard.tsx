@@ -6,12 +6,13 @@ import {
   Scale, ChevronRight,
   Clock, CalendarCheck
 } from 'lucide-react';
-import { Language } from '../../types';
+import { Exercise, Language, SetLog } from '../../types';
 import { translations } from '../../translations';
 import { formatBodyWeight, plural, unitText } from '../utils/format';
 import { agoLabel } from '../utils/liftDisplay';
 import { type LiftSummary } from '../utils/liftHistory';
 import { liftGroupOf } from '../utils/partGroup';
+import { usesSignedLoad } from '../utils/load';
 import { mergeOverride } from '../utils/exerciseOverride';
 import { DEFAULT_EXERCISES } from '../constants/exercises';
 import { LiftList } from './LiftList';
@@ -119,12 +120,13 @@ const Dashboard: React.FC<DashboardProps> = ({
 
   const renderSetCapsule = useCallback(
     // setIdx 是这一组在它所在列表里的下标：组号显示 setIdx + 1（set-number-all-one：以前写死 0，全是「1」）
-    (s: any, exerciseName: string, setIdx = 0) => (
+    (s: SetLog, ex: Exercise, setIdx: number) => (
       <SetCapsule
         key={`${s.id ?? 'set'}-${setIdx}`}
         set={s}
         setIdx={setIdx}
-        activeMetrics={prefs.getActiveMetrics(exerciseName)}
+        activeMetrics={prefs.getActiveMetrics(ex.name)}
+        signedCard={usesSignedLoad(ex, prefs.signedLoadOf(ex)) ? ex : null}
         unit={unit}
         lang={lang}
         readOnly

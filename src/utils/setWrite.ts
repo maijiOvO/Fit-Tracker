@@ -2,15 +2,15 @@
  * 把显示的重量写回一组：组行（SetCapsule）、底栏操作条（SetActionStrip）、大图拖动（ExerciseCard）共用一份，
  * 显示 ⇄ 存储的口径和 touched 的键表只在这里改。
  */
-import type { Exercise, SetLog } from '../../types';
+import type { Exercise, SetLog, SubSetLog } from '../../types';
 import { KG_TO_LBS } from '../constants';
 import type { ExRounder } from '../hooks/useLoadRounder';
 import { parseTypedNum, parseWeight, unitText } from './format';
 import { trimNum } from './liftDisplay';
-import { clampLoadD, fromSignedKg } from './load';
+import { clampLoadD, fromSignedKg, loadCapD } from './load';
 import { isTouchKey } from './setValues';
-import { DURATION_MAX } from './setStep';
-import { applySetUpdate, type RowRef, type SetUpdate } from './workbench';
+import { DURATION_MAX, nextDropShown } from './setStep';
+import { applySetUpdate, carrySign, type RowRef, type SetUpdate } from './workbench';
 
 /** 一组的重量按显示单位写：两位小数、去尾零（体重用的是 format.formatBodyWeight，一位小数） */
 export function formatLoad(kg: number, targetUnit: string): string {
@@ -38,6 +38,23 @@ export const loadWord = (sign: number, isCn: boolean): string =>
 export function signedLoadText(shown: number, isCn: boolean, unit?: string): string {
   if (!shown) return loadWord(0, isCn);
   return `${loadWord(shown, isCn)} ${Math.abs(shown)}${unit ? ` ${unitText(unit)}` : ''}`;
+}
+
+/**
+ * 一组（或它的一档递减，给 parent）的号，组行、操作条、大图共用：写了辅助 / 负重按它；没写的，递减档跟母组、
+ * 母组往卡上找（0 的组沿用上一组，workbench.carrySign）。signedCard：带正负的卡；不带正负传 null，一律正数。
+ */
+export function rowSign(signedCard: Exercise | null, x: SetLog | SubSetLog, parent?: SetLog): -1 | 1 {
+  if (!signedCard) return 1;
+  if (x.bodyweightMode === 'assisted') return -1;
+  if (x.bodyweightMode === 'weighted') return 1;
+  return parent ? rowSign(signedCard, parent) : carrySign(signedCard, x as SetLog);
+}
+
+/** 重量格横拖的上下限（显示单位）：到重量上限为止，已经超过的不往回夹；带正负的能拖过 0 */
+export function scrubRange(shown: number, unit: string, signed: boolean): { max: number; min?: number } {
+  const max = Math.max(loadCapD(unit === 'lbs' ? 'lbs' : 'kg', signed), Math.abs(shown));
+  return signed ? { max, min: -max } : { max };
 }
 
 /** 存储（kg，非负）→ 显示单位下的带符号数 */
@@ -105,6 +122,37 @@ export function typedWeight(
   if (n === null) return null;
   const v = signed && n >= 0 ? n * sign : n;
   return weightFromShown(signed ? v : Math.max(0, v), unit, rounder, signed);
+}
+
+/**
+ * 重量以外的格子打字的一键（显示单位下的数）：null＝打到一半，这一键不写。
+ * 自建项清空＝没记（undefined）：越小越好的项记 0 算成绩，清空存成 0 就成了永远破不了的纪录。
+ */
+export function typedValue(metric: string, text: string): number | undefined | null {
+  if (text.trim() !== '') return parseTypedNum(text);
+  return metric.startsWith('custom_') ? undefined : 0;
+}
+
+/**
+ * 手动加的一档递减（dir −1）/ 递增（1），长按组号和操作条共用：从上一行（最后一档，没有就是母组）走一档，次数跟上一行。
+ * 关着的重量 / 次数写 0，不藏进组里入册。只算出这一档，写入（记 touched）归调用方。
+ */
+export function nextSubSet(
+  set: SetLog,
+  dir: -1 | 1,
+  o: { signedCard: Exercise | null; metrics: string[]; unit: string; rounder: ExRounder | null | undefined; dropStep: number },
+): SubSetLog {
+  const last = set.subSets?.[set.subSets.length - 1];
+  const prev = last ?? set;
+  const signed = !!o.signedCard;
+  const shown = shownWeight(prev.weight, last ? rowSign(o.signedCard, last, set) : rowSign(o.signedCard, set), o.unit);
+  return {
+    id: `sub_${Date.now()}`,
+    ...(o.metrics.includes('weight') && (shown !== 0 || signed)
+      ? weightFromShown(nextDropShown(shown, dir, o.rounder, o.dropStep, signed), o.unit, o.rounder, signed)
+      : { weight: 0 }),
+    reps: o.metrics.includes('reps') ? Number(prev.reps) || 0 : 0,
+  };
 }
 
 /**

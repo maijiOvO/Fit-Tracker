@@ -259,7 +259,7 @@ export function buildLiftSummaries({
         };
         map.set(key, lift);
       }
-      // 只要有一场按带号记，这个动作就按带号比：同一个动作前后口径一致
+      // 判法同 prRecords.isSignedLift（这里边扫边记）：只要有一场按带号记，这个动作就按带号比，同一个动作前后口径一致
       if (signedLoadOf(ex)) lift.signed = true;
     }
   }

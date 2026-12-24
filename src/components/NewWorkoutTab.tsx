@@ -79,7 +79,7 @@ import { NAME_MAX, plural, unitText } from '../utils/format';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { UndoRedoButtons } from './UndoRedoButtons';
 import { LocalDataAlert } from './LocalDataAlert';
-import { copyValues } from '../utils/setValues';
+import { nextSetFrom } from '../utils/setValues';
 import { SetActionStrip } from './SetActionStrip';
 import { NameEdit } from './NameEdit';
 
@@ -482,39 +482,9 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
       ...w,
       exercises: (w.exercises ?? []).map(e => {
         if (e.id !== exId) return e;
-        const lastSet = e.sets.length > 0 ? e.sets[e.sets.length - 1] : null;
-        // 克隆上一行的值，新行落在指针下面。
-        // touched / 跳过 / 先后号不跟着抄。
-        // 递减档照抄（2026-10-15 用户定：和普通组一样继承；不做那档就删掉），换新 id、去掉改过标记。
-        const newId = `${Date.now()}`;
         // 编辑旧训练时加的组是补记做过的（审查 B3）：直接按做完，不用再点一下组号；新训练、排计划照旧从待做开始
         const asDone = !!editingWorkoutId && !planMode;
-        const newSet: SetLog = lastSet
-          ? (() => {
-              // 只抄值、只抄开着的记录项（setValues.copyValues）：关掉的次数 / 重量不再藏在新组里入册（上架审查 gap-2#2）；
-              // draftAuto / checkWeight / prefillRef 不抄（上一次并没有这一组，不能也标「上次」）：抄出来的是「照着上一行」。
-              // 片子单位按这个馆的片子（这一组还没做，挂的就是今天的片）
-              const { subSets } = lastSet;
-              const base = copyValues(lastSet, getActiveMetrics(e.name));
-              const pu: SetLog['plateUnit'] = cardUnit(e, w.gym);
-              return {
-                ...base,
-                id: newId,
-                ghost: !asDone,
-                added: true,
-                ...(Number(base.weight) > 0 ? { plateUnit: pu } : {}),
-                ...(subSets?.length
-                  ? {
-                      subSets: subSets.map(({ touched: _st, draftAuto: _sda, checkWeight: _scw, prefillRef: _spr, movedKg: _smk, ...sub }, k) => ({
-                        ...sub,
-                        id: `${newId}_sub${k}`,
-                        ...(Number(sub.weight) > 0 ? { plateUnit: pu } : {}),
-                      })),
-                    }
-                  : {}),
-              };
-            })()
-          : { id: newId, weight: 0, reps: 0, ghost: !asDone, added: true };
+        const newSet = nextSetFrom(e.sets[e.sets.length - 1], `${Date.now()}`, getActiveMetrics(e.name), cardUnit(e, w.gym), !asDone);
         return { ...e, sets: [...e.sets, newSet] };
       }),
     }));

@@ -1177,12 +1177,15 @@ export function settledSession(w: WorkoutSession, lastChange: number, opts: { is
 }
 
 /** 结束训练：剥掉工作台标记；只剩一个成员的动作组合拆掉 */
+/** 剥掉组和递减档共有的工作台标记（types.WorkbenchFields） */
+function stripFields<T extends SetLog | SubSetLog>(x: T) {
+  const { prefillRef: _pr, draftAuto: _da, checkWeight: _cw, want: _wa, movedKg: _mk, signWas: _sw, ...rest } = x;
+  return rest;
+}
+
 export function stripWorkbenchSet<T extends SetLog>(s: T): T {
-  // prefillRef / draftAuto 只服务工作台上的「上次 x」与切单位重算，movedKg 只服务改记往返，不进历史（递减档上的也剥）
-  const { skipped: _sk, seq: _q, ord: _o, added: _ad, fromPlan: _fp, prefillRef: _pr, draftAuto: _da, checkWeight: _cw, want: _wa, movedKg: _mk, signWas: _sw, ...rest } = s;
-  return (rest.subSets?.length
-    ? { ...rest, subSets: rest.subSets.map(({ prefillRef: _spr, draftAuto: _sda, checkWeight: _scw, want: _swa, movedKg: _smk, signWas: _ssw, ...sub }) => sub) }
-    : rest) as T;
+  const { skipped: _sk, seq: _q, ord: _o, added: _ad, fromPlan: _fp, ...rest } = stripFields(s);
+  return (rest.subSets?.length ? { ...rest, subSets: rest.subSets.map(stripFields) } : rest) as T;
 }
 
 /**

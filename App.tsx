@@ -52,7 +52,7 @@ import { sessionsBefore } from './src/utils/sessionDate';
 import { mergeOverride } from './src/utils/exerciseOverride';
 import { usesSignedLoad } from './src/utils/load';
 import { metricDirOf } from './src/utils/exerciseConfig';
-import { prSetsOf } from './src/utils/prRecords';
+import { isSignedLift, prSetsOf } from './src/utils/prRecords';
 import type { PRPool } from './src/components/ExerciseCard';
 
 import TabNavigation from './src/components/TabNavigation';
@@ -790,6 +790,19 @@ const AppWithAuthShell: React.FC = () => {
   }, [switchUnit, unit]);
 
   // ============== 动作设置：记录项恢复默认 ==============
+  /** 一场里这个动作没做的组，清掉 keep 以外的记录项（setValues.pruneDraftToMetrics）；没变化回原对象 */
+  const pruneFor = useCallback(
+    (name: string, keep: string[]) => {
+      const target = prefs.resolveName(name);
+      return (w: WorkoutSession): WorkoutSession => {
+        const exs = w.exercises ?? [];
+        const next = pruneDraftToMetrics(exs, e => prefs.resolveName(e.name) === target, keep);
+        return next === exs ? w : { ...w, exercises: next };
+      };
+    },
+    [prefs],
+  );
+
   const handleResetMetricsToDefault = useCallback(async () => {
     if (!showMetricModal) return;
     const name = showMetricModal.name;
@@ -799,13 +812,17 @@ const AppWithAuthShell: React.FC = () => {
       confirmLabel: isCn ? '恢复默认' : 'Reset',
     });
     if (!ok) return;
-    prefs.resetMetricsToDefault(name);
+    // 恢复成的那组比原来少了哪几项，没做的组先清掉那几格，再看自建项还有没有人用（顺序反了定义就留下）。
+    // 库里的每一场也过一遍：正在练的那场在库里有一份还没清的副本，已结束的场没有待做组、不受影响
+    const prune = pruneFor(name, prefs.resetMetricsToDefault(name));
+    setCurrentWorkout(prune);
+    mapStashedBench(prune);
     // 没人用了的自建项定义跟着清（design-ink §6.6，F-05）：这个动作的开关按已经删掉算
     const self = prefs.resolveName(name);
     const rest = Object.fromEntries(Object.entries(prefs.exerciseMetricConfigs).filter(([n]) => prefs.resolveName(n) !== self));
-    const drop = unusedCustomMetrics(Object.keys(appPrefsNow().metricDefs), rest, [...workouts, currentWorkout]);
+    const drop = unusedCustomMetrics(Object.keys(appPrefsNow().metricDefs), rest, [...workouts, currentWorkout].map(prune));
     if (drop.length) settingsCtx.changeAppPrefs(removeMetricDefsPatch(drop));
-  }, [confirm, currentWorkout, isCn, prefs, settingsCtx, showMetricModal, workouts]);
+  }, [confirm, currentWorkout, isCn, mapStashedBench, prefs, pruneFor, setCurrentWorkout, settingsCtx, showMetricModal, workouts]);
 
   /**
    * 训练中关掉一个记录项：这个动作指针以下、没改过的那一格清掉（上架审查 gap-2#2）。不清的话旧值藏在组里照样入册、
@@ -813,16 +830,11 @@ const AppWithAuthShell: React.FC = () => {
    */
   const handleMetricsNarrowed = useCallback(
     (name: string, keep: string[]) => {
-      const target = prefs.resolveName(name);
-      const prune = (w: WorkoutSession): WorkoutSession => {
-        const exs = w.exercises ?? [];
-        const next = pruneDraftToMetrics(exs, e => prefs.resolveName(e.name) === target, keep);
-        return next === exs ? w : { ...w, exercises: next };
-      };
+      const prune = pruneFor(name, keep);
       setCurrentWorkout(prune);
       mapStashedBench(prune);
     },
-    [mapStashedBench, prefs, setCurrentWorkout],
+    [mapStashedBench, pruneFor, setCurrentWorkout],
   );
 
   // ============== Time picker（单组时长） ==============
@@ -921,13 +933,16 @@ const AppWithAuthShell: React.FC = () => {
   const prPoolFor = useMemo(() => {
     const histories = new Map<string, PRPool['history']>();
     const pools = new Map<string, PRPool>();
+    const signedPast = new Map<string, boolean>();
     return (ex: Exercise): PRPool => {
-      const signed = isSignedEx(ex);
       const key = prefs.liftKey(ex).trim();
       const metrics = prefs.getActiveMetrics(prefs.resolveName(ex.name));
       const machine = gymScopedPR(ex);
       const group = peerGroups.get(key);
       const at = group ? group.findIndex(c => c.id === ex.id) : -1;
+      let past = signedPast.get(key);
+      if (past === undefined) signedPast.set(key, (past = isSignedLift((prHistoryByLift.get(key) ?? []).map(p => p.ex), isSignedEx)));
+      const signed = past || isSignedLift(group ?? [ex], isSignedEx);
       // 本场还有同项目别的卡的：peers 各张不同，pool 各一份
       // 键带上记录项和自建项的方向：训练中改了，PB 标要按新规则判
       const pk = `${key}\n${signed}\n${metrics.map(m => `${m}:${metricDirOf(m)}`).join()}\n${machine}${at >= 0 ? `\n${ex.id}` : ''}`;

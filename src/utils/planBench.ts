@@ -13,8 +13,9 @@ import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { roundPrefill, type ExRounder } from '../hooks/useLoadRounder';
 import { unitText } from './format';
 import { formatMetric, metricLabel, metricUnit, toDisplay, trimNum } from './liftDisplay';
-import { planSummary, signedKg } from './load';
+import { fromSignedKg, planSummary, setSign, signedKg } from './load';
 import { plateSide } from './loadable';
+import { plateUnitOf } from './plates';
 import { isValueKey, toGhostSets } from './setValues';
 import { loadWord, signedLoadText } from './setWrite';
 import { stripWorkbenchSet, userTitle } from './workbench';
@@ -291,6 +292,22 @@ export function planSlot<T extends { name: string; warm?: boolean }>(
   const warm = !!rows[i].warm;
   const same = rows.map((_, j) => j).filter(j => !!rows[j].warm === warm && resolveName(rows[j].name) === name && variantAt(rows[j], j) === vid);
   return { index: same.indexOf(i), count: same.length };
+}
+
+/**
+ * 旧版计划（v2.3.0 及以前）只存一个正数的目标重量：开练时按这个馆就近取整，记一份 plan 参考（标「计划 x」，换馆从它重算，不会越换越漂）。
+ * 带正负的卡补上号：ex 的底稿里最近一组有重量的（没有按负重），重量、号、参考三处同一个数，换馆和「改回计划」才不会把辅助翻成负重。
+ */
+export function planWeight(kg: number, ex: Exercise, r: ExRounder): Partial<SetLog> {
+  const lastLoaded = r.signed ? ex.sets.filter(s => Number(s.weight) > 0).pop() : undefined;
+  const target = lastLoaded ? kg * setSign(lastLoaded, ex) : kg;
+  const snapped = r.snapKg(target);
+  return {
+    ...(r.signed ? fromSignedKg(snapped) : { weight: Math.abs(snapped) }),
+    plateUnit: r.unit,
+    prefillRef: { kg: target, unit: plateUnitOf({ weight: kg }, r.unit), plan: true },
+    draftAuto: true,
+  };
 }
 
 /**

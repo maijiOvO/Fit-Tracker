@@ -10,15 +10,14 @@
  * 待做行记 touched（改值只改值，不描实）；算法在 utils/setStep。
  */
 import React, { useContext } from 'react';
-import { Exercise, Language, SetLog, SubSetLog } from '../../types';
+import { Exercise, Language, SetLog } from '../../types';
 import { UserSettingsContext } from '../contexts/UserSettingsContext';
 import { appPrefsNow } from '../../services/appPrefs';
 import type { ExRounder } from '../hooks/useLoadRounder';
-import { loadWord, markTouched, shownWeight, signedLoadText, weightFromShown } from '../utils/setWrite';
+import { loadWord, markTouched, nextSubSet, rowSign, shownWeight, signedLoadText, weightFromShown } from '../utils/setWrite';
 import { unitText } from '../utils/format';
 import { haptic, H } from '../utils/haptics';
-import { bumpShown, nextDropShown, stepShown } from '../utils/setStep';
-import { carrySign } from '../utils/workbench';
+import { bumpShown, stepShown } from '../utils/setStep';
 
 interface Props {
   exercise: Exercise;
@@ -37,8 +36,6 @@ interface Props {
   onUpdate: (updates: Partial<SetLog>) => void;
 }
 
-type Signable = { weight: number; bodyweightMode?: SetLog['bodyweightMode'] };
-
 export const SetActionStrip: React.FC<Props> = ({ exercise, set, setNo, name, activeMetrics, unit, lang, signed, rounder, onUpdate }) => {
   const isCn = lang === Language.CN;
   const { weightStep, dropStep } = useContext(UserSettingsContext)?.appPrefs ?? appPrefsNow();
@@ -46,20 +43,13 @@ export const SetActionStrip: React.FC<Props> = ({ exercise, set, setNo, name, ac
   const hasReps = activeMetrics.includes('reps');
   if (!hasWeight && !hasReps) return null;
 
-  // 号按组算（组上没写：重量是 0 沿用上一组，其余按动作实例），显示绝对值；运算在带符号的数上做 —— 口径同 SetCapsule.signOf
-  const signOf = (x: Signable, parent?: Signable): -1 | 1 => {
-    if (!signed) return 1;
-    if (x.bodyweightMode === 'assisted') return -1;
-    if (x.bodyweightMode === 'weighted') return 1;
-    return parent ? signOf(parent) : carrySign(exercise, x as SetLog);
-  };
+  // 显示绝对值、运算在带符号的数上做，取号和组行同一份（setWrite.rowSign）
+  const signedCard = signed ? exercise : null;
   // 显示 ⇄ 存储、待做行记 touched：和组行同一份（utils/setWrite）
-  const toDisplay = (kg: number, sign: -1 | 1) => shownWeight(kg, sign, unit);
-  const fromDisplay = (raw: number) => weightFromShown(raw, unit, rounder, signed);
   const update = (updates: Partial<SetLog>) => onUpdate(markTouched(set, updates));
 
-  const rowSign = signOf(set);
-  const shown = toDisplay(set.weight, rowSign);
+  const sign = rowSign(signedCard, set);
+  const shown = shownWeight(set.weight, sign, unit);
   const u = unitText(unit);
   // 0＝这个方向走不动：键变灰，上面照写这件器材的一档
   const stepDown = stepShown(shown, -1, rounder, weightStep, signed, unit);
@@ -81,22 +71,12 @@ export const SetActionStrip: React.FC<Props> = ({ exercise, set, setNo, name, ac
    */
   const flip = () => {
     haptic(H.tap);
-    update({ bodyweightMode: rowSign < 0 ? 'weighted' : 'assisted' });
+    update({ bodyweightMode: sign < 0 ? 'weighted' : 'assisted' });
   };
   /** 加一档递减（dir −1）/ 递增（1）：从上一行（最后一档，没有就是母组）走一档；次数跟上一行 */
   const addSub = (dir: 1 | -1) => {
     haptic(H.tap);
-    const subSets: SubSetLog[] = set.subSets || [];
-    const prev = subSets.length > 0 ? subSets[subSets.length - 1] : set;
-    const prevSign = subSets.length > 0 ? signOf(prev, set) : rowSign;
-    const prevShown = toDisplay(prev.weight, prevSign);
-    const next = nextDropShown(prevShown, dir, rounder, dropStep, signed);
-    const sub: SubSetLog = {
-      id: `sub_${Date.now()}`,
-      ...(prevShown !== 0 || signed ? fromDisplay(next) : { weight: 0 }),
-      reps: Number(prev.reps) || 0,
-    };
-    update({ subSets: [...subSets, sub] });
+    update({ subSets: [...(set.subSets ?? []), nextSubSet(set, dir, { signedCard, metrics: activeMetrics, unit, rounder, dropStep })] });
   };
 
   return (
@@ -142,7 +122,7 @@ export const SetActionStrip: React.FC<Props> = ({ exercise, set, setNo, name, ac
             type="button"
             className="ledger-step-drop"
             onClick={flip}
-            aria-label={isCn ? (rowSign < 0 ? '改成负重' : '改成辅助') : rowSign < 0 ? 'Switch to weighted' : 'Switch to assisted'}
+            aria-label={isCn ? (sign < 0 ? '改成负重' : '改成辅助') : sign < 0 ? 'Switch to weighted' : 'Switch to assisted'}
             data-testid="flip-sign"
           >
             ⇄ {loadWord(-rowSign, isCn)}

@@ -5,7 +5,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Exercise, Language, ScheduledExercise, ScheduledWorkout, SetLog, WorkoutSession } from '../../types';
 import { focusScheduleDay } from '../utils/scheduleFocus';
-import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planCardSets, planDateIso, startableRows, planDraftKeyOf, planIsTemplate, planRev, planSaveOf, planScheduleIdOf, type PlanEntry, planSlot, planVariantOf } from '../utils/planBench';
+import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planWeight, planCardSets, planDateIso, startableRows, planDraftKeyOf, planIsTemplate, planRev, planSaveOf, planScheduleIdOf, type PlanEntry, planSlot, planVariantOf } from '../utils/planBench';
 import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
 import { comboItems, comboNameClash, frameItems, unsavedCombos } from '../utils/altCombos';
 import { dateFormat, localYmd } from '../utils/dateUtils';
@@ -26,7 +26,7 @@ import { seedMetricsOf } from '../utils/metricDefaults';
 import { mergeOverride } from '../utils/exerciseOverride';
 import { ExerciseCategory } from '../constants/exercises';
 import { detectPRs, sessionSummary, PRHit } from '../utils/prDetect';
-import { prRuleFor, prSetsOf } from '../utils/prRecords';
+import { isSignedLift, prRuleFor, prSetsOf } from '../utils/prRecords';
 import { benchEndedText, COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, hasWorkSets, isDefaultTitle, logAsDone, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, templateDropFull, toRecorded, userTitle } from '../utils/workbench';
 import { setIsDraft, toGhostSets } from '../utils/setValues';
 import { useNotSaved } from './useSave';
@@ -557,6 +557,7 @@ export function useWorkoutMutations({
       // 拿它当「历史」会把自己和自己比，永远不可能破纪录。
       // 只和这场日期之前的比（补录到过去的场不能和它之后练的比），和按动作历史逐场判纪录同一口径
       const earlier = sessionsBefore(workouts, finalWorkout);
+      const isSignedEx = (ex: Exercise) => usesSignedLoad(ex, signedLoadOf(ex));
       const pr = detectPRs({
         session: finalWorkout,
         history: earlier,
@@ -565,11 +566,13 @@ export function useWorkoutMutations({
         keyOf: liftKey,
         getActiveMetrics,
         unitLabel: unit,
-        isSigned: ex => usesSignedLoad(ex, signedLoadOf(ex)),
+        isSigned: isSignedEx,
         gymScoped,
       });
       // 「比上次」（D6）：上一场按底稿的口径找（同做法，器械本馆优先），在写库之前找，免得找到这场自己
-      const isSignedEx = (ex: Exercise) => usesSignedLoad(ex, signedLoadOf(ex));
+      const peersOf = (ex: Exercise) =>
+        [...earlier, finalWorkout].flatMap(w => (w.exercises ?? []).filter(e => liftKey(e) === liftKey(ex)).map(e => ({ e, gym: w.gym })));
+      const signedLift = (ex: Exercise) => isSignedLift(peersOf(ex).map(p => p.e), isSignedEx);
       const vsLast = pr.stamps.length
         ? []
         : vsLastSession(finalWorkout.exercises.filter(e => !e.warm), {
@@ -578,13 +581,13 @@ export function useWorkoutMutations({
               findLastIn(earlier, resolveName, variantIdOf, ex.name, variantIdOf(ex) ?? '', finalWorkout.id,
                 finalWorkout.gym && gymScoped(ex) ? finalWorkout.gym : undefined),
             // 填没填过距离看这个项目此前 + 本场的全部组（同 detectPRs）：只记时长的有氧按时长挑这场最好的一组
-            ruleOf: ex => prRuleFor(getActiveMetrics(resolveName(ex.name)), isSignedEx(ex), gymScoped(ex),
-              [...earlier, finalWorkout].flatMap(w => (w.exercises ?? []).filter(e => liftKey(e) === liftKey(ex)).flatMap(e => prSetsOf(e, w.gym, false)))),
+            ruleOf: ex => prRuleFor(getActiveMetrics(resolveName(ex.name)), signedLift(ex), gymScoped(ex),
+              peersOf(ex).flatMap(p => prSetsOf(p.e, p.gym, false))),
             gym: finalWorkout.gym,
           }).map(r => {
             const cards = finalWorkout.exercises.filter(e => liftKey(e) === r.key);
             const metrics = getActiveMetrics(resolveName(cards[0].name));
-            return { name: r.key, signed: cards.some(isSignedEx), metrics, now: r.now, last: r.last, ...(r.lastGym ? { lastGym: r.lastGym } : {}) };
+            return { name: r.key, signed: signedLift(cards[0]), metrics, now: r.now, last: r.last, ...(r.lastGym ? { lastGym: r.lastGym } : {}) };
           });
       const summary = sessionSummary(finalWorkout);
       // ctxFinishWorkout 才写 finishedAt；刊末页要的就是「到现在为止」，口径和时间线一致（补录的场没有 startTime，不显示）
@@ -910,7 +913,7 @@ export function useWorkoutMutations({
         const name = alias ? resolveName(ex.name) : ex.name;
         const vid = variantIdOf(ex);
         const live = !!vid && variantsOf(ex.name).some(v => v.id === vid);
-        const std = vid && !live ? findLast(ex.name, '') : null;
+        const std = vid && !live ? findLast(ex.name, '', undefined, preferGymFor(ex.name, undefined, gym), undefined, !!ex.warm) : null;
         const signed = signedLoadOf(live ? { name, variantId: vid } : name);
         const copied = toGhostSets(signedSetsOf(ex), `${stamp}_${i}`, getActiveMetrics(ex.name), signed);
         const from = std ? std.workout : src;
@@ -1076,17 +1079,9 @@ export function useWorkoutMutations({
         const last = src.last ? { ...src.last, exs: sourceCards(src.last, slot.index, slot.count) } : null;
         const ex = buildExercise(src.name, category, last, now, variant, g, gyms);
         const r = round ? rounderFor(ex, g, gyms) : null;
-        // 开练：目标重量按这个馆就近取整，记一份 plan 参考（标「计划 x」，换馆从它重算，不会越换越漂）。
         // 编辑页（r＝null）原值照放，底稿的参考一并摘掉：排的是多少就显示多少、存多少
-        const planWeight = (kg: number): Partial<SetLog> =>
-          r
-            ? {
-                weight: Math.abs(r.snapKg(kg)),
-                plateUnit: r.unit,
-                prefillRef: { kg, unit: plateUnitOf({ weight: kg }, r.unit), plan: true },
-                draftAuto: true,
-              }
-            : { weight: kg, plateUnit: plateUnitOf({ weight: kg }, cardUnit(ex, g)), prefillRef: undefined, draftAuto: undefined };
+        const targetWeight = (kg: number): Partial<SetLog> =>
+          r ? planWeight(kg, ex, r) : { weight: kg, plateUnit: plateUnitOf({ weight: kg }, cardUnit(ex, g)), prefillRef: undefined, draftAuto: undefined };
         const n = pe.targetSets && pe.targetSets > 0 ? pe.targetSets : ex.sets.length;
         const sets = Array.from({ length: n }, (_, j): SetLog => {
           const src = ex.sets[Math.min(j, ex.sets.length - 1)];
@@ -1099,7 +1094,7 @@ export function useWorkoutMutations({
           };
           // 只写这个动作记着的项：有氧 / 计时动作不记次数，计划里的「次数 10」原来藏进组里入册，出「0 → 10 次」的假 PB（上架审查 gap-5#1）
           if (pe.targetReps && pe.targetReps > 0 && metrics.includes('reps')) row = { ...row, reps: pe.targetReps };
-          if (pe.targetWeight && pe.targetWeight > 0 && metrics.includes('weight')) row = { ...row, ...planWeight(pe.targetWeight) };
+          if (pe.targetWeight && pe.targetWeight > 0 && metrics.includes('weight')) row = { ...row, ...targetWeight(pe.targetWeight) };
           return row;
         });
         // 交替关系看最近一次交替做的那场（同 addExerciseToWorkout，不走「上一次在组里就用上一次」的按馆捷径）
@@ -1640,7 +1635,7 @@ export function useWorkoutMutations({
         let prefillGym: string | undefined = ex.prefillGym;
         let prefillIds: string[] | undefined = ex.prefillIds;
         const lastOf = (vid: string | null) =>
-          findLast(ex.name, vid, p.id, preferGymFor(ex.name, variantId, p.gym), pastOnly(p) ? p.date : undefined);
+          findLast(ex.name, vid, p.id, preferGymFor(ex.name, variantId, p.gym), pastOnly(p) ? p.date : undefined, !!ex.warm);
         const own = lastOf(variantId ?? '');
         // 新做法没练过、卡上全是底稿：借这个动作最近一次的（不分做法），标「确认一下重量」
         const lent = !own && !kept.length;

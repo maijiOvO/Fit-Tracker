@@ -43,6 +43,7 @@ import { EQ_MACHINE } from '../utils/exerciseAttrs';
 import type { ResolvedAppPrefs } from '../../services/appPrefs';
 import { fromSignedKg, setSign, signedKg, usesSignedLoad } from '../utils/load';
 import { setIsDraft } from '../utils/setValues';
+import { reghostForSign } from '../utils/workbench';
 
 const K = KG_TO_LBS;
 
@@ -418,9 +419,10 @@ export function reRoundPending(sets: SetLog[], ex: Exercise, r: ExRounder | null
 /**
  * 换了做法、新做法没练过：没做完 / 没改过的底稿按新器材硬取整。旧做法的「上次」对新器材没有参考意义
  *（杠铃的 60 不是哑铃的 60）：去掉 prefillRef，标「换了做法，确认一下重量」。做完 / 改过的组原样。
+ * 新做法不带正负时先换号再取整：反过来「辅助 30」会当成 −30 吸到 0 / 空杠。
  */
 export function snapForNewVariant(sets: SetLog[], nextEx: Exercise, r: ExRounder): SetLog[] {
-  return sets.map(st => {
+  return reghostForSign(sets, r.signed).map(st => {
     if (!setIsDraft(st)) return st;
     const snapOne = <T extends { weight: number; bodyweightMode?: SetLog['bodyweightMode'] }>(x: T, parent?: SetLog): T => {
       const kg = signedKg(x, nextEx, parent);

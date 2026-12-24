@@ -239,7 +239,8 @@ interface ExercisePrefsContextValue {
 
   /** ============ Actions ============ */
   toggleMetric: (exerciseName: string, metricKey: string) => void;
-  resetMetricsToDefault: (exerciseName: string) => void;
+  /** 恢复默认记录项；返回恢复成的那一组 */
+  resetMetricsToDefault: (exerciseName: string) => string[];
   customMetricKeys: string[];
   /** 这个动作还没配置过记录项才写入（有氧动作第一次加进训练时用首选项「有氧默认记录」） */
   seedMetricsIfUnset: (exerciseName: string, metrics: string[]) => void;
@@ -860,7 +861,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       scheduleDebouncedFitlogPush();
       return updated;
     });
-  }, [exerciseOverrides, findExerciseDef, initialMetricsFor, rawKeysFor, resolveName]);
+    return initial ?? defaultMetricsFor(exerciseName);
+  }, [defaultMetricsFor, exerciseOverrides, findExerciseDef, initialMetricsFor, rawKeysFor, resolveName]);
 
   /**
    * 没有任何原键的动作写上给定的那组（落定 / 种子共用）；一个都没写就原样返回。

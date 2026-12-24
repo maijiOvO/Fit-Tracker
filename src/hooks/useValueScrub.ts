@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { haptic, H } from '../utils/haptics';
-import { boundDetent, scrubAccel, scrubFeel, scrubGate, scrubTier, trackScrub, SCRUB_FEEL_PX } from '../utils/scrubFeel';
+import { boundDetent, nextScrubValue, scrubAccel, scrubFeel, scrubGate, scrubTier, trackScrub, SCRUB_FEEL_PX } from '../utils/scrubFeel';
 
 /** 每跨这么多像素落一档（首选项「滑动手感」，读的是模块缓存，每次移动取一下不费事） */
 const pxPerDetent = () => SCRUB_FEEL_PX[scrubFeel()];
@@ -27,12 +27,6 @@ export const SCRUB_TIERS = [1, 2];
 
 /** 速度平滑系数。不平滑的话档位会在阈值边界反复横跳。 */
 const EMA = 0.7;
-
-/**
- * 换算残留：显示值不是 0.5 的倍数（kg↔lbs 换算出来的 132.28、61.24）。
- * 62.5、132.5 这种用户自己定的半档不算。
- */
-const isResidue = (v: number) => Math.abs(v * 2 - Math.round(v * 2)) > 1e-6;
 
 interface Options {
   /** 当前【显示值】（已按当前单位换算过） */
@@ -103,11 +97,6 @@ export function useValueScrub({
   // 调用方每次渲染都新建 stepFn：放 ref 里，别让它把 onPointerMove 的身份打翻
   const stepFnRef = useRef(stepFn);
   stepFnRef.current = stepFn;
-  const offGrid = (v: number) => (grid ? Math.abs(v / grid - Math.round(v / grid)) > 1e-6 : isResidue(v));
-  const toGrid = (v: number, sign: number) =>
-    grid
-      ? Math.round((sign > 0 ? Math.ceil(v / grid - 1e-9) : Math.floor(v / grid + 1e-9)) * grid * 100) / 100
-      : sign > 0 ? Math.ceil(v) : Math.floor(v);
   const pos = (e: React.PointerEvent) => (axis === 'y' ? e.clientY : e.clientX);
   const cross = (e: React.PointerEvent) => (axis === 'y' ? e.clientX : e.clientY);
   const [scrubbing, setScrubbing] = useState(false);
@@ -248,14 +237,7 @@ export function useValueScrub({
       let next = valueRef.current;
       for (const sign of r.detents) {
         const fn = stepFnRef.current;
-        // 切过单位后的 132.28 这种值，第一档先取整（往右 ceil、往左 floor）并吃掉这一档，
-        // 之后再照常 ±1/2/5/10 —— 否则会一路拖出 133.28、134.28。
-        // 只在拖动时取整：切单位、打字都保留原值。
-        const cand = fn
-          ? fn(next, sign, nextStep)
-          : !d.snapped && offGrid(next)
-            ? toGrid(next, sign)
-            : Math.round((next + sign * nextStep) * 10) / 10;
+        const cand = fn ? fn(next, sign, nextStep) : nextScrubValue(next, sign, nextStep, d.snapped, grid);
         next = boundDetent(next, cand, sign, min, max);
         d.snapped = true;
         // 到了上下限 / 空杠再往外拖：值没变就不算一档（不震、不回调）

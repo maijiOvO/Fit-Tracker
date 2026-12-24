@@ -137,6 +137,12 @@ export function prRuleFor(metrics: string[], signed: boolean, machine: boolean, 
   return { tracksWeight: has('weight'), tracksReps: has('reps'), signed, machine, cardio, custom };
 }
 
+/**
+ * 这个项目按不按带正负比：历史加本场的全部卡里，有一张按带号记就是（历史页、结束页、训练中的 PB 标同一口径）。
+ * 热身区的卡不参与纪录，它上面的旧标记也不算。
+ */
+export const isSignedLift = (cards: Exercise[], isSigned: (ex: Exercise) => boolean): boolean => cards.some(c => !c.warm && isSigned(c));
+
 /** 一张卡上做完的组（递减 / 递增档各算一组，at 指回母组）；底稿行不算，热身区的卡整张不算（types.Exercise.warm） */
 export function prSetsOf(ex: Exercise, gym: string | undefined, signed: boolean): PRSet[] {
   const g = gym ?? '';

@@ -10,7 +10,7 @@
 import { translations } from '../../translations';
 import React, { useContext, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
-import { Language, SubSetLog, SetLog } from '../../types';
+import { Exercise, Language, SubSetLog, SetLog } from '../../types';
 import { ledgerCols, metricUnitLabel, LoadMode, distToDisplay, distFromDisplay } from '../utils/exerciseConfig';
 import { useLongPress, LONGPRESS_TOTAL_MS } from '../hooks/useLongPress';
 import { useTap } from '../hooks/useTap';
@@ -18,17 +18,15 @@ import { useValueScrub } from '../hooks/useValueScrub';
 import { LongPressAffordance } from './LongPressAffordance';
 import { haptic, H } from '../utils/haptics';
 import type { SetUpdate } from '../utils/workbench';
-import { loadCapD } from '../utils/load';
 import { pad2, secondsToHMS } from '../utils/format';
-import { altLoadLabel, formatLoad, loadWord, markTouched, restoreKgOf, shownWeight, signedLoadText, typedWeight, weightFromShown } from '../utils/setWrite';
-import { parseTypedNum } from '../utils/format';
+import { altLoadLabel, formatLoad, loadWord, markTouched, nextSubSet, restoreKgOf, rowSign, scrubRange, shownWeight, signedLoadText, typedValue, typedWeight, weightFromShown } from '../utils/setWrite';
 import { KG_TO_LBS } from '../constants';
 import { heroScrubAxis, STACK_PITCH, STACK_ENGAGE_PX } from '../utils/scrubFeel';
 import { UserSettingsContext } from '../contexts/UserSettingsContext';
 import { appPrefsNow } from '../../services/appPrefs';
 import type { LoadKind } from '../hooks/useLoadKind';
 import type { ExRounder } from '../hooks/useLoadRounder';
-import { durationStep, DURATION_MAX, nextDropShown } from '../utils/setStep';
+import { durationStep, DURATION_MAX } from '../utils/setStep';
 import { clockOf } from '../utils/liftDisplay';
 import { afterRemoveTap, removeTapOk } from '../utils/tap';
 
@@ -87,6 +85,9 @@ const ScrubGauge: React.FC<{
 
 type Scrub = ReturnType<typeof useValueScrub>;
 
+/** 只读（历史）的重量保留 1 位：换算出来的 41.89 / 308.65 读起来乱；编辑态仍保留 2 位，换算来回不丢数 */
+const readOnlyLoad = (kg: number, unit: string) => (Math.round(Number(formatLoad(kg, unit)) * 10) / 10).toString();
+
 /** 数值右下角的单位；辅助 / 负重的词浮在它上方（.load-word），不占格宽，数字的位置不跟着变 */
 const UnitMark: React.FC<{ unit: string; word: string }> = ({ unit, word }) => (
   <span className="ledger-unit">
@@ -135,9 +136,9 @@ interface SetCapsuleProps {
   onNumTap?: () => void;
   /**
    * 带正负的负荷（变体第二层）：重量格按「辅助为负、自重 0、负重为正」记，±5 / 横拖可以跨过 0；
-   * 单位前的 + / − 可点，换号。sign 给出组上没写号时的号（旧数据；重量是 0 的组沿用上一组，见 workbench.carrySign）。
+   * 单位前的 + / − 可点，换号。传这张卡，不带正负的传 null（号怎么认见 setWrite.rowSign）
    */
-  signed?: { sign: (s: SetLog) => -1 | 1 };
+  signedCard: Exercise | null;
   /** 删一档递减：交给工作台做 */
   onRemoveSub?: (subIdx: number) => void;
   /** 「杠铃片」§3：这个动作的重量怎么画、怎么拖。不传＝纯数字（只读历史视图） */
@@ -195,7 +196,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   drag,
   onAdd,
   onNumTap,
-  signed,
+  signedCard,
   onRemoveSub,
   isPR = false,
   rounder,
@@ -229,19 +230,14 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
    * 带正负的负荷：号按组算（组上没写按动作实例），显示的是绝对值，单位上方写辅助 / 负重；
    * 运算（±5、横拖、递减）在带符号的数上做，所以能从 −5 走到 0 再走到 +5。
    */
-  const signOf = (x: SetLog | SubSetLog, parent?: SetLog): -1 | 1 => {
-    if (!signed) return 1;
-    if (x.bodyweightMode === 'assisted') return -1;
-    if (x.bodyweightMode === 'weighted') return 1;
-    return parent ? signOf(parent) : signed.sign(x as SetLog);
-  };
-  const rowSign = signOf(set);
+  const signed = !!signedCard;
+  const setSign = rowSign(signedCard, set);
   // 组上写了号（带正负的负荷记下来的）：历史视图没传 signed 也照样写辅助 / 负重
   const ownMode: LoadMode | null =
     set.bodyweightMode === 'assisted' || set.bodyweightMode === 'weighted' ? set.bodyweightMode : null;
   const rowMode: LoadMode = signed
     ? Number(set.weight) > 0
-      ? rowSign < 0 ? 'assisted' : 'weighted'
+      ? setSign < 0 ? 'assisted' : 'weighted'
       : 'none'
     : ownMode ?? mode;
   // 单位内嵌在每个数值右下角（§6.1：10px 表头副行已删），所以标签在行内算
@@ -262,7 +258,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
    * 打字改重量：聚焦时记下带符号的 kg，离开时按总差值让后面的组平移一次（workbench.SetUpdate）。
    * 逐键平移会让后面的组跟着 1、15、150 一路跳，减到 0 以下还会被截掉。
    */
-  const rowSignedKg = (Number(set.weight) || 0) * rowSign;
+  const rowSignedKg = (Number(set.weight) || 0) * setSign;
   const typeBaseRef = React.useRef<number | null>(null);
   /** 聚焦重量格那一刻这一组的号：打字中途清空时组变成 0、号就丢了，之后的每一键按这个号写（上架审查 C37） */
   const typeSignRef = React.useRef<-1 | 1>(1);
@@ -281,7 +277,8 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   const commitTypedValue = () => {
     const base = typeValRef.current;
     typeValRef.current = null;
-    // 没改、或这一项没打开带动后面的组就不发：空发一次也会记成一步撤销
+    // 没改、或这一项没打开带动后面的组就不发：空发一次也会记成一步撤销。自建项清空了也不带：没记不是 0，别把后面的组写成 0
+    if (base?.key.startsWith('custom_') && (set as unknown as Record<string, unknown>)[base.key] === undefined) return;
     if (base && followMetrics.includes(base.key) && (Number((set as unknown as Record<string, unknown>)[base.key]) || 0) !== base.from) onUpdate({ followVal: base } as SetUpdate);
   };
   const subTypeBaseRef = React.useRef<{ sub: number; kg: number; sign: -1 | 1 } | null>(null);
@@ -299,28 +296,24 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
 
   /** 显示单位下的带符号重量 ⇄ 存储（kg，非负 + 号）；打字、横拖、加递减档的换算口径都在 utils/setWrite */
   const toDisplay = (kg: number, sign: -1 | 1) => shownWeight(kg, sign, unit);
-  const fromDisplay = (raw: number) => weightFromShown(raw, unit, rounder, !!signed);
-  const du = unit === 'lbs' ? 'lbs' : 'kg';
 
   // 重量格横向拖动改值。hook 不能在下面的 map 里调，所以在这里调一次，
   // 再把 handlers 单独摊到 weight 那一格上。
   // 步长按【显示单位】走：kg 里的 1 就是 1kg，lbs 里的 1 就是 1lb，不做换算——
   // 调重量时脑子里想的是「加一点 / 加很多」，不是某个绝对质量。
-  const weightDisplay = toDisplay(set.weight, rowSign);
+  const weightDisplay = toDisplay(set.weight, setSign);
   const weightFeel = weightScrubFor(rounder);
   // 不锁做完的组（2026-11-26）：指针以上的组都是做完的，锁了就改不了；翻页悄悄误触靠起拖 20px 兜底
   const weightScrub = useValueScrub({
     value: weightDisplay,
     // 走 update：待做行上横拖只改值、记 touched，不描实
-    onChange: next => update(weightFromShown(next, unit, rounder, !!signed, weightDisplay)),
+    onChange: next => update(weightFromShown(next, unit, rounder, signed, weightDisplay)),
     steps: weightFeel.steps,
     // 组行格子一律横拖（见 weightScrubFor 注释），竖拖只给配重片的大图
     axis: 'x',
     stepFn: weightFeel.stepFn,
     disabled: readOnly,
-    max: Math.max(loadCapD(du, !!signed), Math.abs(weightDisplay)),
-    // 带正负的负荷可以拖过 0（辅助 → 自重 → 负重）
-    ...(signed ? { min: -Math.max(loadCapD(du, true), Math.abs(weightDisplay)) } : {}),
+    ...scrubRange(weightDisplay, unit, signed),
   });
   // 次数格同一套手势（§12.3）
   const repsScrub = useValueScrub({
@@ -346,18 +339,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
    * 这里只管手动加一档：从【上一行】（最后一档，没有就是母组）走一档（算法在 setStep.nextDropShown，
    * 底栏上方操作条的「递减」键同一份）。次数跟上一行一致，具体数现填。
    */
-  const handleAddSubSet = (dir: -1 | 1 = -1) => {
-    const prev = subSets.length > 0 ? subSets[subSets.length - 1] : set;
-    const prevSign = subSets.length > 0 ? signOf(prev, set) : rowSign;
-    const shown = toDisplay(prev.weight, prevSign);
-    const next = nextDropShown(shown, dir, rounder, dropStep, !!signed);
-    const newSubSet: SubSetLog = {
-      id: `sub_${Date.now()}`,
-      ...(shown !== 0 || signed ? fromDisplay(next) : { weight: 0 }),
-      reps: Number(prev.reps) || 0,
-    };
-    update({ subSets: [...subSets, newSubSet] });
-  };
+  const handleAddSubSet = (dir: -1 | 1) => update({ subSets: [...subSets, nextSubSet(set, dir, { signedCard, metrics: activeMetrics, unit, rounder, dropStep })] });
 
   const handleRemoveSubSet = (subIdx: number) => {
     haptic(H.tap);
@@ -379,14 +361,14 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   const flipSign = () => {
     if (!signed || !(Number(set.weight) > 0)) return;
     haptic(H.tap);
-    update({ bodyweightMode: rowSign < 0 ? 'weighted' : 'assisted' });
+    update({ bodyweightMode: setSign < 0 ? 'weighted' : 'assisted' });
   };
 
   /** 子组行的标签：比上一行轻＝递减，重＝递增（按带符号的数比） */
   const subLabel = (i: number): 'drop' | 'up' => {
     const prev = i === 0 ? set : subSets[i - 1];
-    const a = toDisplay(prev.weight, i === 0 ? rowSign : signOf(prev, set));
-    const b = toDisplay(subSets[i].weight, signOf(subSets[i], set));
+    const a = toDisplay(prev.weight, i === 0 ? setSign : rowSign(signedCard, prev, set));
+    const b = toDisplay(subSets[i].weight, rowSign(signedCard, subSets[i], set));
     return b > a ? 'up' : 'drop';
   };
 
@@ -428,7 +410,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
     const what = ref.plan ? (isCn ? '计划' : 'Plan') : isCn ? '上次' : 'Last';
     const text = `${what} ${signed ? signedLoadText(ref.kg < 0 ? -inRef : inRef, isCn, lab) : `${inRef} ${lab}`}`;
     // 重量改离了默认值（setWrite.restoreKgOf）：标出上次的原数
-    if (restoreKgOf(set, rowSign, unit, rounder?.snapKg) !== undefined) return text;
+    if (restoreKgOf(set, setSign, unit, rounder?.snapKg) !== undefined) return text;
     const same = ref.unit === (unit === 'lbs' ? 'lbs' : 'kg') && Math.abs(inRef - Math.abs(weightDisplay)) < 0.01;
     return same ? none : text;
   })();
@@ -526,12 +508,11 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
 
           if (readOnly) {
             const raw = set[m as keyof SetLog];
-            // 只读（历史）保留 1 位：换算出来的 41.89 / 308.65 读起来乱；编辑态仍保留 2 位，换算来回不丢数。
             // 数字靠右：同一列的个位、单位各自排成一条竖线，不再随位数左右跳（2026-10-22 界面审查）
             const display =
               m === 'weight'
-                ? (Math.round(Number(formatLoad(Number(raw) || 0, unit)) * 10) / 10).toString()
-                : raw === 0 || raw === undefined
+                ? readOnlyLoad(Number(raw) || 0, unit)
+                : raw === undefined || (raw === 0 && !m.startsWith('custom_'))
                   ? '—'
                   : String(Math.round(distToDisplay(m, Number(raw)) * 100) / 100);
             return (
@@ -552,8 +533,9 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
            * 带正负的负荷显示绝对值，号在单位前（+kg / −kg）。
            */
           const raw = set[m as keyof typeof set];
+          // 自建项的 0 是记下的数（清空存的是没有），要写出来
           const display =
-            raw === 0 || raw === undefined
+            raw === undefined || (raw === 0 && !m.startsWith('custom_'))
               ? ''
               : m === 'weight'
                 ? formatLoad(Number(raw), unit)
@@ -619,7 +601,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                   if (m === 'weight') {
                     typeBaseRef.current = rowSignedKg;
                     // 号在这一刻定下：0 的组这时拿到的就是沿用上一组的号（审查 C6）
-                    typeSignRef.current = rowSign;
+                    typeSignRef.current = setSign;
                   } else typeValRef.current = { key: m, from: Number((set as unknown as Record<string, unknown>)[m]) || 0 };
                 }}
                 onBlur={() => {
@@ -633,15 +615,15 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                   setDraft({ m, text });
                   if (m === 'weight') {
                     // 带正负：打负数＝辅助；打正数按聚焦时的号（辅助的组清空再打还是辅助，C37）
-                    const w = typedWeight(text, typeSignRef.current, unit, rounder, !!signed);
+                    const w = typedWeight(text, typeSignRef.current, unit, rounder, signed);
                     // 打字中途只改这一格，离开输入框时再按总差值带后面（commitTypedWeight）
                     if (w) update({ ...w, holdFollow: true });
                     return;
                   }
-                  const n = text.trim() === '' ? 0 : parseTypedNum(text);
+                  const n = typedValue(m, text);
                   if (n === null) return;
                   // 次数只夹成非负整数、不设上限（跳绳会很大）；距离 / 速度按首选项的距离单位打，存回 km、km/h
-                  update({ [m]: m === 'reps' ? wholeReps(n) : distFromDisplay(m, n), holdFollow: true });
+                  update({ [m]: n === undefined ? undefined : m === 'reps' ? wholeReps(n) : distFromDisplay(m, n), holdFollow: true });
                 }}
               />
               {unitLabel &&
@@ -653,7 +635,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                       flipSign();
                     }}
                     className="ledger-unit marginalia pointer-events-auto"
-                    aria-label={isCn ? (rowSign < 0 ? '改成负重' : '改成辅助') : rowSign < 0 ? 'Switch to weighted' : 'Switch to assisted'}
+                    aria-label={isCn ? (setSign < 0 ? '改成负重' : '改成辅助') : setSign < 0 ? 'Switch to weighted' : 'Switch to assisted'}
                     data-testid="load-sign"
                   >
                     {rowWord && <span className="load-word">{rowWord}</span>}
@@ -727,7 +709,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
       </div>
 
       {subSets.map((sub, ssi) => {
-        const sign = signOf(sub, set);
+        const sign = rowSign(signedCard, sub, set);
         const subOwn: LoadMode | null =
           sub.bodyweightMode === 'assisted' || sub.bodyweightMode === 'weighted' ? sub.bodyweightMode : null;
         const subMode: LoadMode = signed
@@ -749,14 +731,14 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
             ghost={isGhost}
             label={subLabel(ssi)}
             weightDisplay={toDisplay(sub.weight, sign)}
-            signed={!!signed}
+            signed={signed}
             rounder={rounder}
             edited={isGhost ? sub.touched : undefined}
             // 横拖给的数自带号（和母组一样），不能再按这一档的号乘一次：辅助的档会拖不过 0（上架审查 A-06）
-            onWeight={v => handleSubSetUpdate(ssi, weightFromShown(v, unit, rounder, !!signed, toDisplay(sub.weight, sign)))}
+            onWeight={v => handleSubSetUpdate(ssi, weightFromShown(v, unit, rounder, signed, toDisplay(sub.weight, sign)))}
             onTypeWeight={text => {
               // 按聚焦时的号写（C37，同母组）
-              const w = typedWeight(text, subTypeBaseRef.current?.sign ?? sign, unit, rounder, !!signed);
+              const w = typedWeight(text, subTypeBaseRef.current?.sign ?? sign, unit, rounder, signed);
               if (w) handleSubSetUpdate(ssi, w, true);
             }}
             onTypeStart={() => {
@@ -873,15 +855,13 @@ const SubSetRow: React.FC<SubSetRowProps> = ({
   onRemove,
 }) => {
   const subFeel = weightScrubFor(rounder);
-  const du = unit === 'lbs' ? 'lbs' : 'kg';
   const weightScrub = useValueScrub({
     value: weightDisplay,
     onChange: next => onWeight(next),
     steps: subFeel.steps,
     stepFn: subFeel.stepFn,
     disabled: readOnly,
-    max: Math.max(loadCapD(du, signed), Math.abs(weightDisplay)),
-    ...(signed ? { min: -Math.max(loadCapD(du, true), Math.abs(weightDisplay)) } : {}),
+    ...scrubRange(weightDisplay, unit, signed),
   });
   const repsScrub = useValueScrub({
     value: Number(sub.reps) || 0,
@@ -893,7 +873,7 @@ const SubSetRow: React.FC<SubSetRowProps> = ({
 
   return (
     <div
-      className={`ledger-subrow${ghost ? ' is-ghost' : ''}`}
+      className={`ledger-subrow${ghost ? ' is-ghost' : ''}${readOnly ? ' is-readonly' : ''}`}
       style={colStyle}
       data-set-idx={setIdx}
     >
@@ -917,11 +897,11 @@ const SubSetRow: React.FC<SubSetRowProps> = ({
 
         if (readOnly) {
           return (
-            <span key={m} className="ledger-field">
-              <span className="font-mono font-semibold text-xl leading-none text-primary tabular-nums">
-                {value ? display : '—'}
+            <span key={m} className="ledger-field" style={{ justifyContent: 'flex-end' }}>
+              <span className="font-mono font-semibold text-h2 text-primary tabular-nums">
+                {!value ? '—' : m === 'weight' ? readOnlyLoad(value, unit) : display}
               </span>
-              {unitLabel && <UnitMark unit={unitLabel} word={m === 'weight' ? word : ''} />}
+              {unitLabel && !!value && <UnitMark unit={unitLabel} word={m === 'weight' ? word : ''} />}
             </span>
           );
         }
@@ -975,8 +955,8 @@ const SubSetRow: React.FC<SubSetRowProps> = ({
                 const text = e.target.value;
                 setDraft({ m, text });
                 if (m === 'weight') return onTypeWeight(text);
-                const n = text.trim() === '' ? 0 : parseTypedNum(text);
-                if (n !== null) onUpdate({ reps: wholeReps(n) });
+                const n = typedValue(m, text);
+                if (n != null) onUpdate({ reps: wholeReps(n) });
               }}
             />
             {unitLabel && <UnitMark unit={unitLabel} word={m === 'weight' ? word : ''} />}

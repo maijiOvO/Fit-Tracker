@@ -44,7 +44,7 @@ await build({
       "export { migrateCableTags } from './src/utils/cableTagMigration.ts';",
       "export { migrateWarmRegions } from './src/utils/warmRegionMigration.ts';",
       "export { partGroupOf, liftGroupOf, LIFT_GROUP_ORDER } from './src/utils/partGroup.ts';",
-      "export { makeRounder, ownUnitOf, cardUnitOf, roundPrefill, reRoundPending, snapUntouched } from './src/hooks/useLoadRounder.ts';",
+      "export { makeRounder, ownUnitOf, cardUnitOf, roundPrefill, reRoundPending, snapUntouched, snapForNewVariant } from './src/hooks/useLoadRounder.ts';",
       "export * as A from './src/utils/exerciseAttrs.ts';",
       "export * as EQ from './src/utils/equipmentLib.ts';",
       "export { mergeOverride, mergedName } from './src/utils/exerciseOverride.ts';",
@@ -531,6 +531,28 @@ const ex1 = { id: 'e', name: '器械推肩', category: 'STRENGTH', sets: [] };
 const dropSet = (main, drop) => ({ id: 's', weight: main * LB, reps: 9, ghost: true, subSets: [{ weight: drop * LB, reps: 6 }] });
 const lbsOf = s => [s.weight, ...(s.subSets ?? []).map(x => x.weight)].map(kg => Math.round(kg * K * 100) / 100);
 
+const kgCtx = { unit: 'kg', plates: [20, 10, 5, 2.5], bar: 20, inc: 5, start: 0 };
+// 防：换到不带正负的做法时先取整后收号，「辅助 30」吸成 0
+t('换做法：剩下的「辅助 30」底稿换到不带正负的器材按看到的 30 记（递减档一起），改回来还认得号', () => {
+  const row = { id: 's', weight: 30, reps: 8, ghost: true, bodyweightMode: 'assisted', subSets: [{ id: 'd', weight: 35, reps: 5, bodyweightMode: 'assisted' }] };
+  const [s] = L.snapForNewVariant([row], ex1, L.makeRounder(pinInfo, 'kg', kgCtx, false));
+  assert.deepEqual([s.weight, s.bodyweightMode, s.signWas, s.checkWeight], [30, undefined, 'assisted', true]);
+  assert.deepEqual([s.subSets[0].weight, s.subSets[0].bodyweightMode], [35, undefined]);
+});
+
+// 防：旧版计划只存正数的目标重量，参考值丢了辅助的号，换馆 / 改回计划就变成负重
+t('旧计划的目标重量：带正负的卡按上次最近一组有重量的号写，换馆、改回计划都不翻号；不带的卡不写号', () => {
+  const sr = L.makeRounder({ kind: 'signed', stack: 'machine', libKind: 'signed', defId: 'pullup' }, 'kg', kgCtx, true);
+  const rows = [{ id: 'a', weight: 35, reps: 8, bodyweightMode: 'assisted' }, { id: 'b', weight: 0, reps: 8, bodyweightMode: 'normal' }];
+  const row = { id: 'p', reps: 8, ghost: true, ...L.PB.planWeight(30, { ...ex1, sets: rows }, sr) };
+  assert.deepEqual([row.weight, row.bodyweightMode, row.prefillRef.kg, row.prefillRef.plan], [30, 'assisted', -30, true]);
+  assert.equal(L.SW.restoreKgOf(row, -1, 'kg', sr.snapKg), undefined, '一格没动不出「改回计划」');
+  assert.equal(L.reRoundPending([row], ex1, sr, 'B')[0].bodyweightMode, 'assisted');
+  assert.equal(L.PB.planWeight(30, ex1, sr).bodyweightMode, 'weighted', '没练过按负重');
+  const plain = L.PB.planWeight(30, { ...ex1, sets: rows }, L.makeRounder(pinInfo, 'kg', kgCtx, false));
+  assert.deepEqual([plain.weight, 'bodyweightMode' in plain, plain.prefillRef.kg], [30, false, 30]);
+});
+
 // 防：开了加片的配重片上，递减 / 递增档走出格子或方向反了；关掉加片吸回插销格子时递减链被吸平或反向
 t('加片 × 递减档：下一档落在加片格子上、方向对；开着加片原样留，关掉后吸回插销格子仍逐档变轻 / 变重', () => {
   const ctx = on => ({ ...lbCtx(2.5, 2.5), addon: { each: 1.5, max: 2, on } });
@@ -993,6 +1015,22 @@ t('en-duplicate-renamed：中英原名相同的自建动作，旧覆盖层只写
     unitLabel: 'kg',
   };
   const pr = (history, session, opts = {}) => L.detectPRs({ ...base, history, session, ...opts });
+
+  t('PR：旧卡标过辅助、现在不带正负的动作，结束页和历史页按同一套比法判纪录', () => {
+    // 防的错：结束页只看本场的卡，报「估算 1RM」；历史页看全部场次，标的是「次数」
+    const signedLoadOf = e => L.LD.usesSignedLoad(e, false);
+    const h = [
+      W('a', ago(14), 'A', [exOf('引体', [st(30, 8)], { instanceConfig: { bodyweightMode: 'assisted' } })]),
+      W('b', ago(7), 'A', [exOf('引体', [st(50, 8)])]),
+    ];
+    const now = W('n', ago(0), 'A', [exOf('引体', [st(50, 10)])]);
+    const lift = L.buildLiftSummaries({ workouts: [...h, now], stableIdOf: e => e.name, liftKey: e => e.name, resolveName: id, signedLoadOf, getActiveMetrics: base.getActiveMetrics })[0];
+    assert.deepEqual(lift.sessions.at(-1).records, ['reps']);
+    assert.equal(pr(h, now, { isSigned: signedLoadOf }).stamps[0]?.kind, 'reps');
+    // 热身卡上的旧标记不参与
+    const warm = [{ ...h[0], exercises: [{ ...h[0].exercises[0], warm: true }] }, h[1]];
+    assert.equal(pr(warm, now, { isSigned: signedLoadOf }).stamps[0]?.kind, 'e1rm');
+  });
 
   t('PR：硬拉 260 → 262.5 就算（不再要 1%）；最大重量优先于其他几种', () => {
     const h = [W('h', ago(7), 'A', [exOf('硬拉', [st(260, 1)])])];
@@ -3761,6 +3799,13 @@ t('继续这场（上架审查 C05）：工作台上是误结束后新开的那�
   assert.equal(L.absorbIntoResumed({ ...backfilled, date: new Date('2026-11-18T18:00:00').toISOString(), finishedAt: at('10:40') }, live), null, '补录场接回时不吞今天这场');
   // 同一时刻开的仍算「之后」（date 不早于）
   assert.ok(L.absorbIntoResumed(w, { ...live, date: w.date }));
+
+  // 接回的是结束前的快照，带着没做的组：新开那场练过的卡插在它们前面、没练过的排最后，不然没做的组全落在指针以上被跳过
+  const g = (id, ghost = true) => ({ id, weight: 60, reps: 5, ...(ghost ? { ghost: true } : {}) });
+  const snap = { ...w, exercises: [ex('a', [g('a1', false)]), ex('b', [g('b1'), g('b2')]), ex('c', [g('c1')])] };
+  const fresh = { ...live, exercises: [ex('x', [g('x1', false)]), ex('y', [g('y1')])] };
+  const back = L.absorbIntoResumed(snap, fresh);
+  assert.deepEqual(back.exercises.flatMap(e => e.sets.map(s => s.id)), ['a1', 'x1', 'b1', 'b2', 'c1', 'y1']);
 });
 
 // 防 K-05 的放大：旧版并到一半被杀留下两场并存，再点一次「并入上一场」同一张卡进两遍（卡 id、组 id 都重复）

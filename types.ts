@@ -13,16 +13,10 @@ export interface User {
 export type BodyweightMode = 'normal' | 'weighted' | 'assisted';
 export type ExerciseCategory = 'STRENGTH' | 'CARDIO' | 'FREE' | 'OTHER';
 
-export interface SetLog {
-  id: string;
-  weight: number;
+/** 组和递减档都有的工作台标记：只服务进行中的训练，入册时剥掉（workbench.stripWorkbenchSet） */
+interface WorkbenchFields {
   /**
-   * 「杠铃片」：登记这组重量时用的单位 = 杆上挂的是 kg 片还是磅片（2026-10-18 用户定：按登记时的单位，
-   * 不按健身房）。之后切显示单位，片子不变，只是换算着标。老数据没有，见 src/utils/plates.ts plateUnitOf。
-   */
-  plateUnit?: 'kg' | 'lbs';
-  /**
-   * 工作台专用（入册时剥掉）：底稿抄自上一次时那一组的原值（带符号的 kg）和当时的片子单位。
+   * 底稿抄自上一次时那一组的原值（带符号的 kg）和当时的片子单位。
    * 同馆同片时就是默认值（keep），别处只做参考：「上次 135 lb」；切单位 / 换馆时没动过的底稿从它重算，不会越换越漂。
    */
   prefillRef?: {
@@ -33,16 +27,26 @@ export interface SetLog {
     /** true＝同馆同片原样抄来的（默认值就是原数）；false＝这张卡在本馆换过台 / 刻度 / 加重方式，之后按格子；没有＝别的馆、别的片子单位或计划（useLoadRounder.keepOf） */
     keep?: boolean;
   };
-  /** 工作台专用（入册时剥掉）：这个数完全是从 prefillRef 换算取整来的（没打过、没拖过、没被带着平移过） */
+  /** 这个数完全是从 prefillRef 换算取整来的（没打过、没拖过、没被带着平移过） */
   draftAuto?: boolean;
-  /** 工作台专用（入册时剥掉）：被带着平移时让 0 或上一行截住了，本来该是多少（带符号的 kg）；截它的让开了就回去（workbench.shiftRow / holdTouchedSubs） */
+  /** 被带着平移时让 0 或上一行截住了，本来该是多少（带符号的 kg）；截它的让开了就回去（workbench.shiftRow / holdTouchedSubs） */
   want?: number;
-  /** 工作台专用（入册时剥掉）：换了做法、新做法没练过，剩下的底稿是按新器材硬取整的 —— 标「换了做法，确认一下重量」 */
+  /** 换了做法、新做法没练过，剩下的底稿是按新器材硬取整的 —— 标「换了做法，确认一下重量」 */
   checkWeight?: boolean;
-  /** 工作台专用（入册时剥掉）：卡改成不带正负时收起来的号，改回带正负时还原（workbench.reghostForSign） */
+  /** 卡改成不带正负时收起来的号，改回带正负时还原（workbench.reghostForSign） */
   signWas?: BodyweightMode;
-  /** 工作台专用（入册时剥掉）：改记到不带正负的动作时辅助的数写成 0，这里记着原来带符号的 kg；改回带正负的动作、数还是 0 就还原（workbench.moveSetToExercise） */
+  /** 改记到不带正负的动作时辅助的数写成 0，这里记着原来带符号的 kg；改回带正负的动作、数还是 0 就还原（workbench.moveSetToExercise） */
   movedKg?: number;
+}
+
+export interface SetLog extends WorkbenchFields {
+  id: string;
+  weight: number;
+  /**
+   * 「杠铃片」：登记这组重量时用的单位 = 杆上挂的是 kg 片还是磅片（2026-10-18 用户定：按登记时的单位，
+   * 不按健身房）。之后切显示单位，片子不变，只是换算着标。老数据没有，见 src/utils/plates.ts plateUnitOf。
+   */
+  plateUnit?: 'kg' | 'lbs';
   reps: number;
   /** Duration in seconds (e.g. cardio / timed sets) */
   duration?: number;
@@ -98,33 +102,11 @@ export interface SetLog {
 }
 
 // ✅ 新增：子组数据结构
-export interface SubSetLog {
+export interface SubSetLog extends WorkbenchFields {
   id: string;
   weight: number;    // 独立的重量设置
   /** 「杠铃片」：登记时的单位（递减档改重量时和母组一样会写上） */
   plateUnit?: 'kg' | 'lbs';
-  /**
-   * 工作台专用（入册时剥掉）：底稿抄自上一次时那一组的原值（带符号的 kg）和当时的片子单位。
-   * 同馆同片时就是默认值（keep），别处只做参考：「上次 135 lb」；切单位 / 换馆时没动过的底稿从它重算，不会越换越漂。
-   */
-  prefillRef?: {
-    kg: number;
-    unit: 'kg' | 'lbs';
-    /** 来自计划的目标重量（标「计划 x」，不是「上次 x」） */
-    plan?: boolean;
-    /** true＝同馆同片原样抄来的（默认值就是原数）；false＝这张卡在本馆换过台 / 刻度 / 加重方式，之后按格子；没有＝别的馆、别的片子单位或计划（useLoadRounder.keepOf） */
-    keep?: boolean;
-  };
-  /** 工作台专用（入册时剥掉）：这个数完全是从 prefillRef 换算取整来的（没打过、没拖过、没被带着平移过） */
-  draftAuto?: boolean;
-  /** 工作台专用（入册时剥掉）：被带着平移时让 0 或上一行截住了，本来该是多少（带符号的 kg）；截它的让开了就回去（workbench.shiftRow / holdTouchedSubs） */
-  want?: number;
-  /** 工作台专用（入册时剥掉）：换了做法、新做法没练过，剩下的底稿是按新器材硬取整的 —— 标「换了做法，确认一下重量」 */
-  checkWeight?: boolean;
-  /** 工作台专用（入册时剥掉）：同 SetLog.signWas */
-  signWas?: BodyweightMode;
-  /** 工作台专用（入册时剥掉）：同 SetLog.movedKg */
-  movedKg?: number;
   reps: number;      // 独立的次数设置
   /** 母组待做时改过的格子（同 SetLog.touched，工作台专用，结束训练时剥掉） */
   touched?: Partial<Record<'weight' | 'reps', boolean>>;

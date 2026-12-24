@@ -195,3 +195,22 @@ export function scrubGate(
   if (!cur || cur.pid !== ev.pid) return 'ignore';
   return ev.type === 'move' ? 'track' : 'end';
 }
+
+/**
+ * 换算残留：显示值不是 0.5 的倍数（kg↔lbs 换算出来的 132.28、61.24）。
+ * 62.5、132.5 这种用户自己定的半档不算。
+ */
+const isResidue = (v: number) => Math.abs(v * 2 - Math.round(v * 2)) > 1e-6;
+
+/**
+ * 横拖走一档（没有馆档案的数：次数、距离、自建项、纯数字的重量）。这一次拖动的第一档（snapped 为假）先把不在格子上的值
+ * 取整（往右 ceil、往左 floor）并吃掉这一档，之后再照常走 —— 否则 132.28 会一路拖出 133.28、134.28。
+ * 只在拖动时取整：切单位、打字都保留原值。grid 不给＝取到整数。
+ */
+export function nextScrubValue(v: number, sign: 1 | -1, step: number, snapped: boolean, grid?: number): number {
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const off = grid ? Math.abs(v / grid - Math.round(v / grid)) > 1e-6 : isResidue(v);
+  if (snapped || !off) return round2(v + sign * step);
+  const g = grid ?? 1;
+  return round2((sign > 0 ? Math.ceil(v / g - 1e-9) : Math.floor(v / g + 1e-9)) * g);
+}

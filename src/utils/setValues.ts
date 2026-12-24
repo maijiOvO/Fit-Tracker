@@ -8,7 +8,7 @@
  *
  * 用白名单、不用「任意数值字段」：seq（时间戳）、want、added 都是数，但不是数据。
  */
-import type { SetLog } from '../../types';
+import type { SetLog, SubSetLog } from '../../types';
 
 const STANDARD = new Set(['weight', 'reps', 'distance', 'duration', 'speed']);
 /** 旧字段：time / score 只在老数据里有 */
@@ -89,6 +89,47 @@ export function copyValues(s: SetLog, metrics: string[]): Partial<SetLog> & { we
 }
 
 /**
+ * 抄递减档（底稿、添加组共用）：同 copyValues，只抄开着的重量 / 次数，没开的写 0；两项都没开就没有递减档可抄。
+ * 工作台标记（want / signWas / touched…）一律不抄。
+ */
+function copySubSets(s: SetLog, id: string, metrics: string[], signed: boolean, unitOf: (sub: SubSetLog) => SetLog['plateUnit']): { subSets?: SubSetLog[] } {
+  const weightOn = metrics.includes('weight');
+  const repsOn = metrics.includes('reps');
+  if (!s.subSets?.length || !(weightOn || repsOn)) return {};
+  return {
+    subSets: s.subSets.map((sub, k) => {
+      const plateUnit = unitOf(sub);
+      return {
+        id: `${id}_sub${k}`,
+        weight: weightOn ? sub.weight ?? 0 : 0,
+        reps: repsOn ? sub.reps ?? 0 : 0,
+        // 重量没开时号也不带（和母组 copyValues 一样）
+        ...(signed && weightOn && sub.bodyweightMode ? { bodyweightMode: sub.bodyweightMode } : {}),
+        ...(plateUnit ? { plateUnit } : {}),
+      };
+    }),
+  };
+}
+
+/**
+ * 「添加组」的新一行：照这张卡最后一组的值（只抄开着的记录项），没有上一组就是一行空的。
+ * 递减档照抄（2026-10-15 用户定：和普通组一样继承；不做那档就删掉）。
+ * 不标「上次」（上一次并没有这一组）；片子按 plateUnit＝这个馆今天挂的片。
+ */
+export function nextSetFrom(last: SetLog | undefined, id: string, metrics: string[], plateUnit: SetLog['plateUnit'], ghost: boolean): SetLog {
+  if (!last) return { id, weight: 0, reps: 0, ghost, added: true };
+  const base = copyValues(last, metrics);
+  return {
+    ...base,
+    id,
+    ghost,
+    added: true,
+    ...(Number(base.weight) > 0 ? { plateUnit } : {}),
+    ...copySubSets(last, id, metrics, true, sub => (Number(sub.weight) > 0 ? plateUnit : sub.plateUnit)),
+  };
+}
+
+/**
  * 把一串既有的组铺成底稿行（§12.6）：添加单个动作（底稿预填）、整场复制、换做法 / 换馆重铺共用，语义必须是同一套。
  * 只抄开着的记录项（copyValues）；递减档只在重量或次数开着时抄（和母组一样是上次的数据，跟着母组一起描实 / 丢弃）。
  * 上次若本身是未收尾的草稿，先滤掉它的 ghost —— 别把底稿再抄成底稿。
@@ -96,7 +137,6 @@ export function copyValues(s: SetLog, metrics: string[]): Partial<SetLog> & { we
  * 旧组还记着辅助）：看到的是 30 就按 30 记，不然没动过的底稿组纪录一直按 0 比（2026-11-24 作者定，审查第 19 批）。
  */
 export function toGhostSets(sets: SetLog[] | undefined, idPrefix: string, metrics: string[], signed: boolean): SetLog[] {
-  const subsOn = metrics.includes('weight') || metrics.includes('reps');
   return (sets ?? [])
     .filter(s => !s.ghost)
     .map((s, j) => {
@@ -105,30 +145,37 @@ export function toGhostSets(sets: SetLog[] | undefined, idPrefix: string, metric
         id: `${idPrefix}_${j}`,
         ...vals,
         ...(signed && bodyweightMode ? { bodyweightMode } : {}),
-        ...(subsOn && s.subSets?.length
-          ? {
-              subSets: s.subSets.map((sub, k) => ({
-                id: `${idPrefix}_${j}_sub${k}`,
-                weight: metrics.includes('weight') ? sub.weight ?? 0 : 0,
-                reps: metrics.includes('reps') ? sub.reps ?? 0 : 0,
-                // 重量没开时号也不带（和母组 copyValues 一样）
-                ...(signed && metrics.includes('weight') && sub.bodyweightMode ? { bodyweightMode: sub.bodyweightMode } : {}),
-                // 递减档的登记单位也抄（原先只抄了母组的，子组下一场又得靠推断）
-                ...(sub.plateUnit ?? s.plateUnit ? { plateUnit: sub.plateUnit ?? s.plateUnit } : {}),
-              })),
-            }
-          : {}),
+        // 递减档的登记单位也抄（原先只抄了母组的，子组下一场又得靠推断）
+        ...copySubSets(s, `${idPrefix}_${j}`, metrics, signed, sub => sub.plateUnit ?? s.plateUnit),
         ghost: true,
       };
     });
 }
 
 /**
- * 训练中关掉记录项：目标动作指针以下（ghost）、没改过的那一格清掉 —— 不清的话旧值藏在组里照样入册、一场场抄下去（gap-2#2）。
+ * 训练中关掉记录项：目标动作指针以下（ghost）、没改过的那一格清掉，递减档一样 —— 不清的话旧值藏在组里照样入册、一场场抄下去（gap-2#2）。
+ * 重量和次数都关了，没改过的递减档整个去掉（和抄底稿时一样）。
  * 做完的行和改过的格子不动。什么都没变时返回原数组（不产生写入、不进撤销）。
  */
 export function pruneDraftToMetrics<E extends { name: string; sets: SetLog[] }>(exs: E[], isTarget: (e: E) => boolean, keep: string[]): E[] {
   const on = new Set(keep);
+  const subsOn = on.has('weight') || on.has('reps');
+  const zero = (rec: Record<string, unknown>, k: 'weight' | 'reps'): boolean => {
+    if (!rec[k]) return false;
+    rec[k] = 0;
+    if (k === 'weight') for (const w of ['bodyweightMode', 'signWas', 'prefillRef', 'draftAuto', 'checkWeight', 'want']) delete rec[w];
+    return true;
+  };
+  const pruneSubs = (subs: SubSetLog[]): SubSetLog[] => {
+    const next = subs.flatMap(sub => {
+      if (!subsOn && !anyTouched(sub.touched)) return [];
+      const rec = { ...sub } as unknown as Record<string, unknown>;
+      let c = false;
+      for (const k of ['weight', 'reps'] as const) if (!on.has(k) && !sub.touched?.[k] && zero(rec, k)) c = true;
+      return [c ? (rec as unknown as SubSetLog) : sub];
+    });
+    return next.length === subs.length && next.every((x, i) => x === subs[i]) ? subs : next;
+  };
   let changed = false;
   const next = exs.map(e => {
     if (!isTarget(e)) return e;
@@ -141,14 +188,17 @@ export function pruneDraftToMetrics<E extends { name: string; sets: SetLog[] }>(
       for (const k of Object.keys(rec)) {
         if (!isValueKey(k) || on.has(k) || touched[k]) continue;
         if (k === 'weight' || k === 'reps') {
-          if (rec[k] === 0) continue;
-          rec[k] = 0;
-          if (k === 'weight') for (const w of ['bodyweightMode', 'signWas', 'prefillRef', 'draftAuto', 'checkWeight', 'want']) delete rec[w];
+          if (!zero(rec, k)) continue;
         } else {
           delete rec[k];
           if (k === 'distance') delete rec.distanceUnit;
           if (k === 'time') delete rec.timeUnit;
         }
+        c = true;
+      }
+      const subs = s.subSets && pruneSubs(s.subSets);
+      if (subs !== s.subSets) {
+        rec.subSets = subs;
         c = true;
       }
       if (!c) return s;

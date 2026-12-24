@@ -26,6 +26,7 @@ import {
   sessionMetricSet,
 } from '../utils/liftHistory';
 import { metricDirOf } from '../utils/exerciseConfig';
+import { usesSignedLoad } from '../utils/load';
 import { CHART_RANGES, formatLoad, formatMetric, formatSet, gymLabel, metricLabel, metricUnit, rangeLabel, shortDate, toDisplay, trimNum, recordLabel } from '../utils/liftDisplay';
 import { E1RM_MAX_REPS } from '../utils/prRecords';
 import { plural, unitText } from '../utils/format';
@@ -95,7 +96,7 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
   onDeleteRecord,
 }) => {
   const isCn = lang === Language.CN;
-  const { getActiveMetrics } = useExercisePrefs();
+  const { getActiveMetrics, signedLoadOf } = useExercisePrefs();
   // 关闭动画期间 lift 已经是 null：留住最后一个，内容别在退场时闪空
   const [shown, setShown] = useState<LiftSummary | null>(lift);
   useEffect(() => {
@@ -366,6 +367,7 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
                         set={set}
                         setIdx={i}
                         activeMetrics={getActiveMetrics(s.exercise.name)}
+                        signedCard={usesSignedLoad(s.exercise, signedLoadOf(s.exercise)) ? s.exercise : null}
                         unit={unit}
                         lang={lang}
                         readOnly

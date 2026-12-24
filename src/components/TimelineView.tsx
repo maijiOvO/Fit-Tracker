@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { canResumeFinished } from '../utils/sessionDate';
 import { readFinishMarks } from '../../services/finishMarks';
-import { Language, WorkoutSession } from '../../types';
+import { Exercise, Language, SetLog, WorkoutSession } from '../../types';
 import { useLongPress } from '../hooks/useLongPress';
 import { LongPressAffordance } from './LongPressAffordance';
 import { plural } from '../utils/format';
@@ -60,7 +60,7 @@ interface TimelineViewProps {
   lang: Language;
   workouts: WorkoutSession[];
   granularity: TimelineGranularity;
-  renderSetCapsule: (s: any, exerciseName: string, setIdx?: number) => React.ReactNode;
+  renderSetCapsule: (s: SetLog, ex: Exercise, setIdx: number) => React.ReactNode;
   /** 进编辑页并滚到这个动作、闪一下（审查 D15） */
   onEditWorkout: (workoutId: string, focusExerciseId: string | undefined) => void;
   /** 删整场：一律先确认（2026-10-25） */
@@ -144,7 +144,7 @@ interface SessionCardProps {
   lang: Language;
   isExpanded: boolean;
   onToggleExpand: () => void;
-  renderSetCapsule: (s: any, exerciseName: string, setIdx?: number) => React.ReactNode;
+  renderSetCapsule: (s: SetLog, ex: Exercise, setIdx: number) => React.ReactNode;
   onEdit: (focusExerciseId: string | undefined) => void;
   onDelete: () => void;
   onMerge: () => void;
@@ -539,7 +539,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
                   // 一组一整行：以前是胶囊时代的 flex-wrap，每行按内容收窄（254 / 218px 各不相同），
                   // 同一个动作里 41.89 和 132.28 的列宽不一样，数字和单位对不齐（2026-10-22 界面审查）
                   <div className="flex flex-col [&>*]:w-full">
-                    {sets.map((s, i) => renderSetCapsule(s, ex.name, i))}
+                    {sets.map((s, i) => renderSetCapsule(s, ex, i))}
                   </div>
                 )}
               </div>
@@ -687,6 +687,28 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     });
   };
 
+  const card = (w: WorkoutSession) => (
+    <SessionCard
+      key={w.id}
+      w={w}
+      lang={lang}
+      merged={granularity === 'day'}
+      isExpanded={expandedWorkoutId === w.id}
+      onToggleExpand={() =>
+        setExpandedWorkoutId(expandedWorkoutId === w.id ? null : w.id)
+      }
+      renderSetCapsule={renderSetCapsule}
+      onEdit={exId => onEditWorkout(w.id, exId)}
+      onDelete={() => onDeleteWorkout(w.id)}
+      onMerge={() => onMergeIntoPrevious(w.id)}
+      onCopy={() => onCopyToToday(w.id)}
+      onTemplate={() => onSaveAsTemplate(w.id)}
+      onResume={() => onResumeFinished(w.id)}
+      canResume={now => canResumeFinished(w, readFinishMarks(), now)}
+      canMerge={mergeable.has(w.id)}
+    />
+  );
+
   return (
     <div className={granularity === 'day' ? 'space-y-2' : 'space-y-5'}>
       {/* 分组列表。
@@ -736,27 +758,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           return (
             <div key={group.key} className="space-y-2">
               {sectionTitle}
-              {shown.map((w) => (
-                <SessionCard
-                  key={w.id}
-                  w={w}
-                  lang={lang}
-                  merged
-                  isExpanded={expandedWorkoutId === w.id}
-                  onToggleExpand={() =>
-                    setExpandedWorkoutId(expandedWorkoutId === w.id ? null : w.id)
-                  }
-                  renderSetCapsule={renderSetCapsule}
-                  onEdit={exId => onEditWorkout(w.id, exId)}
-                  onDelete={() => onDeleteWorkout(w.id)}
-                  onMerge={() => onMergeIntoPrevious(w.id)}
-                  onCopy={() => onCopyToToday(w.id)}
-                  onTemplate={() => onSaveAsTemplate(w.id)}
-                  onResume={() => onResumeFinished(w.id)}
-                  canResume={now => canResumeFinished(w, readFinishMarks(), now)}
-                  canMerge={mergeable.has(w.id)}
-                />
-              ))}
+              {shown.map(card)}
             </div>
           );
         }
@@ -800,28 +802,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               </div>
             </button>
 
-            {!isCollapsed &&
-              shown.map((w) => (
-                <SessionCard
-                  key={w.id}
-                  w={w}
-                  lang={lang}
-                  isExpanded={expandedWorkoutId === w.id}
-                  onToggleExpand={() =>
-                    setExpandedWorkoutId(expandedWorkoutId === w.id ? null : w.id)
-                  }
-                  renderSetCapsule={renderSetCapsule}
-                  onEdit={exId => onEditWorkout(w.id, exId)}
-                  onDelete={() => onDeleteWorkout(w.id)}
-                  onMerge={() => onMergeIntoPrevious(w.id)}
-                  onCopy={() => onCopyToToday(w.id)}
-                  onTemplate={() => onSaveAsTemplate(w.id)}
-                  onResume={() => onResumeFinished(w.id)}
-                  canResume={now => canResumeFinished(w, readFinishMarks(), now)}
-                  canMerge={mergeable.has(w.id)}
-                  merged={false}
-                />
-              ))}
+            {!isCollapsed && shown.map(card)}
           </div>
         );
       })}
