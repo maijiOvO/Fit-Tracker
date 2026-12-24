@@ -5,7 +5,7 @@ import { clearLocalLoss, readLocalLoss, recordLocalWorkouts } from '../../servic
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
 import { scheduleAutoBackup } from '../../services/fitlogAutoBackup';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
-import { lastUsedGym } from '../utils/gyms';
+import { renameGymOn } from '../utils/gyms';
 import { storage } from '../../services/appStorage';
 import { undoJournal } from '../../services/undoJournal';
 import { getDataEnv } from '../../services/appEnv';
@@ -68,6 +68,8 @@ interface WorkoutContextType {
   refreshFromDb: () => Promise<boolean>;
   /** 工作台是空的时候，把库里最近一场进行中的训练接回来（启动时自动跑一次；冷启动接回之前就进了编辑的，退出编辑时再跑） */
   restoreInProgress: () => Promise<void>;
+  /** 历史列表里的馆名先在内存里换掉（改名 / 并馆，useGymAdmin）；库由 services/gymRename 写，写完再 refreshFromDb */
+  renameGymInList: (from: string, to: string) => void;
   /**
    * 工作台上此刻正在练的那场（有 id、有动作、不是编辑草稿、不在整份改写或结束写库中），没有就 null。
    * 换掉或改写工作台之前读它，不读渲染闭包里的 currentWorkout：接回、撤销可能在点按之后才落定（上架审查 C05 / C06）
@@ -415,6 +417,10 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
     scheduleDebouncedFitlogPush();
   }, [refreshFromDb]);
 
+  const renameGymInList = useCallback((from: string, to: string) => {
+    setWorkouts(prev => prev.map(w => renameGymOn(w, from, to)));
+  }, []);
+
   const deleteWorkout = useCallback(async (id: string) => {
     await removeSession(id);
     setWorkouts((prev) => prev.filter((w) => w.id !== id));
@@ -464,9 +470,6 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   const createNewWorkout = useCallback((): WorkoutSession => {
     const now = new Date().toISOString();
-    // §12.11 场地默认沿用上一场：连着去同一个馆就永远不用碰那个控件。
-    // workouts 已按 date 倒序，lastUsedGym 取第一条标过的；全空则不编。
-    const gym = lastUsedGym(workouts);
     return {
       ...createEmptyWorkout(),
       id: Date.now().toString(),
@@ -475,9 +478,8 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
       startTime: now,
       createdAt: now,
       updatedAt: now,
-      ...(gym ? { gym } : {}),
     };
-  }, [workouts]);
+  }, []);
 
   // 父级重渲染（设置变了）时消费方不跟着全量重渲染（审查 F4）；currentWorkout 一变照样换新的，这是本意
   const value = useMemo<WorkoutContextType>(
@@ -492,6 +494,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
       finishWorkout,
       setDraftWorkoutId,
       saveEditedWorkout,
+      renameGymInList,
       refreshFromDb,
       restoreInProgress,
       getLiveWorkbench: liveWorkbench,
@@ -503,7 +506,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
       settleStale,
       hydration,
     }),
-    [workouts, currentWorkout, deleteWorkout, setLiveWorkout, createNewWorkout, persistCurrentWorkout, persistAside, finishWorkout, setDraftWorkoutId, saveEditedWorkout, refreshFromDb, restoreInProgress, liveWorkbench, replaceWorkbench, whenHydrated, discardWorkbenchWith, keepWorkbenchWith, settleWorkbench, settleStale, hydration],
+    [workouts, currentWorkout, deleteWorkout, setLiveWorkout, createNewWorkout, persistCurrentWorkout, persistAside, finishWorkout, setDraftWorkoutId, saveEditedWorkout, renameGymInList, refreshFromDb, restoreInProgress, liveWorkbench, replaceWorkbench, whenHydrated, discardWorkbenchWith, keepWorkbenchWith, settleWorkbench, settleStale, hydration],
   );
 
   return <WorkoutContext.Provider value={value}>{children}</WorkoutContext.Provider>;

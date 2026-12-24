@@ -53,16 +53,15 @@ export function usedGyms(workouts: WorkoutSession[], live: WorkoutSession | null
   return listGyms(live && !live.finishedAt && live.exercises?.length ? [live, ...workouts] : workouts);
 }
 
-/**
- * 新建训练时的默认场地 = 上一场的场地。
- *
- * 「沿用上次」是这里唯一说得通的默认：连着去同一个馆时你永远不用碰这个控件，
- * 换馆那天点一下。猜不出来（历史全空）时就是 undefined，不编。
- */
-export function lastUsedGym(workouts: WorkoutSession[]): string | undefined {
-  for (const w of workouts) {
-    const g = normalizeGym(w.gym);
-    if (g) return g;
-  }
-  return undefined;
+/** 卡上记的底稿来源馆从 from 换成 to（to 不给＝清掉）；没有一张是 from 的就原样返回 */
+export function movePrefillGym(w: WorkoutSession, from: string, to: string | undefined): WorkoutSession {
+  const exs = w.exercises ?? [];
+  if (!exs.some(e => e.prefillGym === from)) return w;
+  return { ...w, exercises: exs.map(e => (e.prefillGym === from ? { ...e, prefillGym: to } : e)) };
+}
+
+/** 馆改了名，这一场跟着换：场的馆和卡上记的来源馆一起。和它无关就原样返回 */
+export function renameGymOn(w: WorkoutSession, from: string, to: string): WorkoutSession {
+  const next = movePrefillGym(w, from, to);
+  return next.gym === from ? { ...next, gym: to } : next;
 }

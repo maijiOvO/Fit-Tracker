@@ -2920,6 +2920,19 @@ t('该自动收尾的：没结束、有动作、不是工作台那场、闲置�
   assert.equal(L.WP.isStale(now - 12 * H, now), true);
 });
 
+t('馆改名落到一场训练上：场的馆和底稿来源馆一起换，别的馆不动；无关的场原样返回；并馆只换来源馆', () => {
+  const w = { id: 'w', gym: '旧馆', exercises: [{ id: 'a', prefillGym: '旧馆' }, { id: 'b', prefillGym: '别的馆' }, { id: 'c' }] };
+  const n = L.GY.renameGymOn(w, '旧馆', '新馆');
+  assert.equal(n.gym, '新馆');
+  assert.deepEqual(n.exercises.map(e => e.prefillGym), ['新馆', '别的馆', undefined]);
+  assert.equal(L.GY.renameGymOn(w, '没去过', 'x'), w, '无关的场换了对象会多出一步撤销');
+  const elsewhere = { ...w, gym: '别的馆' };
+  assert.equal(L.GY.renameGymOn(elsewhere, '旧馆', '新馆').gym, '别的馆');
+  const merged = L.GY.movePrefillGym(w, '旧馆', '目标馆');
+  assert.equal(merged.gym, '旧馆', '场的馆留给换馆那一步，不然没做完的组不按目标馆取整');
+  assert.equal(merged.exercises[0].prefillGym, '目标馆');
+});
+
 t('入册口径手动结束和自动收尾共用：全零行丢掉、工作台标记剥掉、空标题拿缺省；一组可入册的都没有是 null', () => {
   const typed = { id: 's1', weight: 60, reps: 5, ghost: true, touched: { weight: true }, prefillRef: { kg: 55, unit: 'kg' }, draftAuto: false };
   const zero = { id: 's2', weight: 0, reps: 0, ghost: true };

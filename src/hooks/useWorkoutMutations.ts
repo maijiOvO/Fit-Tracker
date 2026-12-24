@@ -134,7 +134,7 @@ export interface UseWorkoutMutationsResult {
   handleStartScheduledSession: (scheduleId: string) => Promise<StartPlan | null>;
   /** 排计划：训练页以计划模式打开。新建传 null 和日程页选中的那天（'YYYY-MM-DD'） */
   enterPlanEditing: (schedule: ScheduledWorkout | null, date: string, entry: PlanEntry, at: { gym: string; draftGym?: string; gyms?: Record<string, GymProfile> }) => void;
-  replanAtGym: (w: WorkoutSession, gym: string | undefined, gyms?: Record<string, GymProfile>) => WorkoutSession;
+  replanAtGym: (w: WorkoutSession) => (gym: string | undefined, gyms?: Record<string, GymProfile>) => WorkoutSession;
   /** 全局改动落到放在一边的那场进行中训练上（见实现处） */
   mapStashedBench: (fn: (w: WorkoutSession) => WorkoutSession) => string | undefined;
   /** 放弃这次没保存的计划改动，回计划页 */
@@ -857,6 +857,68 @@ export function useWorkoutMutations({
     [variantIdOf, variantsOf, rounderFor, signedLoadOf],
   );
 
+  /** 复制为今天的那一场（见下）。src 按 id 重取：选馆弹层开着时改过馆名、并过馆的，照最新的抄 */
+  const layCopy = (clicked: WorkoutSession, ...[gym, gyms]: Parameters<StartMaker>): WorkoutSession => {
+    const src = workouts.find(w => w.id === clicked.id) ?? clicked;
+    const stamp = Date.now();
+    // 动作组合跟着复制，换新的组 id（同一个旧 id 映射到同一个新 id）
+    const groupMap = new Map<string, string>();
+    const regroup = (g?: string) => {
+      if (!g) return undefined;
+      if (!groupMap.has(g)) groupMap.set(g, newGroupId());
+      return groupMap.get(g);
+    };
+    const base = workoutCtx.createNewWorkout();
+    const exercises: Exercise[] = normalizeGroups((src.exercises || [])
+      .map((ex, i) => {
+        // 和新卡同一个口径（utils/liftIdentity.cardSourceFor）：旧名是并入别名就换成目标现名、做法写明；
+        // 做法已经删了就回到标准，底稿改抄标准的上一次；标准没练过就留着复制来的组，标「确认一下重量」
+        const alias = mergeAliasOf(ex.name);
+        const name = alias ? resolveName(ex.name) : ex.name;
+        const vid = variantIdOf(ex);
+        const live = !!vid && variantsOf(ex.name).some(v => v.id === vid);
+        const std = vid && !live ? findLast(ex.name, '') : null;
+        const signed = signedLoadOf(live ? { name, variantId: vid } : name);
+        const copied = toGhostSets(signedSetsOf(ex), `${stamp}_${i}`, getActiveMetrics(ex.name), signed);
+        const from = std ? std.workout : src;
+        return {
+          id: `exercise_${stamp}_${i}`,
+          name,
+          category: ex.category,
+          ...(ex.bodyPart ? { bodyPart: ex.bodyPart } : {}),
+          tags: ex.tags ?? [],
+          sets: std
+            ? toGhostSets(signedSetsOf(std.ex), `${stamp}_${i}`, getActiveMetrics(ex.name), signed)
+            : vid && !live
+              ? copied.map(st => ({ ...st, checkWeight: true }))
+              : copied,
+          ...(live ? { variantId: vid, variantName: ex.variantName || variantsOf(ex.name).find(v => v.id === vid)?.name } : {}),
+          exerciseTime: new Date().toISOString(),
+          ...(from.date ? { prefillFrom: from.date, prefillIds: [std ? std.ex.id : ex.id] } : {}),
+          // 来源那一场的馆：和今天不是一个馆时眉批写明（「换馆重量」A）
+          ...(from.date && from.gym ? { prefillGym: from.gym } : {}),
+          ...(ex.altGroup ? { altGroup: regroup(ex.altGroup) } : {}),
+          ...(ex.altGroup && ex.altName ? { altName: ex.altName } : {}),
+          ...(ex.warm ? { warm: true } : {}),
+        };
+      })
+      .map(e => ({ ...e, sets: roundPrefill(e.sets, e as Exercise, rounderFor(e as Exercise, gym, gyms), gym) }))
+      // 来源里只剩底稿的动作（未收尾的草稿）没有可抄的事实，整个动作丢掉
+      .filter(ex => ex.sets.length > 0));
+    return {
+      ...base,
+      ...(gym ? { gym } : {}),
+      // 兜底标题写的是来源那天的日期：清掉，结束时 toRecorded 按新日期重新生成（审查 C95）
+      title: isDefaultTitle(src.title) ? '' : src.title || '',
+      tags: src.tags ?? [],
+      // 复制过来的那场还是练这个部位：「添加动作」照样停在它
+      ...(src.focusPart ? { focusPart: src.focusPart } : {}),
+      exercises,
+    };
+  };
+  const layCopyRef = useRef(layCopy);
+  layCopyRef.current = layCopy;
+
   /**
    * 复制为今天的训练（§12.8 菜单项）—— 「上次那套，再来一遍」。
    *
@@ -880,67 +942,9 @@ export function useWorkoutMutations({
       const live = workoutCtx.getLiveWorkbench();
 
       // 和 FAB 一样先选馆（App 的 startAtGym），选好再按那个馆取整铺底稿
-      const make: StartMaker = (gym, gyms) => {
-        const stamp = Date.now();
-        // 动作组合跟着复制，换新的组 id（同一个旧 id 映射到同一个新 id）
-        const groupMap = new Map<string, string>();
-        const regroup = (g?: string) => {
-          if (!g) return undefined;
-          if (!groupMap.has(g)) groupMap.set(g, newGroupId());
-          return groupMap.get(g);
-        };
-        const base = workoutCtx.createNewWorkout();
-        const targetGym = gym ?? base.gym;
-        const exercises: Exercise[] = normalizeGroups((src.exercises || [])
-          .map((ex, i) => {
-            // 和新卡同一个口径（utils/liftIdentity.cardSourceFor）：旧名是并入别名就换成目标现名、做法写明；
-            // 做法已经删了就回到标准，底稿改抄标准的上一次；标准没练过就留着复制来的组，标「确认一下重量」
-            const alias = mergeAliasOf(ex.name);
-            const name = alias ? resolveName(ex.name) : ex.name;
-            const vid = variantIdOf(ex);
-            const live = !!vid && variantsOf(ex.name).some(v => v.id === vid);
-            const std = vid && !live ? findLast(ex.name, '') : null;
-            const signed = signedLoadOf(live ? { name, variantId: vid } : name);
-            const copied = toGhostSets(signedSetsOf(ex), `${stamp}_${i}`, getActiveMetrics(ex.name), signed);
-            const from = std ? std.workout : src;
-            return {
-              id: `exercise_${stamp}_${i}`,
-              name,
-              category: ex.category,
-              ...(ex.bodyPart ? { bodyPart: ex.bodyPart } : {}),
-              tags: ex.tags ?? [],
-              sets: std
-                ? toGhostSets(signedSetsOf(std.ex), `${stamp}_${i}`, getActiveMetrics(ex.name), signed)
-                : vid && !live
-                  ? copied.map(st => ({ ...st, checkWeight: true }))
-                  : copied,
-              ...(live ? { variantId: vid, variantName: ex.variantName || variantsOf(ex.name).find(v => v.id === vid)?.name } : {}),
-              exerciseTime: new Date().toISOString(),
-              ...(from.date ? { prefillFrom: from.date, prefillIds: [std ? std.ex.id : ex.id] } : {}),
-              // 来源那一场的馆：和今天不是一个馆时眉批写明（「换馆重量」A）
-              ...(from.date && from.gym ? { prefillGym: from.gym } : {}),
-              ...(ex.altGroup ? { altGroup: regroup(ex.altGroup) } : {}),
-              ...(ex.altGroup && ex.altName ? { altName: ex.altName } : {}),
-              ...(ex.warm ? { warm: true } : {}),
-            };
-          })
-          .map(e => ({ ...e, sets: roundPrefill(e.sets, e as Exercise, rounderFor(e as Exercise, targetGym, gyms), targetGym) }))
-          // 来源里只剩底稿的动作（未收尾的草稿）没有可抄的事实，整个动作丢掉
-          .filter(ex => ex.sets.length > 0));
-        return {
-          ...base,
-          ...(targetGym ? { gym: targetGym } : {}),
-          // 兜底标题写的是来源那天的日期：清掉，结束时 toRecorded 按新日期重新生成（审查 C95）
-          title: isDefaultTitle(src.title) ? '' : src.title || '',
-          tags: src.tags ?? [],
-          // 复制过来的那场还是练这个部位：「添加动作」照样停在它
-          ...(src.focusPart ? { focusPart: src.focusPart } : {}),
-          exercises,
-        };
-      };
-      return { make, replaces: live?.id ?? null };
+      return { make: (gym, gyms) => layCopyRef.current(src, gym, gyms), replaces: live?.id ?? null };
     },
-    [findLast, getActiveMetrics, isCn, mergeAliasOf, resolveName, rounderFor, toast, variantIdOf, variantsOf, workoutCtx, workouts, signedLoadOf],
+    [isCn, toast, workoutCtx, workouts],
   );
 
   const handleDeleteExerciseRecord = useCallback(
@@ -996,7 +1000,7 @@ export function useWorkoutMutations({
    * 铺出来的组一律待做（第 4 条）：有数的结束时照样入册（willRecord），不做的删掉。
    * round：逐组目标要不要按这个馆取整 —— 开练要；进计划编辑页不要（排的是多少就显示多少，存回去不漂）。
    */
-  const planCards = useCallback(
+  const layPlan = useCallback(
     (plan: ScheduledExercise[], g: string | undefined, gyms: Record<string, GymProfile> | undefined, round: boolean): Exercise[] => {
       const now = new Date().toISOString();
       // 旧行的做法和动作组合：同名两行对上次的左 / 右，「卧推、深蹲、卧推」不并成一组（审查 gap-4#3）；上次交替做的几个动作这次计划里都有
@@ -1083,16 +1087,21 @@ export function useWorkoutMutations({
     },
     [buildExercise, exerciseMetricConfigs, exerciseOverrides, findExerciseDef, findLast, getActiveMetrics, liftKey, pickSource, preferGymFor, resolveName, rounderFor, cardUnit, seedMetricsIfUnset, variantIdOf, variantsOf, workouts],
   );
+  // 选馆弹层开着的时候可能改馆名、并馆：早先点开练时留下的闭包也要按最新的历史和档案铺
+  const layPlanRef = useRef(layPlan);
+  layPlanRef.current = layPlan;
+  const planCards = useCallback<typeof layPlan>((...args) => layPlanRef.current(...args), []);
 
   /**
    * 编辑页换馆（顶栏选馆、改了这个馆的档案 / 名字）：按计划行重铺，不走训练页的 switchGym——那条会把排好的重量
    * 吸到新馆的片上再存回计划。改过的卡带着逐组目标、原值不动；没改过的按新馆重挑底稿。
+   * 分两步：认「没改过」要按铺卡时的那份档案，改了档案的在存之前先取行、存完再铺。
    */
   const replanAtGym = useCallback(
-    (w: WorkoutSession, gym: string | undefined, gyms?: Record<string, GymProfile>): WorkoutSession => {
+    (w: WorkoutSession) => {
       const cards = normalizeGroups(w.exercises ?? []);
       const rows = benchToPlan(cards, planCards(benchToPlan(cards, null).map(barePlanRow), w.gym, undefined, false));
-      return { ...w, gym, exercises: planCards(rows, gym, gyms, false) };
+      return (gym: string | undefined, gyms?: Record<string, GymProfile>): WorkoutSession => ({ ...w, gym, exercises: planCards(rows, gym, gyms, false) });
     },
     [planCards],
   );
@@ -1292,7 +1301,6 @@ export function useWorkoutMutations({
        */
       const make: StartMaker = (gym, gyms) => {
         const empty = workoutCtx.createNewWorkout();
-        const g = gym ?? empty.gym;
         const { rows, skipped } = startableRows(target.exercises ?? [], isDeletedName);
         if (skipped.length) {
           const names = skipped.map(n => (isCn ? `「${resolveName(n)}」` : `"${resolveName(n)}"`)).join(isCn ? '、' : ', ');
@@ -1300,7 +1308,7 @@ export function useWorkoutMutations({
         }
         return {
           ...empty,
-          ...(g ? { gym: g } : {}),
+          ...(gym ? { gym } : {}),
           // 组合的名字是兜底格式（旧版存的「训练 日期」）算没写：开练是新的一天，标题用新建的这场的
           title: (tpl ? userTitle(target.title) : target.title) || (tpl ? empty.title : isCn ? '计划训练' : 'Planned session'),
           tags: target.bodyParts ?? [],
@@ -1308,7 +1316,7 @@ export function useWorkoutMutations({
           ...(target.bodyParts?.length === 1 ? { focusPart: target.bodyParts[0] } : {}),
           notes: target.notes || '',
           ...(tpl ? {} : { fromSchedule: { scheduleId } }),
-          exercises: planCards(tpl ? comboRows({ ...target, exercises: rows }) : rows, g, gyms, true),
+          exercises: planCards(tpl ? comboRows({ ...target, exercises: rows }) : rows, gym, gyms, true),
         };
       };
       return { make, replaces: live?.id ?? null };

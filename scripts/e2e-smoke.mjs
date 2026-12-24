@@ -1624,7 +1624,7 @@ const SEEDED = {
   // 馆档案：新的馆走档案表单（没起名不让存）；公斤片的馆 → 单位切 kg、底稿吸到公斤片；
   // 改今天这个馆成磅片 → 单位切 lbs，手打的组照原样（60 kg = 132.28 lb，审查 A10），跟着的组吸到 130。
   // 换馆重量（design-plates.md「换馆重量」A）：底稿本馆优先、本馆没练过退回别馆并标明出处、换馆时没动过的卡重挑
-  'seeded-gym-profile-and-switch': async ({ page, remote, readLs, relaunch, quiesce, dismissToasts, startWorkout, addExercise, weights }) => {
+  'seeded-gym-profile-and-switch': async ({ page, remote, readLs, relaunch, quiesce, dismissToasts, startWorkout, addExercise, weights, menuOn }) => {
     const gymBtn = page.locator('[data-testid="gym-button"]');
     const picker = page.locator('[data-testid="gym-picker"]');
     const form = page.locator('[data-testid="gym-profile-form"]');
@@ -1783,6 +1783,24 @@ const SEEDED = {
     if (await picker.locator('[data-testid^="gym-option-"]', { hasText: GB }).count()) throw new Error(`${GB} still listed after the merge`);
     await page.keyboard.press('Escape');
     await picker.waitFor({ state: 'hidden', timeout: 3_000 });
+
+    // 正练着一场，从「复制为今天」的选馆弹层里给这个馆改名：新开的那场仍照抄本馆的 42（按旧名找就吸成 40、写「在 甲馆」），
+    // 被换下去的那场也跟着叫新名字；一次撤销，档案、历史、正在练的那场一起回去
+    const GA2 = `${GA} 新`;
+    const gymsInDb = () => page.evaluate(async () => (await window.__fitlog.backup.build()).snapshot.workouts.filter(w => /^E2E 甲馆/.test(w.gym ?? '')).map(w => w.gym));
+    await page.getByLabel(/^返回$|^Back$/).first().click();
+    await menuOn('seed_gym_a', /复制为今天的训练|Copy to today/);
+    await editGym(GA);
+    await page.locator('[data-testid="gym-profile-name"]').fill(GA2);
+    await page.locator('[data-testid="gym-profile-save"]').click();
+    await page.locator('[data-testid="gym-review-confirm"]').click();
+    await until(async () => (await gymBtn.innerText()).includes(GA2), 'the copied workout to open at the renamed gym');
+    await settle(page);
+    if ((await weights()).join() !== '42' || (await prefillGym())) throw new Error(`renaming while starting lost the same-gym draft: ${(await weights()).join()}, from "${await prefillGym()}"`);
+    await until(async () => { const g = await gymsInDb(); return g.length >= 3 && g.every(x => x === GA2); }, 'every workout at that gym, the replaced one included, to take the new name');
+    await page.locator('[data-testid="global-undo"]').click();
+    await until(async () => (await gymsInDb()).every(x => x === GA) && !!(await readLs('fitlog_app_prefs'))?.gyms?.[GA]?.plateUnit, 'one undo to bring the old name back everywhere');
+    await until(async () => (await gymBtn.innerText()).trim() === GA, 'the workout in progress to come back at the old name');
     await backAndDiscard(page);
     return `kg gym → kg · typed 60 → lb plates ${w2.join('/')} · ${GA} ${wA} → ${GB} ${wB} → ${GC} ${wC} (from ${GB}) → ${GA} ${wA2}`;
   },

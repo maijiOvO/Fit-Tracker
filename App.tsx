@@ -30,7 +30,7 @@ import React, {
 } from 'react';
 
 import { Exercise, ExerciseDefinition, Language, type ScheduledWorkout, WorkoutSession } from './types';
-import { defaultProfile, type GymProfile } from './src/utils/loadable';
+import type { GymProfile } from './src/utils/loadable';
 import { prefillSourceLookup, type LastHit } from './src/utils/prefillSource';
 import { translations } from './translations';
 import { db } from './services/db';
@@ -86,9 +86,8 @@ import {
 } from './src/components/modals';
 import { LegacySignAsk } from './src/components/modals/LegacySignAsk';
 import type { NoteModalData } from './src/components/modals/NoteModal';
-import { appPrefsNow, gymDropPatch, gymSavePatch, keyedPatch, removeMetricDefsPatch, rigPickPatch } from './services/appPrefs';
+import { appPrefsNow, keyedPatch, removeMetricDefsPatch, rigPickPatch } from './services/appPrefs';
 import { fallbackMetricsOf, initialMetricsOf, unusedCustomMetrics } from './src/utils/metricDefaults';
-import { markGymRename, renameGymRows, unmarkGymRename } from './services/gymRename';
 import type { NewExerciseRig } from './src/components/modals/AddCustomExerciseModal';
 
 import {
@@ -125,6 +124,7 @@ import FirstRunNotice from './src/components/FirstRunNotice';
 import { DataSafetyHost } from './src/components/data/DataSafetyHost';
 import { useResetAccount } from './src/hooks/useResetAccount';
 import { useGymSwitch } from './src/hooks/useGymSwitch';
+import { useGymAdmin, type GymRun } from './src/hooks/useGymAdmin';
 import { useGymScopedPR } from './src/hooks/useLoadKind';
 import { storage } from './services/appStorage';
 import { WorkoutColophon } from './src/components/WorkoutColophon';
@@ -132,7 +132,6 @@ import { createPortal } from 'react-dom';
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { handleHardwareBack } from './src/hooks/useBackClose';
-import { plural } from './src/utils/format';
 import { wantTimelineDay } from './src/utils/timelineFocus';
 
 const NO_ADDED_COUNTS: Record<string, number> = Object.create(null);
@@ -297,23 +296,6 @@ const AppWithAuthShell: React.FC = () => {
   const [showGymPicker, setShowGymPicker] = useState(false);
   /** 首选项「馆」：只管档案的管理态。和 showGymPicker / gymStart 分开，关掉不会换馆也不会开练 */
   const [gymManageOpen, setGymManageOpen] = useState(false);
-  /**
-   * 历史训练上的馆名整批从 from 改成 to（改名、并入另一个馆共用）：一个事务写完才摘标记、报改了几场；
-   * 失败标记留着，下次打开续完（services/gymRename）。done 是成功那句的开头。
-   */
-  const moveGymRows = (from: string, to: string, liveId: string | undefined, done: string) =>
-    void renameGymRows(from, to, liveId).then(
-      n => {
-        unmarkGymRename({ from, to });
-        toast(done + (n ? (isCn ? `，${n} 场训练一起改了` : ` — ${n} ${plural(n, 'workout')} updated`) : ''), 'success');
-        scheduleDebouncedFitlogPush();
-        return Promise.all([workoutCtx.refreshFromDb(), scheduleCtx.refreshFromDb()]);
-      },
-      err => {
-        console.error('Move gym on workouts failed:', err);
-        toast(done + (isCn ? '，历史训练下次打开时补改' : ", but past workouts weren't updated — will retry next launch"), 'error');
-      },
-    );
   const gymOptions = useMemo(() => usedGyms(workouts, workoutCtx.getLiveWorkbench()), [workouts, currentWorkout]);
 
   // ============== 业务 hooks ==============
@@ -380,12 +362,12 @@ const AppWithAuthShell: React.FC = () => {
    * expectedLiveId：复制 / 计划开练要顶掉的那场进行中训练（不问，收尾记进时间线）。工作台上有别的进行中训练（启动接回、撤销在点按之后才落定）
    * 就不开练、直接回到它（上架审查 C06）；弹层开着时也可能落定，换工作台之前再查一次。
    */
-  const [gymStart, setGymStart] = useState<((gym: string | undefined, gyms?: Record<string, GymProfile>) => void) | null>(null);
+  const [gymStart, setGymStart] = useState<GymRun | null>(null);
   /** 这次选馆是给谁选的：弹层的标题、排第一的馆 */
   const [gymAsk, setGymAsk] = useState<{ ask?: PlanKind; pinned?: { gym: string; kind: PlanKind } }>({});
   /** 弹选馆，选了（或新建了一个）就接着做 run：开练、排计划、编辑动作组合共用 */
   const pickGymThen = useCallback(
-    (run: (gym: string | undefined, gyms?: Record<string, GymProfile>) => void, ask: { ask?: PlanKind; pinned?: { gym: string; kind: PlanKind } } = {}) => {
+    (run: GymRun, ask: { ask?: PlanKind; pinned?: { gym: string; kind: PlanKind } } = {}) => {
       setGymAsk(ask);
       setGymStart(() => run);
     },
@@ -412,9 +394,10 @@ const AppWithAuthShell: React.FC = () => {
       pickGymThen((gym, gyms) => {
         if (backToLive()) return;
         void (async () => {
-          // 复制为今天 / 从计划开始会把工作台上正在练的那场换下来：先替它收尾，别留一场没人管的未结束训练（上架审查 C02）
-          const ended = await workoutCtx.settleWorkbench();
+          // 先铺再收尾：铺底稿读点按这一刻的历史和档案，等一次写库就可能只换了一半（库里的改名还没写完）
           const base = make(gym, gyms);
+          // 复制为今天 / 从计划开始会把工作台上正在练的那场换下来：替它收尾，别留一场没人管的未结束训练（上架审查 C02）
+          const ended = await workoutCtx.settleWorkbench();
           // 记上这个馆（空白开练的 make 不带馆）；底稿已经按这个馆铺好的，同一个馆不会重挑
           const w = gym && switchGymRef.current ? switchGymRef.current(base, gym, gyms) : base;
           workoutCtx.replaceWorkbench(w);
@@ -796,11 +779,7 @@ const AppWithAuthShell: React.FC = () => {
   /** 排的是还没存过的一份：页底和返回框里写「丢弃」而不是「放弃修改」 */
   const planNew = planMode && !!editingWorkoutId && planScheduleIdOf(planDraftKeyOf(editingWorkoutId)!) === null;
 
-  /** 工作台换馆（顶栏选馆、改这个馆的档案 / 名字、并馆）：排计划时按计划行重铺，训练里重新取整 */
-  const moveBenchGym = (w: WorkoutSession, gym: string | undefined, gyms?: Record<string, GymProfile>): WorkoutSession => {
-    if (!planMode) return switchGym(w, gym, gyms);
-    return !gyms && gym === w.gym ? w : replanAtGym(w, gym, gyms);
-  };
+  const gymAdmin = useGymAdmin({ editingWorkoutId, planMode, replanAtGym, mapStashedBench, switchGym });
   const handleUnitToggle = useCallback(() => {
     switchUnit(unit === 'kg' ? 'lbs' : 'kg');
   }, [switchUnit, unit]);
@@ -1600,113 +1579,12 @@ const AppWithAuthShell: React.FC = () => {
           setShowGymPicker(false);
           setGymStart(null);
         }}
-        onPick={gym => {
-          if (gymStart) {
-            gymStart(gym);
-            return;
-          }
-          setCurrentWorkout(moveBenchGym(currentWorkout, gym));
-          // 落盘读的是 ref（渲染时才更新）：等这次改动渲染完再写
-          window.setTimeout(() => workoutCtx.persistCurrentWorkout(), 0);
-        }}
+        onPick={gymStart ?? gymAdmin.switchBench}
         profiles={settingsCtx.appPrefs.gyms}
         unit={unit}
-        onRemoveGym={(name, into) => {
-          // 并入另一个馆：同改名，先记标记再动首选项，训练整批改记到目标馆。目标馆的档案和器械设置原样，这个馆的丢弃
-          const stay = settingsCtx.appPrefs.gyms;
-          if (into) markGymRename({ from: name, to: into, profile: stay[into] ?? defaultProfile(unit === 'lbs' ? 'lbs' : 'kg'), merge: true });
-          settingsCtx.changeAppPrefs(gymDropPatch(name));
-          // 在这个馆的那场换到目标馆（没有目标＝清掉馆），没做完的组按那边的档案重新取整；不在这个馆就原样返回
-          const leave = (w: WorkoutSession, move: typeof moveBenchGym): WorkoutSession => {
-            const exs = w.exercises ?? [];
-            if (w.gym !== name && !exs.some(e => e.prefillGym === name)) return w;
-            const next = { ...w, exercises: exs.map(e => (e.prefillGym === name ? { ...e, prefillGym: into } : e)) };
-            return w.gym === name ? move(next, into) : next;
-          };
-          const stashId = mapStashedBench(w => leave(w, switchGym));
-          const liveId = editingWorkoutId ? stashId : currentWorkout.id;
-          if (into) moveGymRows(name, into, liveId, isCn ? `「${name}」已并入「${into}」` : `"${name}" merged into "${into}"`);
-          else toast(isCn ? `已删除「${name}」` : `Deleted "${name}"`, 'success');
-          const benched = leave(currentWorkout, moveBenchGym);
-          if (benched !== currentWorkout) {
-            setCurrentWorkout(benched);
-            window.setTimeout(() => workoutCtx.persistCurrentWorkout(), 0);
-          }
-        }}
-        onSaveProfile={(name, profile, isNew, renamedFrom) => {
-          // 改名先记「进行中」标记、再改首选项（同一个任务里的两笔 localStorage 写）：下面整批改训练之前被杀，下次打开按标记续完（services/gymRename）
-          if (renamedFrom) markGymRename({ from: renamedFrom, to: name, profile });
-          // 在存储里的原表上改（保留改名墓碑）；改名时这个馆每台器械的设置一起挪到新名字
-          settingsCtx.changeAppPrefs(gymSavePatch(name, profile, renamedFrom));
-          // 给 switchGym 用的洗过的馆表（context 还没刷新）
-          const gyms = { ...settingsCtx.appPrefs.gyms, [name]: profile };
-          // 放在一边的那场（编辑 / 排计划时）和训练中同样处理：换新名字，在这个馆的话按新档案重新取整
-          const stashId = mapStashedBench(w => {
-            const here = w.gym === (renamedFrom ?? name);
-            const exs = w.exercises ?? [];
-            if (!here && !exs.some(e => !!renamedFrom && e.prefillGym === renamedFrom)) return w;
-            const next = renamedFrom
-              ? { ...w, gym: here ? name : w.gym, exercises: exs.map(e => (e.prefillGym === renamedFrom ? { ...e, prefillGym: name } : e)) }
-              : w;
-            return here ? switchGym(next, name, gyms) : next;
-          });
-          if (renamedFrom) {
-            delete gyms[renamedFrom];
-            // 历史训练上的馆名一起改：按馆找底稿、按馆比纪录都认馆名，不改就和新名字对不上。
-            // 一个事务整批写（要么全改要么全没改），提交后才摘标记、报改了几场；失败标记留着，下次打开续完。
-            // 直接写库、不走 updateWorkout：那个会拿库里的旧副本顶掉工作台上进行中的那场（审查 A3）。
-            // 工作台上那场（进行中的或编辑草稿）由下面 switchGym 换名字，进行中的那场随它落盘
-            const from = renamedFrom;
-            const liveId = editingWorkoutId ? stashId : currentWorkout.id;
-            moveGymRows(from, name, liveId, isCn ? `已改名为「${name}」` : `Renamed to "${name}"`);
-            // 底稿眉批「在 X」记的也是馆名
-            const renamePrefill = (w: WorkoutSession): WorkoutSession => ({
-              ...w,
-              exercises: (w.exercises ?? []).map(e => (e.prefillGym === renamedFrom ? { ...e, prefillGym: name } : e)),
-            });
-            if ((currentWorkout.exercises ?? []).some(e => e.prefillGym === renamedFrom)) {
-              setCurrentWorkout(w => renamePrefill(w));
-            }
-          }
-          // 开练前选馆：新建或改完哪个馆，就在这个馆开这一场（存完弹层会关，不开就等于白选了）。
-          // gyms 是刚存的，context 还没刷新
-          if (gymStart) {
-            gymStart(name, gyms);
-            if (!renamedFrom) toast(gymAsk.ask ? (isCn ? `已存「${name}」` : `Saved "${name}"`) : isCn ? `已存「${name}」，这场按它算` : `Saved "${name}" — this workout uses it`, 'success');
-            return;
-          }
-          // 新的馆＝这场就用它；改的是今天这个馆＝没做完的组按新档案重新取整。别的馆只存档案，不动今天这场
-          const today = (isNew && !gymManageOpen) || currentWorkout.gym === name || (!!renamedFrom && currentWorkout.gym === renamedFrom);
-          if (today) {
-            // 今天这场在被改名的馆：先换成新名字再交给 switchGym（同一个馆，不按「换馆」重挑底稿，只按新档案重新取整）
-            // 排计划按行重铺，传原样的工作台（旧名的档案还在 context 里）
-            const base = renamedFrom && currentWorkout.gym === renamedFrom && !planMode ? { ...currentWorkout, gym: name } : currentWorkout;
-            setCurrentWorkout(moveBenchGym(
-              renamedFrom && !planMode ? { ...base, exercises: (base.exercises ?? []).map(e => (e.prefillGym === renamedFrom ? { ...e, prefillGym: name } : e)) } : base,
-              name, gyms,
-            ));
-            window.setTimeout(() => workoutCtx.persistCurrentWorkout(), 0);
-          }
-          if (renamedFrom) return;
-          if (planMode || (isNew && gymManageOpen)) {
-            toast(isCn ? `已存「${name}」` : `Saved "${name}"`, 'success');
-            return;
-          }
-          toast(
-            isCn
-              ? isNew
-                ? `已存「${name}」，这场按它算`
-                : today
-                  ? `「${name}」改好了：没做完的组按新档案重新取整`
-                  : `「${name}」改好了（今天不在这个馆，不影响这场）`
-              : isNew
-                ? `Saved "${name}" — this workout uses it`
-                : today
-                  ? `"${name}" updated — unfinished sets re-rounded`
-                  : `"${name}" updated (not today's gym, this workout is unaffected)`,
-            'success',
-          );
-        }}
+        onRemoveGym={gymAdmin.removeGym}
+        onSaveProfile={(name, profile, isNew, renamedFrom) =>
+          gymAdmin.saveProfile(name, profile, isNew, renamedFrom, { start: gymStart, ask: gymAsk.ask, manage: gymManageOpen })}
       />
 
       {activeTab !== 'new' && (
