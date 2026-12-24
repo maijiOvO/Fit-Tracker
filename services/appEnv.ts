@@ -89,7 +89,8 @@ function isStampedProd(): boolean {
  * 手机 APK 与正式发布构建都锁死在 prod。
  */
 export function isEnvLocked(): boolean {
-  return isNativeApp() || isStampedProd() || isOffline();
+  // 构建期就知道的排前面：断网版打包时整句折成 true，切环境那段代码跟着剔掉
+  return isOffline() || isStampedProd() || isNativeApp();
 }
 
 /**

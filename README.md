@@ -161,7 +161,7 @@ Further layers, so that a mistake is blocked rather than merely unlikely:
 
 With `VITE_API_KEY` set, a non-offline build pushes/pulls a single JSON snapshot to an HTTP server you control. Without it, syncing is skipped and the app stays local-only.
 
-- **Base URL:** `VITE_API_URL`, falling back to `DEFAULT_API_BASE_URL` in [`services/fitlogRemote.ts`](services/fitlogRemote.ts) (the author's own server — set your own).
+- **Base URL:** `VITE_API_URL`, falling back to the default in [`services/fitlogRemote.ts`](services/fitlogRemote.ts) (the author's own server — set your own).
 - **Endpoint:** `/api/fitlog/state` (prod) or `/api/fitlog/state-dev` (dev) — chosen by the data environment, not configurable.
 - **Auth:** `Authorization: Bearer <key>`. The prod environment uses `VITE_API_KEY`. The dev environment uses `VITE_API_KEY_DEV`, **but only under `npm run dev`** (`MODE=development`), so the dev key never enters a built bundle; everywhere else it falls back to `VITE_API_KEY`.
 - **Methods:** `GET` returns `{ schemaVersion: 2, env, ... }` or `404` for an empty remote; `PUT` sends the merged local snapshot with an `X-Fitlog-Env` header.

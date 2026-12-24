@@ -18,19 +18,7 @@ import fs from 'fs';
 import path from 'path';
 import { parseOnly, planSuite, enterStep, describeSelection, printSlowest } from './e2e-plan.mjs';
 import { BACKUP_STEPS, runBackup } from './e2e-backup.mjs';
-
-/** 从 .env.local 读一个变量；文件不存在就返回空串（CI 上没有这个文件）。 */
-function readEnvLocal(name) {
-  try {
-    const raw = fs.readFileSync(path.resolve('.env.local'), 'utf-8');
-    const v = (raw.match(new RegExp(`${name}\\s*=\\s*(.+)`))?.[1] || '').trim();
-    // dotenv 允许值被引号包裹，剥掉以和 Vite 行为一致
-    const q = v.length >= 2 && ((v[0] === "'" && v.at(-1) === "'") || (v[0] === '"' && v.at(-1) === '"'));
-    return q ? v.slice(1, -1) : v;
-  } catch {
-    return '';
-  }
-}
+import { DEFAULT_API_BASE_URL, readEnv } from './fitlogEnvArgs.mjs';
 
 /** 把 URL 转义成可安全嵌进 RegExp 的字面量。 */
 function escapeRe(str) {
@@ -39,12 +27,9 @@ function escapeRe(str) {
 
 const BASE = process.env.E2E_BASE || 'http://localhost:3000';
 
-// 个人服务器地址：与 services/fitlogRemote.ts 的 DEFAULT_API_BASE_URL 保持一致。
-// 必须用 Tailscale 主机名，不能用 IP —— Tailscale Serve 按 Host 头路由，打 IP 会 404。
-const DEFAULT_API_BASE_URL = 'https://hometj.taild995c6.ts.net';
 const API_BASE = (
   process.env.E2E_API_BASE ||
-  readEnvLocal('VITE_API_URL') ||
+  readEnv('VITE_API_URL') ||
   DEFAULT_API_BASE_URL
 ).replace(/\/$/, '');
 const OUT = path.resolve('test-artifacts');

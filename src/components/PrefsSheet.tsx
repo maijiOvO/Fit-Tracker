@@ -574,7 +574,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
               </Group>
 
               {/* 只剩切数据环境：单机版、真机包都锁了环境，不传 onToggleDevMode，整组不出 */}
-              {onToggleDevMode && (
+              {!isSolo() && onToggleDevMode && (
                 <Group title={t('账户', 'Account')}>
                   <Go
                     name={t('数据环境', 'Data environment')}
@@ -604,7 +604,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
           {view === 'backup' && <BackupPage />}
           {view === 'export' && <ExportPage onExportJson={onExportData} busy={dataBusy} />}
           {view === 'import' && <ImportPage onImportJson={onImportData} busy={dataBusy} />}
-          {view === 'taps' && <TapLogPage isCn={lang === Language.CN} />}
+          {!isSolo() && view === 'taps' && <TapLogPage isCn={lang === Language.CN} />}
         </div>
       </section>
     </div>,

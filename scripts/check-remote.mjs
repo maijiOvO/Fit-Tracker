@@ -3,21 +3,13 @@
  *
  * 默认打 **开发端点**（state-dev）。要看真实用户数据请显式加 --prod。
  */
-import { resolveTarget, printTarget } from './fitlogEnvArgs.mjs';
+import { fetchTarget, printTarget, resolveTarget } from './fitlogEnvArgs.mjs';
 
 const target = resolveTarget();
 printTarget(target);
 
 try {
-  const resp = await fetch(target.url, {
-    method: 'GET',
-    headers: {
-      Authorization: `Bearer ${target.key}`,
-      'Content-Type': 'application/json',
-      'X-Fitlog-Env': target.env,
-    },
-    signal: AbortSignal.timeout(15000),
-  });
+  const resp = await fetchTarget(target);
   console.log(`\n📊 HTTP 状态码: ${resp.status} ${resp.ok ? '✅' : '⚠️'}`);
 
   if (resp.status === 404) {

@@ -86,10 +86,10 @@ npm run build:solo; if ($?) { npx cap sync android }; if ($?) { npm run apk:solo
 
 1. `dist/fitlog-build-env.json` 的构建戳必须匹配变体
 2. `android/app/src/main/assets/public/` 里同步过去的那一份必须与 dist 一致
-   （戳 + 入口 JS 哈希文件名双重比对 —— 「dist 新、assets 旧」是撞过的坑）
+   （戳 + 整份文件名清单 —— 「dist 新、assets 旧」是撞过的坑），且不带 live 包的 `server.url`
 3. `android/key.properties` 与它指向的 keystore 必须都在
-4. **solo 专有**：解压 APK 逐个扫 `assets/public/*.{js,html,json,css}`，
-   命中 NAS 主机名或 `.env.local` 里的真实 API key 就拒绝出包
+4. 产出的 APK 里的文件必须就是这次的 dist；**solo 再逐个扫** `assets/public/*.{js,html,json,css}`，
+   命中服务器主机名、`.env.local` 里的真实 API key / 地址或同步端点就拒绝出包
 5. 产出的 APK 必须**真的被签了**（闸门 3 查的是输入，这道查产物），并打印指纹
 
 第 4 道是唯一能证明「这个要发出去的文件真的没带凭据」的检查。

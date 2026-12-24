@@ -5,7 +5,8 @@
 #
 # 前提：另开一个终端跑着 npm run dev
 #
-# ⚠️ 这个包是开发专用的，离开数据线会白屏。要回正常包：npm run android
+# ⚠️ 这个包是开发专用的，离开数据线会白屏。它有自己的包名（.backuptest），和手机上的正式版并存、互不覆盖。
+# ⚠️ 原生壳里数据环境锁死 prod：.env.local 里的生产 key 照样连真实 NAS，别拿它造假数据。
 
 param(
     [switch]$TunnelOnly
@@ -98,27 +99,48 @@ try {
 }
 
 # ── 打包 ───────────────────────────────────────────────────
-Write-Host "`n[2/3] gradlew assembleDebug..." -ForegroundColor Cyan
+# 只打 personal：单机版没有联网权限，连不上 dev server。独立包名见 android/app/build.gradle 的 FITLOG_TEST_PKG
+Write-Host "`n[2/3] gradlew assemblePersonalDebug..." -ForegroundColor Cyan
+$env:FITLOG_TEST_PKG = '1'
 . "$PSScriptRoot\gradleDaemon.ps1"
 Start-GradleDaemonDetached (Join-Path $root 'android')
 Push-Location android
-& ".\gradlew.bat" assembleDebug --console=plain
-$gradleExit = $LASTEXITCODE
-Pop-Location
+try {
+    & ".\gradlew.bat" assemblePersonalDebug --console=plain
+    $gradleExit = $LASTEXITCODE
+} finally {
+    Pop-Location
+    Remove-Item Env:\FITLOG_TEST_PKG -ErrorAction SilentlyContinue
+}
 if ($gradleExit -ne 0) { Write-Host "[X] gradle 构建失败" -ForegroundColor Red; exit 1 }
 
 # ── 装机 ───────────────────────────────────────────────────
-$apk = "android\app\build\outputs\apk\debug\app-debug.apk"
+$apkDir = 'android\app\build\outputs\apk\personal\debug'
+$apk = "$apkDir\app-personal-debug.apk"
+$pkg = 'com.myron.fittracker.backuptest'
+# 装之前核对是刚打的那个：内容没变时 gradle 不重写 APK，所以连包名和 server.url 一起认，不只看时间
+$meta = Get-Content "$apkDir\output-metadata.json" -Raw | ConvertFrom-Json
+if ($meta.applicationId -ne $pkg) { Write-Host "[X] 打出来的包名是 $($meta.applicationId)，应该是 $pkg" -ForegroundColor Red; exit 1 }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $apk).Path)
+try {
+    $reader = New-Object System.IO.StreamReader($zip.GetEntry('assets/capacitor.config.json').Open())
+    $inApk = $reader.ReadToEnd() | ConvertFrom-Json
+    $reader.Close()
+} finally { $zip.Dispose() }
+if (-not $inApk.server -or $inApk.server.url -ne "http://localhost:$port") {
+    Write-Host "[X] APK 里没有 server.url，这不是 live 包（$apk，$((Get-Item $apk).LastWriteTime)）" -ForegroundColor Red
+    exit 1
+}
 Write-Host "`n[3/3] 安装到设备..." -ForegroundColor Cyan
 & $adb install -r $apk
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "[!] 覆盖安装失败，多半是签名不一致。先卸载：adb uninstall com.myron.fittracker" -ForegroundColor Yellow
-    Write-Host "    本地数据会清掉，但训练记录在 NAS 上，重装后会同步回来。" -ForegroundColor Yellow
+    Write-Host "[!] 安装失败。测试包签名不一致时先卸掉它（不碰正式版）：adb uninstall $pkg" -ForegroundColor Yellow
     exit 1
 }
-& $adb shell monkey -p com.myron.fittracker -c android.intent.category.LAUNCHER 1 | Out-Null
+& $adb shell monkey -p $pkg -c android.intent.category.LAUNCHER 1 | Out-Null
 
 Write-Host "`n[OK] live 模式装好了。" -ForegroundColor Green
 Write-Host "     改代码 -> 手机上自动刷新，不用再跑这个脚本。" -ForegroundColor Green
 Write-Host "     拔插数据线后隧道会断，重建：npm run android:live -- -TunnelOnly" -ForegroundColor DarkGray
-Write-Host "     回正常离线包：npm run android" -ForegroundColor DarkGray
+Write-Host "     用完卸掉：adb uninstall $pkg（正式版不受影响）" -ForegroundColor DarkGray

@@ -32,7 +32,6 @@ import React, {
 import { Exercise, ExerciseDefinition, Language, type ScheduledWorkout, WorkoutSession } from './types';
 import type { GymProfile } from './src/utils/loadable';
 import { prefillSourceLookup, type LastHit } from './src/utils/prefillSource';
-import { translations } from './translations';
 import { db } from './services/db';
 import { isRemoteConfigured, readPrefsFromLocalStorage } from './services/fitlogRemote';
 import { switchDataEnv } from './services/fitlogRemoteSync';
@@ -125,6 +124,7 @@ import { DataSafetyHost } from './src/components/data/DataSafetyHost';
 import { useResetAccount } from './src/hooks/useResetAccount';
 import { useGymSwitch } from './src/hooks/useGymSwitch';
 import { useGymAdmin, type GymRun } from './src/hooks/useGymAdmin';
+import { remoteConfigErrorText } from './src/utils/remoteErrorText';
 import { useGymScopedPR } from './src/hooks/useLoadKind';
 import { storage } from './services/appStorage';
 import { WorkoutColophon } from './src/components/WorkoutColophon';
@@ -514,7 +514,7 @@ const AppWithAuthShell: React.FC = () => {
   const envLocked = isEnvLocked();
 
   const handleToggleDevMode = useCallback(async () => {
-    if (envLocked) return;
+    if (isEnvLocked()) return;
     const next = !devMode;
     setSyncStatus('syncing');
     try {
@@ -548,7 +548,7 @@ const AppWithAuthShell: React.FC = () => {
     } finally {
       setSyncStatus('idle');
     }
-  }, [devMode, envLocked, isCn, toast, loadLocalData, prefs, settingsCtx, setAvatarUrl, setSyncStatus]);
+  }, [devMode, isCn, toast, loadLocalData, prefs, settingsCtx, setAvatarUrl, setSyncStatus]);
 
   const {
     showResetAccountModal,
@@ -629,23 +629,13 @@ const AppWithAuthShell: React.FC = () => {
 
   // ============== 监听远端推送失败：通知用户 ==============
   useEffect(() => {
+    if (!isRemoteConfigured()) return;
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail;
       const message = typeof detail === 'string' ? detail : (detail?.message ?? '');
-      const kind = typeof detail === 'string' ? 'unreachable' : detail?.kind;
-
-      // 403 / 409 是配置问题（key 用错端点 / 环境标记写反），不是网络抖动，
-      // 提示要直接指向该改的地方，而不是笼统的"同步失败"。
-      if (kind === 'forbidden-endpoint') {
-        toast(String(translations.remoteForbiddenEndpoint[lang]), 'error');
-        return;
-      }
-      if (kind === 'env-mismatch') {
-        toast(String(translations.remoteEnvMismatch[lang]), 'error');
-        return;
-      }
-      if (kind === 'env-guard') {
-        toast(String(translations.remoteEnvGuard[lang]), 'error');
+      const config = remoteConfigErrorText(detail?.kind, lang);
+      if (config) {
+        toast(config, 'error');
         return;
       }
       // message 是服务端／网络的原始诊断（英文或 HTTP 文本、整串 URL）：只进控制台，不贴给人看（审查 C）

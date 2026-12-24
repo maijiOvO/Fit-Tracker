@@ -64,33 +64,16 @@ if ($LASTEXITCODE -ne 0) { Fail "web 构建失败" $null }
 & npx cap sync android
 if ($LASTEXITCODE -ne 0) { Fail "cap sync 失败" $null }
 
-$capCfg = Get-Content 'android/app/src/main/assets/capacitor.config.json' -Raw -Encoding utf8 | ConvertFrom-Json
-if ($capCfg.server -and $capCfg.server.url) { Fail "capacitor.config.json 里带着 server.url（$($capCfg.server.url)）" "这是 live 包的配置，离开数据线必白屏" }
-
 & "$PSScriptRoot\build-apk.ps1" -Flavor personal
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
 $apk = Get-ChildItem 'android/app/build/outputs/apk/personal/release' -Filter '*.apk' | Select-Object -First 1
 if (-not $apk) { Fail "找不到 personal release APK" $null }
 
-# -- 核对：要发的这个文件就是这次的代码 ----------------------------
-# 闸门管的是「这次构建对不对」，管不到「这个 APK 是不是这次构建的」（docs/release-signing.md 第 3 步）
-Add-Type -AssemblyName System.IO.Compression.FileSystem
+# -- 核对：包里是这次的代码、能同步 --------------------------------
+# 「APK = 这次的 dist」build-apk 查过了；dist 是不是这次的代码看构建戳
 $zip = [System.IO.Compression.ZipFile]::OpenRead($apk.FullName)
 try {
-    $inApk = $zip.Entries |
-        Where-Object { $_.FullName -like 'assets/public/*' -and -not $_.FullName.EndsWith('/') } |
-        ForEach-Object { $_.FullName.Substring('assets/public/'.Length) }
-    $distRoot = (Resolve-Path 'dist').Path
-    $inDist = Get-ChildItem 'dist' -Recurse -File | ForEach-Object { $_.FullName.Substring($distRoot.Length + 1).Replace('\', '/') }
-    # 这三个差异是固定的：前两个由 Capacitor 注入，点文件被 aapt 排除
-    $expected = @('cordova.js', 'cordova_plugins.js', 'fonts/.charset-hash')
-    $odd = Compare-Object $inApk $inDist | Where-Object { $expected -notcontains $_.InputObject }
-    if ($odd) {
-        $odd | ForEach-Object { Write-Host "    $($_.InputObject) $($_.SideIndicator)" -ForegroundColor Red }
-        Fail "APK 里的文件和 dist 对不上，这个包不是这次构建的" "<= 只在 APK 里，=> 只在 dist 里"
-    }
-
     $hasStamp = $false
     $hasRemote = $false
     foreach ($entry in $zip.Entries) {
@@ -104,7 +87,7 @@ try {
     if (-not $hasStamp) { Fail "APK 里读不到构建戳 '$stamp'" "包里是旧代码" }
     if (-not $hasRemote) { Fail "APK 里没有 NAS 地址，装上去不会同步" "检查 .env.local 的 VITE_API_URL" }
 } finally { $zip.Dispose() }
-Ok "APK 与 dist 一致，构建戳和 NAS 地址都在包里"
+Ok "构建戳和 NAS 地址都在包里"
 
 # -- 发布到下载目录 -----------------------------------------------
 if (-not (Test-Path $drop)) { New-Item -ItemType Directory -Path $drop | Out-Null }

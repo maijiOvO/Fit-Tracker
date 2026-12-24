@@ -15,9 +15,9 @@ const { chromium } = requireFromRoot('playwright');
 const TZ = 'America/Toronto';
 // 远端地址可能有三个来源（--api、仓库根 .env.local 的 VITE_API_URL、services/fitlogRemote.ts 的默认值）；
 // 两棵树的 .env.local 不一定一样，所以 /api/fitlog/state 不限 host 一律接 mock，其余打向这些 host 的请求全部掐掉。
-const API_HOSTS = new Set(['https://hometj.taild995c6.ts.net']);
+const API_HOSTS = new Set([DEFAULT_API_BASE_URL]);
 if (opts.api) API_HOSTS.add(opts.api.replace(/\/$/, ''));
-try { const m = fs.readFileSync(path.join(ROOT, '.env.local'), 'utf8').match(/VITE_API_URL\s*=\s*(.+)/); const v = (m?.[1] || '').trim().replace(/^['"]|['"]$/g, ''); if (v) API_HOSTS.add(v.replace(/\/$/, '')); } catch {}
+if (readEnv('VITE_API_URL')) API_HOSTS.add(readEnv('VITE_API_URL').replace(/\/$/, ''));
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const API_HOST_RE = new RegExp(`^(${[...API_HOSTS].map(escapeRe).join('|')})(:\\d+)?/`);
 

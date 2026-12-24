@@ -18,33 +18,6 @@ export const translations: TranslationStrings = {
   scheduleMarkSkipped: { en: 'Mark as skipped', cn: '标为已跳过' },
   scheduleNoExercises: { en: 'No exercises yet', cn: '还没有动作' },
   scheduleViewSwitch: { en: 'View', cn: '视图' },
-  // 个人服务器在家庭 NAS 上，经 Tailscale Funnel 暴露到公网 —— 手机不用开 Tailscale。
-  // 连不上通常是手机没网 / 信号差，或 NAS / 家里网络掉线，别把人引去查 Tailscale
-  remoteUnreachable: {
-    en: "Can't reach the server",
-    cn: '连不上服务器',
-  },
-  // 服务端把 API key 绑定到端点后新增的两个错误码。它们是配置问题，
-  // 不是网络问题 —— 提示必须和 remoteUnreachable 区分开。
-  remoteForbiddenEndpoint: {
-    en: 'Rejected by the server (403): this API key is not allowed on the current endpoint. Check VITE_API_KEY / VITE_API_KEY_DEV in .env.local.',
-    cn: '服务器拒绝（403）：当前 API key 无权访问该端点。检查 .env.local 里的 VITE_API_KEY / VITE_API_KEY_DEV。',
-  },
-  // 客户端硬守卫（fitlogRemote 的 env/端点断言）拦下的请求。它意味着这个包的
-  // 构建环境和它要访问的端点对不上，属于装错包，不是网络问题。
-  remoteEnvGuard: {
-    en: 'Blocked locally: this build’s data environment does not match the endpoint it tried to reach. Reinstall the build that matches the environment you want.',
-    cn: '已在本机拦下：这个包的数据环境与它要访问的端点不符。改装与目标环境匹配的包。',
-  },
-  // 远端快照读到了，但版本号 / 环境烙印对不上：不应用，也不推送去盖它
-  remoteIncompatible: {
-    en: 'The server copy is from an incompatible version or another data environment. Nothing was synced, to avoid overwriting it.',
-    cn: '服务器上的数据版本或数据环境与本机不符，为避免覆盖，这次没有同步。',
-  },
-  remoteEnvMismatch: {
-    en: 'Rejected by the server (409): data environment does not match the endpoint. The write was refused to protect your data.',
-    cn: '服务器拒绝（409）：数据环境与端点不符，写入已被拒绝以保护数据。',
-  },
   planBadgeFaithful: { en: 'From plan', cn: '来自计划' },
   weight: { en: 'Weight', cn: '重量' },
   reps: { en: 'Reps', cn: '次数' },

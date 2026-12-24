@@ -24,6 +24,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
+. "$PSScriptRoot\webFiles.ps1"
 
 # 变体 <-> 构建戳 <-> 该跑的 npm 脚本，三者绑定
 $matrix = @{
@@ -63,13 +64,15 @@ $assetStamp = (Get-Content $assetStampFile -Raw | ConvertFrom-Json).env
 if ($assetStamp -ne $expect.Stamp) {
     Fail "assets 里的构建戳是 '$assetStamp'，与 dist 的 '$distStamp' 不一致" "先跑: npx cap sync android"
 }
-# 戳一样还不够 —— 同一个变体连打两次，戳不变但内容可能是旧的。比对入口 JS 的哈希文件名。
-$distIndex  = (Get-ChildItem 'dist/assets' -Filter 'index-*.js' | Select-Object -First 1).Name
-$assetIndex = (Get-ChildItem 'android/app/src/main/assets/public/assets' -Filter 'index-*.js' | Select-Object -First 1).Name
-if ($distIndex -ne $assetIndex) {
-    Fail "assets 不是最新的 dist（dist: $distIndex / assets: $assetIndex）" "先跑: npx cap sync android"
+# 戳一样还不够 —— 同一个变体连打两次，戳不变但内容可能是旧的。文件名带内容哈希，两边的清单一样内容就一样
+$distFiles = Get-WebFiles 'dist'
+if (-not (Test-SameWebFiles (Get-WebFiles 'android/app/src/main/assets/public') $distFiles)) {
+    Fail "assets 不是最新的 dist（<= 只在 assets 里，=> 只在 dist 里）" "先跑: npx cap sync android"
 }
-Ok "assets 与 dist 一致: $assetIndex"
+# live 包的配置：离开数据线一打开就白屏。它在 assets/ 根上，不在 public/ 里
+$capCfg = Get-Content 'android/app/src/main/assets/capacitor.config.json' -Raw -Encoding utf8 | ConvertFrom-Json
+if ($capCfg.server -and $capCfg.server.url) { Fail "capacitor.config.json 里带着 server.url（$($capCfg.server.url)）" "清掉 CAP_LIVE_RELOAD 再跑: npx cap sync android" }
+Ok "assets 与 dist 一致（$($distFiles.Count) 个文件），没有 live 配置"
 
 # -- 闸门 3：签名配置必须齐备 -------------------------------------
 if (-not (Test-Path 'android/key.properties')) {
@@ -119,20 +122,27 @@ if (-not $apk) { Fail "构建成功但找不到 APK" $null }
 $sizeMb = [math]::Round($apk.Length / 1MB, 1)
 Ok "APK: $($apk.FullName)  ($sizeMb MB)"
 
-# -- 闸门 4：单机版必须证明「真的没带 key 和 NAS 地址」 -----------
-# 前面所有检查证明的都是「我构建的东西是干净的」。
-# 这一道查的是**要发出去的那个文件本身** —— 唯一能证明没漏的检查。
+# -- 闸门 4：查要发出去的那个文件本身 -----------------------------
+# 前面所有检查证明的都是「我构建的东西是对的、干净的」。
+# 两个变体都查：包里的文件就是这次的 dist；单机版再查「真的没带 key 和服务器地址」。
+if (-not (Test-SameWebFiles (Get-ApkWebFiles $apk.FullName) $distFiles)) {
+    Fail "APK 里的文件和 dist 对不上，这个包不是这次构建的" "<= 只在 APK 里，=> 只在 dist 里"
+}
+Ok "APK 里的文件就是这次的 dist"
 if ($Flavor -eq 'solo') {
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [System.IO.Compression.ZipFile]::OpenRead($apk.FullName)
     try {
         $needles = New-Object System.Collections.Generic.List[string]
         $needles.Add('taild995c6')
         $needles.Add('hometj')
-        if (Test-Path '.env.local') {
-            $line = Get-Content '.env.local' | Where-Object { $_ -match '^VITE_API_KEY=' } | Select-Object -First 1
-            if ($line) { $needles.Add((($line -split '=', 2)[1]).Trim().Trim('"')) }
+        $needles.Add('state-dev')
+        foreach ($name in @('VITE_API_KEY', 'VITE_API_KEY_DEV')) {
+            $v = Read-EnvLocal $name
+            if ($v) { $needles.Add($v) }
         }
+        # 只找主机名：地址可能写成裸 IP / 域名，或带端口、路径
+        $url = (Read-EnvLocal 'VITE_API_URL') -replace '^https?://', '' -replace '[:/].*$', ''
+        if ($url) { $needles.Add($url) }
         $hits = New-Object System.Collections.Generic.List[string]
         foreach ($entry in $zip.Entries) {
             if ($entry.FullName -notlike 'assets/public/*') { continue }
@@ -149,7 +159,7 @@ if ($Flavor -eq 'solo') {
         }
         if ($hits.Count -gt 0) {
             foreach ($h in $hits) { Write-Host "    $h" -ForegroundColor Red }
-            Fail "APK 里仍然带着凭据或 NAS 地址 —— 这个包不能发" "检查 .env.solo 是否混入了 VITE_API_* 变量"
+            Fail "APK 里仍然带着凭据、服务器地址或同步代码 —— 这个包不能发" "看 services/fitlogRemote.ts 的 RAW_API_URL、services/appEnv.ts 的构建期判断有没有被改得折不掉"
         }
         Ok "APK 内容体检通过: 无 NAS 地址、无 API key"
     } finally { $zip.Dispose() }

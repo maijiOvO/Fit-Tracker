@@ -2,8 +2,8 @@
  * 包含应用启动初始化（数据库 + 迁移 + 远端拉取）以及手动 fullSync 逻辑
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { remoteConfigErrorText } from '../utils/remoteErrorText';
 import { Language } from '../../types';
-import { translations } from '../../translations';
 import { db } from '../../services/db';
 import { storage } from '../../services/appStorage';
 import {
@@ -233,16 +233,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
   }, [handleSnapshotApply, loadLocalData, reloadLangUnit, setAvatarUrl]);
 
   const performFullSync = useCallback(async () => {
-    if (!isRemoteConfigured()) {
-      const lang = settingsCtx.lang;
-      toast(
-        lang === Language.CN
-          ? '未配置个人服务器：在 .env.local 设置 VITE_API_URL 与 VITE_API_KEY'
-          : 'No server configured: set VITE_API_URL and VITE_API_KEY in .env.local',
-        'error',
-      );
-      return;
-    }
+    if (!isRemoteConfigured()) return;
     if (syncLockRef.current) return;
     syncLockRef.current = true;
     setSyncStatus('syncing');
@@ -275,19 +266,9 @@ export function useFitlogSync(): UseFitlogSyncResult {
     } catch (e: any) {
       console.error('Sync Failure:', e?.message || e);
       setSyncStatus('error');
-      // 403 / 409 是配置问题，不是网络问题。一律提示"检查网络"
-      // 会把排查方向引到完全错误的地方，所以分开报。
+      const kind = e instanceof RemoteError ? e.kind : e instanceof PullFailedError ? e.reason : undefined;
       const lang = settingsCtx.lang;
-      const message =
-        e instanceof RemoteError && e.kind === 'forbidden-endpoint'
-          ? translations.remoteForbiddenEndpoint[lang]
-          : e instanceof RemoteError && e.kind === 'env-mismatch'
-            ? translations.remoteEnvMismatch[lang]
-            : e instanceof PullFailedError && e.reason === 'incompatible'
-              ? translations.remoteIncompatible[lang]
-            // 其余都当网络问题：手机没网 / 信号差，或 NAS / 家里网络掉线
-            : translations.remoteUnreachable[lang];
-      toast(String(message), 'error');
+      toast(remoteConfigErrorText(kind, lang) ?? (lang === Language.CN ? '连不上服务器' : "Can't reach the server"), 'error');
     } finally {
       syncLockRef.current = false;
     }

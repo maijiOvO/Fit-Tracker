@@ -54,7 +54,7 @@ if (-not $env:JAVA_HOME -or -not (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
 Write-Host "[i] JAVA_HOME = $env:JAVA_HOME" -ForegroundColor DarkGray
 
 $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-# 有了 personal / solo 变体之后 debug 包按变体分目录；原先的 apk\debug\app-debug.apk 已经不存在
+# 有了 personal / solo 变体之后 debug 包按变体分目录
 $apk = "android\app\build\outputs\apk\$Variant\debug\app-$Variant-debug.apk"
 $pkg = 'com.myron.fittracker'
 $task = 'assemble' + $Variant.Substring(0, 1).ToUpper() + $Variant.Substring(1) + 'Debug'

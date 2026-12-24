@@ -3,22 +3,13 @@
  *
  * 默认打 **开发端点**（state-dev）。要看真实用户数据请显式加 --prod。
  */
-import { resolveTarget } from './fitlogEnvArgs.mjs';
+import { fetchTarget, printTarget, resolveTarget } from './fitlogEnvArgs.mjs';
 
 const target = resolveTarget();
-const banner =
-  target.env === 'prod'
-    ? '🔴 环境: prod (state) —— 真实用户数据'
-    : '🧪 环境: dev (state-dev) —— 默认；加 --prod 才会读生产数据';
-console.log(banner);
+printTarget(target);
 console.log('');
 
-const resp = await fetch(target.url, {
-  headers: {
-    Authorization: `Bearer ${target.key}`,
-    'X-Fitlog-Env': target.env,
-  },
-});
+const resp = await fetchTarget(target);
 if (!resp.ok) {
   console.error(`❌ HTTP ${resp.status} —— ${resp.status === 403 ? '这把 key 无权访问该端点（端点绑定生效）' : await resp.text().catch(() => '')}`);
   process.exit(1);

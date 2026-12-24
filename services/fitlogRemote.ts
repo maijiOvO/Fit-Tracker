@@ -47,6 +47,7 @@ import { GYM_RENAME_ROW_ID } from './gymRename';
  * 这两种产物都是交到别人手上的，把主机名留在里面等于把个人数据服务器的公网地址
  * 递给每一个拿到包的人，只剩一把 key 挡着。而发行版 APK 比 demo 更糟：
  * key 也会被一起烙进去，解压 assets/public 就能读到。
+ * VITE_API_URL 也得放在这个判断里面：.env.local 在每一种构建里都会被 Vite 读进来。
  *
  * 这里直接查 import.meta.env 而不复用 appEnv 的 isDemo() / isSolo()，是刻意的：
  * vite 把这两个变量替换成字面量，三元于是在压缩期折叠、另一支的
@@ -56,12 +57,10 @@ import { GYM_RENAME_ROW_ID } from './gymRename';
  * ⚠️ **改动前后都要 grep 产物**，这是唯一能证明它真的被折掉的手段：
  *    npm run build:solo && grep -r "taild995c6" dist/   ← 必须零命中
  */
-export const DEFAULT_API_BASE_URL =
+const RAW_API_URL =
   import.meta.env.VITE_FITLOG_DEMO === 'true' || import.meta.env.VITE_FITLOG_SOLO === 'true'
     ? ''
-    : 'https://hometj.taild995c6.ts.net';
-
-const RAW_API_URL = import.meta.env.VITE_API_URL || DEFAULT_API_BASE_URL;
+    : import.meta.env.VITE_API_URL || 'https://hometj.taild995c6.ts.net';
 
 /**
  * 两套凭据：dev 与 prod 各一把。
@@ -93,8 +92,8 @@ const API_BASE_URL = normalizeApiBaseUrl(RAW_API_URL);
 export function isRemoteConfigured(): boolean {
   // 断网构建（demo / solo）永不联网：这里返回 false，调度器 / pull / push / 同步按钮
   // 全都顺着既有的 no-op 分支停下，不必在每个调用点各加一次判断。
-  if (isOffline()) return false;
-  return Boolean(API_BASE_URL && apiKey().trim());
+  // 写成一句：打包时折成 false，后面的同步代码才跟着剔掉
+  return !isOffline() && Boolean(API_BASE_URL && apiKey().trim());
 }
 
 export function markPrefsUpdated(): void {
