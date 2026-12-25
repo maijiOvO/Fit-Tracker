@@ -1126,7 +1126,7 @@ const SEEDED = {
   },
 
   // 选动作 / 动作库：
-  //  从动作库删除＝隐藏：先确认（取消不删）、不出撤销条，定义留在 customExercises、覆盖层打 hidden；顶栏全局撤销摘掉，自建列表顺序不变
+  //  从动作库删除＝隐藏：先确认（取消不删），定义留在 customExercises、覆盖层打 hidden；顶栏全局撤销摘掉，自建列表顺序不变
   //  remove-last-exercise-not-persisted：新训练删光动作 → 这场从库里删掉（写墓碑）；删了再加回来照常落盘
   //  弹层里点一下加一张、再点再加一张；「完成」关弹层；卡头「底稿」点开看上次的几组
   //  hidden-builtin-name-locked：用删掉的动作名新建＝把它恢复出来（不建第二个同名的）
@@ -1163,7 +1163,6 @@ const SEEDED = {
     if ((await customIds()) !== before) throw new Error('delete removed the custom definition');
     if (!(await hidden())) throw new Error('delete did not mark it hidden');
     if (await row.isVisible().catch(() => false)) throw new Error('hidden exercise still listed');
-    if (await page.locator('[data-testid="toast-undo"]').count()) throw new Error('library delete still shows an undo toast');
     // 弹层盖着顶栏：关掉弹层再按全局撤销（顺带：下拉的三种收尾，最后一拉关掉它）
     await search.fill('');
     await search.blur();
@@ -1197,7 +1196,6 @@ const SEEDED = {
     const added = t1.filter(x => !t0.includes(x));
     if (added.length !== 1) throw new Error(`emptying a new workout should tombstone it, got ${JSON.stringify(added)}`);
     const wid = added[0];
-    if (await page.locator('[data-testid="toast-undo"]').count()) throw new Error('deleting an exercise still shows an undo toast');
     const remoteIds = () =>
       page.evaluate(async () => {
         await window.__fitlog.flush();
@@ -2324,7 +2322,6 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await acceptAppConfirm(page);
       await card.waitFor({ state: 'detached', timeout: 5_000 });
       if (!(await tombstones()).includes(finishedWorkoutId)) throw new Error('deleting a workout wrote no tombstone');
-      if (await page.locator('[data-testid="toast-undo"]').count()) throw new Error('workout delete still shows an undo toast');
       await page.locator('header [data-testid="global-undo"]').click();
       await card.waitFor({ state: 'visible', timeout: 5_000 });
       if ((await tombstones()).includes(finishedWorkoutId)) throw new Error('undo left the tombstone behind');
@@ -2358,7 +2355,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
     //  横拖改值（§12.3）用真实指针事件 —— 合成 dispatchEvent 进不了 pointer capture 那条路径
     //  换算残留（61.24）：拖动的第一档先吸到杠铃网格（5 kg 一档）；打字不取整；长按组号加递减档 = snap(61.24 − 5)
     //  点组号做完、再点什么都不变；±5 走这件器材的一档；打字替换旧值、照打的存，下面的组不跟着变；
-    //  删组单击即删、不出撤销条；训练卡改名撞上另一个动作的名字被拒、旧名记成曾用名
+    //  删组单击即删，提示条里没有撤销键；训练卡改名撞上另一个动作的名字被拒、旧名记成曾用名
     await s('workout-log-sets', async () => {
       await toDashboard();
       await startWorkoutOn(page);
@@ -2485,7 +2482,8 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await rows.nth(n2 - 1).locator('[data-testid="set-remove"]').dblclick();
       await page.waitForTimeout(150);
       if ((await rows.count()) !== n2 - 1) throw new Error(`a double tap on the last set's delete should leave ${n2 - 1} rows, got ${await rows.count()}`);
-      if (await page.locator('[data-testid="toast-undo"]').count()) throw new Error('deleting a set still shows an undo toast');
+      // 撤销只走顶栏（用户定）：提示条里除了关闭没有别的按钮
+      if (await page.locator('[data-testid="toast"] button:not([data-testid="toast-close"])').count()) throw new Error('deleting a set shows a toast with an action button');
 
       const card = page.locator('.ui-card').filter({ has: page.locator('[data-testid="ledger-field-weight"]') }).first();
       const title = card.locator('h3').first();
