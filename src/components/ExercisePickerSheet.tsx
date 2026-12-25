@@ -423,6 +423,8 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     const t = setTimeout(() => setSettling(false), SLIDE_MS + 50);
     return () => clearTimeout(t);
   }, [settling, open]);
+  /** 看得见：开着，或正在滑出去。弹层常驻挂着，关着时训练页每改一格它都跟着重画，所以关着不铺竖栏和行（上千个节点） */
+  const live = open || settling;
   const [pickedEquips, setEquips] = useState<ReadonlySet<string>>(new Set());
 
   // 整理：不按器材筛（整理态看不到器材格，筛着会让组缺一块，arrange-hidden-equip-filter）
@@ -440,9 +442,9 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   // 行的小灰字「上次 宽握 80 kg×5 · 3 天前」：点这一行铺的底稿是哪一场，就写哪一场（rowLastSession）
   const { workouts: doneWorkouts } = useDoneWorkouts();
   const { currentWorkout } = useWorkoutContext();
-  // 常驻挂载：关着的时候不算「按动作」汇总。滑出动画（settling）期间行还看得见，照常拿，
+  // 关着的时候不算「按动作」汇总。滑出动画期间行还看得见，照常拿，
   // 否则收下去那一下每行变「还没练过」、组内顺序跳回库序
-  const lifts = useLiftSummaries(doneWorkouts, open || settling);
+  const lifts = useLiftSummaries(doneWorkouts, live);
   const gymScoped = useGymScopedPR();
   const lastOf = useMemo(() => {
     const liftsById = new Map(lifts.map(l => [l.stableId, l]));
@@ -499,6 +501,9 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
         setEquips(new Set());
       }
       if (resultsRef.current) resultsRef.current.scrollTop = 0;
+      // 关着时列表是空的，上面那句不会带出滚动事件，竖栏亮哪格要自己归位
+      unpinRail();
+      setRailOn(0);
       if (libraryOnly) setArranging(true);
     } else {
       searchInputRef.current?.blur();
@@ -1487,7 +1492,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
 
         {/* 竖栏 + 行列表 */}
         <div className="flex-1 min-h-0 flex">
-          {showRail && (
+          {live && showRail && (
             <nav ref={railRef} className="picker-rail" aria-label={isCn ? '分组' : 'Groups'} data-testid="picker-rail">
               {visible.map((g, i) => {
                 const n = arranging ? 0 : addedIn(g);
@@ -1518,8 +1523,8 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             onWheel={unpinRail}
             className={`flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain ${showRail ? 'pl-3 pr-4' : 'px-4'} pb-6 custom-scrollbar`}
           >
-            {visible.map((g, i) => renderGroup(g, i))}
-            {loose.length > 0 && (
+            {live && visible.map((g, i) => renderGroup(g, i))}
+            {live && loose.length > 0 && (
               <section data-testid="picker-loose">
                 <h3 className="picker-lbl">
                   {isCn ? '不在动作库里' : 'Not in library'}
