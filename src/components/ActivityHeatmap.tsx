@@ -21,19 +21,10 @@ import { plural } from '../utils/format';
 import { dateFormat, dateOfYmd, fullDate, rotateWeekdays, yearMonth } from '../utils/dateUtils';
 import { appPrefsNow } from '../../services/appPrefs';
 import { storage } from '../../services/appStorage';
-import { heatmapCells, heatmapMonthRows, heatmapWeekRows, heatScaleStep, weekStreak, type HeatBucket, type HeatScale } from '../utils/heatmapDays';
+import { heatmapCells, heatmapMonthRows, heatmapWeekRows, heatScaleStep, weekStreak, type HeatBucket, type HeatmapDay, type HeatScale } from '../utils/heatmapDays';
 import { haptic, H } from '../utils/haptics';
 import { usePinch } from '../hooks/usePinch';
 import { useToday } from '../hooks/useToday';
-
-export interface HeatmapDay {
-  /** YYYY-MM-DD */
-  date: string;
-  /** 当日总组数 */
-  sets: number;
-  /** 当日场数，只用于提示文案 */
-  sessions: number;
-}
 
 interface Props {
   days: HeatmapDay[];

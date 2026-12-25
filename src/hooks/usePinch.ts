@@ -1,5 +1,5 @@
 /**
- * 两指在一块区域上捏合 / 张开，一手出一次（规则和门槛在 utils/cardFold.pinchTrack）。
+ * 两指在一块区域上捏合 / 张开，一手出一次（规则和门槛在 utils/pinchTrack）。
  * 用它的两处：训练页的卡片列表＝整页收起 / 展开，「我的」页的活跃度热力图＝换一档刻度。
  * 趋势图的连续缩放是另一套（useTimeAxisGestures）；别的手势遇到第二指都是作废（scrubFeel.scrubGate、useCardReorder）。
  *
@@ -9,7 +9,7 @@
  * - 认成两指的这一手，手指抬起带出的点按全吞掉：组号点一下就是「做完」，输入框点一下弹键盘。
  */
 import { useEffect, useRef } from 'react';
-import { pinchTrack, type PinchTrack } from '../utils/cardFold';
+import { pinchTrack, type PinchTrack } from '../utils/pinchTrack';
 
 /** 手指全抬起之后再吞这么久的 click：开合完页面刚动过，这时候落下的点按多半不是冲着现在这个位置来的 */
 const SWALLOW_MS = 300;

@@ -6,7 +6,7 @@
  *  - 名称解析 / 标签名解析 / 维度查询 / 标签 + 动作管理函数
  *  - 与远端 snapshot 同步用的 applyPrefsFromSnapshot
  *
- * 该 Context 不依赖 WorkoutContext，所有依赖 workouts 的派生数据由 useExerciseStats 提供。
+ * 该 Context 不依赖 WorkoutContext，依赖 workouts 的派生数据由各自的 hook 算（useRecentExerciseNames、useLiftSummaries）。
  */
 import React, {
   createContext,
@@ -32,8 +32,7 @@ import {
   variantAttrs,
   type Resistance,
 } from '../utils/exerciseAttrs';
-import { migrateCableTags } from '../utils/cableTagMigration';
-import { migrateWarmRegions } from '../utils/warmRegionMigration';
+import { migratePrefs } from '../utils/prefsMigration';
 import { buildNameIndex, byDisplayName, findNameClash, nameClashText, ownValue, rawKeysIn, type NameClash } from '../utils/nameIndex';
 import { fallbackMetricsOf, initialMetricsOf, listedCustomMetrics } from '../utils/metricDefaults';
 import {
@@ -73,7 +72,9 @@ import type { FitlogSyncedPrefs } from '../../services/fitlogSnapshotTypes';
 import { useUiOverlay } from './UiOverlayContext';
 import { useUserSettingsContext } from './UserSettingsContext';
 import { mergeEquipmentRigs, namedVariantUses, planBakeEquipmentName, planEquipmentToAttachment, planMergeEquipment, planVariantsToAttachment, resistancesUsing, tagImpact, variantShownName, type NamedVariantUse, type TagImpact } from '../utils/equipmentLib';
-import { storage } from '../../services/appStorage';
+import { parseJsonOr, storage } from '../../services/appStorage';
+import type { CustomTag } from '../../services/fitlogSnapshotTypes';
+import { PREF_KEYS, PREF_STAMP_KEYS } from '../../services/prefKeys';
 import { appPrefsNow, copyMachineKeysIn, readAppPrefs } from '../../services/appPrefs';
 
 /** 删得掉的几类标签：删之前的确认和删之后的提示按它说牵连到什么 */
@@ -97,26 +98,6 @@ function usedText(impact: TagImpact, cn: boolean): string {
 
 /** 确认框那一段：几句话拼成一行 */
 const sentence = (parts: string[], cn: boolean) => parts.filter(Boolean).join(cn ? '；' : '; ') + (cn ? '。' : '.');
-
-export interface CustomTag {
-  id: string;
-  name: string;
-  /**
-   * 'regionLayout'：某个部位的细分布局（列的顺序 + 删掉的系统细分），每个部位至多一条，
-   * id 固定为 `regionLayout:<部位>`。放进 customTags 是为了不新增 prefs key（四处枚举）。
-   */
-  category: 'bodyPart' | 'equipment' | 'attachment' | 'region' | 'regionLayout';
-  /** category='region' / 'regionLayout' 时：挂在哪个部位下（如 'subChest'） */
-  parentPart?: string;
-  /** category='bodyPart'：这个自建部位归哪个内置部位（没选过＝未归类；见 partGroupOf） */
-  broadPart?: string;
-  /** regionLayout：列的顺序（细分 id）；没列到的接在后面按默认。id 为 PART_ORDER_ID 的那条存部位顺序 */
-  order?: string[];
-  /** regionLayout：删掉（隐藏）的系统细分。动作上的引用不动，自然回未细分；恢复即回来 */
-  hidden?: string[];
-  /** equipment：这件自建器材的默认阻力（没写 = 不计重）。动作上还能再改 */
-  resistance?: Resistance;
-}
 
 /** 部位顺序那条 regionLayout 的 id（不挂部位，layoutOf 按 parentPart 找，碰不到它） */
 const PART_ORDER_ID = 'regionLayout:partOrder';
@@ -327,44 +308,18 @@ interface ExercisePrefsContextValue {
 
 const ExercisePrefsContext = createContext<ExercisePrefsContextValue | null>(null);
 
-const LS_KEYS = {
-  customTags: 'fitlog_custom_tags',
-  customExercises: 'fitlog_custom_exercises',
-  exerciseNotes: 'fitlog_exercise_notes',
-  exerciseMetricConfigs: 'fitlog_metric_configs',
-  metricsLastUpdate: 'fitlog_metrics_last_update',
-  metricAuto: 'fitlog_metric_auto',
-  starredExercises: 'fitlog_starred_exercises',
-  starredLastUpdate: 'fitlog_starred_last_update',
-  exerciseOverrides: 'fitlog_exercise_overrides',
-  tagRenameOverrides: 'fitlog_tag_rename_overrides',
-} as const;
-
 /** 系统细分 id → 它所在的部位（自建细分看 CustomTag.parentPart） */
 function systemRegionPart(id: string): string | undefined {
   return Object.keys(BODY_REGIONS).find(p => BODY_REGIONS[p].includes(id));
 }
 
-function readJSON<T>(key: string, fallback: T): T {
-  try {
-    const raw = storage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
+const readJSON = <T,>(key: string, fallback: T): T => parseJsonOr(storage.getItem(key), fallback);
 
-function writeJSON(key: string, value: unknown): void {
-  try {
-    storage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* localStorage 可能配额满，忽略 */
-  }
-}
+const writeJSON = (key: string, value: unknown): void => storage.setItem(key, JSON.stringify(value));
 
 /** 记录项里哪些原键是 App 自动写的（FitlogSyncedPrefs.metricAutoKeys）：从备份合并时它们让位给备份里配过的 */
 function metricAutoNow(): string[] {
-  const v = readJSON<unknown>(LS_KEYS.metricAuto, []);
+  const v = readJSON<unknown>(PREF_KEYS.metricAuto, []);
   return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : [];
 }
 
@@ -372,7 +327,7 @@ function metricAutoNow(): string[] {
 function retagMetricAuto(add: string[], drop: string[]): void {
   const cur = metricAutoNow();
   const next = [...new Set([...cur.filter(k => !drop.includes(k)), ...add])];
-  if (next.length !== cur.length || next.some((k, i) => k !== cur[i])) writeJSON(LS_KEYS.metricAuto, next);
+  if (next.length !== cur.length || next.some((k, i) => k !== cur[i])) writeJSON(PREF_KEYS.metricAuto, next);
 }
 
 /**
@@ -397,61 +352,61 @@ function sanitizeMetricConfigs(
 }
 
 /**
- * 本机偏好里「健身房器材」→ 龙门架的纠正，启动时做一次（cableTagMigration.ts）。
+ * 本机偏好里旧写法的纠正，启动时做一次（prefsMigration.ts）。
  * 只写回本机、不推进时间戳：内容和远端迁移后一致，谁先同步都一样。
  */
-let cableTagsMigrated = false;
-function migrateLocalCableTagsOnce(): void {
-  if (cableTagsMigrated) return;
-  cableTagsMigrated = true;
+let localPrefsMigrated = false;
+function migrateLocalPrefsOnce(): void {
+  if (localPrefsMigrated) return;
+  localPrefsMigrated = true;
   const before = {
-    customExercises: readJSON<ExerciseDefinition[]>(LS_KEYS.customExercises, []),
-    exerciseOverrides: readJSON<Record<string, Partial<ExerciseDefinition>>>(LS_KEYS.exerciseOverrides, {}),
-    customTags: readJSON<CustomTag[]>(LS_KEYS.customTags, []),
-    tagRenameOverrides: readJSON<Record<string, string>>(LS_KEYS.tagRenameOverrides, {}),
+    customExercises: readJSON<ExerciseDefinition[]>(PREF_KEYS.customExercises, []),
+    exerciseOverrides: readJSON<Record<string, Partial<ExerciseDefinition>>>(PREF_KEYS.exerciseOverrides, {}),
+    customTags: readJSON<CustomTag[]>(PREF_KEYS.customTags, []),
+    tagRenameOverrides: readJSON<Record<string, string>>(PREF_KEYS.tagRenameOverrides, {}),
   };
-  const after = migrateWarmRegions(migrateCableTags(before));
+  const after = migratePrefs(before);
   if (after === before) return;
-  if (after.customExercises !== before.customExercises) writeJSON(LS_KEYS.customExercises, after.customExercises);
-  if (after.customTags !== before.customTags) writeJSON(LS_KEYS.customTags, after.customTags);
-  if (after.exerciseOverrides !== before.exerciseOverrides) writeJSON(LS_KEYS.exerciseOverrides, after.exerciseOverrides);
-  if (after.tagRenameOverrides !== before.tagRenameOverrides) writeJSON(LS_KEYS.tagRenameOverrides, after.tagRenameOverrides);
+  if (after.customExercises !== before.customExercises) writeJSON(PREF_KEYS.customExercises, after.customExercises);
+  if (after.customTags !== before.customTags) writeJSON(PREF_KEYS.customTags, after.customTags);
+  if (after.exerciseOverrides !== before.exerciseOverrides) writeJSON(PREF_KEYS.exerciseOverrides, after.exerciseOverrides);
+  if (after.tagRenameOverrides !== before.tagRenameOverrides) writeJSON(PREF_KEYS.tagRenameOverrides, after.tagRenameOverrides);
 }
 
 export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   children,
 }) => {
-  migrateLocalCableTagsOnce();
+  migrateLocalPrefsOnce();
   const { lang, appPrefs, changeAppPrefs } = useUserSettingsContext();
   const { toast, confirm, confirmDelete } = useUiOverlay();
 
   const [customTags, setCustomTags] = useState<CustomTag[]>(() =>
-    readJSON<CustomTag[]>(LS_KEYS.customTags, []),
+    readJSON<CustomTag[]>(PREF_KEYS.customTags, []),
   );
   const [customExercises, setCustomExercises] = useState<ExerciseDefinition[]>(() =>
-    readJSON<ExerciseDefinition[]>(LS_KEYS.customExercises, []),
+    readJSON<ExerciseDefinition[]>(PREF_KEYS.customExercises, []),
   );
   const [rawNotes, setExerciseNotes] = useState<Record<string, string>>(() =>
-    readJSON<Record<string, string>>(LS_KEYS.exerciseNotes, {}),
+    readJSON<Record<string, string>>(PREF_KEYS.exerciseNotes, {}),
   );
   const [rawMetricConfigs, setExerciseMetricConfigs] = useState<
     Record<string, string[]>
   >(() => {
-    const parsed = readJSON<Record<string, string[]>>(LS_KEYS.exerciseMetricConfigs, {});
+    const parsed = readJSON<Record<string, string[]>>(PREF_KEYS.exerciseMetricConfigs, {});
     const { cleaned, mutated } = sanitizeMetricConfigs(parsed);
-    if (mutated) writeJSON(LS_KEYS.exerciseMetricConfigs, cleaned);
+    if (mutated) writeJSON(PREF_KEYS.exerciseMetricConfigs, cleaned);
     return cleaned;
   });
   const [rawStarred, setStarredExercises] = useState<Record<string, number>>(() =>
-    readJSON<Record<string, number>>(LS_KEYS.starredExercises, {}),
+    readJSON<Record<string, number>>(PREF_KEYS.starredExercises, {}),
   );
   const [exerciseOverrides, setExerciseOverrides] = useState<
     Record<string, Partial<ExerciseDefinition>>
   >(() =>
-    readJSON<Record<string, Partial<ExerciseDefinition>>>(LS_KEYS.exerciseOverrides, {}),
+    readJSON<Record<string, Partial<ExerciseDefinition>>>(PREF_KEYS.exerciseOverrides, {}),
   );
   const [tagRenameOverrides, setTagRenameOverrides] = useState<Record<string, string>>(
-    () => readJSON<Record<string, string>>(LS_KEYS.tagRenameOverrides, {}),
+    () => readJSON<Record<string, string>>(PREF_KEYS.tagRenameOverrides, {}),
   );
 
   /** ====================== Helpers ====================== */
@@ -829,10 +784,10 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         if (next.length === 0) next = [(initialMetricsFor(exerciseName) ?? defaultMetricsFor(exerciseName)).includes('duration') ? 'duration' : 'reps'];
         const cleanNext = next.map(m => m.trim()).filter(m => m.length > 0);
         const updated = { ...prev, [key]: cleanNext };
-        writeJSON(LS_KEYS.exerciseMetricConfigs, updated);
+        writeJSON(PREF_KEYS.exerciseMetricConfigs, updated);
         // 用户自己点过的就不再算自动写的
         retagMetricAuto([], [key]);
-        storage.setItem(LS_KEYS.metricsLastUpdate, String(Date.now()));
+        storage.setItem(PREF_STAMP_KEYS.metrics, String(Date.now()));
         scheduleDebouncedFitlogPush();
         return updated;
       });
@@ -869,9 +824,9 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       for (const k of keys) delete updated[k];
       const key = resolveName(exerciseName);
       if (initial) updated = { ...updated, [key]: initial };
-      writeJSON(LS_KEYS.exerciseMetricConfigs, updated);
+      writeJSON(PREF_KEYS.exerciseMetricConfigs, updated);
       retagMetricAuto(initial ? [key] : [], keys);
-      storage.setItem(LS_KEYS.metricsLastUpdate, String(Date.now()));
+      storage.setItem(PREF_STAMP_KEYS.metrics, String(Date.now()));
       scheduleDebouncedFitlogPush();
       return updated;
     });
@@ -893,9 +848,9 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         written.push(key);
       }
       if (updated === prev) return prev;
-      writeJSON(LS_KEYS.exerciseMetricConfigs, updated);
+      writeJSON(PREF_KEYS.exerciseMetricConfigs, updated);
       retagMetricAuto(written, []);
-      storage.setItem(LS_KEYS.metricsLastUpdate, String(Date.now()));
+      storage.setItem(PREF_STAMP_KEYS.metrics, String(Date.now()));
       scheduleDebouncedFitlogPush();
       return updated;
     },
@@ -927,9 +882,9 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       // 新键用计算键展开写：名字恰好是 __proto__ 时直接赋值会改掉对象的原型，值静默丢掉（C09）
       if (keys.some(k => next[k])) for (const k of keys) delete next[k];
       else next = { ...next, [resolveName(exerciseName)]: Date.now() };
-      writeJSON(LS_KEYS.starredExercises, next);
+      writeJSON(PREF_KEYS.starredExercises, next);
       // 只打收藏自己的时间戳：连整块首选项的一起推到现在，会盖掉别处刚加的动作和备注
-      storage.setItem(LS_KEYS.starredLastUpdate, Date.now().toString());
+      storage.setItem(PREF_STAMP_KEYS.starred, Date.now().toString());
       scheduleDebouncedFitlogPush();
       return next;
     });
@@ -941,7 +896,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const keys = rawKeysFor(prev, name);
       for (const k of keys) delete next[k];
       if (note.trim()) next = { ...next, [resolveName(name)]: note };
-      writeJSON(LS_KEYS.exerciseNotes, next);
+      writeJSON(PREF_KEYS.exerciseNotes, next);
       markPrefsUpdated();
       scheduleDebouncedFitlogPush();
       return next;
@@ -989,7 +944,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
             if (rearmed) delete n.signedLoad;
             return n;
           });
-          writeJSON(LS_KEYS.customExercises, next);
+          writeJSON(PREF_KEYS.customExercises, next);
           return next;
         });
       } else {
@@ -999,7 +954,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
           if (rearmed) delete current.signedLoad;
           const next = { ...current, ...patch };
           const updated = { ...prev, [exerciseId]: next };
-          writeJSON(LS_KEYS.exerciseOverrides, updated);
+          writeJSON(PREF_KEYS.exerciseOverrides, updated);
           return updated;
         });
       }
@@ -1051,7 +1006,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       };
       setCustomTags(prev => {
         const next = [...prev, tag];
-        writeJSON(LS_KEYS.customTags, next);
+        writeJSON(PREF_KEYS.customTags, next);
         return next;
       });
       markPrefsUpdated();
@@ -1064,7 +1019,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   const setPartGroup = useCallback((id: string, broadPart: string) => {
     setCustomTags(prev => {
       const next = prev.map(t => (t.id === id && t.category === 'bodyPart' ? { ...t, broadPart } : t));
-      writeJSON(LS_KEYS.customTags, next);
+      writeJSON(PREF_KEYS.customTags, next);
       return next;
     });
     markPrefsUpdated();
@@ -1085,7 +1040,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     signEditRef.current = signedLoadRef.current;
     setCustomTags(prev => {
       const next = prev.map(t => (t.id === id && t.category === 'equipment' ? { ...t, resistance } : t));
-      writeJSON(LS_KEYS.customTags, next);
+      writeJSON(PREF_KEYS.customTags, next);
       return next;
     });
     markPrefsUpdated();
@@ -1100,7 +1055,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       if (hidden) updated[exId] = { ...rest, hidden: true };
       else if (Object.keys(rest).length) updated[exId] = rest;
       else delete updated[exId];
-      writeJSON(LS_KEYS.exerciseOverrides, updated);
+      writeJSON(PREF_KEYS.exerciseOverrides, updated);
       return updated;
     });
     markPrefsUpdated();
@@ -1140,7 +1095,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     if (changed.size) {
       setCustomExercises(prev => {
         const list = prev.map(c => changed.get(c.id) ?? c);
-        writeJSON(LS_KEYS.customExercises, list);
+        writeJSON(PREF_KEYS.customExercises, list);
         return list;
       });
     }
@@ -1154,7 +1109,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
           if (Object.prototype.hasOwnProperty.call(next.overrides, k)) updated[k] = next.overrides[k];
           else delete updated[k];
         }
-        writeJSON(LS_KEYS.exerciseOverrides, updated);
+        writeJSON(PREF_KEYS.exerciseOverrides, updated);
         return updated;
       });
     }
@@ -1227,19 +1182,19 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const starred = move(rawStarred);
       if (notes) {
         setExerciseNotes(notes.next);
-        writeJSON(LS_KEYS.exerciseNotes, notes.next);
+        writeJSON(PREF_KEYS.exerciseNotes, notes.next);
       }
       if (metrics) {
         // 自动标记跟着值搬：搬过去的那条是自动写的，新名也算
         retagMetricAuto(metricAutoNow().includes(metrics.kept) ? [to] : [], metrics.gone);
         setExerciseMetricConfigs(metrics.next);
-        writeJSON(LS_KEYS.exerciseMetricConfigs, metrics.next);
-        storage.setItem(LS_KEYS.metricsLastUpdate, String(Date.now()));
+        writeJSON(PREF_KEYS.exerciseMetricConfigs, metrics.next);
+        storage.setItem(PREF_STAMP_KEYS.metrics, String(Date.now()));
       }
       if (starred) {
         setStarredExercises(starred.next);
-        writeJSON(LS_KEYS.starredExercises, starred.next);
-        storage.setItem(LS_KEYS.starredLastUpdate, String(Date.now()));
+        writeJSON(PREF_KEYS.starredExercises, starred.next);
+        storage.setItem(PREF_STAMP_KEYS.starred, String(Date.now()));
       }
     },
     [rawKeysFor, rawMetricConfigs, rawNotes, rawStarred],
@@ -1295,7 +1250,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         [exerciseId]: { ...current, name, aliases } as Partial<ExerciseDefinition>,
       };
       setExerciseOverrides(updated);
-      writeJSON(LS_KEYS.exerciseOverrides, updated);
+      writeJSON(PREF_KEYS.exerciseOverrides, updated);
       markPrefsUpdated();
       scheduleDebouncedFitlogPush();
       return true;
@@ -1306,7 +1261,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   const addCustomExercise = useCallback((ex: ExerciseDefinition) => {
     setCustomExercises(prev => {
       const next = [ex, ...prev];
-      writeJSON(LS_KEYS.customExercises, next);
+      writeJSON(PREF_KEYS.customExercises, next);
       return next;
     });
     markPrefsUpdated();
@@ -1320,7 +1275,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const cur = prev.find(t => t.id === id);
       const nextTag: CustomTag = { id, name: '', category: 'regionLayout', parentPart: part, ...cur, ...patch };
       const next = cur ? prev.map(t => (t.id === id ? nextTag : t)) : [...prev, nextTag];
-      writeJSON(LS_KEYS.customTags, next);
+      writeJSON(PREF_KEYS.customTags, next);
       return next;
     });
     markPrefsUpdated();
@@ -1348,7 +1303,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const id = `rg_${Date.now()}`;
       setCustomTags(prev => {
         const next = [...prev, { id, name: n, category: 'region' as const, parentPart: part }];
-        writeJSON(LS_KEYS.customTags, next);
+        writeJSON(PREF_KEYS.customTags, next);
         return next;
       });
       markPrefsUpdated();
@@ -1411,13 +1366,13 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   const dropTag = useCallback((id: string) => {
     setCustomTags(prev => {
       const next = prev.filter(ct => ct.id !== id);
-      writeJSON(LS_KEYS.customTags, next);
+      writeJSON(PREF_KEYS.customTags, next);
       return next;
     });
     setTagRenameOverrides(prev => {
       const next = { ...prev };
       delete next[id];
-      writeJSON(LS_KEYS.tagRenameOverrides, next);
+      writeJSON(PREF_KEYS.tagRenameOverrides, next);
       return next;
     });
     markPrefsUpdated();
@@ -1522,7 +1477,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         const systemName = customTags.some(ct => ct.id.toLowerCase() === id.toLowerCase()) ? undefined : systemTagName(id, lang);
         setTagRenameOverrides(prev => {
           const updated = nextTagOverrides(prev, id, name, systemName);
-          writeJSON(LS_KEYS.tagRenameOverrides, updated);
+          writeJSON(PREF_KEYS.tagRenameOverrides, updated);
           return updated;
         });
         // 原先两样都没做：改名只活在本机，下次拉远端还会被旧快照盖回去
@@ -1712,7 +1667,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       changeAppPrefs({ gymRigs: mergeEquipmentRigs(appPrefsNow().gymRigs, id, host, [...resistances, defaultResistance(id, customTags)], customTags) });
       setCustomTags(prev => {
         const next = prev.map(t => (t.id === id ? (({ resistance: _r, ...rest }) => ({ ...rest, category: 'attachment' as const }))(t) : t));
-        writeJSON(LS_KEYS.customTags, next);
+        writeJSON(PREF_KEYS.customTags, next);
         return next;
       });
       markPrefsUpdated();
@@ -1897,13 +1852,13 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       if (customExercises.some(c => c.id === defId)) {
         setCustomExercises(prev => {
           const list = prev.map(c => (c.id === defId ? { ...c, ...patch } : c));
-          writeJSON(LS_KEYS.customExercises, list);
+          writeJSON(PREF_KEYS.customExercises, list);
           return list;
         });
       } else {
         setExerciseOverrides(prev => {
           const updated = { ...prev, [defId]: { ...(prev[defId] || {}), ...patch } };
-          writeJSON(LS_KEYS.exerciseOverrides, updated);
+          writeJSON(PREF_KEYS.exerciseOverrides, updated);
           return updated;
         });
       }
@@ -1989,7 +1944,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     setCustomTags(prev => {
       const tag: CustomTag = { id: PART_ORDER_ID, name: '', category: 'regionLayout', order };
       const next = prev.some(t => t.id === PART_ORDER_ID) ? prev.map(t => (t.id === PART_ORDER_ID ? tag : t)) : [...prev, tag];
-      writeJSON(LS_KEYS.customTags, next);
+      writeJSON(PREF_KEYS.customTags, next);
       return next;
     });
     markPrefsUpdated();
@@ -2037,7 +1992,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 
   // 内容没变就留住原来的对象：撤销 / 重做、同步重放没碰到首选项时，prefs 里各函数的身份不变，「按动作」的汇总不重算（审查 C36）
   const applyPrefsFromSnapshot = useCallback((raw: FitlogSyncedPrefs) => {
-    const p = migrateWarmRegions(migrateCableTags(raw));
+    const p = migratePrefs(raw);
     const obj = <T,>(v: unknown): T => (v && typeof v === 'object' ? v : {}) as T;
     const same = <T,>(next: T) => (prev: T): T => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next);
     setCustomTags(same(Array.isArray(p.customTags) ? p.customTags : []));

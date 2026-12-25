@@ -10,4 +10,3 @@ export { ScheduleProvider, useScheduleContext } from './ScheduleContext';
 export { UserSettingsProvider, useUserSettingsContext } from './UserSettingsContext';
 export { UiOverlayProvider, useUiOverlay } from './UiOverlayContext';
 export { ExercisePrefsProvider, useExercisePrefs } from './ExercisePrefsContext';
-export type { CustomTag } from './ExercisePrefsContext';

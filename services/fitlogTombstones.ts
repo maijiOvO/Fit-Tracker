@@ -1,4 +1,4 @@
-import type { FitlogTombstones } from './fitlogSnapshotTypes';
+import { RECORD_TABLES, type FitlogTombstones } from './fitlogSnapshotTypes';
 import { parseJsonOr, storage } from './appStorage';
 
 const LS_KEY = 'fitlog_tombstones';
@@ -12,15 +12,7 @@ export function writeTombstones(t: FitlogTombstones): void {
 }
 
 /** 删这几张表的行要记墓碑（同步 / 合并靠它不把删掉的捞回来），db 的删除自己带上 */
-export const TOMBSTONE_OF: Record<string, keyof FitlogTombstones> = {
-  workouts: 'workouts',
-  goals: 'goals',
-  weightLogs: 'weightLogs',
-  custom_metrics: 'customMetrics',
-  prs: 'prs',
-  customExercises: 'customExerciseDefs',
-  scheduledWorkouts: 'scheduledWorkouts',
-};
+export const TOMBSTONE_OF: Record<string, keyof FitlogTombstones> = Object.fromEntries(RECORD_TABLES.map(t => [t.store, t.tomb]));
 
 /** 一笔库写入顺带改的墓碑：on＝记上，false＝摘掉 */
 export interface TombstoneMark {
@@ -69,17 +61,8 @@ export function mergeTombstoneSets(
   local: FitlogTombstones,
   remote: FitlogTombstones,
 ): FitlogTombstones {
-  const keys: (keyof FitlogTombstones)[] = [
-    'workouts',
-    'goals',
-    'weightLogs',
-    'customMetrics',
-    'prs',
-    'customExerciseDefs',
-    'scheduledWorkouts',
-  ];
   const out: FitlogTombstones = {};
-  for (const k of keys) {
+  for (const { tomb: k } of RECORD_TABLES) {
     const merged = new Set([...(local[k] ?? []), ...(remote[k] ?? [])]);
     if (merged.size) out[k] = [...merged];
   }

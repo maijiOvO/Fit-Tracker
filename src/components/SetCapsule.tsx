@@ -25,6 +25,7 @@ import { appPrefsNow } from '../../services/appPrefs';
 import type { ExRounder } from '../hooks/useLoadRounder';
 import { durationStep, DURATION_MAX } from '../utils/setStep';
 import { clockOf, metricLabel, trimNum } from '../utils/liftDisplay';
+import { focusNextOnEnter, selectOnFocus } from '../utils/inputKeys';
 import { afterRemoveTap, removeTapOk } from '../utils/tap';
 
 /**
@@ -147,28 +148,7 @@ interface SetCapsuleProps {
   rounder?: ExRounder | null;
 }
 
-/**
- * 点进格子即全选（2026-10-11 用户定：底稿一半时候要改、一半时候照用）：打字直接替换，不打字旧值留着。
- * 选中放到下一帧：触屏上 focus 之后还有一次 mouseup，同步选会被它收掉。
- */
-const selectOnFocus = (e: React.FocusEvent<HTMLInputElement>) => {
-  const el = e.currentTarget;
-  requestAnimationFrame(() => {
-    if (document.activeElement === el) el.select();
-  });
-};
-
-/** 回车 / 键盘上的「下一步」：跳到同一行的下一格，没有下一格就收键盘 */
-const focusNextOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
-  if (e.key !== 'Enter') return;
-  e.preventDefault();
-  const cur = e.currentTarget;
-  const row = cur.closest('.ledger-row, .ledger-subrow');
-  const inputs: HTMLInputElement[] = row ? Array.prototype.slice.call(row.querySelectorAll('input.ledger-input')) : [];
-  const next = inputs[inputs.indexOf(cur) + 1];
-  if (next) next.focus();
-  else cur.blur();
-};
+const nextCellOnEnter = focusNextOnEnter('.ledger-row, .ledger-subrow', 'input.ledger-input');
 
 /** 打进来的次数：非负整数，不设上限（D4） */
 const wholeReps = (n: number) => Math.max(0, Math.round(n));
@@ -599,7 +579,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                   if (m === 'weight') commitTypedWeight();
                   else commitTypedValue();
                 }}
-                onKeyDown={focusNextOnEnter}
+                onKeyDown={nextCellOnEnter}
                 onChange={e => {
                   const text = e.target.value;
                   setDraft({ m, text });
@@ -934,7 +914,7 @@ const SubSetRow: React.FC<SubSetRowProps> = ({
                 setDraft(null);
                 if (m === 'weight') onTypeEnd();
               }}
-              onKeyDown={focusNextOnEnter}
+              onKeyDown={nextCellOnEnter}
               aria-label={
                 m === 'weight'
                   ? isCn ? `${label === 'up' ? '递增' : '递减'}重量` : `${label === 'up' ? 'Heavier' : 'Drop'} weight`

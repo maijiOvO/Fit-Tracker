@@ -11,7 +11,6 @@
  *   - src/hooks/useAvatarUpload               头像上传
  *   - src/hooks/useExportData                 数据导出
  *   - src/hooks/useResetAccount               一键重置账户
- *   - src/hooks/useFilteredExercises          动作库过滤 + 热力图
  *   - src/components/modals/*                 全部 Modal UI（14 个）
  *   - src/components/AppHeader                顶部导航
  *
@@ -107,7 +106,6 @@ import { pruneDraftToMetrics } from './src/utils/setValues';
 
 import { useKeyboardScroll } from './src/hooks/useKeyboardScroll';
 import { useTheme } from './src/hooks/useTheme';
-import { useExerciseStats } from './src/hooks/useFilteredExercises';
 import { useFitlogSync } from './src/hooks/useFitlogSync';
 import { useAltComboCollector } from './src/hooks/useAltComboCollector';
 import { useWorkoutMutations, type ActiveTab } from './src/hooks/useWorkoutMutations';
@@ -559,7 +557,6 @@ const AppWithAuthShell: React.FC = () => {
     handleResetAccount,
   } = useResetAccount();
 
-  const { heatmapData } = useExerciseStats();
 
   /**
    * 安卓返回键（审查 B11）：先关最上面那一层（useBackClose 登记的弹窗 / 弹层 / 确认框）；
@@ -1343,7 +1340,6 @@ const AppWithAuthShell: React.FC = () => {
             <ProfileTab
               avatarUrl={avatarUrl}
               lang={lang}
-              heatmapData={heatmapData}
               onPickDay={(ymd, scale) => {
                 wantTimelineDay(ymd, scale);
                 setActiveTab('dashboard');

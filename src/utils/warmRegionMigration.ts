@@ -15,7 +15,7 @@
  */
 import { BODY_REGIONS, DEFAULT_EXERCISES } from '../constants/exercises';
 import type { ExerciseDefinition, ExerciseVariant } from '../../types';
-import type { CustomTag } from '../contexts/ExercisePrefsContext';
+import type { CustomTag } from '../../services/fitlogSnapshotTypes';
 
 /** 删掉的热身细分 → 它所属的部位 */
 const WARM_REGION_PART: Record<string, string> = {

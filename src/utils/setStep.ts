@@ -9,6 +9,11 @@ import { clampLoadD } from './load';
  * 组行（SetCapsule 长按组号 / 「再加一档」）和底栏上方的操作条（SetActionStrip）共用这一份。
  */
 
+/**
+ * 换算残留：显示值不是 0.5 的倍数（kg↔lbs 换算出来的 132.28、61.24）。
+ * 62.5、132.5 这种用户自己定的半档不算。
+ */
+export const isResidue = (v: number) => Math.abs(v * 2 - Math.round(v * 2)) > 1e-6;
 
 /**
  * − / + 一档：有馆档案的器材走这个馆这件器材的一档（第一下先吸到那个方向最近能挂的）；
@@ -47,8 +52,7 @@ export function nextDropShown(prevShown: number, dir: 1 | -1, rounder: ExRounder
     // 已经是最轻的一档（哑铃最小那对、空杠）：不降到 0，和上一档一样，自己再改
     if (!signed && next <= 0 && prevShown > 0) next = prevShown;
   } else {
-    const residue = Math.abs(prevShown * 2 - Math.round(prevShown * 2)) > 1e-6;
-    const base = residue ? (dir < 0 ? Math.floor(prevShown) : Math.ceil(prevShown)) : prevShown;
+    const base = isResidue(prevShown) ? (dir < 0 ? Math.floor(prevShown) : Math.ceil(prevShown)) : prevShown;
     next = base + dir * dropStep;
   }
   return signed ? next : Math.max(0, next);

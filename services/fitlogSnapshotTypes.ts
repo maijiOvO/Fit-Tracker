@@ -1,3 +1,4 @@
+import type { Resistance } from '../src/utils/exerciseAttrs';
 import type {
   ExerciseDefinition,
   Goal,
@@ -21,19 +22,32 @@ export interface FitlogTombstones {
   scheduledWorkouts?: string[];
 }
 
+/** 自建标签，连同按部位存的细分布局 */
+export interface CustomTag {
+  id: string;
+  name: string;
+  /**
+   * 'regionLayout'：某个部位的细分布局（列的顺序 + 删掉的系统细分），每个部位至多一条，
+   * id 固定为 `regionLayout:<部位>`。放进 customTags 是为了不新增 prefs key（四处枚举）。
+   */
+  category: 'bodyPart' | 'equipment' | 'attachment' | 'region' | 'regionLayout';
+  /** category='region' / 'regionLayout' 时：挂在哪个部位下（如 'subChest'） */
+  parentPart?: string;
+  /** category='bodyPart'：这个自建部位归哪个内置部位（没选过＝未归类；见 partGroupOf） */
+  broadPart?: string;
+  /** regionLayout：列的顺序（细分 id）；没列到的接在后面按默认。id 为 PART_ORDER_ID 的那条存部位顺序 */
+  order?: string[];
+  /** regionLayout：删掉（隐藏）的系统细分。动作上的引用不动，自然回未细分；恢复即回来 */
+  hidden?: string[];
+  /** equipment：这件自建器材的默认阻力（没写 = 不计重）。动作上还能再改 */
+  resistance?: Resistance;
+}
+
 /**
  * 与 UI / localStorage / 服务端同步的首选项（原 Supabase user_configs）
  */
 export interface FitlogSyncedPrefs {
-  customTags: {
-    id: string;
-    name: string;
-    category: 'bodyPart' | 'equipment' | 'attachment' | 'region' | 'regionLayout';
-    parentPart?: string;
-    broadPart?: string;
-    order?: string[];
-    hidden?: string[];
-  }[];
+  customTags: CustomTag[];
   customExercises: ExerciseDefinition[];
   exerciseNotes: Record<string, string>;
   starredExercises: Record<string, number>;
@@ -83,3 +97,16 @@ export interface FitlogRemoteSnapshot {
   prefs: FitlogSyncedPrefs;
   tombstones?: FitlogTombstones;
 }
+
+/** 七张记录表各自叫什么：库里的表名、快照里的字段、墓碑里的键（就是这里的键）。少写一张编译不过 */
+const TABLES = {
+  workouts: { store: 'workouts', snap: 'workouts' },
+  goals: { store: 'goals', snap: 'goals' },
+  weightLogs: { store: 'weightLogs', snap: 'weightLogs' },
+  customMetrics: { store: 'custom_metrics', snap: 'customMetrics' },
+  prs: { store: 'prs', snap: 'prs' },
+  customExerciseDefs: { store: 'customExercises', snap: 'customExerciseDefsFromDb' },
+  scheduledWorkouts: { store: 'scheduledWorkouts', snap: 'scheduledWorkouts' },
+} as const satisfies Record<keyof FitlogTombstones, { store: string; snap: keyof FitlogRemoteSnapshot }>;
+
+export const RECORD_TABLES = (Object.keys(TABLES) as (keyof FitlogTombstones)[]).map(tomb => ({ tomb, ...TABLES[tomb] }));

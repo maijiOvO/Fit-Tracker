@@ -10,6 +10,7 @@ import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { storage } from '../../services/appStorage';
 import { markPrefsUpdated } from '../../services/fitlogRemote';
 import { shrinkAvatar } from '../utils/avatarImage';
+import { PREF_KEYS } from '../../services/prefKeys';
 
 export interface UseAvatarUploadResult {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
@@ -33,7 +34,7 @@ export function useAvatarUpload(): UseAvatarUploadResult {
       try {
         // 缩成 256px JPEG、只存这一份（fitlog_current_user 里不再带头像，AvatarContext 从这里读）
         const dataUrl = await shrinkAvatar(file);
-        storage.setItem('fitlog_avatar_data_url', dataUrl);
+        storage.setItem(PREF_KEYS.avatar, dataUrl);
         setAvatarUrl(dataUrl);
         // 头像在 prefs 块里同步：打时间戳，否则下次合并会被远端的旧头像盖回去
         markPrefsUpdated();
@@ -57,7 +58,7 @@ export function useAvatarUpload(): UseAvatarUploadResult {
       danger: true,
     });
     if (!ok) return;
-    storage.setItem('fitlog_avatar_data_url', '');
+    storage.setItem(PREF_KEYS.avatar, '');
     setAvatarUrl(undefined);
     markPrefsUpdated();
     scheduleDebouncedFitlogPush();

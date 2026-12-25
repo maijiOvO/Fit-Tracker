@@ -11,6 +11,9 @@ import { DURATION_MAX } from '../../utils/setStep';
 import { useValueScrub } from '../../hooks/useValueScrub';
 import { Modal, ModalFooter } from '../Modal';
 import { ScrubNumber } from '../ScrubNumber';
+import { focusNextOnEnter } from '../../utils/inputKeys';
+
+const nextBoxOnEnter = focusNextOnEnter('[data-duration-fields]', 'input');
 
 interface DurationPickerModalProps {
   open: boolean;
@@ -76,15 +79,7 @@ const Column: React.FC<{
           inputClassName={`w-16 text-center text-4xl font-semibold tabular-nums focus:text-accent ${scrub.scrubbing ? 'text-accent' : 'text-primary'}`}
           ariaLabel={label}
           testId={`duration-${col.key}`}
-          onKeyDown={e => {
-            if (e.key !== 'Enter') return;
-            e.preventDefault();
-            const box = e.currentTarget.closest('[data-duration-fields]');
-            const inputs: HTMLInputElement[] = box ? Array.prototype.slice.call(box.querySelectorAll('input')) : [];
-            const next = inputs[inputs.indexOf(e.currentTarget) + 1];
-            if (next) next.focus();
-            else e.currentTarget.blur();
-          }}
+          onKeyDown={nextBoxOnEnter}
         />
         <span className="text-micro font-bold text-tertiary  mt-1">{label}</span>
       </div>

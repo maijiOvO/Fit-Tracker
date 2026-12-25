@@ -25,6 +25,7 @@
  */
 
 import type { TombstoneMark } from './fitlogTombstones';
+import { CURRENT_USER_KEY, PREF_KEYS, PREF_STAMP_KEYS } from './prefKeys';
 
 const MAX_STEPS = 50;
 
@@ -35,29 +36,10 @@ const MAX_STEPS = 50;
 const APPLY_TIMEOUT_MS = 10_000;
 
 /** 进日志的 localStorage 键（用户数据 / 同步首选项）；各个 *_last_update 时间戳不进，撤销之后统一改成现在 */
-const JOURNALED_KEYS = new Set([
-  'fitlog_custom_tags',
-  'fitlog_custom_exercises',
-  'fitlog_exercise_notes',
-  'fitlog_exercise_overrides',
-  'fitlog_metric_configs',
-  'fitlog_metric_auto',
-  'fitlog_starred_exercises',
-  'fitlog_tag_rename_overrides',
-  'fitlog_unit',
-  'fitlog_lang',
-  'fitlog_avatar_data_url',
-  'fitlog_current_user',
-  'fitlog_app_prefs',
-]);
+const JOURNALED_KEYS = new Set<string>([...Object.values(PREF_KEYS), CURRENT_USER_KEY]);
 
 /** 撤销之后改成「现在」的时间戳：同步合并按它们判谁新，撤销回来的那份得赢 */
-const PREF_TIMESTAMP_KEYS = [
-  'fitlog_prefs_last_update',
-  'fitlog_metrics_last_update',
-  'fitlog_starred_last_update',
-  'fitlog_app_prefs_last_update',
-];
+const PREF_TIMESTAMP_KEYS = Object.values(PREF_STAMP_KEYS);
 
 type Row = { id: string } & Record<string, unknown>;
 

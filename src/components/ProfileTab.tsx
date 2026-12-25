@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { ActivityHeatmap, HeatmapDay } from './ActivityHeatmap';
-import type { HeatScale } from '../utils/heatmapDays';
+import { ActivityHeatmap } from './ActivityHeatmap';
+import { buildHeatmapDays, type HeatScale } from '../utils/heatmapDays';
 import { Camera, ChevronRight } from 'lucide-react';
 import { PrefsSheet } from './PrefsSheet';
 import { BackupGlance } from './data/DataSafetySection';
@@ -19,7 +19,6 @@ import type { BodyDetailKey } from './body/BodyDetailSheet';
 interface ProfileTabProps {
   avatarUrl: string | undefined;
   lang: Language;
-  heatmapData: HeatmapDay[];
   /** 活跃度点读行的「看这天 / 周 / 月」：回首页按时间定位到那一天 */
   onPickDay: (ymd: string, scale: HeatScale) => void;
   onAvatarUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -54,7 +53,6 @@ interface ProfileTabProps {
 const ProfileTab: React.FC<ProfileTabProps> = ({
   avatarUrl,
   lang,
-  heatmapData,
   onPickDay,
   onAvatarUpload,
   onAvatarRemove,
@@ -86,6 +84,7 @@ const ProfileTab: React.FC<ProfileTabProps> = ({
   // 「杠铃片」阶段二：热力图镁粉点，口径和「按动作」同一个钩子
   const { workouts: doneWorkouts } = useDoneWorkouts();
   const lifts = useLiftSummaries(doneWorkouts);
+  const heatmapDays = useMemo(() => buildHeatmapDays(doneWorkouts), [doneWorkouts]);
   const prDays = useMemo(() => {
     const out = new Set<string>();
     for (const l of lifts) for (const s of l.sessions) if (s.records.length) out.add(localYmd(new Date(s.date)));
@@ -124,7 +123,7 @@ const ProfileTab: React.FC<ProfileTabProps> = ({
 
       {/* Training Heatmap */}
       <div className="w-full bg-card border border-divider rounded-card p-5">
-        <ActivityHeatmap days={heatmapData} lang={lang} prDays={prDays} onJump={onPickDay} />
+        <ActivityHeatmap days={heatmapDays} lang={lang} prDays={prDays} onJump={onPickDay} />
       </div>
 
       <BodySection onOpen={onOpenBody} onLogWeight={onLogWeight} onLog={onLogBody} />

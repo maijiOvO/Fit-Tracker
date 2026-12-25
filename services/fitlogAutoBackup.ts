@@ -216,21 +216,21 @@ export function selectBackupsToDelete(files: FolderFile[], now = new Date(), env
  * 能逐条删、删了记墓碑的五张表。prs、自建动作定义、首选项不算：它们没有逐条的墓碑，
  * 算进来的话正常删一个自建动作，旧备份就永远删不掉了。
  */
-const RECORD_TABLES = ['workouts', 'weightLogs', 'customMetrics', 'goals', 'scheduledWorkouts'] as const satisfies readonly (keyof FitlogTombstones & keyof FitlogRemoteSnapshot)[];
+const COUNTED_TABLES = ['workouts', 'weightLogs', 'customMetrics', 'goals', 'scheduledWorkouts'] as const satisfies readonly (keyof FitlogTombstones & keyof FitlogRemoteSnapshot)[];
 
-const rowsOf = (s: FitlogRemoteSnapshot, k: (typeof RECORD_TABLES)[number]) => (s[k] ?? []) as { id: string }[];
+const rowsOf = (s: FitlogRemoteSnapshot, k: (typeof COUNTED_TABLES)[number]) => (s[k] ?? []) as { id: string }[];
 
 /** old 里有、next 里既没有这一行也没有它的墓碑的记录（「表:id」）。为空 = old 的内容 next 都交代过了 */
 export function uncoveredRecords(old: FitlogRemoteSnapshot, next: FitlogRemoteSnapshot): string[] {
   const out: string[] = [];
-  for (const k of RECORD_TABLES) {
+  for (const k of COUNTED_TABLES) {
     const known = new Set([...rowsOf(next, k).map(r => r.id), ...(next.tombstones?.[k] ?? [])]);
     for (const r of rowsOf(old, k)) if (!known.has(r.id)) out.push(`${k}:${r.id}`);
   }
   return out;
 }
 
-const recordCount = (s: FitlogRemoteSnapshot) => RECORD_TABLES.reduce((n, k) => n + rowsOf(s, k).length, 0);
+const recordCount = (s: FitlogRemoteSnapshot) => COUNTED_TABLES.reduce((n, k) => n + rowsOf(s, k).length, 0);
 
 // ============ 排序与默认项（清理、恢复列表、选文件夹共用） ============
 

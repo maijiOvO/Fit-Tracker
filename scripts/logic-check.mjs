@@ -59,7 +59,7 @@ await build({
       "export { stripWorkbenchSet, toRecorded, settledSession, editKey, userTitle } from './src/utils/workbench.ts';",
       "export * as S from './src/utils/exerciseSearch.ts';",
       "export { trackScrub, scrubGate, ENGAGE_PX } from './src/utils/scrubFeel.ts';",
-      "export * as CF from './src/utils/cardFold.ts';",
+      "export * as CF from './src/utils/pinchTrack.ts';",
       "export { buildHeatmapDays, heatmapCells, heatmapWeekRows, heatmapMonthRows, heatScaleStep, weekStreak } from './src/utils/heatmapDays.ts';",
       "export { timelineLimitFor } from './src/utils/timelineFocus.ts';",
       "export { buildNameIndex, byDisplayName, findNameClash, ownValue, rawKeysIn, warmPartsFor } from './src/utils/nameIndex.ts';",
@@ -731,11 +731,11 @@ t('热力图：多伦多昨晚 21:15 练的归在昨天（UTC 已经是今天）
     // 2026-10-20 21:15 EDT = 2026-10-21 01:15Z
     const w = (id, iso, sets, extra = {}) => ({ id, date: iso, exercises: [{ name: 'x', sets }], ...extra });
     const done = [{ weight: 80, reps: 5 }, { weight: 80, reps: 5 }];
-    const days = L.buildHeatmapDays([
+    const days = L.buildHeatmapDays(L.doneWorkoutsOf([
       w('a', '2026-10-21T01:15:00.000Z', done, { finishedAt: '2026-10-21T02:00:00.000Z' }),
       w('g', '2026-10-21T15:00:00.000Z', [{ weight: 80, reps: 5, ghost: true }], { finishedAt: '2026-10-21T16:00:00.000Z' }),
       w('cur', '2026-10-21T16:00:00.000Z', done),
-    ], 'cur');
+    ], 'cur'));
     assert.deepEqual(days, [{ date: '2026-10-20', sets: 2, sessions: 1 }]);
   } finally {
     if (tz === undefined) delete process.env.TZ;
@@ -6344,7 +6344,7 @@ t('重置确认词：trim 后不分大小写；少一个字母、别的词不过
   assert.ok(!ok('重置', L.Language.EN) && !ok('reset', L.Language.CN), '各用各的词');
 });
 
-// 防的是：捏合收起被别的两指情形误触发，或者该出的时候不出（utils/cardFold.pinchTrack；usePinch 每个 touch 事件喂一次屏上全部触点）
+// 防的是：捏合收起被别的两指情形误触发，或者该出的时候不出（utils/pinchTrack；usePinch 每个 touch 事件喂一次屏上全部触点）
 t('组合捏合：相向 / 相背过门槛各出一次，斜着也认；一指不动、两指同向、第一指先滚起来、没过门槛、第三指、抬起一指都不出', () => {
   const P = (id, x, y) => ({ id, x, y });
   const run = frames => {

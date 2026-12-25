@@ -46,7 +46,7 @@ const MODULES = {
   SD: 'src/utils/sessionDate.ts', DU: 'src/utils/sessionDuration.ts', EM: 'src/utils/exerciseMerge.ts', EL: 'src/utils/equipmentLib.ts',
   GP: 'src/utils/goalProgress.ts', BS: 'src/utils/bodySeries.ts', PB: 'src/utils/planBench.ts', PLD: 'src/utils/planDrafts.ts',
   ML: 'src/utils/measurementLog.ts', MD: 'src/utils/metricDefaults.ts', WR: 'src/utils/warmRegionMigration.ts', TR: 'src/utils/tagRename.ts',
-  PG: 'src/utils/partGroup.ts', CF: 'src/utils/cardFold.ts', CM: 'src/utils/cardMenu.ts', CW: 'src/utils/chartWindow.ts',
+  PG: 'src/utils/partGroup.ts', CF: 'src/utils/cardFold.ts', PT: 'src/utils/pinchTrack.ts', CM: 'src/utils/cardMenu.ts', CW: 'src/utils/chartWindow.ts',
   RT: 'src/utils/reorderTrail.ts', RW: 'src/utils/resetWord.ts', SCF: 'src/utils/scheduleFocus.ts', TF: 'src/utils/timelineFocus.ts',
   TP: 'src/utils/tap.ts', KG: 'src/utils/keyboardGuess.ts', HA: 'src/utils/hash.ts',
   AP: 'services/appPrefs.ts', AE: 'services/appEnv.ts', AS: 'services/appStorage.ts', FR: 'services/fitlogRemote.ts',

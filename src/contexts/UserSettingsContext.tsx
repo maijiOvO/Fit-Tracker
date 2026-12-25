@@ -12,6 +12,7 @@ import {
   resolveLang,
   resolveUnit,
 } from '../../services/appPrefs';
+import { PREF_KEYS } from '../../services/prefKeys';
 
 interface UserSettingsContextType {
   lang: Language;
@@ -95,7 +96,7 @@ export const UserSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
 
   const setLang = (newLang: Language) => {
     setLangState(newLang);
-    storage.setItem('fitlog_lang', newLang);
+    storage.setItem(PREF_KEYS.lang, newLang);
   };
 
   const changeLang = (newLang: Language) => {
@@ -106,7 +107,7 @@ export const UserSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
 
   const setUnit = (newUnit: 'kg' | 'lbs') => {
     setUnitState(newUnit);
-    storage.setItem('fitlog_unit', newUnit);
+    storage.setItem(PREF_KEYS.unit, newUnit);
   };
 
   const changeUnit = (newUnit: 'kg' | 'lbs') => {

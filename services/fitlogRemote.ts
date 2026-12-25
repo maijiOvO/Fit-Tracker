@@ -1,7 +1,7 @@
 import { db } from './db';
 import { undoJournal } from './undoJournal';
 import { FITLOG_SOLO_USER_ID } from './fitlogSolo';
-import type { FitlogRemoteSnapshot, FitlogSyncedPrefs } from './fitlogSnapshotTypes';
+import { RECORD_TABLES, type FitlogRemoteSnapshot, type FitlogSyncedPrefs } from './fitlogSnapshotTypes';
 import {
   filterByTombstones,
   mergeTombstoneSets,
@@ -23,8 +23,8 @@ import { parseJsonOr, storage } from './appStorage';
 import { langOf, mergeAppPrefs, readAppPrefs, resolveAppPrefs, unitOf, writeAppPrefs } from './appPrefs';
 import { defaultProfile } from '../src/utils/loadable';
 import { getDataEnv, isOffline, statePath } from './appEnv';
-import { migrateCableTags } from '../src/utils/cableTagMigration';
-import { migrateWarmRegions } from '../src/utils/warmRegionMigration';
+import { migratePrefs } from '../src/utils/prefsMigration';
+import { PREF_KEYS, PREF_STAMP_KEYS } from './prefKeys';
 import { DEFAULT_EXERCISES } from '../src/constants/exercises';
 import { mergeOverride } from '../src/utils/exerciseOverride';
 import { buildNameIndex } from '../src/utils/nameIndex';
@@ -101,7 +101,7 @@ export function isRemoteConfigured(): boolean {
 }
 
 export function markPrefsUpdated(): void {
-  storage.setItem('fitlog_prefs_last_update', String(Date.now()));
+  storage.setItem(PREF_STAMP_KEYS.prefs, String(Date.now()));
 }
 
 /**
@@ -439,6 +439,16 @@ export function mergeFitlogPrefs(
     remote.appPrefsUpdatedMs ?? 0,
   );
 
+  /** 两种合并都一样的几项 */
+  const common = {
+    starredLastUpdateMs: Math.max(localStarTs, remoteStarTs),
+    metricsLastUpdateMs: Math.max(localMetTs, remoteMetTs),
+    prefsLastUpdateMs: Math.max(localPrefsTs, remotePrefsTs),
+    lang: app.appPrefs?.lang ?? (localWins ? (localLs.lang ?? remote.lang) : (remote.lang ?? localLs.lang)),
+    unit: app.appPrefs?.unit ?? (localWins ? (localLs.unit ?? remote.unit) : (remote.unit ?? localLs.unit)),
+    appPrefsUpdatedMs: app.appPrefsUpdatedMs,
+  };
+
   if (opts.unionPrefs) {
     // 星标 / 记录项各有各的时间戳，各按各的判较新
     const starLocalNewer = localStarTs >= remoteStarTs;
@@ -477,11 +487,7 @@ export function mergeFitlogPrefs(
       metricAutoKeys: metrics.auto,
       tagRenameOverrides: byKey(localLs.tagRenameOverrides, remote.tagRenameOverrides, localWins),
       exerciseOverrides: byKey(localLs.exerciseOverrides, remote.exerciseOverrides, localWins),
-      starredLastUpdateMs: Math.max(localStarTs, remoteStarTs),
-      metricsLastUpdateMs: Math.max(localMetTs, remoteMetTs),
-      prefsLastUpdateMs: Math.max(localPrefsTs, remotePrefsTs),
-      lang: app.appPrefs?.lang ?? (localWins ? (localLs.lang ?? remote.lang) : (remote.lang ?? localLs.lang)),
-      unit: app.appPrefs?.unit ?? (localWins ? (localLs.unit ?? remote.unit) : (remote.unit ?? localLs.unit)),
+      ...common,
       // 头像只有一张，谈不上并集：取较新的一边。'' 是删掉的墓碑（不被另一边捞回来），null 是从没设过 ——
       // 本机没设过就用备份那张，不看时间戳（gap-1#3：新手机上动过任何首选项，本机就「较新」，头像原来恢复不回来）
       avatarDataUrl:
@@ -491,7 +497,6 @@ export function mergeFitlogPrefs(
             ? localLs.avatarDataUrl
             : (remote.avatarDataUrl ?? localLs.avatarDataUrl),
       appPrefs,
-      appPrefsUpdatedMs: app.appPrefsUpdatedMs,
     };
   }
 
@@ -519,11 +524,7 @@ export function mergeFitlogPrefs(
       localWins,
       union,
     ),
-    starredLastUpdateMs: Math.max(localStarTs, remoteStarTs),
-    metricsLastUpdateMs: Math.max(localMetTs, remoteMetTs),
-    prefsLastUpdateMs: Math.max(localPrefsTs, remotePrefsTs),
-    lang: app.appPrefs?.lang ?? (localWins ? (localLs.lang ?? remote.lang) : (remote.lang ?? localLs.lang)),
-    unit: app.appPrefs?.unit ?? (localWins ? (localLs.unit ?? remote.unit) : (remote.unit ?? localLs.unit)),
+    ...common,
     // 头像同理：本机删了头像（null）不再回落取远端那张
     avatarDataUrl: union
       ? (localWins
@@ -531,57 +532,55 @@ export function mergeFitlogPrefs(
         : (remote.avatarDataUrl ?? localLs.avatarDataUrl))
       : (localWins ? localLs.avatarDataUrl : remote.avatarDataUrl),
     appPrefs: app.appPrefs,
-    appPrefsUpdatedMs: app.appPrefsUpdatedMs,
   };
 }
 
 export function readPrefsFromLocalStorage(): FitlogSyncedPrefs {
   return {
-    customTags: parseJsonOr(storage.getItem('fitlog_custom_tags'), []),
-    customExercises: parseJsonOr(storage.getItem('fitlog_custom_exercises'), []),
-    exerciseNotes: parseJsonOr(storage.getItem('fitlog_exercise_notes'), {}),
-    starredExercises: parseJsonOr(storage.getItem('fitlog_starred_exercises'), {}),
-    exerciseMetricConfigs: parseJsonOr(storage.getItem('fitlog_metric_configs'), {}),
-    metricAutoKeys: stringList(parseJsonOr(storage.getItem('fitlog_metric_auto'), [])),
-    tagRenameOverrides: parseJsonOr(storage.getItem('fitlog_tag_rename_overrides'), {}),
-    exerciseOverrides: parseJsonOr(storage.getItem('fitlog_exercise_overrides'), {}),
-    starredLastUpdateMs: Number.parseInt(storage.getItem('fitlog_starred_last_update') || '0', 10) || 0,
-    metricsLastUpdateMs: Number.parseInt(storage.getItem('fitlog_metrics_last_update') || '0', 10) || 0,
-    prefsLastUpdateMs: Number.parseInt(storage.getItem('fitlog_prefs_last_update') || '0', 10) || 0,
+    customTags: parseJsonOr(storage.getItem(PREF_KEYS.customTags), []),
+    customExercises: parseJsonOr(storage.getItem(PREF_KEYS.customExercises), []),
+    exerciseNotes: parseJsonOr(storage.getItem(PREF_KEYS.exerciseNotes), {}),
+    starredExercises: parseJsonOr(storage.getItem(PREF_KEYS.starredExercises), {}),
+    exerciseMetricConfigs: parseJsonOr(storage.getItem(PREF_KEYS.exerciseMetricConfigs), {}),
+    metricAutoKeys: stringList(parseJsonOr(storage.getItem(PREF_KEYS.metricAuto), [])),
+    tagRenameOverrides: parseJsonOr(storage.getItem(PREF_KEYS.tagRenameOverrides), {}),
+    exerciseOverrides: parseJsonOr(storage.getItem(PREF_KEYS.exerciseOverrides), {}),
+    starredLastUpdateMs: Number.parseInt(storage.getItem(PREF_STAMP_KEYS.starred) || '0', 10) || 0,
+    metricsLastUpdateMs: Number.parseInt(storage.getItem(PREF_STAMP_KEYS.metrics) || '0', 10) || 0,
+    prefsLastUpdateMs: Number.parseInt(storage.getItem(PREF_STAMP_KEYS.prefs) || '0', 10) || 0,
     // 存储里已经是坏值（旧版恢复进来的 'lb' 之类）的设备，读的时候就归一：升级后自愈
-    lang: langOf(storage.getItem('fitlog_lang')),
-    unit: unitOf(storage.getItem('fitlog_unit')),
-    avatarDataUrl: storage.getItem('fitlog_avatar_data_url'),
+    lang: langOf(storage.getItem(PREF_KEYS.lang)),
+    unit: unitOf(storage.getItem(PREF_KEYS.unit)),
+    avatarDataUrl: storage.getItem(PREF_KEYS.avatar),
     ...readAppPrefs(),
   };
 }
 
 export function writePrefsToLocalStorage(raw: FitlogSyncedPrefs): void {
-  // 远端（或备份）里还是旧数据时，落到本机前就纠正：「健身房器材」→ 龙门架（cableTagMigration.ts）、
-  // 热身细分 → 热身用途（warmRegionMigration.ts）
-  const p = migrateWarmRegions(migrateCableTags(raw));
-  storage.setItem('fitlog_custom_tags', JSON.stringify(p.customTags ?? []));
-  storage.setItem('fitlog_custom_exercises', JSON.stringify(p.customExercises ?? []));
-  storage.setItem('fitlog_exercise_notes', JSON.stringify(p.exerciseNotes ?? {}));
-  storage.setItem('fitlog_starred_exercises', JSON.stringify(p.starredExercises ?? {}));
+  // 远端（或备份）里还是旧数据时，落到本机前就纠正
+  const p = migratePrefs(raw);
+  storage.setItem(PREF_KEYS.customTags, JSON.stringify(p.customTags ?? []));
+  storage.setItem(PREF_KEYS.customExercises, JSON.stringify(p.customExercises ?? []));
+  storage.setItem(PREF_KEYS.exerciseNotes, JSON.stringify(p.exerciseNotes ?? {}));
+  storage.setItem(PREF_KEYS.starredExercises, JSON.stringify(p.starredExercises ?? {}));
   storage.removeItem('fitlog_rest_prefs');
-  storage.setItem('fitlog_metric_configs', JSON.stringify(p.exerciseMetricConfigs ?? {}));
-  storage.setItem('fitlog_metric_auto', JSON.stringify(p.metricAutoKeys ?? []));
-  storage.setItem('fitlog_tag_rename_overrides', JSON.stringify(p.tagRenameOverrides ?? {}));
-  storage.setItem('fitlog_exercise_overrides', JSON.stringify(p.exerciseOverrides ?? {}));
-  storage.setItem('fitlog_starred_last_update', String(p.starredLastUpdateMs || 0));
-  storage.setItem('fitlog_metrics_last_update', String(p.metricsLastUpdateMs || 0));
+  storage.setItem(PREF_KEYS.exerciseMetricConfigs, JSON.stringify(p.exerciseMetricConfigs ?? {}));
+  storage.setItem(PREF_KEYS.metricAuto, JSON.stringify(p.metricAutoKeys ?? []));
+  storage.setItem(PREF_KEYS.tagRenameOverrides, JSON.stringify(p.tagRenameOverrides ?? {}));
+  storage.setItem(PREF_KEYS.exerciseOverrides, JSON.stringify(p.exerciseOverrides ?? {}));
+  storage.setItem(PREF_STAMP_KEYS.starred, String(p.starredLastUpdateMs || 0));
+  storage.setItem(PREF_STAMP_KEYS.metrics, String(p.metricsLastUpdateMs || 0));
   // 合并后的时间戳写回本机：原先不写，本机一旦比远端旧就永远旧，之后每次合并都输（unit-lang-sync-revert）
-  storage.setItem('fitlog_prefs_last_update', String(p.prefsLastUpdateMs || 0));
+  storage.setItem(PREF_STAMP_KEYS.prefs, String(p.prefsLastUpdateMs || 0));
   writeAppPrefs(p.appPrefs, p.appPrefsUpdatedMs ?? 0);
   // 认不出的单位 / 语言不写，沿用当前值（恢复、合并、撤销、拉取共用这一个写口）
   const lang = langOf(p.lang);
   const unit = unitOf(p.unit);
-  if (lang) storage.setItem('fitlog_lang', lang);
-  if (unit) storage.setItem('fitlog_unit', unit);
+  if (lang) storage.setItem(PREF_KEYS.lang, lang);
+  if (unit) storage.setItem(PREF_KEYS.unit, unit);
   // '' 照存（删掉头像的墓碑，读的各处当「没有头像」）；null / 缺省是从没设过
-  if (typeof p.avatarDataUrl === 'string') storage.setItem('fitlog_avatar_data_url', p.avatarDataUrl);
-  else storage.removeItem('fitlog_avatar_data_url');
+  if (typeof p.avatarDataUrl === 'string') storage.setItem(PREF_KEYS.avatar, p.avatarDataUrl);
+  else storage.removeItem(PREF_KEYS.avatar);
 }
 
 /**
@@ -641,10 +640,10 @@ export function pinWeightOnlyCardio(workouts: WorkoutSession[], cardio: string[]
     return def && mergeOverride(def, overrides[def.id]).category === 'CARDIO' ? def.id : null;
   });
   if (!names.length) return false;
-  storage.setItem('fitlog_metric_configs', JSON.stringify({ ...configs, ...Object.fromEntries(names.map(n => [n, ['weight', 'reps']])) }));
+  storage.setItem(PREF_KEYS.exerciseMetricConfigs, JSON.stringify({ ...configs, ...Object.fromEntries(names.map(n => [n, ['weight', 'reps']])) }));
   // 自动写的：从备份合并时让位给备份里配过的
-  storage.setItem('fitlog_metric_auto', JSON.stringify([...new Set([...(p.metricAutoKeys ?? []), ...names])]));
-  storage.setItem('fitlog_metrics_last_update', String(Date.now()));
+  storage.setItem(PREF_KEYS.metricAuto, JSON.stringify([...new Set([...(p.metricAutoKeys ?? []), ...names])]));
+  storage.setItem(PREF_STAMP_KEYS.metrics, String(Date.now()));
   return true;
 }
 
@@ -786,14 +785,12 @@ function stableJson(v: unknown): string {
   return JSON.stringify(v ?? null);
 }
 
-const SNAPSHOT_TABLES = ['workouts', 'goals', 'weightLogs', 'customMetrics', 'prs', 'customExerciseDefsFromDb', 'scheduledWorkouts'] as const;
-
 /**
  * 合并结果和本机原样有没有不同（任何一行、首选项、墓碑）。没有不同，拉取就什么都没带来：
  * 不必整库重写，撤销历史也仍然对得上本机（审查 E7 / D9）。拿不准一律算「变了」。
  */
 export function mergeChangesLocal(local: FitlogRemoteSnapshot, merged: FitlogRemoteSnapshot): boolean {
-  for (const k of SNAPSHOT_TABLES) {
+  for (const { snap: k } of RECORD_TABLES) {
     const a = (local[k] ?? []) as { id: string }[];
     const b = (merged[k] ?? []) as { id: string }[];
     if (a.length !== b.length) return true;

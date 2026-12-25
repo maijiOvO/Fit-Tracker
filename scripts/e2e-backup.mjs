@@ -374,7 +374,7 @@ export async function runBackup(browser, plan) {
             tx.onerror = () => rej(tx.error);
           };
         });
-      }, { bad: { ...SEED[2], id: 'bad_row', exercises: null }, live });
+      }, { bad: { ...SEED[2], id: 'bad_row', exercises: [null] }, live });
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.locator('[data-testid="error-fallback"]').first().waitFor({ timeout: 15_000 });
       await page.locator('[data-testid="error-undo-import"]').first().click({ timeout: 10_000 });

@@ -6,7 +6,7 @@
  * 键＝在排哪一份（utils/planBench 的草稿键）。对的那一份后来内容变了的草稿不接（rev 对不上）；那一份删掉了的，启动时清掉（prunePlanDrafts）。
  */
 import type { Exercise } from '../../types';
-import { storage } from '../../services/appStorage';
+import { storage, parseJsonOr } from '../../services/appStorage';
 import { planDraftRowOf } from './planBench';
 
 export const PLAN_DRAFTS_KEY = 'fitlog_plan_drafts';
@@ -43,12 +43,7 @@ const isPlanDraft = (d: unknown): d is PlanDraft => {
 
 /** 存着的草稿表：坏 JSON、形状不对的条目（含旧格式的草稿）跳过，不抛 */
 export function parsePlanDrafts(raw: string | null): Record<string, PlanDraft> {
-  let all: unknown;
-  try {
-    all = JSON.parse(raw ?? 'null');
-  } catch {
-    return {};
-  }
+  const all = parseJsonOr<unknown>(raw, null);
   if (!all || typeof all !== 'object' || Array.isArray(all)) return {};
   return Object.fromEntries(Object.entries(all).filter(([, d]) => isPlanDraft(d))) as Record<string, PlanDraft>;
 }

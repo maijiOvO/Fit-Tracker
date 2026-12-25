@@ -12,6 +12,7 @@ import { storage } from './appStorage';
 import { isDemo, isSolo } from './appEnv';
 import { Language } from '../types';
 import { ADDON_EACH_MAX, ADDON_MAX, DEF_RIG, foldAddons, type AddonSpec, DEFAULT_FIXED_BAR_INC, DEFAULT_KETTLEBELL_INC, type GymProfile, type IncSpec, type Rig, type StoredGymProfile } from '../src/utils/loadable';
+import { PREF_KEYS, PREF_STAMP_KEYS } from './prefKeys';
 
 export interface AppPrefs {
   unit?: 'kg' | 'lbs';
@@ -174,7 +175,7 @@ export function langOf(l: unknown): Language | undefined {
  * 首帧（UserSettingsContext）和崩溃兜底页共用，英文系统的用户崩了也看英文（上架审查 i18n-settings#3）。推断的不写回存储，改系统语言能跟着变。
  */
 export function resolveLang(): Language {
-  const saved = langOf(storage.getItem('fitlog_lang'));
+  const saved = langOf(storage.getItem(PREF_KEYS.lang));
   if (saved) return saved;
   if (isDemo()) return Language.EN;
   if (isSolo()) {
@@ -190,7 +191,7 @@ export function resolveLang(): Language {
  */
 export function resolveUnit(): 'kg' | 'lbs' {
   // 认不出的值（手改的备份恢复进来的怪东西）当没存过：原样套用每次启动都进错误页（上架审查 i18n-settings#1）
-  const saved = unitOf(storage.getItem('fitlog_unit'));
+  const saved = unitOf(storage.getItem(PREF_KEYS.unit));
   if (saved) return saved;
   const nav = typeof navigator !== 'undefined' ? navigator.language || '' : '';
   return isSolo() && /[-_](US|LR|MM)\b/i.test(nav) ? 'lbs' : 'kg';
@@ -325,28 +326,25 @@ export function resolveAppPrefs(raw: AppPrefs | undefined): ResolvedAppPrefs {
   };
 }
 
-const KEY = 'fitlog_app_prefs';
-const TS_KEY = 'fitlog_app_prefs_last_update';
-
 export function readAppPrefs(): { appPrefs?: AppPrefs; appPrefsUpdatedMs: number } {
   let appPrefs: AppPrefs | undefined;
   try {
-    const raw = storage.getItem(KEY);
+    const raw = storage.getItem(PREF_KEYS.appPrefs);
     const parsed = raw ? JSON.parse(raw) : null;
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) appPrefs = parsed as AppPrefs;
   } catch {
     appPrefs = undefined;
   }
-  const appPrefsUpdatedMs = Number.parseInt(storage.getItem(TS_KEY) || '0', 10) || 0;
+  const appPrefsUpdatedMs = Number.parseInt(storage.getItem(PREF_STAMP_KEYS.appPrefs) || '0', 10) || 0;
   return { appPrefs, appPrefsUpdatedMs };
 }
 
 export function writeAppPrefs(appPrefs: AppPrefs | undefined, appPrefsUpdatedMs: number): void {
   resolvedCache = null;
-  if (appPrefs) storage.setItem(KEY, JSON.stringify(appPrefs));
-  else storage.removeItem(KEY);
-  if (appPrefsUpdatedMs) storage.setItem(TS_KEY, String(appPrefsUpdatedMs));
-  else storage.removeItem(TS_KEY);
+  if (appPrefs) storage.setItem(PREF_KEYS.appPrefs, JSON.stringify(appPrefs));
+  else storage.removeItem(PREF_KEYS.appPrefs);
+  if (appPrefsUpdatedMs) storage.setItem(PREF_STAMP_KEYS.appPrefs, String(appPrefsUpdatedMs));
+  else storage.removeItem(PREF_STAMP_KEYS.appPrefs);
 }
 
 let resolvedCache: ResolvedAppPrefs | null = null;

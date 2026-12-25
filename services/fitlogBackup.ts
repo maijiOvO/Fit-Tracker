@@ -25,7 +25,7 @@ import { knowsVariant, pairVariants } from '../src/utils/exerciseMerge';
 import { mergedName } from '../src/utils/exerciseOverride';
 import { foldedIdIn } from '../src/utils/liftIdentity';
 import { normalizeName } from '../src/utils/nameIndex';
-import type { FitlogRemoteSnapshot, FitlogSyncedPrefs, FitlogTombstones } from './fitlogSnapshotTypes';
+import { RECORD_TABLES, type FitlogRemoteSnapshot, type FitlogSyncedPrefs, type FitlogTombstones } from './fitlogSnapshotTypes';
 import {
   collectLocalSnapshot,
   isRemoteConfigured,
@@ -50,6 +50,7 @@ import { clearLocalLoss, recordLocalWorkouts } from './localCensus';
 import { markLocalAuthoritative, pushFitlogRemoteSnapshot } from './fitlogRemoteSync';
 import { localYmd } from '../src/utils/dateUtils';
 import { migrateGoal } from '../src/utils/goalProgress';
+import { PREF_KEYS } from './prefKeys';
 
 /** 备份文件的格式版本。与 snapshot.schemaVersion 是两件事，别混。 */
 const BACKUP_FORMAT_VERSION = 2;
@@ -77,17 +78,6 @@ class OverwriteFailedError extends Error {
   }
 }
 
-type Store = 'workouts' | 'goals' | 'weightLogs' | 'customMetrics' | 'prs' | 'scheduledWorkouts' | 'customExerciseDefs';
-const STORES: [Store, keyof FitlogRemoteSnapshot][] = [
-  ['workouts', 'workouts'],
-  ['goals', 'goals'],
-  ['weightLogs', 'weightLogs'],
-  ['customMetrics', 'customMetrics'],
-  ['prs', 'prs'],
-  ['scheduledWorkouts', 'scheduledWorkouts'],
-  ['customExerciseDefs', 'customExerciseDefsFromDb'],
-];
-
 /**
  * 整份改写本机之前把快照收拾成「以它为准」的样子：
  *   - 写之后有的 id 摘掉墓碑（恢复回来的训练要是还挂着墓碑，下一次合并就把它过滤掉了）
@@ -106,7 +96,7 @@ function asAuthoritative(next: FitlogRemoteSnapshot, before: FitlogRemoteSnapsho
   const ids = (snap: FitlogRemoteSnapshot, k: keyof FitlogRemoteSnapshot) =>
     new Set(((snap[k] as { id: string }[] | undefined) ?? []).map(x => x.id));
   const tomb: FitlogTombstones = {};
-  for (const [tk, sk] of STORES) {
+  for (const { tomb: tk, snap: sk } of RECORD_TABLES) {
     const keep = ids(next, sk);
     const dropped = offline ? [] : [...ids(before, sk)].filter(id => !keep.has(id));
     const all = new Set([...(clear ? [] : [...(before.tombstones?.[tk] ?? []), ...(next.tombstones?.[tk] ?? [])]), ...dropped]);
@@ -171,8 +161,8 @@ export async function overwriteLocal(
         writeSnapshotLocally(before, prevSlot ? { put: [[ROLLBACK_STORE, prevSlot]] } : { del: [[ROLLBACK_STORE, ROLLBACK_ID]] }),
       );
       // 写首选项只写认得的单位 / 语言（认不出就沿用当前值）：before 里本来没有的，要清掉备份刚带进来的那个
-      if (!langOf(before.prefs.lang)) storage.removeItem('fitlog_lang');
-      if (!unitOf(before.prefs.unit)) storage.removeItem('fitlog_unit');
+      if (!langOf(before.prefs.lang)) storage.removeItem(PREF_KEYS.lang);
+      if (!unitOf(before.prefs.unit)) storage.removeItem(PREF_KEYS.unit);
       rolledBack = true;
     } catch (e2) {
       console.error('[fitlog] 换回写之前的样子也失败了:', e2);

@@ -15,6 +15,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SCRUB_TIERS, useValueScrub, type ScrubSteps } from '../hooks/useValueScrub';
 import { parseTypedNum } from '../utils/format';
+import { selectOnFocus } from '../utils/inputKeys';
 
 export interface ScrubNumberProps {
   /** 当前显示值；null ＝ 还没填（显示占位，拖动从 0 / min 起） */
@@ -175,10 +176,7 @@ export function ScrubNumber({
         }}
         onFocus={e => {
           editing.current = true;
-          const el = e.currentTarget;
-          requestAnimationFrame(() => {
-            if (document.activeElement === el) el.select();
-          });
+          selectOnFocus(e);
         }}
         onBlur={commitText}
         onKeyDown={e => {

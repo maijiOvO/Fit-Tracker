@@ -5,62 +5,21 @@
  *
  * 跟设备走（同振动、撤销开关），不进同步：屏幕密度和手指是这台手机自己的事。
  */
+import { deviceFlag, deviceSetting } from './deviceSetting';
 import { r2 } from './format';
+import { isResidue } from './setStep';
 
 export type ScrubFeel = 'fine' | 'mid' | 'coarse';
 
 export const SCRUB_FEEL_PX: Record<ScrubFeel, number> = { fine: 18, mid: 14, coarse: 10 };
 
-const KEY = 'fitlog_scrub_feel';
-let cached: ScrubFeel | null = null;
-
-export function scrubFeel(): ScrubFeel {
-  if (cached === null) {
-    try {
-      const v = localStorage.getItem(KEY);
-      cached = v === 'fine' || v === 'coarse' ? v : 'mid';
-    } catch {
-      cached = 'mid';
-    }
-  }
-  return cached;
-}
-
-export function setScrubFeel(v: ScrubFeel): void {
-  cached = v;
-  try {
-    localStorage.setItem(KEY, v);
-  } catch {
-    /* 写不进去时内存里的值仍然生效 */
-  }
-}
+export const { get: scrubFeel, set: setScrubFeel } = deviceSetting<ScrubFeel>('fitlog_scrub_feel', v => (v === 'fine' || v === 'coarse' ? v : 'mid'), v => v);
 
 /**
  * 甩快了一下走两档（首选项「快滑加速」，默认开）。关掉＝无论多快都一格一格走：同样的距离永远是同样的格数。
  * 和滑动手感一样跟设备走。
  */
-const ACCEL_KEY = 'fitlog_scrub_accel';
-let accel: boolean | null = null;
-
-export function scrubAccel(): boolean {
-  if (accel === null) {
-    try {
-      accel = localStorage.getItem(ACCEL_KEY) !== '0';
-    } catch {
-      accel = true;
-    }
-  }
-  return accel;
-}
-
-export function setScrubAccel(on: boolean): void {
-  accel = on;
-  try {
-    localStorage.setItem(ACCEL_KEY, on ? '1' : '0');
-  } catch {
-    /* 写不进去时内存里的值仍然生效 */
-  }
-}
+export const { get: scrubAccel, set: setScrubAccel } = deviceFlag('fitlog_scrub_accel');
 
 /**
  * 这一下走几倍（2026-11-18 用户反馈「不知道滑多少才是一格」后收紧：原来四档 ×1/2/5/10、0.55 px/ms 就跳，
@@ -197,12 +156,6 @@ export function scrubGate(
   if (!cur || cur.pid !== ev.pid) return 'ignore';
   return ev.type === 'move' ? 'track' : 'end';
 }
-
-/**
- * 换算残留：显示值不是 0.5 的倍数（kg↔lbs 换算出来的 132.28、61.24）。
- * 62.5、132.5 这种用户自己定的半档不算。
- */
-const isResidue = (v: number) => Math.abs(v * 2 - Math.round(v * 2)) > 1e-6;
 
 /**
  * 横拖走一档（没有馆档案的数：次数、距离、自建项、纯数字的重量）。这一次拖动的第一档（snapped 为假）先把不在格子上的值

@@ -11,7 +11,7 @@
  * 所以这里只按两档设计：一下「点击感」、一下「确认感」，靠时长区分。
  */
 
-const KEY = 'fitlog_haptics';
+import { deviceFlag } from './deviceSetting';
 
 /** 时长表。数组形式是 navigator.vibrate 的 [振, 静, 振…] 节奏模式。 */
 export const H = {
@@ -22,31 +22,8 @@ export const H = {
   seal: [0, 18, 40, 12], // 落章（PB 牌落定、印谱选定）：首项 0 不振，等 18ms 后振一下 40ms；末项 12 是静，后面没有余韵那一下
 } as const;
 
-/**
- * 全局开关。安静的健身房里会自己嗡嗡的 App 很讨人嫌（§5.7 第 5 条）。
- * 读一次缓存在模块作用域，避免每次振动都打一发 localStorage。
- */
-let enabled: boolean | null = null;
-
-export function hapticsEnabled(): boolean {
-  if (enabled === null) {
-    try {
-      enabled = localStorage.getItem(KEY) !== '0';
-    } catch {
-      enabled = true;
-    }
-  }
-  return enabled;
-}
-
-export function setHapticsEnabled(on: boolean): void {
-  enabled = on;
-  try {
-    localStorage.setItem(KEY, on ? '1' : '0');
-  } catch {
-    /* 隐私模式等场景写不进去，内存里的开关仍然生效 */
-  }
-}
+/** 全局开关。安静的健身房里会自己嗡嗡的 App 很讨人嫌（§5.7 第 5 条） */
+export const { get: hapticsEnabled, set: setHapticsEnabled } = deviceFlag('fitlog_haptics');
 
 /**
  * 去抖窗口。§5.7 第 3 条：绝不在 rAF / 滚动回调里调，去抖 ≥50–60ms。

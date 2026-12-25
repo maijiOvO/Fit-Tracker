@@ -6,9 +6,17 @@
  * 场数仍然记着，只用于提示文案。
  */
 import type { WorkoutSession } from '../../types';
-import type { HeatmapDay } from '../components/ActivityHeatmap';
 import { dateOfYmd, dayOfWeekIndex, localYmd, startOfWeek } from './dateUtils';
-import { hasWorkSets, isFinished } from './workbench';
+import { hasWorkSets } from './workbench';
+
+export interface HeatmapDay {
+  /** YYYY-MM-DD */
+  date: string;
+  /** 当日总组数 */
+  sets: number;
+  /** 当日场数，只用于提示文案 */
+  sessions: number;
+}
 
 /** 往回看多少天 */
 const SPAN = 91;
@@ -193,15 +201,14 @@ export function heatmapMonthRows(days: HeatmapDay[], todayKey: string, prDays: S
   return out;
 }
 
-/** currentWorkoutId：还在练的那一场不算（审查 B10）：练到一半格子先亮了、连续周数先涨了，结束前一放弃又掉回去 */
-export function buildHeatmapDays(workouts: WorkoutSession[], currentWorkoutId?: string): HeatmapDay[] {
+/** 要喂 useDoneWorkouts 那份：还在练的那一场不算（审查 B10），不然练到一半格子先亮了、连续周数先涨了，结束前一放弃又掉回去 */
+export function buildHeatmapDays(workouts: WorkoutSession[]): HeatmapDay[] {
   if (!workouts || workouts.length === 0) return [];
 
   const map = new Map<string, { sets: number; sessions: number }>();
   workouts.forEach((w, index) => {
     try {
       if (!w || typeof w !== 'object') return;
-      if (w.id === currentWorkoutId && !isFinished(w)) return;
       if (!w.date || typeof w.date !== 'string') return;
       const d = new Date(w.date);
       if (isNaN(d.getTime())) return;

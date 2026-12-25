@@ -9,7 +9,7 @@
  *   - 新装没有水位、重置后是 0，都不报。卸载重装时 localStorage 一起没了，也不报（那是首页的「从备份恢复」）。
  * 测试或脚本要模拟「卸载」，必须先清 localStorage 再删库，顺序反了会被当成「库被清空」。
  */
-import { storage } from './appStorage';
+import { storage, parseJsonOr } from './appStorage';
 
 const COUNT_KEY = 'fitlog_local_workouts';
 const LOSS_KEY = 'fitlog_local_loss';
@@ -37,12 +37,8 @@ export function noteFreshDb(): void {
 }
 
 export function readLocalLoss(): LocalLoss | null {
-  try {
-    const v = JSON.parse(storage.getItem(LOSS_KEY) || 'null');
-    return v && typeof v.expected === 'number' ? v : null;
-  } catch {
-    return null;
-  }
+  const v = parseJsonOr<LocalLoss | null>(storage.getItem(LOSS_KEY), null);
+  return v && typeof v.expected === 'number' ? v : null;
 }
 
 export function clearLocalLoss(): void {

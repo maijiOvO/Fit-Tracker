@@ -27,7 +27,7 @@ import { Check, ChevronDown, ChevronRight, Filter, Layers, Lock, Merge, Plus, Se
 import { Exercise, ExerciseDefinition, ExerciseVariant, Language } from '../../types';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
-import { useExerciseStats } from '../hooks/useFilteredExercises';
+import { useRecentExerciseNames } from '../hooks/useRecentExerciseNames';
 import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 import { normalizeSearch } from '../utils/exerciseSearch';
 import { mergeOverride } from '../utils/exerciseOverride';
@@ -381,7 +381,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   } = useExercisePrefs();
   const { dismissToasts } = useUiOverlay();
   const { lang, unit, appPrefs } = useUserSettingsContext();
-  const { recentExerciseNames } = useExerciseStats();
+  const recentExerciseNames = useRecentExerciseNames();
   const isCn = lang === Language.CN;
 
   /** 「整理」：动作库的编辑态。点行＝动作面板 */

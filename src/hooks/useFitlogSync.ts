@@ -34,6 +34,7 @@ import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { appPrefsNow, removeMetricDefsPatch } from '../../services/appPrefs';
 import { unusedCustomMetrics } from '../utils/metricDefaults';
 import type { WorkoutSession } from '../../types';
+import { PREF_KEYS } from '../../services/prefKeys';
 
 export type SyncStatus = 'idle' | 'syncing' | 'error';
 
@@ -122,7 +123,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
     applyPrefsFromSnapshot(readPrefsFromLocalStorage());
     reloadLangUnit();
     reloadAppPrefs();
-    setAvatarUrl(storage.getItem('fitlog_avatar_data_url') || undefined);
+    setAvatarUrl(storage.getItem(PREF_KEYS.avatar) || undefined);
   }, [applyPrefsFromSnapshot, reloadAppPrefs, reloadLangUnit, setAvatarUrl]);
 
   // 应用初始化（仅一次）

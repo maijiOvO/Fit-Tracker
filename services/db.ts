@@ -1,6 +1,7 @@
 import { dbName } from './appEnv';
 import { undoJournal, type RowOp } from './undoJournal';
 import { noteFreshDb } from './localCensus';
+import { RECORD_TABLES } from './fitlogSnapshotTypes';
 import { applyTombstoneRow, nextTombstoneRow, TOMBSTONE_OF, TOMBSTONE_ROW_ID, type TombstoneMark, type TombstoneRow } from './fitlogTombstones';
 
 // 库名按数据环境派生：prod = FitLogDB，dev = FitLogDB-dev（见 services/appEnv.ts）。
@@ -8,13 +9,7 @@ import { applyTombstoneRow, nextTombstoneRow, TOMBSTONE_OF, TOMBSTONE_ROW_ID, ty
 const DB_VERSION = 8; // 8: 加 backups（导入前的回滚槽）；7: 曾为助手会话建库（功能已移除，旧库中该 store 闲置无害）
 
 const REQUIRED_STORES = [
-  'workouts',
-  'prs',
-  'customExercises',
-  'goals',
-  'weightLogs',
-  'custom_metrics',
-  'scheduledWorkouts',
+  ...RECORD_TABLES.map(t => t.store),
   // 导入备份前的回滚副本（单行，id='pre-import'）。
   // 放 IndexedDB 而不是下载成文件：`<a download>` 在 Android WebView 里
   // 能否落盘尚未验证，拿没验过的路径当回滚保障等于没有保障。
@@ -22,7 +17,7 @@ const REQUIRED_STORES = [
   // 工作台上是哪一场、编辑旧训练的草稿（workbenchPersist）。
   // 撤销日志不记这张表，备份和同步也不带它。
   'backups',
-] as const;
+];
 
 /**
  * 事务的终态：oncomplete 才算写进去了；onerror / onabort 都要 reject。
