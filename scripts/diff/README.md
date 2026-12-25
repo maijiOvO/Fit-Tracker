@@ -9,5 +9,6 @@ A、B 是两棵树（主仓 vs 工作树），先在同一提交上跑一遍必�
   - 自检：B 用一份拷贝，逐个改坏，都要退出 1 —— `KG_TO_LBS` 改一位小数；`fitlogRemote.mergeByIdPreferNewer` 不比时间直接取远端；`workbench.altTurns` 的轮换起点错一位；`flatRows` 改名（要报失效探针）；`toGhostSets` 不看 `signed` 就带上正负号；`sessionMerge.canMergeInto` 不拦不同馆；`fitlogAutoBackup.selectBackupsToDelete` 的 14 天窗口改成 1 天；`fitlogRemote.weightUpdatedMs` 不看 `updatedAt`；`workbench.applySetUpdate` 里 `carryWeight` 直接 return；`useLoadRounder` 不传 `oneSide`；`services/db.ts` 的库名写死。
 - `node scripts/diff/charset-diff.mjs <A> <B>`：按 `scripts/charset.mjs`（底座 + 固定清单 + 扫描源码）比两棵树的正文字体字符集，A 有 B 没有的字就是会从字体子集里消失的字；没有清单的旧树按底座 + 扫描算。只比字，规则或字体清单本身改了看 `public/fonts/.charset-hash`。自检：从 B 的清单和源码里都删掉「味」→ 红；只删源码里的 → 绿。
 - `node scripts/diff/ui-diff.mjs http://localhost:3000 http://localhost:3200`：Playwright 同一套操作走两个 dev server（远端全 mock，不碰 NAS），比页面文本 / DOM 结构 / localStorage / 快照。自检：改一处 `data-testid` 或文案 → 红。
+  改样式时加 `--styles 1`：同一元素的计算样式也比，深色再跑一次 `--scheme dark`。弹窗里的样子不在这 21 步里，要另外看。
 - 两个 dev server（PowerShell）：主仓 `npm --prefix <主仓路径> run dev`（3000，即 `.claude/launch.json` 的 fitlog-dev）；工作树里 `npm run dev -- --port 3200`（fitlog-dev-alt）。3100 是开发库（fitlog-devdb）的，不拿来跑对照。
 - 比不了的：手势 / 拖动手感、动画、Service Worker 缓存、真机字体渲染 —— 这些照 `docs/manual-check.md` 人看。
