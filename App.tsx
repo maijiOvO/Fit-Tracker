@@ -42,7 +42,7 @@ import { benchEndedText, hasDoneSets } from './src/utils/workbench';
 import { notSavedText, useNotSaved } from './src/hooks/useSave';
 import { BENCH_EXPIRED_EVENT } from './src/contexts/WorkoutContext';
 import { writeDuration } from './src/utils/setWrite';
-import { ExercisePickerSheet } from './src/components/ExercisePickerSheet';
+import { ExercisePickerSheet, type NewExercisePreset, type PickerHost } from './src/components/ExercisePickerSheet';
 import { isPlanning } from './src/utils/benchMode';
 import { usedGyms } from './src/utils/gyms';
 import { nameClashText, normalizeName, warmPartsFor } from './src/utils/nameIndex';
@@ -57,7 +57,6 @@ import { TabNavigation } from './src/components/TabNavigation';
 import { bodyPartTagFor } from './src/components/BodyPartPicker';
 import { NewWorkoutTab } from './src/components/NewWorkoutTab';
 import { DateTimePicker } from './src/components/DateTimePicker';
-import type { NewExercisePreset } from './src/components/ExercisePickerSheet';
 import { SaveComboPanel } from './src/components/SaveComboPanel';
 import { UnsavedCombosPanel } from './src/components/UnsavedCombosPanel';
 import { knownGym, planBenchId, planDraftKeyOf, planScheduleIdOf, type ComboDraft, type PlanEntry } from './src/utils/planBench';
@@ -127,8 +126,6 @@ import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { handleHardwareBack } from './src/hooks/useBackClose';
 import { wantTimelineDay } from './src/utils/timelineFocus';
-
-const NO_ADDED_COUNTS: Record<string, number> = Object.create(null);
 
 // 懒加载 Tab 组件
 const Dashboard = lazy(() => import('./src/components/Dashboard'));
@@ -1023,15 +1020,12 @@ const AppWithAuthShell: React.FC = () => {
   );
 
   /** 动作库的选动作弹层（不加进训练）要开的弹窗：新建的动作只进动作库 */
-  const libraryPickerHost = useMemo(
-    () => ({
-      onCreateCustomExercise: (name?: string, preset?: NewExercisePreset) => openCreateCustomExerciseModal(name, 'library', preset),
-      onDeleteExercise: (id: string) => prefs.deleteLibraryExercise(id),
-      onOpenNote: (name: string) => setNoteModalData({ name, note: prefs.exerciseNotes[name] || '' }),
-      onOpenMetrics: (name: string) => setShowMetricModal({ name }),
-    }),
-    [openCreateCustomExerciseModal, prefs],
-  );
+  const libraryPickerHost: PickerHost = {
+    onCreateCustomExercise: (name, preset) => openCreateCustomExerciseModal(name, 'library', preset),
+    onVariantRemoved: releaseVariant,
+    onOpenNote: name => setNoteModalData({ name, note: prefs.exerciseNotes[name] || '' }),
+    onOpenMetrics: name => setShowMetricModal({ name }),
+  };
 
   // =========================================================
   // Render
@@ -1230,7 +1224,6 @@ const AppWithAuthShell: React.FC = () => {
             onPickExercise={handlePickFromSheet}
             onPickCombo={handlePickCombo}
             onCreateCustomExercise={(name, preset) => openCreateCustomExerciseModal(name, undefined, preset)}
-            onDeleteLibraryExercise={id => prefs.deleteLibraryExercise(id)}
             onSwitchVariant={switchExerciseVariant}
             onMoveCard={moveCard}
             flashExerciseId={flashExerciseId}
@@ -1347,16 +1340,7 @@ const AppWithAuthShell: React.FC = () => {
       {comboAsk && <UnsavedCombosPanel isCn={isCn} combos={comboAsk} nameTaken={comboNameTaken} onFinish={names => void finishWithCombos(names)} onClose={closeComboAsk} fromWorkout={activeTab === 'new'} />}
 
       {libraryMounted && createPortal(
-        <ExercisePickerSheet
-          open={librarySheetOpen}
-          libraryOnly
-          onClose={() => setLibrarySheetOpen(false)}
-          addedCounts={NO_ADDED_COUNTS}
-          sessionAdded={0}
-          onPickExercise={() => {}}
-          onVariantRemoved={releaseVariant}
-          {...libraryPickerHost}
-        />,
+        <ExercisePickerSheet open={librarySheetOpen} onClose={() => setLibrarySheetOpen(false)} host={libraryPickerHost} />,
         document.body,
       )}
 

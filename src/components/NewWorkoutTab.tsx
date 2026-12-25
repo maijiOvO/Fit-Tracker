@@ -152,7 +152,6 @@ interface NewWorkoutTabProps {
   onCreateCustomExercise: (prefilled?: string, preset?: NewExercisePreset) => void;
   /** 换练法（第 8 条） */
   onSwitchVariant: (exerciseId: string, variantId: string | undefined, name?: string) => void;
-  onDeleteLibraryExercise: (id: string) => void;
   /** 弹层关闭后需要滚动定位并高亮的动作卡 id */
   flashExerciseId: string | null;
   onFlashDone: () => void;
@@ -206,7 +205,6 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   onPickCombo,
   onCreateCustomExercise,
   onSwitchVariant,
-  onDeleteLibraryExercise,
   flashExerciseId,
   onFlashDone,
   onMoveCard,
@@ -1308,32 +1306,30 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
       {/* 添加动作弹层（常驻挂载，open 控制显隐 → 筛选记忆） */}
       <ExercisePickerSheet
         open={pickerOpen}
-        gym={currentWorkout.gym}
-        focusPart={pickerFocusPart}
-        targetLabel={pickerTargetLabel}
         onClose={() => onPickerOpenChange(false)}
-        addedCounts={addedCounts}
-        sessionAdded={sessionAdded}
-        onPickExercise={onPickExercise}
-        combos={pickerCombos}
-        before={historyBefore}
-        onPartChange={bodyPart => {
-          // B3：开场点错部位没退路 —— 训练名还是「练胸」这种自动填的，就跟着弹层里换的部位改。
-          // 只在还一个动作都没加的时候（审查 A14）：加了胸的动作再去背那一栏找一个，是在找动作，不是改主意；
-          // 标题和「添加动作默认停的那一栏」（focusPart）一起改，两者不打架
-          const label = partTitleFor(bodyPart, lang);
-          if (!label) return;
-          setCurrentWorkout(w =>
-            (w.exercises?.length ?? 0) > 0 || !w.title || w.title === label || !isPartTitle(w.title, lang)
-              ? w
-              : { ...w, title: label, focusPart: bodyPart },
-          );
+        bench={{
+          gym: currentWorkout.gym,
+          focusPart: pickerFocusPart,
+          targetLabel: pickerTargetLabel,
+          addedCounts,
+          sessionAdded,
+          onPickExercise,
+          combos: pickerCombos,
+          before: historyBefore,
+          onPartChange: bodyPart => {
+            // B3：开场点错部位没退路 —— 训练名还是「练胸」这种自动填的，就跟着弹层里换的部位改。
+            // 只在还一个动作都没加的时候（审查 A14）：加了胸的动作再去背那一栏找一个，是在找动作，不是改主意；
+            // 标题和「添加动作默认停的那一栏」（focusPart）一起改，两者不打架
+            const label = partTitleFor(bodyPart, lang);
+            if (!label) return;
+            setCurrentWorkout(w =>
+              (w.exercises?.length ?? 0) > 0 || !w.title || w.title === label || !isPartTitle(w.title, lang)
+                ? w
+                : { ...w, title: label, focusPart: bodyPart },
+            );
+          },
         }}
-        onCreateCustomExercise={onCreateCustomExercise}
-        onDeleteExercise={onDeleteLibraryExercise}
-        onVariantRemoved={onVariantRemoved}
-        onOpenNote={onToggleNote}
-        onOpenMetrics={name => onOpenMetricModal(name)}
+        host={{ onCreateCustomExercise, onVariantRemoved, onOpenNote: onToggleNote, onOpenMetrics: onOpenMetricModal }}
       />
     </>
   );

@@ -137,64 +137,62 @@ const PickerRow: React.FC<PickerRowProps> = ({ name, sub, child, isStarred, also
   );
 };
 
-interface ExercisePickerSheetProps {
-  open: boolean;
+/** 加进训练页那一场 */
+interface PickerBench {
   /** 这场标的馆：插销 / 挂片的器械在这个馆改过形式（gymKinds）的，小图标跟着这个馆画 */
-  gym?: string;
-  onClose: () => void;
+  gym: string | undefined;
   /**
    * 这次打开要直接停在哪个部位（BODY_PARTS 的 id，如 'subChest'）。
    * 开练时选了「练胸」→ 弹层一打开就是胸部那一栏，不用再点一次。
    * 只在打开的那一刻生效一次；null = 沿用上次的筛选（筛选记忆）。
    */
-  focusPart?: string | null;
+  focusPart: string | null;
   /** 小写显示名 -> 当前训练中出现次数（驱动「×N」） */
   addedCounts: Record<string, number>;
   /** 本次弹层会话累计添加数（App 维护，含新建动作路径） */
   sessionAdded: number;
-  /**
-   * 点动作行＝只加这一张。warm：点的是「热身」栏里的行，加进这一场的热身区
-   */
+  /** 点动作行＝只加这一张。warm：点的是「热身」栏里的行，加进这一场的热身区 */
   onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, warm: boolean) => void;
-  /** 起过名的动作组合（altCombos.namedCombos）：竖栏最下面的「组合」栏列的就是它们，点一行整组加。只有训练页传 */
+  /** 起过名的动作组合（altCombos.namedCombos）：竖栏最下面的「组合」栏列的就是它们，点一行整组加 */
   combos?: { list: NamedCombo[]; onAdd: (combo: NamedCombo) => void };
-  /** 补加旧训练 / 补录：行上的「上次」只看这个时间之前的（同点行铺的底稿）；只有训练页传 */
-  before?: string;
+  /** 补加旧训练 / 补录：行上的「上次」只看这个时间之前的（同点行铺的底稿） */
+  before: string | undefined;
   /** 普通态里换了部位（部位标签，如 subChest）：训练名没手动改过时跟着改 */
-  onPartChange?: (bodyPart: string) => void;
+  onPartChange: (bodyPart: string) => void;
+  /** 从动作组合「添加动作」打开：头部写「加到 X ⇄ Y」，选的动作加进那个组 */
+  targetLabel: string | null;
+}
+
+/** 能整理动作库的两种用法要的：动作面板里打开的弹窗（复用 App 层同一批）和新建动作 */
+export interface PickerHost {
   /** preset：弹层眼下停的部位 / 细分 / 有氧栏、只筛了一样的器材（「新建动作」照它预填，审查 A16 / C5） */
   onCreateCustomExercise: (prefilledName?: string, preset?: NewExercisePreset) => void;
-  /** 从动作组合「添加动作」打开：头部写「加到 X ⇄ Y」，选的动作加进那个组 */
-  targetLabel?: string | null;
-  /**
-   * 层级：训练页是页面上的弹层（sheet）；计划编辑器是弹窗（z-modal），从它里面打开要压过它（modal-2）。
-   * 弹层里再开的弹窗（新建动作、备注、记录项、改名 = modal-2）都是后挂的 portal，同层也盖得住。
-   */
-  layer?: 'sheet' | 'modal-2';
-  /**
-   * 只管动作库（首选项「动作库与标签 ›」打开）：一打开就是整理态，「完成」直接关弹层。
-   * 不加动作，onPickExercise 不会被调到。
-   */
-  libraryOnly?: boolean;
-  /**
-   * 只选一个（目标表单绑动作）：点行调 onPickExercise，调用方收到就关弹层。
-   * allow＝哪些动作能选；current＝眼下绑着的稳定键（「定义 id|做法 id」）；
-   * loose＝练过、但动作库里没有的名字（稳定键「name:…」），列在最后一组，点了回 onPickLoose
-   */
-  pickOne?: {
-    title: string;
-    current?: string;
-    allow: (ex: ExerciseDefinition) => boolean;
-    loose: { id: string; name: string; lastTs: number }[];
-    onPickLoose: (id: string) => void;
-  };
-  // ===== 动作面板里打开的弹窗（复用 App 层同一批弹窗） =====
-  onDeleteExercise: (id: string) => void;
   /** 删掉一个做法时：工作台上正用着它的卡当场回到标准（useWorkoutMutations.releaseVariant） */
   onVariantRemoved: (exerciseName: string, variantId: string) => void;
   onOpenNote: (name: string) => void;
   onOpenMetrics: (name: string) => void;
 }
+
+/** 只选一个（目标表单绑动作）：点行调 onPick，调用方收到就关弹层。从弹窗（z-modal）里打开，要压过它 */
+interface PickOne {
+  title: string;
+  /** 眼下绑着的稳定键（「定义 id|做法 id」） */
+  current?: string;
+  /** 哪些动作能选 */
+  allow: (ex: ExerciseDefinition) => boolean;
+  onPick: (ex: ExerciseDefinition, variantId: string | undefined) => void;
+  /** 练过、但动作库里没有的名字（稳定键「name:…」），列在最后一组，点了回 onPickLoose */
+  loose: { id: string; name: string; lastTs: number }[];
+  onPickLoose: (id: string) => void;
+}
+
+/** 三种用法：加进训练（bench + host）；只管动作库（只有 host：一打开就是整理态，「完成」直接关弹层）；只选一个（pickOne） */
+type ExercisePickerSheetProps = { open: boolean; onClose: () => void } & (
+  | { host: PickerHost; bench?: PickerBench; pickOne?: undefined }
+  | { pickOne: PickOne; host?: undefined; bench?: undefined }
+);
+
+const NO_ADDED: Record<string, number> = Object.create(null);
 
 /** 一行：动作，或它的一个做法（「单手划船 · 靠上」）；also＝兼练 */
 interface Item {
@@ -232,27 +230,9 @@ export type NewExercisePreset = { bodyPart?: string; category?: string; regions?
 
 const warmPartsOf = (ex: ExerciseDefinition) => (ex.warmParts ?? []).map(p => p.toLowerCase());
 const isStrength = (ex: ExerciseDefinition) => (ex.category || 'STRENGTH') === 'STRENGTH';
-export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
-  open,
-  onClose,
-  focusPart = null,
-  targetLabel = null,
-  layer = 'sheet',
-  libraryOnly = false,
-  pickOne,
-  addedCounts,
-  sessionAdded,
-  onPickExercise,
-  combos,
-  before,
-  onPartChange,
-  onCreateCustomExercise,
-  onDeleteExercise,
-  onVariantRemoved,
-  onOpenNote,
-  onOpenMetrics,
-  gym,
-}) => {
+export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, onClose, host, bench, pickOne }) => {
+  const { gym, focusPart, targetLabel, before, combos, addedCounts = NO_ADDED, sessionAdded = 0 } = bench ?? {};
+  const libraryOnly = !!host && !bench;
   const {
     starredExercises,
     resolveName,
@@ -633,7 +613,8 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     // '' ＝点的是默认做法那一行
     const pickKey = variantId === undefined ? ex.id : `${ex.id}::${variantId}`;
     if (!tapOnce(`${pickKey}${warm ? '|warm' : ''}`)) return;
-    onPickExercise(ex, variantId, warm);
+    if (pickOne) pickOne.onPick(ex, variantId);
+    else bench?.onPickExercise(ex, variantId, warm);
     inkMark(rowRefs.current.get(pickKey));
   };
   const pickCombo = (c: NamedCombo, row: HTMLElement) => {
@@ -645,7 +626,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   // B3（2026-10-11）：普通态换部位 → 告诉工作台（训练名还是「练胸」这种自动填的就跟着改）
   useEffect(() => {
     if (!open || arranging || !axis || axis.kind !== 'part') return;
-    onPartChange?.(axis.v);
+    bench?.onPartChange(axis.v);
   }, [axis, open, arranging]);
 
   /** 打开动作面板：先收起 toast（它会盖住面板底部的「删除」） */
@@ -978,7 +959,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     <SheetShell
       open={open}
       onClose={onClose}
-      layer={layer === 'modal-2' ? 'z-modal-2' : 'z-sheet'}
+      layer={pickOne ? 'z-modal-2' : 'z-sheet'}
       scrollRefs={[resultsRef, railRef]}
       panel={{
         style: { bottom: inset, height: '90dvh', maxHeight: `max(300px, calc(100dvh - ${inset + 44}px))` },
@@ -1039,22 +1020,21 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
       {equipList && <GearPanel merged={merged} equipIds={equipIds} onOpenExercise={setMenuFor} onClose={() => setEquipList(false)} />}
 
       {/* 动作面板：普通态长按 / 整理态点行 */}
-      {menuEx && (
+      {host && menuEx && (
         <ExerciseActionPanel
           ex={menuEx}
           lang={lang}
           focusPart={axis?.kind === 'part' ? axis.v : null}
           onClose={() => setMenuFor(null)}
           onVariants={setVariantFor}
-          onNote={onOpenNote}
-          onMetrics={onOpenMetrics}
-          onDelete={onDeleteExercise}
+          onNote={host.onOpenNote}
+          onMetrics={host.onOpenMetrics}
           library={merged}
         />
       )}
 
       {/* 从动作库进的做法：只管理（改名 / 删除 / 新建 / 细分与器材），不切换任何一张训练卡 */}
-      <VariantModal open={!!variantFor} lang={lang} exerciseName={variantFor ?? ''} manage onSelect={() => {}} onVariantRemoved={onVariantRemoved} onClose={() => setVariantFor(null)} />
+      {host && <VariantModal open={!!variantFor} lang={lang} exerciseName={variantFor ?? ''} manage onSelect={() => {}} onVariantRemoved={host.onVariantRemoved} onClose={() => setVariantFor(null)} />}
       {settling && <div className="absolute inset-0 z-10 pointer-events-auto" data-testid="picker-settle" />}
         </>
       }
@@ -1114,7 +1094,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           )}
           {!pickOne && <button
             type="button"
-            onClick={() => onCreateCustomExercise(q || undefined, createPreset())}
+            onClick={() => host?.onCreateCustomExercise(q || undefined, createPreset())}
             aria-label={isCn ? '新建动作' : 'New exercise'}
             // 次要样式：弹层的主操作是底部「完成」（2026-10-22 界面审查：一屏一个主操作）
             className="flex-shrink-0 w-[46px] min-h-[46px] rounded-card bg-btn text-accent flex items-center justify-center active:bg-accent-soft transition-colors"
@@ -1258,7 +1238,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             {!arranging && !pickOne && q && !hasExactMatch && (
               <button
                 type="button"
-                onClick={() => onCreateCustomExercise(q, createPreset())}
+                onClick={() => host?.onCreateCustomExercise(q, createPreset())}
                 className="w-full min-h-[46px] mt-3 border border-dashed border-divider rounded-card text-accent text-small font-bold flex items-center justify-center gap-2 active:bg-card-hover transition-colors"
               >
                 <Plus size={15} strokeWidth={2.5} />
