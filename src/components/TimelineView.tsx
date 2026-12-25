@@ -70,7 +70,7 @@ interface TimelineViewProps {
   onResumeFinished: (workoutId: string) => void;
   /** 把这场的结构铺成今天的一次新训练（全部为底稿），进工作台 */
   onCopyToToday: (workoutId: string) => void;
-  /** 把这场排了哪些动作存成一份训练模板 */
+  /** 把这场排了哪些动作存成一个动作组合 */
   onSaveAsTemplate: (workoutId: string) => void;
 }
 
@@ -172,7 +172,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
   merged,
 }) => {
   const isCN = lang === Language.CN;
-  // 动作名带练法（第 8 条）：「高位下拉（宽握）」
+  // 动作名带做法（第 8 条）：「高位下拉（宽握）」
   const { liftKey, variantTag, resolveName } = useExercisePrefs();
   const [menuOpen, setMenuOpen] = useState(false);
   const resumable = useMemo(() => menuOpen && canResume(Date.now()), [menuOpen]);
@@ -418,11 +418,11 @@ const SessionCard: React.FC<SessionCardProps> = ({
           </CardMenuItem>
           {/* 没有单独的「补记动作」：编辑页里本来就有「添加动作」，两项是同一件事（2026-12-08） */}
           {/* 「上次那套，再来一遍」：结构照抄，但每一组都以底稿铺下去（§12.6），
-              点组号才描实 —— 复制不替用户上报他没做的事。 */}
+              全在指针下面；有数的组结束时照样入册，没做的要自己删掉。 */}
           <CardMenuItem icon={CopyPlus} onClick={() => runMenuAction(onCopy)}>
             {isCN ? '复制为今天的训练' : 'Copy to today'}
           </CardMenuItem>
-          {/* 这一套以后还要练：只存排了哪些动作，不带这天的数（计划页「模板」子页） */}
+          {/* 这一套以后还要练：只存排了哪些动作，不带这天的数（计划页「动作组合」子页） */}
           <CardMenuItem icon={BookmarkPlus} onClick={() => runMenuAction(onTemplate)}>
             {isCN ? '存为动作组合' : 'Save as combo'}
           </CardMenuItem>

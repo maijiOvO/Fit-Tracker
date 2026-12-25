@@ -41,7 +41,7 @@ function comboMembers(
 }
 
 /**
- * 训练卡 / 计划行写成成员：一律带做法，没写的就是标准（2026-12-08 用户定：同一练法才算同一个组合，
+ * 训练卡 / 计划行写成成员：一律带做法，没写的就是默认做法（2026-12-08 用户定：同一做法才算同一个组合，
  * 「宽握卧推 ⇄ 飞鸟」和「卧推 ⇄ 飞鸟」是两种）。
  */
 export const cardMembers = (cards: Card[], resolveName: (n: string) => string, variantIdOf: (ex: Card) => string | undefined) =>
@@ -110,7 +110,7 @@ export function collectAltCombos(
       const had = out[sig];
       if (had && had.at >= at) continue;
       if (!entry.name) {
-        // 照旧模板练的、复制旧训练来的、连带进来的没名字条目：清单里起的名字留着
+        // 照旧模板练的、复制旧训练来的、整组加进来的没名字条目：清单里起的名字留着
         if (had && !had.gone) put(sig, had.name ? { ...entry, name: had.name } : entry);
         else if (!had) for (const x of loose(entry.members, sig)) if (x.entry.at < at) put(x.sig, { ...out[x.sig], at });
         continue;

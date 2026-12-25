@@ -145,7 +145,7 @@ interface NewWorkoutTabProps {
   /** 拖动排序落定（位置条行号）：byRow＝按动作排的那条（workbench.moveRow），否则按卡排（workbench.moveCard） */
   onMoveCard: (from: number, to: number, byRow: boolean) => void;
   onCreateCustomExercise: (prefilled?: string, preset?: NewExercisePreset) => void;
-  /** 换练法（第 8 条） */
+  /** 换做法（第 8 条） */
   onSwitchVariant: (exerciseId: string, variantId: string | undefined, name?: string) => void;
   /** 弹层关闭后需要滚动定位并高亮的动作卡 id */
   flashExerciseId: string | null;
@@ -422,7 +422,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   /**
    * 「杠铃片」：这一下落到指针上面的组，记下当时挂的是哪种片 —— 这个馆的片子单位（审查 A8：原来记显示单位，
    * 顶栏 lb 的 kg 馆会被记成磅片）。纯数字的动作没有片子：已经记过的照留，没记过的按这张卡的单位。
-   * 之后切单位，做完的组不动，行下标「做完时挂的是磅片」靠它；下一次抄底稿时「上次 x」的单位也靠它。
+   * 之后换馆、换片子单位，做完的组不动，行下标「做完时挂的是磅片」靠它；下一次抄底稿时「上次 x」的单位也靠它。
    */
   const stampDoneUnit = (prev: typeof exs, next: typeof exs) => {
     const was = new Map<string, boolean>();
@@ -470,8 +470,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     }));
 
   /**
-   * 删组：单击即删，不给撤销（2026-10-18 用户定：删了加回来就行，撤销条一次都没点过，
-   * 原先的「删组 / 删动作后可撤销」开关一起去掉）
+   * 删组：单击即删，不确认（2026-10-18 用户定：删了加回来就行），点错了用顶栏的全局撤销
    */
   const removeSetAt = (r: RowRef) => {
     if (!findSet(exs, r)) return;
@@ -479,7 +478,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     if (pickedSetId === r.setId) setPickedSetId(null);
   };
 
-  /** 删一档递减 / 递增：同删组，单击即删、不给撤销 */
+  /** 删一档递减 / 递增：同删组，单击即删、不确认 */
   const removeSubSetAt = (r: RowRef, subIdx: number) => {
     const removed = (findSet(exs, r)?.subSets ?? [])[subIdx];
     if (removed) setCurrentWorkout(w => ({ ...w, exercises: removeSubSet(w.exercises, r, removed.id) }));

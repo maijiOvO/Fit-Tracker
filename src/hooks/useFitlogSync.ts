@@ -1,5 +1,5 @@
 /**
- * 包含应用启动初始化（数据库 + 迁移 + 远端拉取）以及手动 fullSync 逻辑
+ * 应用启动初始化（数据库 + 迁移 + 远端拉取）和手动同步
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { remoteConfigErrorText } from '../utils/remoteErrorText';

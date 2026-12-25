@@ -102,7 +102,7 @@ const BASE_EXERCISES: ExerciseDefinition[] = [
   { id: 'rope', name: { en: 'Jump Rope', cn: '跳绳' }, bodyPart: 'subFullBody', equipment: 'tagBodyweight', category: 'CARDIO' },
 
   // === 2026-10 补充（部位细分，第 3 条）===
-  // 换做法就换列的（上斜/下斜、低位/高位绳索、宽距）是独立动作；只换手感的归「练法」（第 8 条）。
+  // 换做法就换列的（上斜/下斜、低位/高位绳索、宽距）是独立动作；只换手感的归「做法」（第 8 条）。
   // 已和用户的自建动作去过重：蝴蝶机夹胸、直臂下压、器械内收/外展、上斜器械推胸、反向蝴蝶机、
   // 绳索弯举、器械侧平举、器械划船 这 9 个用户已有自建的，没有加进来。
   { id: 'bp_incline_smith', name: { en: "Incline Smith Machine Press", cn: '上斜史密斯卧推' }, bodyPart: 'subChest', equipment: 'tagMachine', resistance: 'plates', category: 'STRENGTH' },
@@ -254,7 +254,7 @@ export const REGION_OF: Record<string, string> = {
 /**
  * 复合动作的次要细分（2026-10-21 细分改多选）：这个动作也明显练到的地方，接在主细分后面。
  * 可以跨部位（2026-10-21 用户定：硬拉要能同时是下背、臀、腿后侧；卧推带三头和前束）。
- * 添加动作的细分格里动作只出现在主细分那一列（主细分＝自己部位的，见 REGION_OF），次要的能搜到（搜「臀」出硬拉）。
+ * 添加动作里照常排在主细分那一组（主细分＝自己部位的，见 REGION_OF），在次要细分那几组收在组尾「兼练」。
  */
 export const REGIONS_ALSO: Record<string, string[]> = {
   // 胸：推的都带三头、前束

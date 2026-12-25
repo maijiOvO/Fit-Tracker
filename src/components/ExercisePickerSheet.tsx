@@ -20,7 +20,7 @@
  *   - 常驻挂载，open 切换显隐（筛选跨开合保留，每次打开只清搜索词）；软键盘弹起时压到键盘上沿；
  *     手指在弹层任何位置往下拉即可关闭（列表不在顶部时先让列表往回滚）
  *   - 只选一个（pickOne，目标表单绑动作）：同一套搜索和分类，点行＝选它、由调用方关弹层。不加卡，
- *     所以没有热身栏、组合菜单、×N、整理、新建、长按面板、底部「完成」；行尾是 ›，眼下绑着的那一行是 ✓
+ *     所以没有热身栏、组合栏、×N、整理、新建、长按面板、底部「完成」；行尾是 ›，眼下绑着的那一行是 ✓
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Filter, Layers, Plus, Search, Star, X } from 'lucide-react';
@@ -266,7 +266,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
   const [editParts, setEditParts] = useState<string | null | undefined>(undefined);
   /** 动作面板（长按 / 整理态点行）：存 id，每次渲染从库里取最新的（改名、加星后立刻反映） */
   const [menuFor, setMenuFor] = useState<string | null>(null);
-  /** 动作面板里打开的练法（只管理，不切换） */
+  /** 动作面板里打开的做法管理（只管理，不切换） */
   const [variantFor, setVariantFor] = useState<string | null>(null);
   /** 器材筛选格展开 */
   const [equipOpen, setEquipOpen] = useState(false);

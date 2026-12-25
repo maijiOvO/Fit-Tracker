@@ -74,7 +74,7 @@ export const LiftList: React.FC<LiftListProps> = ({
   const sorted = useMemo(
     () =>
       [...lifts].sort((a, b) => {
-        // 收藏按动作，不分练法；收藏之间按收藏时间（与原先一致）
+        // 收藏按动作，不分做法；收藏之间按收藏时间（与原先一致）
         const sa = starred[a.baseName] || 0;
         const sb = starred[b.baseName] || 0;
         if (sa !== sb) return sb - sa;

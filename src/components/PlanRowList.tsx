@@ -1,5 +1,5 @@
 /**
- * 计划 / 模板卡片上的动作列表：一行一个动作，右边是目标摘要（planBench.planRowSummary），热身的行名字后面标「热身」。
+ * 计划卡 / 组合卡上的动作列表：一行一个动作，右边是目标摘要（planBench.planRowSummary），热身的行名字后面标「热身」。
  * 配片按这份计划的馆、这一行的做法和器械画（planBench.planPlates，和开练同一口径）；摘要里的数按顶栏单位。
  */
 import React from 'react';

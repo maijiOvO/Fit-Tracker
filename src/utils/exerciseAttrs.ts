@@ -185,7 +185,7 @@ export function combineVariants(
 /**
  * 一个动作 / 做法的全部细分，主细分在前。主细分以 region 为准（旧字段），
  * regions 里别的当次要细分；没有 region 就是未细分。
- * 主细分属于动作自己的部位（决定细分格里摆在哪一列）；次要细分可以是别的部位的
+ * 主细分属于动作自己的部位（决定添加动作里照常排在哪一组）；次要细分可以是别的部位的
  * （硬拉：下背 + 臀 + 腿后侧，2026-10-21 用户定）。
  */
 export function regionList(x: { region?: string; regions?: string[] } | undefined): string[] {

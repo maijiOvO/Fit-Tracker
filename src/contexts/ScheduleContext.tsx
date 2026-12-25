@@ -7,9 +7,9 @@ import { cleanPlanRow } from '../utils/load';
 import { prunePlanDrafts } from '../utils/planDrafts';
 
 interface ScheduleContextType {
-  /** 排了日子的计划。模板和它们存在同一张表，在这里就分开：日程、首页、计划关联都只看得到这些 */
+  /** 排了日子的计划。存着的动作组合和它们存在同一张表，在这里就分开：日程、首页、计划关联都只看得到这些 */
   schedules: ScheduledWorkout[];
-  /** 训练模板（status 'template'，没有日期），新建的在前 */
+  /** 存着的动作组合（status 'template'，没有日期），新建的在前 */
   templates: ScheduledWorkout[];
   addSchedule: (s: ScheduledWorkout) => Promise<void>;
   /** 改一份：更新时间在这里盖，调用方不用管 */

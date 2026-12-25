@@ -11,8 +11,7 @@ const DB_VERSION = 8; // 8: 加 backups（导入前的回滚槽）；7: 曾为�
 const REQUIRED_STORES = [
   ...RECORD_TABLES.map(t => t.store),
   // 导入备份前的回滚副本（单行，id='pre-import'）。
-  // 放 IndexedDB 而不是下载成文件：`<a download>` 在 Android WebView 里
-  // 能否落盘尚未验证，拿没验过的路径当回滚保障等于没有保障。
+  // 放 IndexedDB 而不是下载成文件：回滚要能不经用户操作自动读回（见 fitlogBackup）。
   // 也放不算用户数据的其它单行槽：覆盖改写写到一半的标记（fitlogRemote）、跟行一起落盘的墓碑（fitlogTombstones）、
   // 工作台上是哪一场、编辑旧训练的草稿（workbenchPersist）。
   // 撤销日志不记这张表，备份和同步也不带它。

@@ -418,7 +418,7 @@ const seedAlt = (id, days, names) => ({
 });
 const W_ALT_NEW = seedAlt('seed_alt_new', 8, ['悬垂举腿', '平板支撑']);
 const W_ALT_OLD = seedAlt('seed_alt_old', 9, ['悬垂举腿', '卷腹', '平板支撑']);
-// 左右分记（§12.10：同一动作的两个做法 + 动作组合）：点母行连带进来的要是「左 ⇄ 右」，不是「左 ⇄ 左」（审查 C103）
+// 左右分记（§12.10：同一动作的两个做法 + 动作组合）：点组合那一行整组加进来的要是「左 ⇄ 右」，不是「左 ⇄ 左」（审查 C103）
 const W_ALT_LR = {
   ...seedWorkout('seed_alt_lr', torontoAt(torontoYmd(10), 10, 0), 'E2E 左右', '哑铃弯举', []),
   exercises: [['e2e_l', '左', 12.5, 10], ['e2e_r', '右', 15, 8]].map(([variantId, variantName, weight, reps], i) => ({
@@ -1541,7 +1541,7 @@ const SEEDED = {
     await acceptAppConfirm(page);
     await doneCard.waitFor({ state: 'detached', timeout: 3_000 });
     await page.locator('[data-testid="tab-plan"]').click();
-    // 上面存下的那个组合也别留着：同片后面的用例加它里面的一个动作，会把其余的连带进来
+    // 上面存下的那个组合也别留着：别让同片后面的用例在「组合」栏里看到它
     await page.locator('[data-testid="plan-subview-combos"]').click();
     const leftover = page.locator('[data-testid="combo-item"]', { hasText: 'E2E 计划多选' });
     await leftover.locator('[data-testid="combo-edit"]').click();
@@ -1920,7 +1920,7 @@ const SEEDED = {
     await lastMenu.locator('[data-testid="card-fold"]').click();
     await page.locator('.cards-folded').waitFor({ state: 'detached', timeout: 3_000 });
     await backAndDiscard(page);
-    // 左右分记的组（审查 C103）：纯函数对了，hook 没把做法传给底稿 / 建卡时连带进来仍是「左 ⇄ 左」，只有走一遍添加入口看得到
+    // 左右分记的组（审查 C103）：纯函数对了，hook 没把做法传给底稿 / 建卡时整组加进来仍是「左 ⇄ 左」，只有走一遍添加入口看得到
     await startWorkout();
     await page.locator('[data-testid="open-picker-sheet"]').click();
     await sheet.locator('input[type="text"]').fill('哑铃弯举');
@@ -2354,7 +2354,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
     // 开练 → 加杠铃 → 记组：
     //  横拖改值（§12.3）用真实指针事件 —— 合成 dispatchEvent 进不了 pointer capture 那条路径
     //  换算残留（61.24）：拖动的第一档先吸到杠铃网格（5 kg 一档）；打字不取整；长按组号加递减档 = snap(61.24 − 5)
-    //  点组号做完、再点什么都不变；±5 走这件器材的一档；打字替换旧值、照打的存，下面的组不跟着变；
+    //  点组号做完、再点什么都不变；± 走这件器材的一档；打字替换旧值、照打的存，下面的组不跟着变；
     //  删组单击即删，提示条里没有撤销键；训练卡改名撞上另一个动作的名字被拒、旧名记成曾用名
     await s('workout-log-sets', async () => {
       await toDashboard();

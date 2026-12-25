@@ -22,7 +22,7 @@ import { undoJournal } from '../../services/undoJournal';
 import { collectAltCombos, comboItems, dedupeComboNames, recollectAfterUndo, type ComboItem } from '../utils/altCombos';
 import { cleanPlanRow } from '../utils/load';
 
-/** 「动作组合」的全部条目（计划页列的、选动作时能连带的、起名时查重的是同一份） */
+/** 「动作组合」的全部条目（计划页列的、选动作时能整组加的、起名时查重的是同一份） */
 export function useComboItems(): ComboItem[] {
   const { templates } = useScheduleContext();
   const { resolveName, variantIdOf } = useExercisePrefs();

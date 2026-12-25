@@ -3,7 +3,7 @@
  *
  * ⚠️ 强度按【当日总组数】统计而不是场数（§6.5）：
  * 单人自用一天几乎只有 1 场，按场数分档会退化成一张二值图。
- * 场数仍然记着，只用于提示文案。
+ * 场数仍然记着，给点读行写「N 场」、判那天有没有练。
  */
 import type { WorkoutSession } from '../../types';
 import { dateOfYmd, dayOfWeekIndex, localYmd, startOfWeek } from './dateUtils';
@@ -14,7 +14,7 @@ export interface HeatmapDay {
   date: string;
   /** 当日总组数 */
   sets: number;
-  /** 当日场数，只用于提示文案 */
+  /** 当日场数（只做了热身的不算） */
   sessions: number;
 }
 

@@ -18,7 +18,7 @@ export function usePrPool(workouts: WorkoutSession[], currentWorkout: WorkoutSes
   const prefs = useExercisePrefs();
 
   /**
-   * 「杠铃片」§1 训练中实时标 PB：每个项目（同一练法，prefs.liftKey）以前做完的每一组（带上那场的馆）。
+   * 「杠铃片」§1 训练中实时标 PB：每个项目（同一做法，prefs.liftKey）以前做完的每一组（带上那场的馆）。
    * 比法在 utils/prRecords（和结束训练的 PB 牌、历史纪录点同一份）：底稿行不算、本场不算，只看这场日期之前的（补录的场）。
    */
   const gymScopedPR = useGymScopedPR();

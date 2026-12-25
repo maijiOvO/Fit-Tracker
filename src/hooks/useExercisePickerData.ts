@@ -281,7 +281,7 @@ export function useExercisePickerData({
       counts.set(id, 0);
       lowerToId.set(id.toLowerCase(), id);
     }
-    // 口径跟结果一致：搜索时不按部位算；细分格里只算力量动作
+    // 口径跟结果一致（inScope）：搜索时不按部位算；看部位时只算力量动作和在这个部位热身的
     for (const { ex } of scored) {
       if (!inScope(ex)) continue;
       for (const t of equipmentsOf(ex)) {

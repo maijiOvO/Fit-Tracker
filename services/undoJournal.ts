@@ -31,7 +31,7 @@ const MAX_STEPS = 50;
 
 /**
  * 撤销 / 重做时等「还在路上的写入」、等前像读回、等写回，各自最多等这么久，超时按没做成处理。
- * 写回期间 App 盖着挡板（state.busy）：db.ts 开库没处理 onblocked，写入可能一直落不了地，不设上限整个 App 会一直点不动。
+ * 写回期间 App 盖着挡板（state.busy）：开库卡住 10 秒会报失败（db.ts 的 OPEN_TIMEOUT_MS），但已经开始的写入可能一直落不了地，不设上限整个 App 会一直点不动。
  */
 const APPLY_TIMEOUT_MS = 10_000;
 

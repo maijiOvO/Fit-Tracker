@@ -41,7 +41,7 @@ export const NoteModal: React.FC<NoteModalProps> = ({ open, lang, data, setData,
       title={isCn ? '动作备注' : 'Exercise note'}
       subtitle={data?.name}
       size="sm"
-      // 从计划编辑器的选动作弹层（modal-2）里也会打开
+      // 从选动作弹层的动作面板里也会打开，要压在弹层上面
       layer="modal-2"
       dismissOnScrim={false}
       footer={

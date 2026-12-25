@@ -33,7 +33,7 @@ interface ScheduleViewProps {
   onStartScheduledSession: (scheduleId: string) => void;
   /** 排计划：打开训练页的计划模式（新建传 null 和选中的那天） */
   onEditPlan: (schedule: ScheduledWorkout | null, date: string) => void;
-  /** 把这份计划存为模板（计划页「模板」子页） */
+  /** 把这份计划存为动作组合（计划页「动作组合」子页） */
   onSaveAsTemplate: (plan: ScheduledWorkout) => void;
 }
 

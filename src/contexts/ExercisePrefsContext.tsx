@@ -126,7 +126,7 @@ interface ExercisePrefsContextValue {
   nameClashOf: (name: string, exceptId?: string) => NameClash | null;
   /** 部位下的细分：按用户排的列顺序（没排过：系统在前、自建在后），删掉的系统细分不在内 */
   regionsOf: (part: string) => { id: string; custom: boolean }[];
-  /** 动作的做法（变体第一层，原练法）；不在库里的名字返回 [] */
+  /** 动作的做法（变体第一层）；不在库里的名字返回 [] */
   variantsOf: (exerciseName: string) => ExerciseVariant[];
   /**
    * 一条记录的做法 id：记录上写了就用；没写但记录里的名字是并进来的旧动作名 → 按 variantAliases 认；
@@ -180,13 +180,13 @@ interface ExercisePrefsContextValue {
    * 并入之后新开的卡记的是目标现名（加动作、计划开练、复制为今天都换成了目标名），那些记录拆回后留在目标上。
    */
   unmergeExercise: (sourceId: string) => void;
-  /** 一条记录的练法名：现名优先，练法被删了用墓碑里删时的名字、再退回记录里当时的名字；标准返回 '' */
+  /** 一条记录的做法名：现名优先，做法被删了用墓碑里删时的名字、再退回记录里当时的名字；默认做法返回 '' */
   variantLabel: (ex: { name: string; variantId?: string; variantName?: string }) => string;
   /** 界面上的做法标签：默认做法在有别的做法时也有名字（见实现处） */
   variantTag: (ex: { name: string; variantId?: string; variantName?: string }) => string;
   standardNameOf: (exerciseName: string) => string;
   /**
-   * 「项目键」：现名，带练法时是「现名（练法）」。PR、PR 列表、趋势图、历史筛选都按它分开。
+   * 「项目键」：现名，带做法时是「现名（做法）」。PR、PR 列表、趋势图、历史筛选都按它分开。
    */
   liftKey: (ex: { name: string; variantId?: string; variantName?: string }) => string;
   /** 部位下被删掉（隐藏）的系统细分，可恢复 */
@@ -244,7 +244,7 @@ interface ExercisePrefsContextValue {
   deleteTag: (id: string) => Promise<boolean>;
   /** 返回 false = 没改成（重名 / 空名），调用方别关弹窗 */
   renameExercise: (exerciseId: string, newName: string) => boolean;
-  /** 从动作库删除＝隐藏（内置 / 自建一样），不弹确认；可在整理的「已删除」里恢复，或用全局撤销 */
+  /** 从动作库删除＝隐藏（内置 / 自建一样），确认在调用方；可在整理的「已删除」里恢复，或用全局撤销 */
   deleteLibraryExercise: (exerciseId: string) => void;
   restoreLibraryExercise: (exerciseId: string) => void;
   isDeletedName: (name: string) => boolean;
@@ -255,8 +255,8 @@ interface ExercisePrefsContextValue {
    */
   addRegionTag: (part: string, name: string) => string | null;
   /**
-   * 练法：新建返回 id（同名返回 null 并 toast；和删掉的做法同名就接回旧 id）、改名（同名 / 改成删掉的做法的名字返回 false）、
-   * 删除（不确认；并入生成的做法先拆回并进来的旧动作）
+   * 做法：新建返回 id（同名返回 null 并 toast；和删掉的做法同名就接回旧 id）、改名（同名 / 改成删掉的做法的名字返回 false）、
+   * 删除（确认在调用方；并入生成的做法先拆回并进来的旧动作）
    */
   addVariant: (exerciseName: string, name: string) => string | null;
   /** 按器材建做法：不起名字，名字跟器材走（utils/equipmentLib）；这个动作已有同名做法返回 null 并 toast */
@@ -267,7 +267,7 @@ interface ExercisePrefsContextValue {
   addVariantByAttachment: (exerciseName: string, name: string) => string | null;
   /** 器材 / 配件 from（自建）并入同类的 to：先确认；用它的动作、做法（器材还有馆里按它存的那几台）都改指 to，from 从库里消失。返回并没并 */
   mergeEquipment: (from: string, to: string) => Promise<boolean>;
-  /** 库里用户起了名字的做法，按名字归拢（器材库「做法名转成器材」的候选） */
+  /** 库里用户起了名字的做法，按名字归拢（器材库「做法名」那一组的行） */
   namedVariants: NamedVariantUse[];
   /** 把叫这个名字的做法都转成按配件建的：同名配件已有就指过去，没有就新建；器材不动 */
   variantNameToAttachment: (name: string) => void;
@@ -1232,7 +1232,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 
       dropTag(id);
 
-      // 有几个动作跟着变了在当前页面看不全：说一声（点错了用顶栏的全局撤销，2026-10-25 拆掉撤销条）
+      // 有几个动作跟着变了在当前页面看不全：说一声（点错了用顶栏的全局撤销）
       toast(
         cn
           ? `已删除${noun[0]}「${name}」${used ? `，${used}${then[0]}` : ''}`
@@ -1244,7 +1244,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     [commitLib, confirmDelete, customTags, dropTag, getTagName, lang, libState, liveDefs, toast],
   );
 
-  /** 会把做法合成一个（记录分不回来）的三条路都先问（§12.5 例外）：器材 / 配件改名、做法名改名、做法并入 */
+  /** 会把做法合成一个（记录分不回来）的三条路都先问（§12.5 通则 3 规则 1）：器材 / 配件改名、做法名改名、做法并入 */
   const confirmFold = useCallback(
     (title: string, message: string) => confirm({ title, message, confirmLabel: lang === Language.CN ? '合并' : 'Merge', danger: true }),
     [confirm, lang],

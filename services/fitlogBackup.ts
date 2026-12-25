@@ -58,8 +58,8 @@ const BACKUP_FORMAT_VERSION = 2;
 /**
  * 导入前的回滚副本存在 IndexedDB，**不是**存在下载下来的文件里。
  *
- * 理由：`<a download>` 在 Android WebView 里能不能真的落盘尚未验证过。
- * 拿一条没验过的路径当回滚保障，等于没有保障 —— 而且失败是静默的。
+ * 理由：回滚要能不经用户操作自动读回。`<a download>` 在 Android WebView 里会静默失败（见 fitlogSaveFile），
+ * 分享 / 另存出去的文件又得让用户自己找回来。
  * IndexedDB 是这个 app 本来就在可靠使用的存储。
  */
 const ROLLBACK_STORE = 'backups';
@@ -780,7 +780,7 @@ export function compareForOverwrite(parsed: ParsedBackup, local: FitlogRemoteSna
 
 /**
  * 回滚槽：snapshot 是改写之前的样子；appliedAt / writtenIds 是这次写进去的时刻和训练 id，撤销时据此数「之后新记 / 改过的」。
- * 旧版写的槽没有后两项（7 天内自然消失），按日期数。槽和改写同一个事务写（overwriteLocal）：失败时上一份副本原样留着（C54）。
+ * 旧版写的槽没有后两项，按日期数（过了 7 天读成没有，下次恢复 / 导入 / 重置时被换掉）。槽和改写同一个事务写（overwriteLocal）：失败时上一份副本原样留着（C54）。
  */
 type RollbackRow = { id: string; createdAt: string; snapshot: FitlogRemoteSnapshot; appliedAt?: string; writtenIds?: string[] };
 

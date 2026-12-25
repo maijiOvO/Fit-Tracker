@@ -1,5 +1,5 @@
 /**
- * 做法（变体第一层，原「练法」）：同一个动作的不同做法，一条记录只选一种（组合就起组合名，如「窄握·暂停」）。
+ * 做法（变体第一层）：同一个动作的不同做法，一条记录只选一种（组合就起组合名，如「窄握·暂停」）。
  *
  * 从训练卡的眉批（当前做法）或 ⋯ 菜单「做法」进来。
  *   - 点一行＝这张卡换成这个做法（全是底稿时，底稿换成这个做法上次的那几组）
@@ -13,8 +13,8 @@
  *   那个做法的记录以后都算到目标名下，做法从表上消失；并入生成的做法要先拆回，不给这排键）。
  *
  * manage：从动作库（添加动作弹层的动作面板）进来时只管理 —— 改名 / 删除 / 新建，
- * 外加每个做法自己的细分和器材（2.3：不同的杆子、握法练不同的肌肉）。带细分的做法在添加动作的细分格里
- * 单独成一张小卡、落在那一列。点行展开它的细分 / 器材，不切换；并入生成的做法展开后还能拆回成独立动作。
+ * 外加每个做法自己的细分和器材（2.3：不同的杆子、握法练不同的肌肉）。带细分的做法在添加动作里
+ * 单独成一行、落在那个细分组。点行展开它的细分 / 器材，不切换；并入生成的做法展开后还能拆回成独立动作。
  */
 import React, { useState } from 'react';
 import { Check, ChevronDown, PencilLine, Plus, Trash2, X } from 'lucide-react';
@@ -32,10 +32,10 @@ import { useNewInPlaceHint } from '../OnboardingTip';
 interface VariantModalProps {
   open: boolean;
   lang: Language;
-  /** 记录里存的动作名（任意曾用名都行，按库里的定义找练法） */
+  /** 记录里存的动作名（任意曾用名都行，按库里的定义找做法） */
   exerciseName: string;
   currentVariantId?: string;
-  /** name 一并给：刚建的练法还没进状态，按 id 查不到名字（走查实测：记录里漏了 variantName） */
+  /** name 一并给：刚建的做法还没进状态，按 id 查不到名字（走查实测：记录里漏了 variantName） */
   onSelect: (variantId: string | undefined, name?: string) => void;
   onClose: () => void;
   /** 只管理，不选（动作库入口） */

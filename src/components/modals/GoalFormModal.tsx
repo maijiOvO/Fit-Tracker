@@ -265,7 +265,7 @@ export function GoalFormModal({
               allowEmpty
               live
               min={0}
-              // 每周场数：一周就七天
+              // 每周场数：一天两练也就 14 场
               max={draft.type === 'frequency' ? 14 : 1e5}
               decimals={load ? 2 : draft.type === 'measure' ? 1 : 0}
               steps={load ? [1, 5] : [1, 2]}

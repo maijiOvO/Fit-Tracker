@@ -1,7 +1,7 @@
 /**
  * 一个动作＝一页稿纸（规格 §6.2）
  *
- * 头部是刊头行：左边衬线动作名，右边等宽的「第N个 · M组 · X.Xt」，下方双线分隔。
+ * 头部是刊头行：左边动作名，右边「第N个 · M组 · X.Xt」，下方分隔线。
  * 组区每条组行落在自己的 border-bottom 上（稿纸横纹已于 2026-08-29 撤销，见 §6.1）。
  * 删除动作只保留一处——刊头右侧的 ⋯ 溢出菜单（§6.6：列表里的删除入口
  * 一律降级为菜单内的墨色文字项，不靠颜色区分危险）。
@@ -87,18 +87,18 @@ interface ExerciseCardProps {
   lastSession: { date: string; sets: SetLog[] } | null;
   /** 打开备注弹窗；gymKey：这个馆这个动作的键（标了馆的训练才有），弹窗多一栏本馆备注 */
   onToggleNote: (name: string, gymKey?: string) => void;
-  /** focus 'gym'：打开后滚到「在 X · 只改这一台」那一段（大图上的小药丸进来） */
+  /** focus 'gym'：打开后滚到「在 X 的这一台」那一段（大图上的小药丸进来） */
   onOpenMetricModal: (name: string, focus?: 'gym') => void;
   /** 动作设置弹窗开着、且开的正是这一张卡时，弹窗里「在 X」那一段的挂载点；这台器械的设置行 portal 进去 */
   settingsSlot: HTMLElement | null;
-  /** 换练法（第 8 条）；undefined＝标准 */
+  /** 换做法（第 8 条）；undefined＝默认做法 */
   onSwitchVariant: (variantId: string | undefined, name?: string) => void;
   /** 删掉一个做法时：工作台上正用着它的卡当场回到标准（NewWorkoutTab 实现） */
   onVariantRemoved: (exerciseName: string, variantId: string) => void;
   onSetUpdate: (r: RowRef, updates: Partial<SetLog>) => void;
   onAddSet: (exId: string) => void;
   onRemoveSet: (r: RowRef) => void;
-  /** 删一档递减（单击即删，不给撤销） */
+  /** 删一档递减（单击即删，不确认） */
   onRemoveSubSet: (r: RowRef, subIdx: number) => void;
   /**
    * 指针（2026-10，原休息书签）落在本动作的第几条缝上（gap=0 是第一组之前，gap=k 是第 k 组之后）。
@@ -107,7 +107,7 @@ interface ExerciseCardProps {
   pointerGap: number | null;
   /** 书签被拖到别处（可能是别的卡）：cardKey + gap，交给工作台改状态 */
   onMovePointer: (cardKey: string, gap: number) => void;
-  /** 选中的那一组（组号实心 + ±5） */
+  /** 选中的那一组（组号实心，底栏操作条改它） */
   selectedSetId: string | null;
   /** 点组号（选中 / 做完 / 退回由工作台判） */
   onNumTap: (r: RowRef) => void;
@@ -276,14 +276,9 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   });
   // 底稿行不计入「M组」——它还不是数据（§12.6）
   const realSetCount = exercise.sets.filter(s => !s.ghost).length;
-  // 分母＝这张卡上全部的组（做完 + 待做）
+  // 刊头写「已做 / 总组数」（§12.6）：没有分母时「已做几组」读起来像「这个动作有几组」。没有待做的组就不写分母
   const plannedCount = exercise.sets.length;
   const ghostSetCount = plannedCount - realSetCount;
-  /**
-   * §12.6 进度：realSetCount 一直就是「已做几组」，只是没有分母时它读起来像
-   * 「这个动作有几组」。补上分母，同一个数字才变成进度。
-   * 底稿描完（或抹完）后分母自然消失，回到原来的单个数字。
-   */
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -347,11 +342,6 @@ export const ExerciseCard = React.memo(function ExerciseCard({
 
   // 组合里切了段：第一段之后的各段（见 props.segs）
   const tails = segs && segs.length > 1 ? segs.slice(1) : [];
-  /**
-   * 组区：idxs＝只画这几组，不传画全部。
-   * §12.13：书签是流里的一个零高节点，夹在两个组块之间。不测量、不挂 ResizeObserver —— 行长高了缝自己会跟着走。
-   * 第一组之前的那条缝只在画着第一组的那一段里有。
-   */
   /** 添加组：卡底那一行和（这一页收起时）最后一组把手左边的「＋」共用 */
   const addSet = (e: React.MouseEvent) => {
     // 删的是最后一组时，「添加组」上移到删除键底下：连点的第二下不该把组加回来（审查 C40）
@@ -359,6 +349,11 @@ export const ExerciseCard = React.memo(function ExerciseCard({
     haptic(H.tap);
     onAddSet(exercise.id);
   };
+  /**
+   * 组区：idxs＝只画这几组，不传画全部。
+   * §12.13：书签是流里的一个零高节点，夹在两个组块之间。不测量、不挂 ResizeObserver —— 行长高了缝自己会跟着走。
+   * 第一组之前的那条缝只在画着第一组的那一段里有。
+   */
   const paper = (idxs?: number[]) => (
     <div
       className="ledger-paper"
