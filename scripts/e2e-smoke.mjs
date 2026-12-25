@@ -339,6 +339,8 @@ const MAIN_STEPS = [
 const SEEDED_STEPS = [
   ['seeded-load', []],
   ['seeded-history-edit', ['seeded-load'], H],
+  // 编辑旧训练时的全局改动：手上有三份（工作台、放在一边的在练那场、编辑的原样），漏掉哪一份都只在接线上看得出
+  ['seeded-edit-global-changes', ['seeded-load'], H],
   ['seeded-sync-contract', ['seeded-load'], H],
   ['seeded-profile-data', ['seeded-load'], H],
   ['seeded-goals', ['seeded-load'], H],
@@ -357,6 +359,8 @@ const SEEDED_SHARDS = [
   ['seeded-plan-target-unit', 'seeded-gym-profile-and-switch', 'seeded-lift-detail-delete-last'],
   // 改视口和语言：单独一片
   ['seeded-narrow-header'],
+  // 删做法、改馆名会改到别的步骤用的夹具：单独一片
+  ['seeded-edit-global-changes'],
 ];
 
 const ONLY = parseOnly(process.env.E2E_ONLY);
@@ -954,6 +958,79 @@ const SEEDED = {
   //  workout-delete-no-tombstone：推送没送到时删一场，重开 App 拉取旧快照，它不能回来
   //  手动同步：拉取失败时绝不能接着推送（没读到远端就推 = 拿本地盖掉远端）。先跑一遍拉取正常的当对照。
   //  这段放在删除那段前面：推送失败过的删除，重开后会自己补推，补推落在「不该推」的窗口里就分不清是谁推的
+  'seeded-edit-global-changes': async ({ page, card, menuOn, remoteWorkout, startWorkout, addExercise, dismissToasts, toDashboard }) => {
+    page.setDefaultTimeout(5_000);
+    const editPage = page.locator('text=/编辑训练|Edit workout/').first();
+    const dirty = page.locator('[data-testid="edit-dirty"]');
+    const save = page.locator('[data-testid="finish-button"]');
+    const back = page.getByRole('button', { name: /^返回$|^Back$/ }).first();
+    const edit = async id => {
+      await menuOn(id, /编辑这场|Edit/);
+      await editPage.waitFor({ timeout: 5_000 });
+    };
+    const cardMenu = () => page.getByLabel(/动作菜单|Exercise menu/).first().click();
+
+    // 在练一场「哑铃弯举 · 左」，做完一组
+    await startWorkout();
+    await addExercise('哑铃弯举');
+    await page.locator('.ledger-row .set-num').first().click();
+    const bench = () => page.evaluate(async () => (await window.__fitlog.backup.build()).snapshot.workouts.find(w => !w.finishedAt && w.status !== 'completed' && w.exercises?.[0]?.name === '哑铃弯举'));
+    await cardMenu();
+    await page.locator('[role="menuitem"]', { hasText: /换做法|Switch variant/ }).click();
+    await page.locator('[data-testid="variant-option"]', { hasText: '左' }).first().click();
+    await until(async () => (await bench())?.exercises[0].variantId === 'e2e_l', 'the live card to take the left variant');
+    await back.click();
+
+    // 编辑旧训练时删掉这个做法：旧记录不动、不亮「已修改」；放在一边的那场回到标准
+    await edit(W_ALT_LR.id);
+    await cardMenu();
+    await page.locator('[role="menuitem"]', { hasText: /换做法|Switch variant/ }).waitFor({ timeout: 3_000 });
+    // 这个动作只在这场和在练的那场里有：两场都不算历史，菜单里不出「历史」
+    if (await page.locator('[data-testid="card-history"]').count()) throw new Error('the workout set aside counts as history while another one is being edited');
+    await page.locator('[role="menuitem"]', { hasText: /换做法|Switch variant/ }).click();
+    await page.getByLabel(/^(删除|Delete) 左$/).click();
+    await acceptAppConfirm(page);
+    await until(async () => !(await bench())?.exercises[0].variantId, 'the workout set aside to fall back to the standard variant');
+    await page.keyboard.press('Escape');
+    if (await dirty.count()) throw new Error('deleting a variant changed the old workout being edited');
+    await back.click();
+    if ((await remoteWorkout(W_ALT_LR.id)).exercises[0].variantId !== 'e2e_l') throw new Error('the old record lost its variant');
+
+    // 编辑旧训练时给它的馆改名：内容没动，不亮「已修改」；再改一处、被杀，重开接得回来
+    const form = page.locator('[data-testid="gym-profile-form"]');
+    await edit(W_DATE.id);
+    await page.locator('[data-testid="gym-button"]').click();
+    await page.locator('[data-testid^="gym-option-"]').first().click();
+    await dirty.waitFor({ timeout: 3_000 });
+    await save.click();
+    await editPage.waitFor({ state: 'detached', timeout: 5_000 });
+    await dismissToasts();
+    await edit(W_DATE.id);
+    await page.locator('[data-testid="gym-button"]').click();
+    await page.locator('[data-testid^="gym-edit-"]').first().click();
+    await form.waitFor({ timeout: 3_000 });
+    await page.locator('[data-testid="gym-profile-name"]').fill('E2E 改名馆');
+    await page.locator('[data-testid="gym-profile-save"]').click();
+    const confirm = page.locator('[data-testid="gym-review-confirm"]');
+    await form.waitFor({ state: 'detached', timeout: 1_500 }).catch(() => {});
+    if (await confirm.isVisible()) await confirm.click();
+    await until(async () => (await remoteWorkout(W_DATE.id))?.gym === 'E2E 改名馆', 'the edited workout in the db to take the new gym name');
+    if (await dirty.count()) throw new Error('renaming the gym marked the untouched edit as changed');
+    await page.locator('.ledger-row').first().locator('[data-testid="ledger-field-reps"] input').fill('77');
+    await dirty.waitFor({ timeout: 3_000 });
+    await settle(page);
+    await page.evaluate(() => (window.__simulateKill = true));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('html[data-fitlog-boot="done"]').waitFor({ state: 'attached', timeout: 15_000 });
+    await editPage.waitFor({ timeout: 5_000 });
+    await dirty.waitFor({ timeout: 3_000 });
+    await back.click();
+    await page.getByRole('button', { name: /^(放弃修改|Discard changes)$/ }).click();
+    await toDashboard();
+    await card(W_DATE.id).waitFor({ timeout: 3_000 });
+    return 'old record kept its variant, live one released, gym renamed without a false edit, draft survived the kill';
+  },
+
   'seeded-sync-contract': async ({ page, remote, expectedConsole, card, menuOn, relaunch, quiesce, dismissToasts }) => {
     await quiesce();
     const sync = page.locator('[data-testid="header-sync"]');

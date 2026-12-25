@@ -341,6 +341,7 @@ const AppWithAuthShell: React.FC = () => {
     moveCard,
     switchExerciseVariant,
     releaseVariant,
+    leaveToHome,
     deleteExercises,
   } = useWorkoutMutations({
     setActiveTab,
@@ -881,11 +882,11 @@ const AppWithAuthShell: React.FC = () => {
   const liftsEverDone = useMemo(() => {
     const out = new Set<string>();
     for (const w of workouts) {
-      if (w.id === currentWorkout.id || !hasDoneSets(w)) continue;
+      if (w.id === currentWorkout.id || w.id === workoutCtx.liveId || !hasDoneSets(w)) continue;
       for (const e of w.exercises ?? []) out.add(prefs.liftKey(e).trim());
     }
     return out;
-  }, [workouts, currentWorkout.id, prefs.liftKey]);
+  }, [workouts, currentWorkout.id, workoutCtx.liveId, prefs.liftKey]);
   const hasHistoryFor = useCallback((ex: Exercise) => liftsEverDone.has(prefs.liftKey(ex).trim()), [liftsEverDone, prefs.liftKey]);
   /**
    * 本场里同一项目有几张卡的（计划排两行、并入、复制为今天）：PB 标几张合起来只标一行（审查 C84）。
@@ -1250,7 +1251,7 @@ const AppWithAuthShell: React.FC = () => {
         }
       >
         {/* 每个 Tab 一层兜底（以 activeTab 为 key，换页即重置）：一页渲染出错，底栏还在，能回首页结束 / 放弃那一场 */}
-        <ErrorBoundary key={activeTab} onHome={activeTab === 'dashboard' ? undefined : () => setActiveTab('dashboard')}>
+        <ErrorBoundary key={activeTab} onHome={activeTab === 'dashboard' ? undefined : leaveToHome}>
         {activeTab === 'dashboard' && (
           <Suspense fallback={<TabSuspenseFallback />}>
             <Dashboard

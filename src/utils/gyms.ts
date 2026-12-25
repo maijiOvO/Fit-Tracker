@@ -6,6 +6,7 @@
  * 漏一处就是每次同步静默丢数据。场地这种低频、字面量、可从既有数据派生的东西
  * 不值得引入那个风险面。
  */
+import { isFinished } from './workbench';
 import { WorkoutSession } from '../../types';
 
 /** 空白 / 纯空格一律当没填 */
@@ -50,7 +51,7 @@ function listGyms(workouts: WorkoutSession[]): string[] {
  * 练过的馆（删馆时只能并入）：历史训练的，加上正在练、已经有动作的那一场的（首场还没结束，历史里可能还没有它）。
  */
 export function usedGyms(workouts: WorkoutSession[], live: WorkoutSession | null | undefined): string[] {
-  return listGyms(live && !live.finishedAt && live.exercises?.length ? [live, ...workouts] : workouts);
+  return listGyms(live && !isFinished(live) && live.exercises?.length ? [live, ...workouts] : workouts);
 }
 
 /** 卡上记的底稿来源馆从 from 换成 to（to 不给＝清掉）；没有一张是 from 的就原样返回 */

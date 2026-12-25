@@ -4,6 +4,7 @@
  * 进清单的只有起了名字的组合（2026-12-08 用户定：名字＝要留；临时并的组不留）。没名字的在结束训练时问一次（unsavedCombos）。
  * 条目怎么存、怎么跨设备合并见 services/appPrefs.ts。
  */
+import { isFinished } from './workbench';
 import { isAltCombo, type AltComboEntry, type AltMember } from '../../services/appPrefs';
 import type { Exercise, ScheduledWorkout, WorkoutSession } from '../../types';
 import type { LastHit } from './prefillSource';
@@ -89,7 +90,7 @@ export function collectAltCombos(
   };
   const finished = workouts
     .flatMap(w => {
-      const at = w.finishedAt || w.status === 'completed' ? Date.parse(w.finishedAt || w.date) : NaN;
+      const at = isFinished(w) ? Date.parse(w.finishedAt || w.date) : NaN;
       return Number.isFinite(at) ? [{ w, at }] : [];
     })
     .sort((a, b) => a.at - b.at);

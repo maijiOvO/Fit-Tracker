@@ -609,13 +609,14 @@ async function directed(M, probe, need) {
     // 换馆 / 改单位：没做完的组按新馆重新取整、重挑底稿，做完的不动
     await probe(`GS.switchGym[${name},${unit}]`, () => {
       withCtx(libOf(M), unit, PREFS_CTX(extra));
-      const { switchGym } = M.GS.useGymSwitch();
+      const { switchGym: sw } = M.GS.useGymSwitch();
+      const switchGym = (w, gym, gyms) => (sw.length > 3 ? sw(w, 'live', gym, gyms) : sw(w, gym, gyms));
       const pristine = { ...LIVE, exercises: BENCH.map(e => ({ ...e, sets: e.sets.slice(1, 2) })) };
       return [LIVE, pristine].flatMap(w => [switchGym(w, 'B馆'), switchGym(w, undefined), switchGym(w, 'A馆'), switchGym(w, 'A馆', { 'A馆': GYM_LB })]);
     });
     await probe(`GS.补录和同名卡[${name},${unit}]`, () => {
       withCtx(libOf(M), unit, PREFS_CTX(extra), SWITCH_HISTORY);
-      const { switchGym } = M.GS.useGymSwitch(), { startTime: _s, ...backdated } = { ...LIVE, id: 'bd', date: iso(5), exercises: TWINS };
+      const { switchGym: sw } = M.GS.useGymSwitch(), switchGym = (w, gym) => (sw.length > 3 ? sw(w, 'live', gym) : sw(w, gym)), { startTime: _s, ...backdated } = { ...LIVE, id: 'bd', date: iso(5), exercises: TWINS };
       const res = [backdated, { ...LIVE, exercises: TWINS }, { ...LIVE, exercises: TWINS.slice(0, 1) }].map(w => switchGym(w, 'B馆'));
       const from = w => w.exercises.map(e => e.prefillIds?.join());
       need('补录的场和今天的场抄自不同的两场', from(res[0])[0] !== from(res[1])[0]);
@@ -774,7 +775,7 @@ async function directed(M, probe, need) {
     ids: [M.SM.mergeableIds(DAY3), M.SM.mergeableIds([...DAY3, ...WORKOUTS]), M.SM.mergeableIds([...DAY3, past('b', 13, { gym: 'B馆' })])],
   }));
   await probe('SD.日期', () => [...DAY3, LIVE].map(w => [
-    M.SD.redateLiveSession(w, new RealDate(iso(3))), M.SD.redateEdited(w, new RealDate(iso(3)), new RealDate(FIXED_NOW)), M.SD.isBackdated(w), M.SD.settleStart(w, null), M.SD.restampStaleStart(w, { ...w, exercises: BENCH }, FIXED_NOW, null),
+    M.SD.redateLiveSession(w, new RealDate(iso(3)), new RealDate(FIXED_NOW)), M.SD.redateEdited(w, new RealDate(iso(3)), new RealDate(FIXED_NOW)), M.SD.isBackdated(w), M.SD.settleStart(w, null), M.SD.restampStaleStart(w, { ...w, exercises: BENCH }, FIXED_NOW, null),
     M.SD.sessionsBefore(DAY3, w).map(x => x.id), [6e4, 9e5].map(ms => M.SD.canResumeFinished(w, [{ id: w.id, finishedAt: w.finishedAt }], +new RealDate(w.finishedAt ?? 0) + ms)), M.SD.resumeSource(w, { id: `finish-bench:${w.id}`, finishedAt: w.finishedAt, exercises: BENCH }, +new RealDate(w.finishedAt ?? 0) + 6e4), M.DU.sessionDurationMin(w),
   ]));
   const seedRows = async (extra = []) => {

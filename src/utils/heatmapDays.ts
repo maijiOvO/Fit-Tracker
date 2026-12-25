@@ -8,7 +8,7 @@
 import type { WorkoutSession } from '../../types';
 import type { HeatmapDay } from '../components/ActivityHeatmap';
 import { dayOfWeekIndex, localYmd } from './dateUtils';
-import { hasWorkSets } from './workbench';
+import { hasWorkSets, isFinished } from './workbench';
 
 /** 往回看多少天 */
 const SPAN = 91;
@@ -190,7 +190,7 @@ export function buildHeatmapDays(workouts: WorkoutSession[], currentWorkoutId?: 
   workouts.forEach((w, index) => {
     try {
       if (!w || typeof w !== 'object') return;
-      if (w.id === currentWorkoutId && !w.finishedAt && w.status !== 'completed') return;
+      if (w.id === currentWorkoutId && !isFinished(w)) return;
       if (!w.date || typeof w.date !== 'string') return;
       const d = new Date(w.date);
       if (isNaN(d.getTime())) return;

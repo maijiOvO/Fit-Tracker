@@ -165,6 +165,7 @@ export interface UseWorkoutMutationsResult {
   mode: BenchMode;
   /** 删掉一个做法时：还没练完的卡回到标准（见实现处） */
   releaseVariant: (exerciseName: string, variantId: string) => void;
+  leaveToHome: () => void;
 
   /** 把一场已结束的训练接回工作台（时间线「继续这场」） */
   resumeWorkout: (w: WorkoutSession) => Promise<void>;
@@ -416,11 +417,11 @@ export function useWorkoutMutations({
     [mapEditOriginal, mapStashedBench, setCurrentWorkout],
   );
 
-  /** 离开编辑态（保存完 / 放弃）：进来前在练的那场同步放回工作台，回到进来前的页面 */
-  const exitEditing = useCallback(() => {
+  /** 离开编辑态（保存完 / 放弃）：进来前在练的那场同步放回工作台，回到进来前的页面。keepDraft：没保存的草稿槽留着，下次启动照常接回 */
+  const exitEditing = useCallback((keepDraft = false) => {
     // effect 也会删；这里直接删，缩短「刚放弃就被杀」草稿又复活的窗口。排计划不用这个槽，退出时不碰（见启动接回）
     wroteDraftRef.current = false;
-    if (planDraftKeyOf(editOriginalRef.current?.id ?? null) === null) void db.delete('backups', EDIT_DRAFT_ID).catch(() => {});
+    if (!keepDraft && planDraftKeyOf(editOriginalRef.current?.id ?? null) === null) void db.delete('backups', EDIT_DRAFT_ID).catch(() => {});
     const stash = benchStashRef.current;
     benchStashRef.current = null;
     workoutCtx.setDraftWorkoutId(null, undefined);
@@ -438,6 +439,12 @@ export function useWorkoutMutations({
     workoutCtx.replaceWorkbench(workoutCtx.createNewWorkout());
     void workoutCtx.refreshFromDb().then(() => workoutCtx.restoreInProgress());
   }, [getPreviousTab, setActiveTab, workoutCtx]);
+
+  /** 出错页的「回首页」：在编辑旧训练、排计划就先退出编辑，首页才认得出在练的是哪一场。没保存的改动不丢 */
+  const leaveToHome = useCallback(() => {
+    if (mode !== 'live') exitEditing(true);
+    setActiveTab('dashboard');
+  }, [exitEditing, mode, setActiveTab]);
 
   /**
    * 切换数据环境（只在未锁定的构建里）时 WorkoutContext 把工作台换成新环境那边的场；编辑态得一起放掉，
@@ -485,7 +492,6 @@ export function useWorkoutMutations({
   const discardCurrentWorkout = useCallback(async () => {
     const bench = currentWorkout;
     setCurrentWorkout(workoutCtx.createNewWorkout());
-    setEditingWorkoutId(null);
     setActiveTab('dashboard');
     if (bench.id) await dropSession(bench);
   }, [currentWorkout, dropSession, setActiveTab, setCurrentWorkout, workoutCtx]);
@@ -602,7 +608,6 @@ export function useWorkoutMutations({
       const pr = detectPRs({
         session: finalWorkout,
         history: earlier,
-        editingWorkoutId,
         resolveName,
         keyOf: liftKey,
         getActiveMetrics,
@@ -655,7 +660,6 @@ export function useWorkoutMutations({
       // 换上别的 id 才放开结束写库期间的落盘闸（WorkoutContext finishingIdRef，上架审查 C94）
       workoutCtx.replaceWorkbench(workoutCtx.createNewWorkout());
       setActiveTab('dashboard');
-      setEditingWorkoutId(null);
     } catch (error) {
       setSaving(false);
       console.error('[useWorkoutMutations] 结束训练失败:', error);
@@ -1718,6 +1722,7 @@ export function useWorkoutMutations({
   return {
     switchExerciseVariant,
     releaseVariant,
+    leaveToHome,
     saving,
     editingWorkoutId,
     setEditingWorkoutId,

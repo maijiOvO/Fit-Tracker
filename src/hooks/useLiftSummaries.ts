@@ -32,16 +32,13 @@ export function doneWorkoutsOf(all: WorkoutSession[], skipId: string | undefined
 }
 
 /**
- * 进行中的那场（工作台里有动作、还没结束）不算，一组都没做完的空场也不算 —— 它们不是数据。
+ * 进行中的那场（WorkoutContext.liveId）不算，一组都没做完的空场也不算 —— 它们不是数据。
  * 返回 inProgress 给首页顶上那一行用。
  */
 export function useDoneWorkouts(): { workouts: WorkoutSession[]; inProgress: WorkoutSession | null } {
-  const { workouts: all, currentWorkout } = useWorkoutContext();
-  const inProgress =
-    !!currentWorkout.id && (currentWorkout.exercises?.length ?? 0) > 0 && !currentWorkout.finishedAt
-      ? currentWorkout
-      : null;
-  return { workouts: doneWorkoutsOf(all, inProgress?.id), inProgress };
+  const { workouts: all, currentWorkout, liveId } = useWorkoutContext();
+  // 编辑旧训练、排计划时在练的那场放在一边，工作台上的不是它
+  return { workouts: doneWorkoutsOf(all, liveId), inProgress: currentWorkout.id === liveId ? currentWorkout : null };
 }
 
 type Prefs = ReturnType<typeof useExercisePrefs>;

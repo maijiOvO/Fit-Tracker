@@ -147,7 +147,8 @@ export function useGymAdmin({ mode, replanAtGym, mapStashedBench, mapEditOrigina
     // 首选项里改馆、又没有在练或在编辑的场：没有「这场」可说
     const idle = at.manage && mode === 'live' && !workoutCtx.getLiveWorkbench();
     const saved = isCn ? `已存「${name}」` : `Saved "${name}"`;
-    if (at.start ? at.ask : isPlanning(mode) || idle || (isNew && at.manage)) toast(saved, 'success');
+    // 编辑旧训练、排计划时没有「这场没做完的组」「今天」可说
+    if (at.start ? at.ask : mode !== 'live' || idle || (isNew && at.manage)) toast(saved, 'success');
     else if (isNew || at.start) toast(isCn ? `${saved}，这场按它算` : `${saved} — this workout uses it`, 'success');
     else if (here) toast(isCn ? `「${name}」改好了：没做完的组按新档案重新取整` : `"${name}" updated — unfinished sets re-rounded`, 'success');
     else toast(isCn ? `「${name}」改好了（今天不在这个馆，不影响这场）` : `"${name}" updated (not today's gym, this workout is unaffected)`, 'success');

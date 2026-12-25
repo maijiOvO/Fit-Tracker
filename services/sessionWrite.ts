@@ -2,6 +2,7 @@
  * 一场训练的落盘，连同它带动的计划状态：结束 / 自动收尾置完成，删掉退回计划中，并进别的场改指过去。
  * 训练行和计划行一个事务：分两笔的话中间崩溃，计划永远停在「计划中」（或指着一场不存在的训练）。
  */
+import { isFinished } from '../src/utils/workbench';
 import type { ScheduledWorkout, WorkoutSession } from '../types';
 import { db } from './db';
 import type { RowOp } from './undoJournal';
@@ -47,7 +48,7 @@ async function commitWithPlans(ops: RowOp[], plans: ScheduledWorkout[]): Promise
 export async function patchSession(workoutId: string, patch: (w: WorkoutSession) => WorkoutSession): Promise<boolean> {
   const w = await db.get<WorkoutSession>('workouts', workoutId);
   if (!w) return false;
-  const ended = !!w.finishedAt || w.status === 'completed';
+  const ended = isFinished(w);
   await db.save('workouts', { ...patch(w), ...(ended ? { updatedAt: new Date().toISOString() } : {}) });
   return true;
 }

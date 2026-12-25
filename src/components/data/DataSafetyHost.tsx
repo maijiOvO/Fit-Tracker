@@ -7,6 +7,7 @@
  *   - 承载从各处打开的「从备份恢复」「从 Strong / Hevy 导入」弹窗（openDataFlow）
  *   - 选文件夹时进程被回收、回来后补到的结果（appRestoredResult）：按用途接着开启备份，或直接出恢复摘要
  */
+import { isFinished } from '../../utils/workbench';
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { FolderOpen, ShieldCheck } from 'lucide-react';
 import { App as CapApp } from '@capacitor/app';
@@ -100,7 +101,7 @@ export const DataSafetyHost: React.FC = () => {
   // 否则它落在刊末页底下却登记在返回键栈顶，一按返回就被静默关掉、再也不弹（useBackClose 头注释）。
   // 等约 0.5 秒再复查一次：刊末页和 hasFinished 同一次提交生效，这里的 effect 先于刊末页登记跑，读到的层数还是 0；
   // 这段延时也大于安卓连点间隔，收刊末页的第二下落不到「以后再说」上
-  const hasFinished = workouts.some(w => w.finishedAt || w.status === 'completed');
+  const hasFinished = workouts.some(isFinished);
   const layers = useSyncExternalStore(subscribeLayers, openLayerCount);
   useEffect(() => {
     if (!supported || folder || !hasFinished || isDemo() || flow || layers > 0) return;

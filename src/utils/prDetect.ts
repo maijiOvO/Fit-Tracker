@@ -53,8 +53,6 @@ interface DetectParams {
   session: WorkoutSession;
   /** 历史训练（不含本场） */
   history: WorkoutSession[];
-  /** 编辑旧训练时不触发 */
-  editingWorkoutId: string | null;
   resolveName: (name: string) => string;
   /**
    * 项目键（第 8 条）：同一动作的不同练法各算各的纪录。
@@ -73,7 +71,6 @@ interface DetectParams {
 export function detectPRs({
   session,
   history,
-  editingWorkoutId,
   resolveName,
   keyOf,
   getActiveMetrics,
@@ -81,9 +78,6 @@ export function detectPRs({
   isSigned,
   gymScoped,
 }: DetectParams): PRResult {
-  // 在改历史，语义混乱，不触发
-  if (editingWorkoutId !== null) return { stamps: [], extraCount: 0 };
-
   const hits: PRHit[] = [];
 
   const groups = new Map<string, Exercise[]>();

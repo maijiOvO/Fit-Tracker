@@ -985,7 +985,6 @@ t('en-duplicate-renamed：中英原名相同的自建动作，旧覆盖层只写
   const W = (id, date, gym, exs) => ({ id, userId: 'u', date, title: '', gym, exercises: exs });
   const id = x => x;
   const base = {
-    editingWorkoutId: null,
     resolveName: id,
     getActiveMetrics: () => ['weight', 'reps'],
     unitLabel: 'kg',
@@ -1189,12 +1188,11 @@ t('en-duplicate-renamed：中英原名相同的自建动作，旧覆盖层只写
     assert.deepEqual(L.trendPoints(reps.sessions, 'reps').map(p => p.pr), [false, false]);
   });
 
-  t('PR：自由重量跨馆比 —— A 馆 100，B 馆 95 不算、102.5 算；没历史不算；编辑旧训练不算；最多 2 枚牌', () => {
+  t('PR：自由重量跨馆比 —— A 馆 100，B 馆 95 不算、102.5 算；没历史不算；最多 2 枚牌', () => {
     const h = [W('a', ago(9), 'A', [exOf('卧推', [st(100, 5)])])];
     assert.equal(pr(h, W('n', ago(0), 'B', [exOf('卧推', [st(95, 5)])])).stamps.length, 0);
     assert.equal(pr(h, W('n', ago(0), 'B', [exOf('卧推', [st(102.5, 5)])])).stamps[0].kind, 'weight');
     assert.equal(pr([], W('n', ago(0), 'B', [exOf('卧推', [st(102.5, 5)])])).stamps.length, 0);
-    assert.equal(pr(h, W('n', ago(0), 'B', [exOf('卧推', [st(102.5, 5)])]), { editingWorkoutId: 'n' }).stamps.length, 0);
     const many = ['甲', '乙', '丙'];
     const hh = [W('h', ago(9), '', many.map(n => exOf(n, [st(50, 5)])))];
     const r = pr(hh, W('n', ago(0), '', many.map(n => exOf(n, [st(55, 5)]))));
@@ -5188,7 +5186,7 @@ t('热身卡：不进纪录和逐场数据、不算容量；底稿热身只抄�
   assert.equal(bench.best.weight.value, 80, '热身区里的 90 不是最佳');
   assert.deepEqual(bench.sessions[1].exerciseIds, ['f']);
   // 结束训练的 PB 牌：热身卡里比历史重的不触发
-  const pr = L.detectPRs({ editingWorkoutId: null, resolveName: n => n, keyOf: e => e.name, isSigned: () => false, gymScoped: () => false, getActiveMetrics: () => ['weight', 'reps'], unitLabel: 'kg', history: [ws[1]], session: W('now', '2026-11-25T10:00:00Z', [C('x', '卧推', [[100, 1]], true)]) });
+  const pr = L.detectPRs({ resolveName: n => n, keyOf: e => e.name, isSigned: () => false, gymScoped: () => false, getActiveMetrics: () => ['weight', 'reps'], unitLabel: 'kg', history: [ws[1]], session: W('now', '2026-11-25T10:00:00Z', [C('x', '卧推', [[100, 1]], true)]) });
   assert.equal(pr.stamps.length, 0);
   // 底稿
   const last = (warm, skip) => L.findLastIn(ws, n => n, vOf, '卧推', '', skip, undefined, undefined, warm);

@@ -1,5 +1,5 @@
 import type { WorkoutSession } from '../types';
-import { editKey } from '../src/utils/workbench';
+import { editKey, isFinished } from '../src/utils/workbench';
 import { db } from './db';
 import { storage } from './appStorage';
 import type { RowOp } from './undoJournal';
@@ -48,7 +48,7 @@ export const lastChangeMs = (w: WorkoutSession): number => new Date(w.updatedAt 
 /** 闲置满 12 小时：不再当作正在练 */
 export const isStale = (lastChange: number, now = Date.now()): boolean => now - lastChange >= IN_PROGRESS_MAX_AGE_MS;
 
-const isOpen = (w: WorkoutSession) => !w.finishedAt && w.status !== 'completed' && (w.exercises?.length ?? 0) > 0;
+const isOpen = (w: WorkoutSession) => !isFinished(w) && (w.exercises?.length ?? 0) > 0;
 
 /**
  * 库里最近一场「进行中」的训练：没结束、有动作、12 小时内动过。
