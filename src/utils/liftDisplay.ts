@@ -156,19 +156,6 @@ export function lastSetLine(load: string, set: SetLog, metrics: string[], unit: 
   return [head, metricsTail(set, metrics, unit, lang)].filter(Boolean).join(' ');
 }
 
-/** 10-14；不是今年的带上年份 */
-export function shortDate(ts: number, isCn: boolean): string {
-  const d = new Date(ts);
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  if (isCn) {
-    const md = `${d.getMonth() + 1}月${d.getDate()}日`;
-    return sameYear ? md : `${d.getFullYear()}年${md}`;
-  }
-  return d.toLocaleDateString('en-US', sameYear
-    ? { month: 'short', day: 'numeric' }
-    : { year: 'numeric', month: 'short', day: 'numeric' });
-}
-
 /** 按馆看器械时的馆名；没标馆的旧训练归在一起 */
 export const gymLabel = (gym: string | undefined, isCn: boolean) => gym || (isCn ? '未标馆' : 'No gym');
 

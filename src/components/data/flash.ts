@@ -6,6 +6,7 @@ import { storage } from '../../../services/appStorage';
 import type { BackupErrorCode } from '../../../services/fitlogAutoBackup';
 import type { SaveOutcome } from '../../../services/fitlogSaveFile';
 import type { OverwriteCompare } from '../../../services/fitlogBackup';
+import { dateTimeText, fullDate } from '../../utils/dateUtils';
 
 const KEY = 'fitlog_flash';
 
@@ -91,10 +92,8 @@ export function workbenchDropNote(isCn: boolean): string {
  * 备份比手机上的旧时标题换成 olderTitle，让人在点覆盖前看到「这是倒退」。
  */
 export function overwriteCompareText(c: OverwriteCompare, isCn: boolean): string {
-  const day = (iso: string) => new Date(iso).toLocaleDateString(isCn ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  const time = (iso: string) => new Date(iso).toLocaleString(isCn ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  const when = c.backupAt && !Number.isNaN(Date.parse(c.backupAt)) ? time(c.backupAt) : '';
-  const last = (iso: string | null) => (iso ? day(iso) : isCn ? '没有训练' : 'no workouts');
+  const when = c.backupAt && !Number.isNaN(Date.parse(c.backupAt)) ? dateTimeText(c.backupAt, isCn) : '';
+  const last = (iso: string | null) => (iso ? fullDate(iso, isCn) : isCn ? '没有训练' : 'no workouts');
   return isCn
     ? `备份${when ? `于 ${when}` : ''}：${c.backupCount} 场训练，最后一场 ${last(c.backupLast)}。\n手机上现有：${c.localCount} 场训练，最后一场 ${last(c.localLast)}。`
     : `Backup${when ? ` from ${when}` : ''}: ${c.backupCount} ${c.backupCount === 1 ? 'workout' : 'workouts'}, last one ${last(c.backupLast)}.\nOn this phone: ${c.localCount} ${c.localCount === 1 ? 'workout' : 'workouts'}, last one ${last(c.localLast)}.`;

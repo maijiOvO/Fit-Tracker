@@ -67,7 +67,7 @@ import { type LastHit } from '../utils/prefillSource';
 import { altCombosFromItems, cardMembers, comboNameClash, frameItems } from '../utils/altCombos';
 import { useComboItems } from '../hooks/useAltComboCollector';
 import { historyCutoff } from '../utils/sessionDate';
-import { isToday, localYmd, monthDay } from '../utils/dateUtils';
+import { dateFormat, isToday, localYmd, monthDay } from '../utils/dateUtils';
 import { planDateIso } from '../utils/planBench';
 import { isTypingTarget, nextKeyboardGuess } from '../utils/keyboardGuess';
 import { BodyPartPicker, isPartTitle, partTitleFor } from './BodyPartPicker';
@@ -738,7 +738,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   // 今天只给日历图标；编辑旧训练或补录到别的日子写日期文字，那时第一列按文字撑宽（只有这时两行左列不齐）
   const dateIsIcon = live && isToday(new Date(currentWorkout.date));
   const dateText = isCn
-    ? new Date(currentWorkout.date).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric', weekday: 'short' })
+    ? dateFormat('zh-CN', { month: 'numeric', day: 'numeric', weekday: 'short' }).format(new Date(currentWorkout.date))
     : monthDay(new Date(currentWorkout.date), false);
   // 四列：返回 / 日期 · 标题 / 馆 · 备注 / 单位 · 结束 / 撤销重做；第四列 = 两个 44px 键加一道间距
   const headCols = `${dateIsIcon ? 'grid-cols-[44px_minmax(0,1fr)_52px_98px]' : 'grid-cols-[auto_minmax(0,1fr)_52px_98px]'} sm:grid-cols-[auto_minmax(0,1fr)_64px_130px]`;

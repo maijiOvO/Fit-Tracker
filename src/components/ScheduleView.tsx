@@ -14,7 +14,7 @@ import { keepScheduleView, monthOfKey, readScheduleView } from '../utils/schedul
 import { PlanRowList } from './PlanRowList';
 import { haptic, H } from '../utils/haptics';
 import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
-import { dayOfWeekIndex, localYmd, rotateWeekdays } from '../utils/dateUtils';
+import { dateFormat, dateOfYmd, localYmd, rotateWeekdays, startOfWeek, yearMonth } from '../utils/dateUtils';
 import { useToday } from '../hooks/useToday';
 
 /* ── 翻月横滑 §12.9：松手判定与弹层同一套速度投影数学（§5.3） ── */
@@ -38,9 +38,7 @@ interface ScheduleViewProps {
 
 function buildMonthGrid(viewMonth: Date): { date: Date; inMonth: boolean }[] {
   const first = new Date(viewMonth.getFullYear(), viewMonth.getMonth(), 1);
-  const startWeekDay = dayOfWeekIndex(first); // 按首选项「每周开始于」
-  const startDate = new Date(first);
-  startDate.setDate(first.getDate() - startWeekDay);
+  const startDate = startOfWeek(first); // 按首选项「每周开始于」
 
   const cells: { date: Date; inMonth: boolean }[] = [];
   for (let i = 0; i < 42; i++) {
@@ -51,20 +49,12 @@ function buildMonthGrid(viewMonth: Date): { date: Date; inMonth: boolean }[] {
   return cells;
 }
 
-function formatMonthLabel(d: Date, lang: Language): string {
-  if (lang === Language.CN) {
-    return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月`;
-  }
-  return d.toLocaleString('en-US', { year: 'numeric', month: 'long' });
-}
-
 /** 当日详情的标题：「11月13日 周四」/「Thu, Nov 13」（审查 D12：原来直接显示 2026-11-13） */
 function formatDayLabel(ymd: string, lang: Language): string {
-  const [y, m, d] = ymd.split('-').map(Number);
-  const date = new Date(y, m - 1, d);
+  const date = dateOfYmd(ymd);
   return lang === Language.CN
-    ? date.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' })
-    : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', weekday: 'short' });
+    ? dateFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }).format(date)
+    : dateFormat('en-US', { month: 'short', day: 'numeric', weekday: 'short' }).format(date);
 }
 
 function statusBadge(status: ScheduledWorkout['status'], lang: Language) {
@@ -271,7 +261,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartS
           <ChevronLeft size={18} strokeWidth={1.75} />
         </button>
         <div className="text-lg text-primary tabular-nums">
-          {formatMonthLabel(viewMonth, lang)}
+          {yearMonth(viewMonth, lang === Language.CN)}
         </div>
         <div className="flex items-center gap-1">
           <button

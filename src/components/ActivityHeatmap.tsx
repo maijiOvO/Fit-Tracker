@@ -18,10 +18,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Activity, ChevronDown, ChevronRight } from 'lucide-react';
 import { Language } from '../../types';
 import { plural } from '../utils/format';
-import { dateFormat, localYmd, dayOfWeekIndex, rotateWeekdays } from '../utils/dateUtils';
+import { dateFormat, dateOfYmd, fullDate, rotateWeekdays, yearMonth } from '../utils/dateUtils';
 import { appPrefsNow } from '../../services/appPrefs';
 import { storage } from '../../services/appStorage';
-import { heatmapCells, heatmapMonthRows, heatmapWeekRows, heatScaleStep, type HeatBucket, type HeatScale } from '../utils/heatmapDays';
+import { heatmapCells, heatmapMonthRows, heatmapWeekRows, heatScaleStep, weekStreak, type HeatBucket, type HeatScale } from '../utils/heatmapDays';
 import { haptic, H } from '../utils/haptics';
 import { usePinch } from '../hooks/usePinch';
 import { useToday } from '../hooks/useToday';
@@ -54,11 +54,6 @@ const SCALES = [
   ['month', '月', 'M'],
 ] as const;
 
-const dateOf = (key: string): Date => {
-  const [y, m, d] = key.split('-').map(Number);
-  return new Date(y, m - 1, d);
-};
-
 const heatStyle = (level: number): React.CSSProperties => ({
   ['--lvl' as string]: level,
   background: level === 0 ? 'var(--bg-inset)' : 'color-mix(in srgb, var(--accent) calc(var(--lvl) * 22%), var(--bg-inset))',
@@ -70,37 +65,32 @@ const ringOf = (selected: boolean, current: boolean): string =>
 
 /** 天刻度格子里的字：每月 1 号写月份、1 月 1 号写年份，往回看时知道翻到了哪个月哪一年 */
 function dayText(key: string, isCn: boolean): string {
-  const d = dateOf(key);
+  const d = dateOfYmd(key);
   if (d.getDate() !== 1) return String(d.getDate());
   if (d.getMonth() === 0) return isCn ? `${String(d.getFullYear()).slice(2)}年` : `'${String(d.getFullYear()).slice(2)}`;
   return isCn ? `${d.getMonth() + 1}月` : dateFormat('en-US', { month: 'short' }).format(d);
 }
 
 function dayLabel(key: string, isCn: boolean): string {
-  const d = dateOf(key);
+  const d = dateOfYmd(key);
   return isCn
-    ? `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${dateFormat('zh-CN', { weekday: 'short' }).format(d)}`
+    ? `${fullDate(d, true)} ${dateFormat('zh-CN', { weekday: 'short' }).format(d)}`
     : dateFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).format(d);
 }
 
 /** 「2026年12月7日–13日」：后一头和前一头相同的年、月不重复写 */
 function weekLabel(b: HeatBucket, isCn: boolean): string {
-  const s = dateOf(b.start);
-  const e = dateOf(b.end);
+  const s = dateOfYmd(b.start);
+  const e = dateOfYmd(b.end);
   const sameYear = s.getFullYear() === e.getFullYear();
   const sameMonth = sameYear && s.getMonth() === e.getMonth();
   if (isCn) {
     const tail = sameMonth ? `${e.getDate()}日` : `${sameYear ? '' : `${e.getFullYear()}年`}${e.getMonth() + 1}月${e.getDate()}日`;
-    return `${s.getFullYear()}年${s.getMonth() + 1}月${s.getDate()}日–${tail}`;
+    return `${fullDate(s, true)}–${tail}`;
   }
   const md = dateFormat('en-US', { month: 'short', day: 'numeric' });
   if (!sameYear) return `${md.format(s)}, ${s.getFullYear()} – ${md.format(e)}, ${e.getFullYear()}`;
   return `${md.format(s)} – ${sameMonth ? e.getDate() : md.format(e)}, ${e.getFullYear()}`;
-}
-
-function monthLabel(key: string, isCn: boolean): string {
-  const d = dateOf(key);
-  return isCn ? `${d.getFullYear()}年${d.getMonth() + 1}月` : dateFormat('en-US', { year: 'numeric', month: 'long' }).format(d);
 }
 
 export const ActivityHeatmap: React.FC<Props> = ({ days, lang, onJump, prDays }) => {
@@ -129,27 +119,7 @@ export const ActivityHeatmap: React.FC<Props> = ({ days, lang, onJump, prDays })
 
   const todayKey = useToday();
 
-  const streak = useMemo(() => {
-    const today = dateOf(todayKey);
-    // 连续周数（审查 B10：按天数，休息一天就断，一周练三次的人永远是 1）：
-    // 每周（按「每周开始于」）至少练过一次就算这周没断；这周还没练不算断，从上周往回数
-    const weekOf = (d: Date) => {
-      const w = new Date(d);
-      w.setHours(0, 0, 0, 0);
-      w.setDate(w.getDate() - dayOfWeekIndex(w));
-      return localYmd(w);
-    };
-    const weeks = new Set(days.filter(d => d.sessions > 0).map(d => weekOf(new Date(`${d.date}T12:00:00`))));
-    let s = 0;
-    const cursor = new Date(today);
-    cursor.setDate(cursor.getDate() - dayOfWeekIndex(cursor));
-    if (!weeks.has(localYmd(cursor))) cursor.setDate(cursor.getDate() - 7);
-    while (weeks.has(localYmd(cursor))) {
-      s += 1;
-      cursor.setDate(cursor.getDate() - 7);
-    }
-    return s;
-  }, [days, weekStart, todayKey]);
+  const streak = useMemo(() => weekStreak(days, todayKey), [days, weekStart, todayKey]);
 
   const cells = useMemo(() => heatmapCells(days, todayKey), [days, weekStart, todayKey]);
   const rows = useMemo(
@@ -196,7 +166,7 @@ export const ActivityHeatmap: React.FC<Props> = ({ days, lang, onJump, prDays })
     if (b.prDays > 0) parts.push(isCn ? `破纪录 ${b.prDays} 天` : `PR on ${daysText(b.prDays)}`);
     return {
       key: b.start,
-      label: scale === 'week' ? weekLabel(b, isCn) : monthLabel(b.start, isCn),
+      label: scale === 'week' ? weekLabel(b, isCn) : yearMonth(dateOfYmd(b.start), isCn),
       detail: parts.join(' · '),
       jump: b.lastDay,
       go: scale === 'week' ? (isCn ? '看这周' : 'View week') : isCn ? '看这月' : 'View month',
@@ -292,7 +262,7 @@ export const ActivityHeatmap: React.FC<Props> = ({ days, lang, onJump, prDays })
       {scale === 'week' && (
         <div className="space-y-1">
           {rows.map((r, i) => {
-            const first = dateOf(`${r.key}-01`);
+            const first = dateOfYmd(`${r.key}-01`);
             return (
               <React.Fragment key={r.key}>
                 {/* 第一行和每年 1 月前写年份：月份只写「12月」，跨年要看得出来 */}
@@ -330,7 +300,7 @@ export const ActivityHeatmap: React.FC<Props> = ({ days, lang, onJump, prDays })
                 <span>{isCn ? `练 ${r.days} 天` : `${daysText(r.days)} trained`}</span>
               </div>
               <div className="grid grid-cols-12 gap-0.5">
-                {r.cells.map((b, m) => (b ? bucketCell(b, monthLabel(b.start, isCn)) : <span key={m} />))}
+                {r.cells.map((b, m) => (b ? bucketCell(b, yearMonth(dateOfYmd(b.start), isCn)) : <span key={m} />))}
               </div>
             </div>
           ))}

@@ -6,6 +6,7 @@ import { ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { translations } from '../../translations';
 import { Language } from '../../types';
 import { getDaysInMonth, getFirstDayOfMonth, localYmd, resolvePickedDate, rotateWeekdays, stepMinute } from '../utils/dateUtils';
+import { pad2 } from '../utils/format';
 import { Modal, ModalFooter } from './Modal';
 
 interface DateTimePickerProps {
@@ -187,7 +188,7 @@ const DateTimePickerBody: React.FC<Omit<DateTimePickerProps, 'isOpen'>> = ({
             </button>
             <div className="bg-inset border border-divider rounded-control px-4 py-3 min-w-[60px] text-center">
               <div className="text-2xl font-mono font-medium text-primary tabular-nums">
-                {selectedHour.toString().padStart(2, '0')}
+                {pad2(selectedHour)}
               </div>
               <div className="text-xs text-tertiary">{translations.hour[lang]}</div>
             </div>
@@ -210,7 +211,7 @@ const DateTimePickerBody: React.FC<Omit<DateTimePickerProps, 'isOpen'>> = ({
             </button>
             <div className="bg-inset border border-divider rounded-control px-4 py-3 min-w-[60px] text-center">
               <div className="text-2xl font-mono font-medium text-primary tabular-nums">
-                {selectedMinute.toString().padStart(2, '0')}
+                {pad2(selectedMinute)}
               </div>
               <div className="text-xs text-tertiary">{translations.minute[lang]}</div>
             </div>

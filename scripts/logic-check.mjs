@@ -60,7 +60,7 @@ await build({
       "export * as S from './src/utils/exerciseSearch.ts';",
       "export { trackScrub, scrubGate, ENGAGE_PX } from './src/utils/scrubFeel.ts';",
       "export * as CF from './src/utils/cardFold.ts';",
-      "export { buildHeatmapDays, heatmapCells, heatmapWeekRows, heatmapMonthRows, heatScaleStep } from './src/utils/heatmapDays.ts';",
+      "export { buildHeatmapDays, heatmapCells, heatmapWeekRows, heatmapMonthRows, heatScaleStep, weekStreak } from './src/utils/heatmapDays.ts';",
       "export { timelineLimitFor } from './src/utils/timelineFocus.ts';",
       "export { buildNameIndex, byDisplayName, findNameClash, ownValue, rawKeysIn, warmPartsFor } from './src/utils/nameIndex.ts';",
       "export * as LI from './src/utils/liftIdentity.ts';",
@@ -71,7 +71,7 @@ await build({
       "export { translations } from './translations.ts';",
       "export { sessionDurationMin } from './src/utils/sessionDuration.ts';",
       "export { benchModeOf } from './src/utils/benchMode.ts'; export { historyCutoff, sessionsBefore, redateLiveSession, redateEdited, isBackdated, undoLogExpired, canResumeFinished, resumeSource, restampStaleStart, settleStart, STALE_START_MS } from './src/utils/sessionDate.ts';",
-      "export { resolvePickedDate, stepMinute, msToNextLocalMidnight, monthDay } from './src/utils/dateUtils.ts';",
+      "export { resolvePickedDate, stepMinute, msToNextLocalMidnight, monthDay, clockText, dateTimeText, shortDate } from './src/utils/dateUtils.ts';",
       "export { nextKeyboardGuess } from './src/utils/keyboardGuess.ts';",
       "export { isDefaultTitle, retitleForDate, recordedTitle } from './src/utils/workbench.ts';",
       "export { handleHardwareBack } from './src/hooks/useBackClose.ts';",
@@ -2277,6 +2277,29 @@ t('兜底标题：中英两种格式都认、不看当前语言，自定义标�
   assert.equal(L.retitleForDate('Workout Nov 23, 2026', d), 'Workout Oct 15, 2026');
   assert.equal(L.retitleForDate('训练 2026/11/23', d), '训练 2026/10/15');
   assert.equal(L.retitleForDate('练胸', d), '练胸');
+});
+
+t('本周场数：零点拨夏令时那天，周一零点到一点练的那场也算；24 小时制两种语言一样', () => {
+  const set = { id: 's', weight: 60, reps: 5 };
+  const at = d => ({ date: d.toISOString(), exercises: [{ id: 'e', name: '卧推', category: 'STRENGTH', sets: [set] }] });
+  // 圣地亚哥 2026-09-06（周日）零点拨到 01:00；开罗 2026-04-24（周五）同理
+  for (const [tz, mon, now] of [['America/Santiago', [2026, 7, 31], [2026, 8, 6]], ['Africa/Cairo', [2026, 3, 20], [2026, 3, 24]], ['Asia/Shanghai', [2026, 7, 31], [2026, 8, 6]]])
+    withTZ(tz, () => {
+      const ws = [at(new Date(...mon, 0, 30)), at(new Date(mon[0], mon[1], mon[2] - 1, 23, 30))];
+      assert.equal(L.G.workoutsThisWeek(ws, new Date(...now, 12)), 1, tz);
+    });
+  assert.equal(L.clockText(new Date(2026, 11, 7, 18, 9)), '18:09');
+  assert.equal(L.clockText(new Date(2026, 11, 7, 0, 5)), '00:05', '零点不写成 24:05');
+  assert.equal(L.dateTimeText(new Date(2026, 11, 7, 18, 9), true), '2026年12月7日 18:09');
+  assert.equal(L.dateTimeText(new Date(2026, 11, 7, 18, 9), false), 'Dec 7, 2026, 18:09');
+  assert.equal(L.dateTimeText('坏的', false), 'Invalid Date, NaN:NaN', '读不出的日期不抛');
+});
+
+t('连续周数：这周没练不断，隔一周就断', () => {
+  const day = date => ({ date, sets: 3, sessions: 1 });
+  assert.equal(L.weekStreak([day('2026-11-02'), day('2026-11-15'), day('2026-11-16')], '2026-11-24'), 3);
+  assert.equal(L.weekStreak([day('2026-11-02'), day('2026-11-16')], '2026-11-24'), 1);
+  assert.equal(L.weekStreak([day('2026-11-08')], '2026-11-24'), 0);
 });
 
 t('热力图网格按日期键：午夜拨夏令时的时区里今天那格在、一行不缺；上海照旧 98 格从 08-24 起（C24）', () => {

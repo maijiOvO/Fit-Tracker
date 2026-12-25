@@ -12,6 +12,7 @@ import { Language } from '../../types';
 import { type LiftSummary, hasBest, trendPoints } from '../utils/liftHistory';
 import { metricDirOf } from '../utils/exerciseConfig';
 import { formatSet, formatShown, metricUnit, toDisplay, trimNum } from '../utils/liftDisplay';
+import { fullDate } from '../utils/dateUtils';
 import { useTheme } from '../hooks/useTheme';
 import { type BodyPoint, windowSeries } from '../utils/bodySeries';
 import { type TimeWindow, type WindowLimits, calendarTicks } from '../utils/chartWindow';
@@ -113,9 +114,6 @@ function TooltipBox({ palette, children }: { palette: ReturnType<typeof chartPal
     </div>
   );
 }
-
-const fullDate = (ts: number, isCn: boolean) =>
-  new Date(ts).toLocaleDateString(isCn ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
 /** 绘图区左右各让出多少像素：左边是纵轴刻度的宽度，右边是图的右边距。手势和读数框按它算横向位置 */
 const PLOT_INSET = { left: 40, right: 40 };

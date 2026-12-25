@@ -20,7 +20,7 @@ import { useLongPress } from '../hooks/useLongPress';
 import { LongPressAffordance } from './LongPressAffordance';
 import { pad2, plural } from '../utils/format';
 import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
-import { dateFormat, dayOfWeekIndex, localYmd, monthDay } from '../utils/dateUtils';
+import { clockText, dateFormat, localYmd, monthDay, startOfWeek, yearMonth } from '../utils/dateUtils';
 import { hasWorkSets, timelineHeadNames } from '../utils/workbench';
 import { clearTimelineDay, peekTimelineDay, peekTimelineGroup, timelineLimitFor } from '../utils/timelineFocus';
 import { appPrefsNow } from '../../services/appPrefs';
@@ -35,15 +35,13 @@ import { placeCardMenu } from '../utils/cardMenu';
 export type TimelineGranularity = 'day' | 'week' | 'month' | 'year';
 
 /**
- * 卡片上的日期 / 时间 / 星期格式化器按语言各建一次：每张卡现建三个 Intl 格式化器，
+ * 卡片上的日期 / 星期格式化器按语言各建一次：每张卡现建三个 Intl 格式化器，
  * 几百张卡回首页时就是上千次（审查 F10）。
- * 时间用 24 小时制：日期柱只有 40px，英文的「06:09 PM」会折成两行把每张卡撑高（2026-10-22 界面审查）。中文本来就是 24 小时制
  */
 function cardFormats(isCN: boolean) {
   const locale = isCN ? 'zh-CN' : 'en-US';
   return {
     date: dateFormat(locale, { month: 'short', day: 'numeric', weekday: 'short' }),
-    time: dateFormat(locale, { hour: '2-digit', minute: '2-digit', hour12: false }),
     weekday: dateFormat(locale, { weekday: 'short' }),
   };
 }
@@ -80,9 +78,7 @@ interface TimelineViewProps {
  * 所以周日开头时，周日归到它后面那个周一的周里。
  */
 function getISOWeekKey(date: Date): { key: string; year: number; week: number; start: Date; end: Date } {
-  const start = new Date(date);
-  start.setDate(start.getDate() - dayOfWeekIndex(start));
-  start.setHours(0, 0, 0, 0);
+  const start = startOfWeek(date);
   const end = new Date(start);
   end.setDate(end.getDate() + 6);
 
@@ -115,13 +111,7 @@ function getGroupInfo(
     return { key, label, sub: `${monthDay(start, isCN)} – ${monthDay(end, isCN)}` };
   }
   if (granularity === 'month') {
-    const y = date.getFullYear();
-    const m = date.getMonth() + 1;
-    const key = `${y}-${pad2(m)}`;
-    const label = isCN
-      ? `${y}年${m}月`
-      : dateFormat('en-US', { year: 'numeric', month: 'long' }).format(date);
-    return { key, label };
+    return { key: `${date.getFullYear()}-${pad2(date.getMonth() + 1)}`, label: yearMonth(date, isCN) };
   }
   // year
   const y = date.getFullYear();
@@ -280,7 +270,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
   const when = new Date(w.date);
   const fmt = cardFormats(isCN);
   const dateStr = fmt.date.format(when);
-  const timeStr = fmt.time.format(when);
+  const timeStr = clockText(when);
   const weekdayStr = fmt.weekday.format(when);
   // 练了多久归「什么时候在哪」那一层，跟时间同一组三级字；算不出就不占位
   const durationMin = sessionDurationMin(w);
@@ -727,9 +717,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           const prevD = prev?.workouts?.[0]?.date ? new Date(prev.workouts[0].date) : null;
           if (prevD && sectionOf(prevD) === sectionOf(d)) return null;
           if (sectionOf(d) === 'this-week') return isCN ? '本周' : 'This week';
-          return isCN
-            ? `${d.getFullYear()} 年 ${d.getMonth() + 1} 月`
-            : dateFormat('en-US', { year: 'numeric', month: 'long' }).format(d);
+          return yearMonth(d, isCN);
         })();
         const sectionTitle = monthLabel && (
           <div className="px-1 pt-2 text-micro tracking-[0.14em] text-tertiary font-medium">

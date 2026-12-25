@@ -27,11 +27,11 @@ import {
 } from '../utils/liftHistory';
 import { metricDirOf } from '../utils/exerciseConfig';
 import { usesSignedLoad } from '../utils/load';
-import { CHART_RANGES, formatLoad, formatMetric, formatSet, gymLabel, metricLabel, metricUnit, rangeLabel, shortDate, toDisplay, trimNum, recordLabel } from '../utils/liftDisplay';
+import { CHART_RANGES, formatLoad, formatMetric, formatSet, gymLabel, metricLabel, metricUnit, rangeLabel, toDisplay, trimNum, recordLabel } from '../utils/liftDisplay';
 import { E1RM_MAX_REPS } from '../utils/prRecords';
 import { plural, unitText } from '../utils/format';
 import { storage } from '../../services/appStorage';
-import { formatExerciseTime } from '../utils/dateUtils';
+import { clockText, shortDate } from '../utils/dateUtils';
 import { SetCapsule } from './SetCapsule';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
@@ -353,10 +353,10 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
                             onClick={() => onEditExerciseTime(s.workoutId, s.exerciseId, new Date(s.exerciseTime!))}
                             className="px-2 py-0.5 rounded-chip bg-inset border border-divider font-mono text-secondary"
                           >
-                            {formatExerciseTime(s.exerciseTime, isCn)}
+                            {clockText(s.exerciseTime)}
                           </button>
                         ) : (
-                          <span className="px-2 py-0.5 font-mono text-secondary">{formatExerciseTime(s.exerciseTime, isCn)}</span>
+                          <span className="px-2 py-0.5 font-mono text-secondary">{clockText(s.exerciseTime)}</span>
                         ))}
                     </div>
                   )}

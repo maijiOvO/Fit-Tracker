@@ -18,6 +18,7 @@ import { KG_TO_LBS } from '../constants';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useCountUp } from '../hooks/useCountUp';
 import { haptic, H } from '../utils/haptics';
+import { dateFormat } from '../utils/dateUtils';
 import { plural, unitText } from '../utils/format';
 import { bestSetText, formatMetric, gymLabel, metricUnit, recordLabel } from '../utils/liftDisplay';
 import type { ColophonState } from '../hooks/useWorkoutMutations';
@@ -124,11 +125,7 @@ export const WorkoutColophon: React.FC<Props> = ({
 
   if (!open) return null;
 
-  const dateText = new Date(dateISO).toLocaleDateString(isCn ? 'zh-CN' : 'en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
+  const dateText = dateFormat(isCn ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(dateISO));
 
   return createPortal(
     <div

@@ -8,7 +8,7 @@ import { focusScheduleDay } from '../utils/scheduleFocus';
 import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planWeight, planCardSets, planDateIso, startableRows, planDraftKeyOf, planIsTemplate, planRev, planSaveOf, planScheduleIdOf, type PlanEntry, planSlot, planVariantOf } from '../utils/planBench';
 import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
 import { comboItems, comboNameClash, frameItems, unsavedCombos } from '../utils/altCombos';
-import { dateFormat, localYmd } from '../utils/dateUtils';
+import { fullDate, localYmd } from '../utils/dateUtils';
 import { plural } from '../utils/format';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { db } from '../../services/db';
@@ -206,11 +206,7 @@ export function useWorkoutMutations({
   const unit = settingsCtx.unit;
   const isCn = lang === Language.CN;
   // 确认框里写哪一天的那场。英文不写 11/12/2026：美式和欧式读者读成两个日子（i18n-settings#7）
-  const dayLabel = useCallback(
-    (iso: string) =>
-      dateFormat(isCn ? 'zh-CN' : 'en-US', isCn ? {} : { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(iso)),
-    [isCn],
-  );
+  const dayLabel = useCallback((iso: string) => fullDate(iso, isCn), [isCn]);
 
   const { workouts, currentWorkout, setCurrentWorkout, deleteWorkout, refreshFromDb, finishWorkout: ctxFinishWorkout } =
     workoutCtx;

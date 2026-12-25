@@ -11,11 +11,12 @@ import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 import { useToday } from '../hooks/useToday';
 import { goalMetricsFor, goalMetricsForUnlogged, goalProgress, goalTitleOf, goalView, liftKeyForPick, orderGoals, progressBase, type GoalView } from '../utils/goalProgress';
 import type { LiftSummary } from '../utils/liftHistory';
-import { formatLoad, gymLabel, metricLabel, shortDate, toDisplay, trimNum } from '../utils/liftDisplay';
+import { formatLoad, gymLabel, metricLabel, toDisplay, trimNum } from '../utils/liftDisplay';
 import { LongPressAffordance } from './LongPressAffordance';
 import { GoalFormModal, goalMetricLabel, goalTypeLabel } from './modals/GoalFormModal';
 import { ReorderStrip } from './ReorderStrip';
 import { ExercisePickerSheet } from './ExercisePickerSheet';
+import { shortDate } from '../utils/dateUtils';
 import { unitText } from '../utils/format';
 
 const NO_ADDED: Record<string, number> = {};

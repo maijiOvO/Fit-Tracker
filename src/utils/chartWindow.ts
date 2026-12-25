@@ -2,6 +2,8 @@
  * 趋势图的时间窗口：图上画的是 [start, end] 这一段，档位（1 周 … 全部）和手势（捏合缩放、拖动平移）都只是在改它。
  * 纯函数，用例在 scripts/logic-check.mjs。
  */
+import { dateFormat, monthDay } from './dateUtils';
+
 const DAY = 86400000;
 
 export interface TimeWindow {
@@ -70,7 +72,7 @@ export function calendarTicks(win: TimeWindow, isCn: boolean): { ticks: number[]
       ticks,
       format: ts => {
         const d = new Date(ts);
-        return isCn ? `${d.getMonth() + 1}月${d.getDate()}日` : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        return isCn ? `${d.getMonth() + 1}月${d.getDate()}日` : monthDay(d, false);
       },
     };
   }
@@ -85,7 +87,7 @@ export function calendarTicks(win: TimeWindow, isCn: boolean): { ticks: number[]
       // 一月带年份：往回拖过一年时，轴上看得出跨年了
       if (monthStep >= 12) return isCn ? `${d.getFullYear()}年` : String(d.getFullYear());
       if (d.getMonth() === 0) return isCn ? `${String(d.getFullYear()).slice(2)}年1月` : String(d.getFullYear());
-      return isCn ? `${d.getMonth() + 1}月` : d.toLocaleDateString('en-US', { month: 'short' });
+      return isCn ? `${d.getMonth() + 1}月` : dateFormat('en-US', { month: 'short' }).format(d);
     },
   };
 }

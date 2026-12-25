@@ -32,6 +32,7 @@ import { markBackupPending } from '../../../services/fitlogAutoBackup';
 import { FITLOG_SOLO_USER_ID } from '../../../services/fitlogSolo';
 import { overwriteFailedText, overwriteNote, setFlash } from './flash';
 import { blockBack } from '../../hooks/useBackClose';
+import { fullDate } from '../../utils/dateUtils';
 import { plural, unitText } from '../../utils/format';
 import { loadWord, signedLoadText } from '../../utils/setWrite';
 
@@ -146,7 +147,6 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
   const first = res?.workouts[0];
   const last = res?.workouts[res.workouts.length - 1];
 
-  const fmtDay = (iso: string) => new Date(iso).toLocaleDateString(isCn ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'short', day: 'numeric' });
   const uLabel = (u: WeightUnit) => unitText(u);
   // 读不懂的行、数和列照实报出来（审查 csv#6 / csv#7 / csv#8）：解析从严以后，被跳过的东西不能悄悄没了
   const report: string[] = [];
@@ -215,7 +215,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
       title={plan ? t(`从 ${SOURCE_NAME[plan.source]} 导入`, `Import from ${SOURCE_NAME[plan.source]}`) : ''}
       subtitle={
         res && first && last
-          ? t(`${res.workouts.length} 场训练 · ${fmtDay(first.date)} 至 ${fmtDay(last.date)}`, `${res.workouts.length} ${plural(res.workouts.length, 'workout')} · ${fmtDay(first.date)} – ${fmtDay(last.date)}`)
+          ? t(`${res.workouts.length} 场训练 · ${fullDate(first.date, isCn)} 至 ${fullDate(last.date, isCn)}`, `${res.workouts.length} ${plural(res.workouts.length, 'workout')} · ${fullDate(first.date, isCn)} – ${fullDate(last.date, isCn)}`)
           : t('0 场训练', '0 workouts')
       }
       testId="import-csv-modal"

@@ -13,7 +13,7 @@ import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { VariantModal } from './modals/VariantModal';
 import { Exercise, Language, SetLog } from '../../types';
 import { translations } from '../../translations';
-import { formatExerciseTime, monthDay } from '../utils/dateUtils';
+import { clockText, monthDay } from '../utils/dateUtils';
 import { SetCapsule, weightScrubFor } from './SetCapsule';
 import { formatLoad, markTouched, restoreKgOf, restoreUpdate, rowSign, scrubRange, shownWeight, signedLoadText, snapOthers, weightFromShown } from '../utils/setWrite';
 import { useValueScrub } from '../hooks/useValueScrub';
@@ -653,7 +653,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
               aria-label={isCn ? '改动作时间' : 'Change exercise time'}
               data-testid="exercise-time"
             >
-              {formatExerciseTime(exercise.exerciseTime, isCn)}
+              {clockText(exercise.exerciseTime)}
             </button>
           )}
           {lastSession && (

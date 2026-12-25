@@ -7,7 +7,7 @@
  */
 import type { WorkoutSession } from '../../types';
 import type { HeatmapDay } from '../components/ActivityHeatmap';
-import { dayOfWeekIndex, localYmd } from './dateUtils';
+import { dateOfYmd, dayOfWeekIndex, localYmd, startOfWeek } from './dateUtils';
 import { hasWorkSets, isFinished } from './workbench';
 
 /** 往回看多少天 */
@@ -122,29 +122,40 @@ function bucketOf(
 const WEEK_ROWS = 12;
 
 /**
+ * 连续练了几周（审查 B10：按天数，休息一天就断，一周练三次的人永远是 1）：
+ * 每周（按「每周开始于」）至少练过一次就算没断；这周还没练不算断，从上周往回数
+ */
+export function weekStreak(days: HeatmapDay[], todayKey: string): number {
+  const weeks = new Set(days.filter(d => d.sessions > 0).map(d => localYmd(startOfWeek(dateOfYmd(d.date)))));
+  const cursor = startOfWeek(dateOfYmd(todayKey));
+  if (!weeks.has(localYmd(cursor))) cursor.setDate(cursor.getDate() - 7);
+  let n = 0;
+  while (weeks.has(localYmd(cursor))) {
+    n += 1;
+    cursor.setDate(cursor.getDate() - 7);
+  }
+  return n;
+}
+
+/**
  * 周刻度：一格一周，一行一个月，从第一次训练那个月（最多往回 WEEK_ROWS 个月）排到今天所在那一周。
  * 一周归它第 4 天所在的月份——七天里占多数的那个月：11/30–12/6 这一周算 12 月，不是 11 月。
  * 行尾的天数按日历月算，和月刻度同一个月的那一格是同一个数。
  */
 export function heatmapWeekRows(days: HeatmapDay[], todayKey: string, prDays: Set<string>): HeatRow[] {
-  const [ty, tm, td] = todayKey.split('-').map(Number);
-  const weekStartOf = (y: number, m: number, d: number) => new Date(y, m - 1, d - dayOfWeekIndex(new Date(y, m - 1, d)));
   const ymOfWeek = (ws: Date) => ymOf(localYmd(new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + 3)));
 
-  const thisWeek = weekStartOf(ty, tm, td);
+  const thisWeek = startOfWeek(dateOfYmd(todayKey));
   const lastYm = ymOfWeek(thisWeek);
   const first = days.reduce<string | null>((m, d) => (m === null || d.date < m ? d.date : m), null);
   let firstYm = lastYm;
-  if (first && first < todayKey) {
-    const [fy, fm, fd] = first.split('-').map(Number);
-    firstYm = ymOfWeek(weekStartOf(fy, fm, fd));
-  }
+  if (first && first < todayKey) firstYm = ymOfWeek(startOfWeek(dateOfYmd(first)));
   const [ly, lm] = lastYm.split('-').map(Number);
   const capYm = ymOf(localYmd(new Date(ly, lm - 1 - (WEEK_ROWS - 1), 1)));
   const startYm = firstYm > capYm ? firstYm : capYm;
 
   const [sy, sm] = startYm.split('-').map(Number);
-  const from = weekStartOf(sy, sm, 1);
+  const from = startOfWeek(new Date(sy, sm - 1, 1));
   const rows = new Map<string, HeatBucket[]>();
   // 每格单独用 new Date(y, m, d + 7i) 算（同 heatmapCells）：带时刻的游标在午夜拨夏令时的时区会走偏
   for (let i = 0; ; i++) {

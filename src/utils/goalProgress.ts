@@ -10,7 +10,7 @@
 import { Language, type Goal, type GoalMetric, type GoalType, type Measurement, type WeightEntry, type WorkoutSession } from '../../types';
 import { translations } from '../../translations';
 import { KG_TO_LBS } from '../constants';
-import { dayOfWeekIndex } from './dateUtils';
+import { startOfWeek } from './dateUtils';
 import { bestAsOf, chartMetricsFor, gymChoices, latestGymView, sessionMetric, type LiftSummary } from './liftHistory';
 import { stableIdIn } from './liftIdentity';
 import { sameUnit } from './measurementLog';
@@ -247,10 +247,7 @@ export function goalProgress(current: number, start: number | null, target: numb
 
 /** 本周（按首选项的周起始日）练了几场；只做了热身的不算 */
 export function workoutsThisWeek(workouts: Pick<WorkoutSession, 'date' | 'exercises'>[], now: Date): number {
-  const weekStart = new Date(now);
-  weekStart.setHours(0, 0, 0, 0);
-  weekStart.setDate(weekStart.getDate() - dayOfWeekIndex(now));
-  const from = weekStart.getTime();
+  const from = startOfWeek(now).getTime();
   return workouts.filter(w => {
     const t = new Date(w.date).getTime();
     return t >= from && t <= now.getTime() && hasWorkSets(w);

@@ -59,6 +59,7 @@ import {
 } from '../../../services/fitlogAutoBackup';
 import { backupErrorText, backupParseErrorText, overwriteCompareText, overwriteFailedText, overwriteNote, overwriteTitle, setFlash, workbenchDropNote } from './flash';
 import { blockBack } from '../../hooks/useBackClose';
+import { dateTimeText, fullDate } from '../../utils/dateUtils';
 import { plural } from '../../utils/format';
 
 /** 一份备份的摘要（读过才有后几项）；文件夹里的完整内容不留在内存里，单个文件那份没处再读，留着 parsed */
@@ -147,11 +148,6 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
   const [local, setLocal] = useState<LocalSummary | null>(null);
   /** 本机快照：算每份备份带着几条本机没有的记录 */
   const localSnap = useRef<Promise<FitlogRemoteSnapshot> | null>(null);
-
-  const fmtDay = (iso: string | number) =>
-    new Date(iso).toLocaleDateString(isCn ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  const fmtTime = (iso: string | number) =>
-    new Date(iso).toLocaleString(isCn ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
   /** 列出文件夹里的备份，读最新 SCAN_LIMIT 份的摘要，挑默认项 */
   const scan = useCallback(async (f: FolderRef) => {
@@ -403,9 +399,9 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
               <p className="text-primary font-semibold text-base">
                 {t(`找到备份：${cur.workouts} 场训练`, `Found: ${cur.workouts} ${plural(cur.workouts, 'workout')}`)}
               </p>
-              {cur.lastDate && <p>{t(`最后一场 ${fmtDay(cur.lastDate)}`, `Last workout ${fmtDay(cur.lastDate)}`)}</p>}
+              {cur.lastDate && <p>{t(`最后一场 ${fullDate(cur.lastDate, isCn)}`, `Last workout ${fullDate(cur.lastDate, isCn)}`)}</p>}
               <p className="text-tertiary text-xs">
-                {t('备份于 ', 'Backed up ') + fmtTime(cur.exportedAt ?? cur.at)} · {where}
+                {t('备份于 ', 'Backed up ') + dateTimeText(cur.exportedAt ?? cur.at, isCn)} · {where}
               </p>
               {cur.dev && <p className="text-danger text-xs">{t('这是开发环境的备份', 'This is a dev-environment backup')}</p>}
               {backupInFuture(cur, now) && (
@@ -436,7 +432,7 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
                       className={`w-full text-left px-3 py-2 flex justify-between gap-2 ${i === sel ? 'text-accent font-semibold' : ''}`}
                     >
                       <span>
-                        {fmtTime(e.exportedAt ?? e.at)}
+                        {dateTimeText(e.exportedAt ?? e.at, isCn)}
                         {tags(e).length > 0 && <span className="text-danger"> · {tags(e).join(' · ')}</span>}
                       </span>
                       <span className="text-tertiary whitespace-nowrap">

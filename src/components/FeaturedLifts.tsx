@@ -28,9 +28,10 @@ import {
 } from '../utils/liftHistory';
 import { E1RM_MAX_REPS } from '../utils/prRecords';
 import { metricDirOf, roundShown } from '../utils/exerciseConfig';
-import { agoLabel, formatLoad, formatMetric, formatSet, formatShown, gymLabel, metricLabel, metricUnit, shortDate, toDisplay, trimNum } from '../utils/liftDisplay';
+import { agoLabel, formatLoad, formatMetric, formatSet, formatShown, gymLabel, metricLabel, metricUnit, toDisplay, trimNum } from '../utils/liftDisplay';
 import { KG_TO_LBS } from '../constants';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
+import { shortDate } from '../utils/dateUtils';
 import { unitText } from '../utils/format';
 
 const DAY = 86400000;

@@ -11,10 +11,10 @@ import { storage } from '../../../services/appStorage';
 import { useGoalsContext } from '../../contexts/GoalsContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { goalEta, metricPoints, seriesTarget, signed1, stepDeltas, trailingMean, weightPoints, windowStats } from '../../utils/bodySeries';
-import { dateFormat } from '../../utils/dateUtils';
+import { clockText, shortDate } from '../../utils/dateUtils';
 import { formatBodyWeight, plural, unitText } from '../../utils/format';
 import { BODY_RANGES, type BodyRange, SPAN_WEEK, type TimeWindow, placeWindow, presetWindow, windowBounds } from '../../utils/chartWindow';
-import { agoHead, rangeLabel, shortDate, trimNum } from '../../utils/liftDisplay';
+import { agoHead, rangeLabel, trimNum } from '../../utils/liftDisplay';
 import { Modal } from '../Modal';
 import { UnitKey } from '../UnitKey';
 import { OnboardingTip } from '../OnboardingTip';
@@ -144,7 +144,6 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
   const onWindow = (w: TimeWindow) => (w.start !== win.start || w.end !== win.end) && setFree(w);
   const stats = latest ? windowStats(view.points, win.start, win.end) : null;
   const mean = useMemo(() => trailingMean(view.points, win.start, win.end), [view.points, win]);
-  const time = dateFormat(isCn ? 'zh-CN' : 'en-US', { hour: '2-digit', minute: '2-digit' });
   const dash = '—';
   // 变化是哪几天里的：这段时间只记了后半截时，跨度比选的范围短
   const span = stats?.change == null ? null : Math.max(1, stats.days);
@@ -291,7 +290,7 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
               </span>
               <span className="font-mono text-xs text-secondary tabular-nums flex-1">{d ? signed1(d) : ''}</span>
               <span className="text-xs text-tertiary">
-                {shortDate(row.ts, isCn)} {time.format(new Date(row.ts))}
+                {shortDate(row.ts, isCn)} {clockText(row.ts)}
               </span>
             </button>
           );

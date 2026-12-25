@@ -24,11 +24,12 @@ import {
 import { backupErrorText, needsRepick } from './flash';
 import { Go, Group, Name, Primary, Stack } from '../prefsRows';
 import { plural } from '../../utils/format';
+import { clockText, monthDay } from '../../utils/dateUtils';
 
 function ago(iso: string, isCn: boolean): string {
   const d = new Date(iso);
   const now = new Date();
-  const hm = d.toLocaleTimeString(isCn ? 'zh-CN' : 'en-US', { hour: '2-digit', minute: '2-digit' });
+  const hm = clockText(d);
   const days = Math.round(
     (new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() -
       new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) /
@@ -36,7 +37,7 @@ function ago(iso: string, isCn: boolean): string {
   );
   if (days === 0) return `${isCn ? '今天' : 'Today'} ${hm}`;
   if (days === 1) return `${isCn ? '昨天' : 'Yesterday'} ${hm}`;
-  return d.toLocaleDateString(isCn ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric' }) + ` ${hm}`;
+  return `${isCn ? `${d.getMonth() + 1}月${d.getDate()}日` : monthDay(d, false)} ${hm}`;
 }
 
 function useT() {
