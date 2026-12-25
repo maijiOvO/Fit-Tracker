@@ -22,7 +22,7 @@ const extra = (): LicenseEntry[] => {
   const apache = own('apache-2.0.txt');
   return [
     { names: ['Noto Sans SC'], license: 'OFL-1.1', text: `Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'\n\n${ofl}` },
-    { names: ['Smiley Sans / 得意黑'], license: 'OFL-1.1', text: `Copyright (c) 2022-2024, atelierAnchor <https://atelier-anchor.com>, with Reserved Font Name <Smiley> and <得意黑>.\n\n${ofl}` },
+    { names: ['Fitlog Title（改自 Smiley Sans / 得意黑）'], license: 'OFL-1.1', text: `Copyright (c) 2022-2024, atelierAnchor <https://atelier-anchor.com>, with Reserved Font Name <Smiley> and <得意黑>.\n\n${ofl}` },
     { names: ['Barlow Condensed'], license: 'OFL-1.1', text: `Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)\n\n${ofl}` },
     { names: ['AndroidX', 'Kotlin', 'kotlinx.coroutines'], license: 'Apache-2.0', text: apache },
     { names: ['ion-android-filesystem'], license: 'MIT', text: own('ion-android-filesystem.txt').trim() },

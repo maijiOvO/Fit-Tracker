@@ -690,7 +690,7 @@
 
 /* 标题：得意黑，只用于 ≥20px（作者明说不适合正文与 UI） */
 .title-face {
-  font-family: 'Smiley Sans', 'Noto Sans SC', 'CJK Fallback', sans-serif;
+  font-family: 'Fitlog Title', 'Noto Sans SC', 'CJK Fallback', sans-serif;
   font-weight: 400;
   letter-spacing: 0;
 }

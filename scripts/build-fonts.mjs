@@ -37,8 +37,9 @@ const FONTS = [
     expectAxis: { tag: 'wght', min: 400, max: 700 },
   },
   // 「杠铃片」§2：得意黑（标题）与 Barlow Condensed（数字）
-  // 得意黑只用于 ≥20px 的标题，但标题里会出现用户自建的动作名，所以按全站字符集切
-  { file: 'Smiley_Sans/SmileySans-Oblique.ttf', out: 'smiley-sans.woff2' },
+  // 标题里会出现用户自建的动作名，所以得意黑按全站字符集切。
+  // 它的许可证（OFL）保留了「Smiley」「得意黑」这两个名字，改过的版本不许沿用：切子集就算改过，所以换个名字
+  { file: 'Smiley_Sans/SmileySans-Oblique.ttf', out: 'fitlog-title.woff2', rename: 'Fitlog Title' },
   { file: 'Barlow_Condensed/BarlowCondensed-SemiBold.ttf', out: 'barlow-condensed-600.woff2', latinOnly: true },
   { file: 'Barlow_Condensed/BarlowCondensed-Bold.ttf', out: 'barlow-condensed-700.woff2', latinOnly: true },
 ];
@@ -90,6 +91,41 @@ function readMetrics(buf) {
   };
 }
 
+/**
+ * 换掉字体里写的名字（name 表），版权和许可证那几条原样留着。新表总比原来的短，就地覆盖、不挪别的表。
+ */
+function renameFont(src, family) {
+  const buf = Buffer.from(src);
+  const dir = Array.from({ length: buf.readUInt16BE(4) }, (_, i) => 12 + i * 16).find((o) => buf.toString('latin1', o, o + 4) === 'name');
+  const off = buf.readUInt32BE(dir + 8);
+  const len = buf.readUInt32BE(dir + 12);
+  const strings = off + buf.readUInt16BE(off + 4);
+  const own = { 1: family, 2: 'Regular', 3: `${family} Regular`, 4: `${family} Regular`, 6: `${family.replace(/ /g, '')}-Regular` };
+  // 0 版权、13 / 14 许可证
+  const recs = [];
+  for (let i = 0; i < buf.readUInt16BE(off + 2); i++) {
+    const o = off + 6 + i * 12;
+    const [platform, encoding, lang, id, size, at] = [0, 2, 4, 6, 8, 10].map((d) => buf.readUInt16BE(o + d));
+    if (platform === 3 && lang === 0x409 && [0, 13, 14].includes(id)) recs.push([encoding, id, Buffer.from(buf.subarray(strings + at, strings + at + size))]);
+  }
+  for (const [id, text] of Object.entries(own)) recs.push([1, Number(id), Buffer.from(text, 'utf16le').swap16()]);
+  recs.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const head = Buffer.alloc(6 + recs.length * 12);
+  head.writeUInt16BE(recs.length, 2);
+  head.writeUInt16BE(head.length, 4);
+  let at = 0;
+  recs.forEach(([encoding, id, data], i) => {
+    [3, encoding, 0x409, id, data.length, at].forEach((v, k) => head.writeUInt16BE(v, 6 + i * 12 + k * 2));
+    at += data.length;
+  });
+  const table = Buffer.concat([head, ...recs.map((r) => r[2])]);
+  if (table.length > len) throw new Error(`[fonts] ${family}: 新的名字表比原来长，放不下`);
+  buf.fill(0, off, off + len);
+  table.copy(buf, off);
+  buf.writeUInt32BE(table.length, dir + 12);
+  return buf;
+}
+
 /* ── 3. 跑 ───────────────────────────────────────────────────── */
 
 const kb = (n) => `${(n / 1024).toFixed(1)}KB`;
@@ -121,7 +157,8 @@ async function main() {
   const metrics = {};
 
   for (const f of FONTS) {
-    const src = readFileSync(join(SRC_DIR, f.file));
+    const raw = readFileSync(join(SRC_DIR, f.file));
+    const src = f.rename ? renameFont(raw, f.rename) : raw;
     const text = f.latinOnly ? BASE : charset;
     const opts = f.variationAxes ? { variationAxes: f.variationAxes } : {};
 

@@ -30,8 +30,8 @@
  * 整个会话的动作名都是黑体（字宽探针：CJK 160 vs 得意黑 128）。标题的意义就是那个字形；
  * 配合 index.html 的 preload，同源本地文件的「不显示」窗口基本为零。 */
 @font-face {
-  font-family: 'Smiley Sans';
-  src: url('/fonts/smiley-sans.woff2') format('woff2');
+  font-family: 'Fitlog Title';
+  src: url('/fonts/fitlog-title.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: block;
