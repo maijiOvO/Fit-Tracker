@@ -1,5 +1,6 @@
 import type { ExRounder } from '../hooks/useLoadRounder';
 import type { PlateUnit } from './plates';
+import { r2 } from './format';
 import { clampLoadD } from './load';
 
 /**
@@ -8,7 +9,6 @@ import { clampLoadD } from './load';
  * 组行（SetCapsule 长按组号 / 「再加一档」）和底栏上方的操作条（SetActionStrip）共用这一份。
  */
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * − / + 一档：有馆档案的器材走这个馆这件器材的一档（第一下先吸到那个方向最近能挂的）；
@@ -16,7 +16,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  * 走不动（到了下限、空杠、上限）原样返回，不会反着走。
  */
 export function bumpShown(shown: number, dir: 1 | -1, rounder: ExRounder | null | undefined, weightStep: number, signed: boolean, unit: PlateUnit): number {
-  const next = rounder ? rounder.stepToD(shown, dir) : round2(shown + dir * weightStep);
+  const next = rounder ? rounder.stepToD(shown, dir) : r2(shown + dir * weightStep);
   const kept = clampLoadD(next, unit, signed, shown);
   return (kept - shown) * dir > 1e-6 ? kept : shown;
 }
@@ -29,7 +29,7 @@ export function stepShown(shown: number, dir: 1 | -1, rounder: ExRounder | null 
   if (bumpShown(shown, dir, rounder, weightStep, signed, unit) === shown) return 0;
   if (!rounder) return weightStep;
   const moved = Math.abs(rounder.stepToD(shown, dir) - shown);
-  return round2(rounder.loadableD(shown) && moved > 0 ? moved : rounder.stepD(shown) || weightStep);
+  return r2(rounder.loadableD(shown) && moved > 0 ? moved : rounder.stepD(shown) || weightStep);
 }
 
 /**

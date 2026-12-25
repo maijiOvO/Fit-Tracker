@@ -25,6 +25,7 @@ import { useExerciseTimeEditor } from '../hooks/useExerciseTimeEditor';
 import { useToday } from '../hooks/useToday';
 import { storage } from '../../services/appStorage';
 import { RestoreFromBackupLink } from './data/RestoreFromBackupLink';
+import { signed1 } from '../utils/bodySeries';
 import { weightBaseline, weightDelta } from '../utils/weightSummary';
 import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 import { useScheduleContext } from '../contexts/ScheduleContext';
@@ -162,7 +163,7 @@ const Dashboard: React.FC<DashboardProps> = ({
     const at = new Date(s.latest.date).getTime();
     return {
       value: formatBodyWeight(s.latest.weight, unit),
-      delta: d?.text ?? null,
+      delta: d && signed1(d.delta),
       days: d?.days,
       // 不是今天称的就写出是多久以前：卡上这个数看着像「现在」，两个月前的也一样
       ago: isToday(new Date(at)) ? null : agoLabel(at, lang === Language.CN),

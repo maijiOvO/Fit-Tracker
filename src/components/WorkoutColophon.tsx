@@ -14,13 +14,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Language } from '../../types';
 import { PRHit, isMetricKind, stampsInUnit } from '../utils/prDetect';
-import { KG_TO_LBS } from '../constants';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useCountUp } from '../hooks/useCountUp';
 import { haptic, H } from '../utils/haptics';
 import { dateFormat } from '../utils/dateUtils';
-import { plural, unitText } from '../utils/format';
-import { bestSetText, formatMetric, gymLabel, metricUnit, recordLabel } from '../utils/liftDisplay';
+import { plural, unitText, kgToShown } from '../utils/format';
+import { bestSetText, formatMetric, gymLabel, metricUnit, recordLabel, trimNum } from '../utils/liftDisplay';
 import type { ColophonState } from '../hooks/useWorkoutMutations';
 import { useBackClose } from '../hooks/useBackClose';
 import { UnitKey } from './UnitKey';
@@ -52,12 +51,8 @@ const VS_LAST_MAX = 3;
 /** 次数纪录在多重的时候做的：「· 60 kg」，辅助的写「· 辅助 30 kg」 */
 function atLoad(s: PRHit, isCn: boolean, u: string): string {
   if (s.atKg === undefined || s.atKg === 0) return s.atKg === 0 ? (isCn ? ' · 自重' : ' · bodyweight') : '';
-  const w = trim(Math.abs(s.atKg));
+  const w = trimNum(Math.abs(s.atKg));
   return s.atKg < 0 ? (isCn ? ` · 辅助 ${w} ${u}` : ` · assisted ${w} ${u}`) : ` · ${w} ${u}`;
-}
-
-function trim(n: number): string {
-  return String(Number(n.toFixed(1)));
 }
 
 export const WorkoutColophon: React.FC<Props> = ({
@@ -78,14 +73,14 @@ export const WorkoutColophon: React.FC<Props> = ({
   const isCn = lang === Language.CN;
   const { unit: wu } = useUserSettingsContext();
   const u = unitText(wu);
-  const stamps = stampsInUnit(stampsKg, wu, KG_TO_LBS);
-  const volume = wu === 'lbs' ? volumeKg * KG_TO_LBS : volumeKg;
+  const stamps = stampsInUnit(stampsKg, wu);
+  const volume = kgToShown(volumeKg, wu);
   const hasPR = stamps.length > 0;
   const hasLoad = Math.round(volume) > 0 || stamps.some(s => s.unitLabel || s.atKg) || vsLast.some(v => v.metrics.includes('weight'));
   /** 在这页切过单位：是想看清数，不再自己收，总容量也不重新滚一遍 */
   const [held, setHeld] = useState(false);
   // 有氧的牌：数是存储单位（km、km/h、秒），按指标写（距离跟首选项换 mi，时长写 1:00 → 1:30）
-  const cardioNum = (s: PRHit, v: number) => (isMetricKind(s.kind) ? formatMetric(s.kind, v, wu) : trim(v));
+  const cardioNum = (s: PRHit, v: number) => (isMetricKind(s.kind) ? formatMetric(s.kind, v, wu) : trimNum(v));
   const cardioUnit = (kind: PRHit['kind']) => (metricUnit(kind, wu) ? ` ${metricUnit(kind, wu)}` : '');
   const firedRef = useRef(false);
 

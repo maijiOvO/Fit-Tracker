@@ -28,7 +28,6 @@ import {
   machineSpecOf,
   nearest,
   platesIn,
-  r2,
   rigKind,
   rigPickOf,
   rigsOf,
@@ -45,6 +44,7 @@ import type { ResolvedAppPrefs } from '../../services/appPrefs';
 import { fromSignedKg, signedKg, usesSignedLoad } from '../utils/load';
 import { setIsDraft } from '../utils/setValues';
 import { reghostForSign } from '../utils/workbench';
+import { r2 } from '../utils/format';
 
 const K = KG_TO_LBS;
 

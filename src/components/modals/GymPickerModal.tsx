@@ -32,8 +32,10 @@ import { rigLabel, RigName } from '../PlateGlyph';
 import { ScrubNumber, listStepFn } from '../ScrubNumber';
 import { AddonCount, AddonEach, useAddonWrite } from '../AddonFields';
 
-import { isStandardPlate, KG_PER_LB, plateSpec, PLATE_SPECS, type PlateUnit } from '../../utils/plates';
+import { convert, isStandardPlate, plateSpec, PLATE_SPECS, type PlateUnit } from '../../utils/plates';
 import { GYM_INC_MAX, PLATE_MAX, RIG_NUM_MAX } from '../../utils/load';
+import { r2, unitText } from '../../utils/format';
+import { trimNum } from '../../utils/liftDisplay';
 
 /** 后加的档（旧档案没有这一项）按各自的默认 */
 
@@ -67,7 +69,7 @@ interface GymPickerModalProps {
   manage?: boolean;
 }
 
-const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
+const fmt = (n: number) => trimNum(n, 2);
 /** 单位和片子不一样的有几档（缺的档跟片子走，不算） */
 const mixedCount = (g: GymProfile) => INC_KEYS.filter(k => g[k] && g[k].u !== g.plateUnit).length;
 
@@ -291,7 +293,7 @@ const GymAddon: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> =
         <span className="text-label text-secondary">{label}</span>
         <div className="gym-inc-stepper">
           <AddonEach value={spec?.v ?? null} u={u} onEach={setEach} isCn={isCn} testId="gym-addon-each" />
-          <small className="text-label text-tertiary">{u === 'kg' ? 'kg' : 'lb'}</small>
+          <small className="text-label text-tertiary">{unitText(u)}</small>
         </div>
       </div>
       {spec && (
@@ -318,14 +320,13 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
     const each = ids.map(id => rigUsers(appPrefs.gymRigPick, gym, id));
     return { count: each.reduce((n, u) => n + u.count, 0), cable: each.some(u => u.cable) };
   };
-  const ul = (u: PlateUnit) => (u === 'kg' ? 'kg' : 'lb');
   const presetFn = listStepFn(RIG_STEPS);
   const segBtn = (on: boolean) => `min-h-[34px] px-3 text-label font-semibold ${on ? 'seg-on' : 'text-secondary'}`;
   const unitSeg = (r: Rig, write: (patch: Partial<IncSpec>) => void) => (
     <span className="gym-seg" role="group" data-testid="gym-rig-unit">
       {(['kg', 'lbs'] as const).map(x => (
         <button key={x} type="button" className={segBtn(r.u === x)} aria-pressed={r.u === x} onClick={() => r.u !== x && write(rigInUnit(r, x))}>
-          {ul(x)}
+          {unitText(x)}
         </button>
       ))}
     </span>
@@ -335,7 +336,7 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
       <span className="text-label text-secondary">{label}</span>
       <div className="gym-inc-stepper">
         <ScrubNumber value={value} onCommit={n => n !== value && onCommit(n)} min={0.1} max={RIG_NUM_MAX} stepFn={presetFn} testId={testId} ariaLabel={label} {...opts} />
-        <small className="text-label text-tertiary">{ul(u)}</small>
+        <small className="text-label text-tertiary">{unitText(u)}</small>
       </div>
     </div>
   );
@@ -361,7 +362,6 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
       </button>
     </div>
   );
-  const r2 = (n: number) => Math.round(n * 100) / 100;
   /** 空名字＝去掉 n 这个键（没起名的按刻度当名字、刻度一样的算同一种） */
   const withName = (x: Rig, n: string): Rig => {
     const { n: _old, ...rest } = x;
@@ -425,7 +425,7 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
             <span className="text-label text-secondary">{isCn ? `存的「${title}」` : `Saved: ${title}`}</span>
             {g.list.map(r => (
               <div key={r.id} className="gym-field">
-                {head(r, r.n || `${isCn ? '每档' : 'Step'} ${r2(r.v)} ${ul(r.u)}`, usedBy([r.id]), () => write(r.id, null))}
+                {head(r, r.n || `${isCn ? '每档' : 'Step'} ${r2(r.v)} ${unitText(r.u)}`, usedBy([r.id]), () => write(r.id, null))}
                 {open === r.id && (
                   <div className="gym-field gym-rig-editor" data-testid="gym-rig-editor">
                     {nameRow(r, n => rename(r.id, n))}
@@ -504,7 +504,7 @@ function GymProfileForm({
       !(await confirm({
         message: isCn
           ? `换成${u === 'kg' ? '公斤' : '磅'}片，这个馆挑好的片子（点掉的、自定义的）会全部换回${u === 'kg' ? '公斤' : '磅'}的标准片，要重新一片片挑。`
-          : `Switching to ${u === 'kg' ? 'kg' : 'lb'} plates resets the plates you picked here (removed and custom ones) to the standard ${u === 'kg' ? 'kg' : 'lb'} set.`,
+          : `Switching to ${unitText(u)} plates resets the plates you picked here (removed and custom ones) to the standard ${unitText(u)} set.`,
         confirmLabel: isCn ? '换' : 'Switch',
       }))
     )
@@ -527,10 +527,10 @@ function GymProfileForm({
   const [cu, setCu] = useState<PlateUnit>(initial.plateUnit);
   const cwNum = Number.parseFloat(cw.replace(',', '.'));
   /** 一片最重 PLATE_MAX（馆的单位）；输入框的上限按这片自己的单位换算（kg 馆里填 lb 片最多 220） */
-  const customMax = cu === p.plateUnit ? PLATE_MAX : Math.floor(cu === 'lbs' ? PLATE_MAX / KG_PER_LB : PLATE_MAX * KG_PER_LB);
+  const customMax = Math.floor(convert(PLATE_MAX, p.plateUnit, cu));
   const customIn = (() => {
     if (!(cwNum > 0)) return null;
-    const v = cu === p.plateUnit ? cwNum : cu === 'lbs' ? cwNum * KG_PER_LB : cwNum / KG_PER_LB;
+    const v = convert(cwNum, cu, p.plateUnit);
     const r = Math.round(v * 20) / 20;
     return r > 0 && r <= PLATE_MAX ? r : null;
   })();
@@ -558,7 +558,7 @@ function GymProfileForm({
    */
   const setStart = (key: 'cable' | 'machine', n: number | null) => {
     const { s: _old, ...c } = p[key];
-    setP({ ...p, [key]: n !== null && n > 0 && n <= RIG_NUM_MAX ? { ...c, s: Math.round(n * 100) / 100 } : c });
+    setP({ ...p, [key]: n !== null && n > 0 && n <= RIG_NUM_MAX ? { ...c, s: r2(n) } : c });
   };
 
   const gymName = normalizeGym(nm) ?? '';
@@ -586,7 +586,6 @@ function GymProfileForm({
   };
   /** 单位和片子不一样的档。可以是有意的（kg 馆里一台 lb 的龙门架），所以只标出来、不拦 */
   const offKeys = INC_KEYS.filter(k => p[k].u !== p.plateUnit);
-  const unitName = (u: PlateUnit) => (u === 'kg' ? 'kg' : 'lb');
 
   const seg = (on: boolean) =>
     `min-h-[34px] px-3 text-label font-semibold ${on ? 'seg-on' : 'text-secondary'}`;
@@ -628,7 +627,7 @@ function GymProfileForm({
               testId={`gym-start-${key}`}
               ariaLabel={isCn ? `${label}最轻一格` : `${label} lightest`}
             />
-            <small className="text-label text-tertiary">{p[key].u === 'kg' ? 'kg' : 'lb'}</small>
+            <small className="text-label text-tertiary">{unitText(p[key].u)}</small>
           </div>
         </div>
       )}
@@ -643,7 +642,7 @@ function GymProfileForm({
       <span className="gym-seg" role="group" data-testid={testId}>
         {(['kg', 'lbs'] as const).map(x => (
           <button key={x} type="button" className={seg(u === x)} aria-pressed={u === x} onClick={() => set(x)} data-testid={`${testId}-${x}`}>
-            {unitName(x)}
+            {unitText(x)}
           </button>
         ))}
       </span>
@@ -669,7 +668,7 @@ function GymProfileForm({
               <span className="text-label text-secondary">
                 {rowLabel[k]}
                 <small className={`block text-micro ${off ? 'text-warning' : 'text-tertiary'}`}>
-                  {isCn ? `一档 ${fmt(c.v)} ${unitName(c.u)}` : `Step ${fmt(c.v)} ${unitName(c.u)}`}
+                  {isCn ? `一档 ${fmt(c.v)} ${unitText(c.u)}` : `Step ${fmt(c.v)} ${unitText(c.u)}`}
                   {off && (isCn ? ' · 和片子的单位不一样' : ' · differs from the plates')}
                 </small>
               </span>
@@ -684,7 +683,7 @@ function GymProfileForm({
             onClick={() => setP(offKeys.reduce<GymProfile>((q, k) => ({ ...q, [k]: defaultProfile(p.plateUnit)[k] }), p))}
             data-testid="gym-review-align"
           >
-            {isCn ? `这 ${offKeys.length} 档都改成 ${unitName(p.plateUnit)}` : `Switch these ${offKeys.length} to ${unitName(p.plateUnit)}`}
+            {isCn ? `这 ${offKeys.length} 档都改成 ${unitText(p.plateUnit)}` : `Switch these ${offKeys.length} to ${unitText(p.plateUnit)}`}
           </button>
         )}
         {name && <SavedRigs gym={name} isCn={isCn} plateUnit={p.plateUnit} />}
@@ -859,8 +858,8 @@ function GymProfileForm({
         {customIn !== null && cu !== p.plateUnit && (
           <p className="text-micro text-tertiary" data-testid="gym-custom-converted">
             {isCn
-              ? `按这个馆的单位记：= ${fmt(customIn)} ${p.plateUnit === 'kg' ? 'kg' : 'lb'}`
-              : `Saved in this gym's unit: = ${fmt(customIn)} ${p.plateUnit === 'kg' ? 'kg' : 'lb'}`}
+              ? `按这个馆的单位记：= ${fmt(customIn)} ${unitText(p.plateUnit)}`
+              : `Saved in this gym's unit: = ${fmt(customIn)} ${unitText(p.plateUnit)}`}
           </p>
         )}
       </div>

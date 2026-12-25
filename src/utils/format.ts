@@ -3,26 +3,32 @@
  */
 import { KG_TO_LBS } from '../constants';
 
-/** 两位补零 */
 /** 名字类输入框的上限（动作组合、器材、做法、自建记录项、模板标题）；动作名和部位并入不在此列 */
 export const NAME_MAX = 30;
 
+/** 两位补零 */
 export const pad2 = (n: number) => String(n).padStart(2, '0');
 
 /** 重量单位怎么写：内部值是 'lbs'，界面一律写 lb */
 export const unitText = (u: string): string => (u === 'lbs' ? 'lb' : u);
 
+/** 取到一位 / 两位小数的数；要文字用 liftDisplay.trimNum */
+export const r1 = (v: number): number => Math.round(v * 10) / 10;
+export const r2 = (v: number): number => Math.round(v * 100) / 100;
+
+/** 库里的公斤 → 显示单位的数，不取整；反过来是 parseWeight。片子和刻度的换算是另一个常数，走 plates.convert */
+export const kgToShown = (kg: number, unit: 'kg' | 'lbs'): number => (unit === 'lbs' ? kg * KG_TO_LBS : kg);
+
 /**
  * 格式化体重值（一位小数）；一组的重量用 setWrite.formatLoad
  */
 export const formatBodyWeight = (val: number, unit: 'kg' | 'lbs'): string => {
-  const converted = unit === 'kg' ? val : val * KG_TO_LBS;
-  return converted.toFixed(1);
+  return kgToShown(val, unit).toFixed(1);
 };
 
 /** 总容量：≥1000 显示 1.2t / 1.2k，否则取整带单位；0 显示「—」 */
 export const formatVolume = (kg: number, unit: 'kg' | 'lbs'): string => {
-  const v = unit === 'lbs' ? kg * KG_TO_LBS : kg;
+  const v = kgToShown(kg, unit);
   if (v <= 0) return '—';
   if (v >= 1000) return `${(v / 1000).toFixed(1)}${unit === 'lbs' ? 'k' : 't'}`;
   return `${Math.round(v)}${unitText(unit)}`;

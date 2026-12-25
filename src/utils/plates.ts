@@ -14,7 +14,7 @@
  */
 
 export type PlateUnit = 'kg' | 'lbs';
-/** 只给片子和刻度的换算（convert）；组上的重量进出库一律走 format 的 KG_TO_LBS，两个数差百万分之一，混用会判不出纪录 */
+/** 只给片子和刻度的换算（convert）；组上的重量进出库一律走 format 的 kgToShown / parseWeight，两个数差百万分之一，混用会判不出纪录 */
 export const KG_PER_LB = 0.45359237;
 
 type PlateToken = 'red' | 'blue' | 'yellow' | 'green' | 'white' | 'chrome';

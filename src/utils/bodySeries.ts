@@ -3,13 +3,11 @@
  * 体重存 kg、显示按顶栏单位；指标存什么单位显示什么。纯函数，用例在 scripts/logic-check.mjs。
  */
 import { Goal, Measurement, WeightEntry } from '../../types';
-import { KG_TO_LBS } from '../constants';
-import { parseWeight } from './format';
+import { parseWeight, kgToShown, r1 } from './format';
 import { clampBodyweightD } from './load';
 import { moveToLocalDay, notAfterToday, sameUnit } from './measurementLog';
 
 const DAY = 86400000;
-const r1 = (v: number) => Math.round(v * 10) / 10;
 
 export interface BodyPoint {
   id: string;
@@ -21,7 +19,7 @@ export interface BodyPoint {
 /** 体重记录 → 显示单位下的点，从早到晚 */
 export function weightPoints(entries: readonly WeightEntry[], unit: 'kg' | 'lbs'): BodyPoint[] {
   return entries
-    .map(e => ({ id: e.id, ts: new Date(e.date).getTime(), v: unit === 'lbs' ? e.weight * KG_TO_LBS : e.weight }))
+    .map(e => ({ id: e.id, ts: new Date(e.date).getTime(), v: kgToShown(e.weight, unit) }))
     .sort((a, b) => a.ts - b.ts);
 }
 
@@ -211,7 +209,7 @@ export function presetChoices(existing: readonly string[], isCn: boolean, unit: 
  * 弹窗里切单位、切回来、原样保存，154 lb 不会变成 69.9 kg、再显示成 154.1 lb（同 goalProgress.targetFromShown）。
  */
 export function bodyWeightKg(shown: number, unit: 'kg' | 'lbs', anchorKg?: number | null): number {
-  if (anchorKg != null && r1(unit === 'lbs' ? anchorKg * KG_TO_LBS : anchorKg) === r1(shown)) return anchorKg;
+  if (anchorKg != null && r1(kgToShown(anchorKg, unit)) === r1(shown)) return anchorKg;
   return parseWeight(shown, unit);
 }
 

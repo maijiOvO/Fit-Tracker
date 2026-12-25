@@ -178,8 +178,8 @@ t('印章换单位：lbs 下重量 / 容量换算，次数、距离、速度、�
     { kind: 'speed', exercise: '跑步机', prev: 10, next: 11, delta: 1, unitLabel: '' },
     { kind: 'duration', exercise: '平板支撑', prev: 60, next: 90, delta: 30, unitLabel: '' },
   ];
-  assert.equal(L.stampsInUnit(stamps, 'kg', K), stamps);
-  const lb = L.stampsInUnit(stamps, 'lbs', K);
+  assert.equal(L.stampsInUnit(stamps, 'kg'), stamps);
+  const lb = L.stampsInUnit(stamps, 'lbs');
   assert.deepEqual([lb[0].prev, lb[0].next, lb[0].delta].map(v => Math.round(v * 10) / 10), [185, 200, 15]);
   assert.equal(Math.round(lb[1].next), Math.round(1200 * K));
   assert.deepEqual(lb[2], stamps[2], 'reps are not a weight');
@@ -1366,7 +1366,7 @@ t('en-duplicate-renamed：中英原名相同的自建动作，旧覆盖层只写
       assert.deepEqual(sumOf([a, b, c], ['custom_用时']).sessions.map(s => s.records), [[], ['custom_用时'], ['custom_用时']]);
       assert.equal(pr([a], timed('z', 5, 0), UT).stamps[0]?.next, 0, '记了 0');
       assert.equal(pr([a], W('n', ago(5), '', [exOf('腿屈伸', [st(0, 8)])]), UT).stamps.length, 0, '没记这一项');
-      assert.equal(L.stampsInUnit([hit], 'lbs', K)[0].next, 26, '不是重量，不换算');
+      assert.equal(L.stampsInUnit([hit], 'lbs')[0].next, 26, '不是重量，不换算');
       assert.equal(L.R.recordAtAmong(L.R.prRuleFor(['custom_用时'], false, false, []), L.R.prSetsOf(a.exercises[0], '', false), L.R.prSetsOf(b.exercises[0], '', false), undefined, ''), 0, '训练中组行');
       const vs = L.vsLastSession(c.exercises, {
         keyOf: e => e.name, findLast: () => ({ ex: b.exercises[0], workout: b }),
@@ -1791,11 +1791,11 @@ t('目标成形：单位标记跟类型走，无关的绑定清掉；换了绑�
   const m = L.G.buildGoal(d({ type: 'measure', target: 80, measure: { name: '腰围', unit: 'cm' } }), null, fresh);
   assert.deepEqual([m.unit, m.measure.name, m.lift], ['cm', '腰围', undefined]);
   for (const bad of [d({ title: '  ' }), d({ target: 0 }), d({ target: null }), d({ target: -5 }), d({ lift: undefined }), d({ type: 'measure' }), d({ type: 'custom' })]) {
-    assert.equal(L.G.canSaveGoal(bad), false, JSON.stringify(bad));
+    assert.equal(L.G.canSaveGoal(bad, false), false, JSON.stringify(bad));
   }
-  assert.equal(L.G.canSaveGoal(d({})), true);
+  assert.equal(L.G.canSaveGoal(d({}), false), true);
   assert.equal(L.G.canSaveGoal(d({ target: 0 }), true), true, '带号的动作比重量：0 ＝ 自重，负数 ＝ 辅助');
-  assert.equal(L.G.canSaveGoal(d({ type: 'weight', lift: undefined })), true);
+  assert.equal(L.G.canSaveGoal(d({ type: 'weight', lift: undefined }), false), true);
 });
 // 防：给库里有、还没练过的动作定的目标被当成「绑的动作找不到了」；没成绩时可比的项和练过之后对不上
 t('没练过的动作也能定目标：库里有就不算 missing、当前值空着，练了第一场起点就是那一场；可比的项按记录项和带不带号定', () => {
@@ -1819,17 +1819,15 @@ t('选动作 → 稳定键：做法行绑那个做法；母行绑最近练的那
 });
 // 防：选了动作自动带出名字，再换类别 / 换动作名字还是旧的（体重目标叫「卧推」）；手动起的名字被自动名盖掉
 t('目标的自动名字：力量＝动作、身体指标＝那一项、体重和每周场数各有叫法；名字没动过才跟着换', () => {
-  const names = { weight: '体重', frequency: '每周训练' };
-  assert.equal(L.G.autoGoalTitle({ type: 'weight' }, undefined, names), '体重');
-  assert.equal(L.G.autoGoalTitle({ type: 'frequency' }, '卧推', names), '每周训练');
-  assert.equal(L.G.autoGoalTitle({ type: 'strength' }, '卧推', names), '卧推');
-  assert.equal(L.G.autoGoalTitle({ type: 'strength' }, undefined, names), '');
-  assert.equal(L.G.autoGoalTitle({ type: 'measure', measure: { name: '腰围', unit: 'cm' } }, undefined, names), '腰围');
-  assert.equal(L.G.autoGoalTitle({ type: 'measure' }, undefined, names), '');
+  assert.equal(L.G.autoGoalTitle({ type: 'weight' }, undefined, 'cn'), '体重');
+  assert.equal(L.G.autoGoalTitle({ type: 'frequency' }, '卧推', 'cn'), '每周训练');
+  assert.equal(L.G.autoGoalTitle({ type: 'strength' }, '卧推', 'cn'), '卧推');
+  assert.equal(L.G.autoGoalTitle({ type: 'strength' }, undefined, 'cn'), '');
+  assert.equal(L.G.autoGoalTitle({ type: 'measure', measure: { name: '腰围', unit: 'cm' } }, undefined, 'cn'), '腰围');
+  assert.equal(L.G.autoGoalTitle({ type: 'measure' }, undefined, 'cn'), '');
   assert.equal(L.G.followTitle('卧推', '卧推', '体重'), '体重');
   assert.equal(L.G.followTitle('  ', '卧推', '体重'), '体重');
   assert.equal(L.G.followTitle('冲 100', '卧推', '体重'), '冲 100');
-  assert.equal(L.G.draftOf(null, '体重').title, '体重');
 });
 
 // ── 体重变化那一行（审查 A22）──────────────────────────────────────
@@ -1838,10 +1836,10 @@ t('体重变化：最新一次超过 30 天不显示；基线就是最新那条�
   assert.equal(L.weightDelta([w(40, 80), w(70, 82)], 'kg', NOW), null);
   assert.equal(L.weightDelta([w(3, 80)], 'kg', NOW), null);
   const d = L.weightDelta([w(2, 80), w(14, 81)], 'kg', NOW);
-  assert.equal(d.text, '-1');
+  assert.equal(d.delta, -1);
   assert.equal(d.days, 12);
-  assert.equal(L.weightDelta([w(1, 80), w(40, 82)], 'lbs', NOW).text, '-4.4');
-  assert.equal(L.weightDelta([w(1, 80.02), w(10, 80)], 'kg', NOW).text, '0', 'no -0.0 / +0.0');
+  assert.equal(L.weightDelta([w(1, 80), w(40, 82)], 'lbs', NOW).delta, -4.4);
+  assert.equal(L.weightDelta([w(1, 80.02), w(10, 80)], 'kg', NOW).delta, 0);
   // 防 C86：30 天前的基线离得再远也被夹成「· 30天」，398 天的变化写成 30 天
   assert.equal(L.weightDelta([w(400, 80), w(2, 75)], 'kg', NOW).days, 398);
   assert.equal(L.weightDelta([w(33, 80), w(2, 79)], 'kg', NOW).days, 31);
@@ -3370,7 +3368,7 @@ t('身体指标单位：比较不分大小写和首尾空白（变化量、曲�
   const goal = { id: 'g', userId: 'u', type: 'measure', title: '腰围', measure: { name: '腰围', unit: 'cm' }, targetValue: 84, unit: 'cm', startDate: '2026-06-01T12:00:00Z' };
   assert.deepEqual([viewOf(goal, { measurements: ms }).current, viewOf(goal, { measurements: ms }).done], [84, true]);
   // 表单里点回同一项（现在最新一条写的是 CM）不算换了绑定，起点不重算
-  const saved = L.G.buildGoal({ ...L.G.draftOf(goal, ''), measure: { name: '腰围', unit: 'CM' } }, goal, { id: 'x', userId: 'u', now: '2026-07-01T00:00:00Z' });
+  const saved = L.G.buildGoal({ ...L.G.draftOf(goal), measure: { name: '腰围', unit: 'CM' } }, goal, { id: 'x', userId: 'u', now: '2026-07-01T00:00:00Z' });
   assert.equal(saved.startDate, goal.startDate);
 });
 

@@ -1,5 +1,6 @@
 import { Goal, Measurement } from '../../types';
 import { localYmd } from './dateUtils';
+import { r1 } from './format';
 
 /**
  * 把一条记录挪到另一天（本地日期 `YYYY-MM-DD`），几点几分照原来的；还是同一天就原样返回。
@@ -48,7 +49,7 @@ export function latestByMetric(measurements: Measurement[]): MetricGlance[] {
       unit: last.unit,
       date: last.date,
       // 一位小数：录入就是一位小数，直接相减会出 0.30000000000000004
-      delta: prev && sameUnit(prev.unit, last.unit) ? Math.round((last.value - prev.value) * 10) / 10 : null,
+      delta: prev && sameUnit(prev.unit, last.unit) ? r1(last.value - prev.value) : null,
     };
   });
 }

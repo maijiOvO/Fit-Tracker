@@ -3,6 +3,7 @@
  */
 import { Exercise } from '../../types';
 import { appPrefsNow, type MetricDir } from '../../services/appPrefs';
+import { unitText } from './format';
 
 const KM_TO_MI = 0.621371;
 
@@ -90,7 +91,7 @@ export function metricUnitLabel(
   switch (metric) {
     case 'weight':
       // 辅助 / 负重不记在单位上（原来写 +kg / −kg）：组行另起一个词（setWrite.loadWord）
-      return unit === 'kg' ? 'kg' : 'lb';
+      return unitText(unit);
     case 'reps':
       return isCn ? '次' : 'reps';
     case 'distance':

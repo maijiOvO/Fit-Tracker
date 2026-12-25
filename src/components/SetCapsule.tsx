@@ -18,15 +18,14 @@ import { useValueScrub, type ScrubSteps } from '../hooks/useValueScrub';
 import { LongPressAffordance } from './LongPressAffordance';
 import { haptic, H } from '../utils/haptics';
 import type { SetUpdate } from '../utils/workbench';
-import { unitText, pad2, secondsToHMS } from '../utils/format';
+import { unitText, pad2, secondsToHMS, kgToShown, r2 } from '../utils/format';
 import { altLoadLabel, formatLoad, loadWord, markTouched, nextSubSet, restoreKgOf, rowSign, scrubRange, shownWeight, signedLoadText, typedValue, typedWeight, weightFromShown } from '../utils/setWrite';
-import { KG_TO_LBS } from '../constants';
 import { heroScrubAxis, STACK_PITCH, STACK_ENGAGE_PX } from '../utils/scrubFeel';
 import { UserSettingsContext } from '../contexts/UserSettingsContext';
 import { appPrefsNow } from '../../services/appPrefs';
 import type { ExRounder } from '../hooks/useLoadRounder';
 import { durationStep, DURATION_MAX } from '../utils/setStep';
-import { clockOf } from '../utils/liftDisplay';
+import { clockOf, trimNum } from '../utils/liftDisplay';
 import { afterRemoveTap, removeTapOk } from '../utils/tap';
 
 /**
@@ -70,7 +69,7 @@ const ScrubGauge: React.FC<{
   /** 两头的数怎么写（时长写成 1:30）；不给＝原数 */
   fmt?: (n: number) => string;
 }> = ({ value, mult, stepTo, min, fmt = String }) => {
-  const at = (dir: 1 | -1) => Math.round(Math.max(min, stepTo ? stepTo(value, dir, mult) : value + dir * mult) * 100) / 100;
+  const at = (dir: 1 | -1) => r2(Math.max(min, stepTo ? stepTo(value, dir, mult) : value + dir * mult));
   return (
     <span className="scrub-gauge" aria-hidden data-testid="scrub-gauge">
       <span>{fmt(at(-1))}</span>
@@ -85,7 +84,7 @@ const ScrubGauge: React.FC<{
 type Scrub = ReturnType<typeof useValueScrub>;
 
 /** 只读（历史）的重量保留 1 位：换算出来的 41.89 / 308.65 读起来乱；编辑态仍保留 2 位，换算来回不丢数 */
-const readOnlyLoad = (kg: number, unit: 'kg' | 'lbs') => (Math.round(Number(formatLoad(kg, unit)) * 10) / 10).toString();
+const readOnlyLoad = (kg: number, unit: 'kg' | 'lbs') => trimNum(Number(formatLoad(kg, unit)));
 
 /** 数值右下角的单位；辅助 / 负重的词浮在它上方（.load-word），不占格宽，数字的位置不跟着变 */
 const UnitMark: React.FC<{ unit: string; word: string }> = ({ unit, word }) => (
@@ -397,7 +396,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
     if (set.ghost && set.checkWeight && !set.touched?.weight) return isCn ? '换了做法，确认一下重量' : 'New variant — check weight';
     const ref = set.prefillRef as SetLog['prefillRef'];
     if (!ref || !(Math.abs(ref.kg) > 0)) return none;
-    const inRef = Math.round((ref.unit === 'lbs' ? Math.abs(ref.kg) * KG_TO_LBS : Math.abs(ref.kg)) * 100) / 100;
+    const inRef = r2(kgToShown(Math.abs(ref.kg), ref.unit));
     const lab = unitText(ref.unit);
     const what = ref.plan ? (isCn ? '计划' : 'Plan') : isCn ? '上次' : 'Last';
     const text = `${what} ${signed ? signedLoadText(ref.kg < 0 ? -inRef : inRef, isCn, lab) : `${inRef} ${lab}`}`;
@@ -506,7 +505,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                 ? readOnlyLoad(Number(raw) || 0, unit)
                 : raw === undefined || (raw === 0 && !m.startsWith('custom_'))
                   ? '—'
-                  : String(Math.round(distToDisplay(m, Number(raw)) * 100) / 100);
+                  : trimNum(distToDisplay(m, Number(raw)), 2);
             return (
               <span key={m} className="ledger-field" style={{ justifyContent: 'flex-end' }}>
                 <span className="font-mono font-semibold text-h2 text-primary tabular-nums">

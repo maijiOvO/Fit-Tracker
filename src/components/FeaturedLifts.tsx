@@ -29,7 +29,6 @@ import {
 import { E1RM_MAX_REPS } from '../utils/prRecords';
 import { metricDirOf, roundShown } from '../utils/exerciseConfig';
 import { agoLabel, formatLoad, formatMetric, formatSet, formatShown, gymLabel, metricLabel, metricUnit, toDisplay, trimNum } from '../utils/liftDisplay';
-import { KG_TO_LBS } from '../constants';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { shortDate } from '../utils/dateUtils';
 import { unitText } from '../utils/format';
@@ -122,15 +121,13 @@ export const FeaturedLifts: React.FC<FeaturedLiftsProps> = ({
     const then = Date.now() - COMPARE_DAYS * DAY;
     const past = three.map(l => bestAsOf(l!, metric, then));
     const pastTotal = past.every(v => v != null) ? past.reduce((n, v) => n + v!, 0) : null;
-    const latestBw = [...weightEntries].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+    const latestBw: WeightEntry | undefined = weightEntries[0];
     return {
       now,
       pastTotal: pastTotal != null && pastTotal < now ? pastTotal : null,
       ratio: latestBw?.weight ? now / latestBw.weight : null,
     };
   }, [ids, byId, weightEntries, mode]);
-
-  const toUnit = (kg: number) => trimNum(unit === 'lbs' ? kg * KG_TO_LBS : kg);
 
   // 一个都没有（默认三大项都还没练过 / 选的动作都删光了）：只留一条入口，别占一大块
   if (cards.length === 0) {
@@ -191,7 +188,7 @@ export const FeaturedLifts: React.FC<FeaturedLiftsProps> = ({
       {total && (
         <div className="pt-1 pb-3" data-testid="featured-total">
           <div className="flex items-baseline gap-2">
-            <span className="font-mono font-bold text-3xl leading-none text-primary tabular-nums">{toUnit(total.now)}</span>
+            <span className="font-mono font-bold text-3xl leading-none text-primary tabular-nums">{formatMetric('weight', total.now, unit)}</span>
             <span className="text-small text-secondary">
               {unitText(unit)} · {mode === 'e1rm' ? (isCn ? '三项估算 1RM 总和' : 'Big 3 est. 1RM total') : isCn ? '三项总和' : 'Big 3 total'}
             </span>
@@ -200,7 +197,7 @@ export const FeaturedLifts: React.FC<FeaturedLiftsProps> = ({
             <div className="text-xs text-secondary mt-1.5">
               {total.ratio && (isCn ? `体重的 ${trimNum(total.ratio)} 倍` : `${trimNum(total.ratio)}× bodyweight`)}
               {total.ratio && total.pastTotal && <span className="mx-1">·</span>}
-              {total.pastTotal && (isCn ? `半年前 ${toUnit(total.pastTotal)} ${unitText(unit)}` : `${toUnit(total.pastTotal)} ${unitText(unit)} six months ago`)}
+              {total.pastTotal && (isCn ? `半年前 ${formatMetric('weight', total.pastTotal, unit)} ${unitText(unit)}` : `${formatMetric('weight', total.pastTotal, unit)} ${unitText(unit)} six months ago`)}
             </div>
           )}
         </div>

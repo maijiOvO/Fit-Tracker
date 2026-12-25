@@ -3,10 +3,9 @@
  * 显示 ⇄ 存储的口径和 touched 的键表只在这里改。
  */
 import type { Exercise, SetLog, SubSetLog } from '../../types';
-import { KG_TO_LBS } from '../constants';
 import type { ExRounder } from '../hooks/useLoadRounder';
 import type { PlateUnit } from './plates';
-import { parseTypedNum, parseWeight, unitText } from './format';
+import { parseTypedNum, parseWeight, unitText, kgToShown, r2 } from './format';
 import { trimNum } from './liftDisplay';
 import { clampLoadD, fromSignedKg, loadCapD } from './load';
 import { isTouchKey } from './setValues';
@@ -15,17 +14,16 @@ import { applySetUpdate, carrySign, type RowRef, type SetUpdate } from './workbe
 
 /** 一组的重量按显示单位写：两位小数、去尾零（体重用的是 format.formatBodyWeight，一位小数） */
 export function formatLoad(kg: number, targetUnit: PlateUnit): string {
-  const v = targetUnit === 'lbs' ? kg * KG_TO_LBS : kg;
-  return v.toFixed(2).replace(/\.?0+$/, '');
+  return kgToShown(kg, targetUnit).toFixed(2).replace(/\.?0+$/, '');
 }
 
 /**
  * 换算预览（2026-11-16 用户定）：卡按器械单位写（useLoadRounder.cardUnitOf）、顶栏选的是另一种单位时，
  * 重量下面的小字「= 110.2 lb」。一位小数——只是给人看个大概，卡上的数和加减仍按器械单位。同单位 / 没填重量＝''。
  */
-export function altLoadLabel(kg: number, cardUnit: string, shownUnit: string, word = ''): string {
+export function altLoadLabel(kg: number, cardUnit: string, shownUnit: PlateUnit, word = ''): string {
   if (cardUnit === shownUnit || !(kg > 0)) return '';
-  return `= ${word && `${word} `}${trimNum(shownUnit === 'lbs' ? kg * KG_TO_LBS : kg)} ${unitText(shownUnit)}`;
+  return `= ${word && `${word} `}${trimNum(kgToShown(kg, shownUnit))} ${unitText(shownUnit)}`;
 }
 
 /**
@@ -182,7 +180,7 @@ export function snapOthers(
   return sets.flatMap((s, idx) => {
     const v = shownOf(s);
     if (idx === focusIdx || !s.ghost || Math.abs(v) < 1e-9 || rounder.loadableD(v)) return [];
-    const to = Math.round((v + d) * 100) / 100;
+    const to = r2(v + d);
     return rounder.loadableD(to) ? [{ idx, patch: { ...markTouched(s, weightFromShown(to, unit, rounder, signed)), noCarry: true } }] : [];
   });
 }

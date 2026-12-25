@@ -20,7 +20,6 @@ import {
   targetFromShown,
   type GoalDraft,
   latestMeasure,
-  latestOf,
 } from '../../utils/goalProgress';
 import { H, haptic } from '../../utils/haptics';
 import { E1RM, latestGymView, type LiftSummary } from '../../utils/liftHistory';
@@ -80,7 +79,6 @@ export function GoalFormModal({
   const { unit, measurements, weightEntries } = useUserSettingsContext();
   const { canonicalLiftId, getActiveMetrics } = useExercisePrefs();
   const libraryLiftOf = useLibraryLift();
-  const autoNames = { weight: String(translations.goalWeight[lang]), frequency: String(translations.goalAutoFrequency[lang]) };
   /** 绑的动作：练过的看记录（whole），没练过的看动作库；两头都没有＝还没绑上 */
   const boundOf = (key: string | undefined) => {
     const whole = key ? lifts.find(l => l.ids.includes(canonicalLiftId(key)) || l.ids.includes(key)) : undefined;
@@ -88,10 +86,10 @@ export function GoalFormModal({
     const lib = key ? libraryLiftOf(key) : undefined;
     return { whole, name: lib?.label, signed: !!lib?.signed, metrics: lib ? goalMetricsForUnlogged(lib.metrics, lib.signed) : [] };
   };
-  const autoOf = (d: GoalDraft) => autoGoalTitle(d, d.type === 'strength' ? boundOf(d.lift).name : undefined, autoNames);
+  const autoOf = (d: GoalDraft) => autoGoalTitle(d, d.type === 'strength' ? boundOf(d.lift).name : undefined, lang);
   // 体重 / 每周场数没自己起过名的存的是空：表单里先填当前语言的自动名，存的时候没改就仍存空
   const [draft, setDraft] = useState(() => {
-    const d = draftOf(goal, autoNames.weight);
+    const d = draftOf(goal);
     return d.title ? d : { ...d, title: autoOf(d) };
   });
   const [assist, setAssist] = useState((goal?.targetValue ?? 0) < 0);
@@ -149,7 +147,7 @@ export function GoalFormModal({
     draft.type === 'strength'
       ? view?.best[metric]?.value
       : draft.type === 'weight'
-        ? latestOf(weightEntries)?.weight
+        ? weightEntries[0]?.weight
         : draft.type === 'measure' && draft.measure
           ? latestMeasure(measurements, draft.measure)
           : undefined;

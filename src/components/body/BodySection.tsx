@@ -70,7 +70,7 @@ export const BodySection: React.FC<BodySectionProps> = ({ onOpen, onLogWeight, o
       value: wLast ? trimNum(wLast.v) : '--',
       unit: unitText(unit),
       foot: wLast
-        ? agoHead(wLast.ts, isCn) + (wd ? ` · ${wd.text.replace('-', '−')}${isCn ? ` / ${wd.days} 天` : ` / ${wd.days}d`}` : '')
+        ? agoHead(wLast.ts, isCn) + (wd ? ` · ${signed1(wd.delta)}${isCn ? ` / ${wd.days} 天` : ` / ${wd.days}d`}` : '')
         : isCn ? '还没有记录' : 'No entries yet',
       points: wp,
       open: () => (wLast ? onOpen('weight') : onLogWeight()),

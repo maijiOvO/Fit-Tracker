@@ -5,6 +5,8 @@
  *
  * 跟设备走（同振动、撤销开关），不进同步：屏幕密度和手指是这台手机自己的事。
  */
+import { r2 } from './format';
+
 export type ScrubFeel = 'fine' | 'mid' | 'coarse';
 
 export const SCRUB_FEEL_PX: Record<ScrubFeel, number> = { fine: 18, mid: 14, coarse: 10 };
@@ -208,9 +210,8 @@ const isResidue = (v: number) => Math.abs(v * 2 - Math.round(v * 2)) > 1e-6;
  * 只在拖动时取整：切单位、打字都保留原值。grid 不给＝取到整数。
  */
 export function nextScrubValue(v: number, sign: 1 | -1, step: number, snapped: boolean, grid?: number): number {
-  const round2 = (n: number) => Math.round(n * 100) / 100;
   const off = grid ? Math.abs(v / grid - Math.round(v / grid)) > 1e-6 : isResidue(v);
-  if (snapped || !off) return round2(v + sign * step);
+  if (snapped || !off) return r2(v + sign * step);
   const g = grid ?? 1;
-  return round2((sign > 0 ? Math.ceil(v / g - 1e-9) : Math.floor(v / g + 1e-9)) * g);
+  return r2((sign > 0 ? Math.ceil(v / g - 1e-9) : Math.floor(v / g + 1e-9)) * g);
 }

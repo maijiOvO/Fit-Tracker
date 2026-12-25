@@ -22,8 +22,7 @@ import { localYmd } from '../src/utils/dateUtils';
 import { signedKg } from '../src/utils/load';
 import { sessionDurationMin } from '../src/utils/sessionDuration';
 import { plateUnitOf } from '../src/utils/plates';
-import { KG_TO_LBS } from '../src/constants';
-import { pad2, unitText } from '../src/utils/format';
+import { pad2, unitText, kgToShown, r2 } from '../src/utils/format';
 
 export interface CsvExportHelpers {
   isCn: boolean;
@@ -62,7 +61,6 @@ function localTime(iso: string | undefined): string {
   if (Number.isNaN(d.getTime())) return '';
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
-const round2 = (n: number) => Math.round(n * 100) / 100;
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -156,7 +154,7 @@ function row(
 ): string {
   const kg = signedKg(s, ex, parent);
   const unit = plateUnitOf(parent ? { weight: s.weight, plateUnit: s.plateUnit ?? parent.plateUnit } : s, h.fallbackUnit);
-  const shown = unit === 'lbs' ? kg * KG_TO_LBS : kg;
+  const shown = kgToShown(kg, unit);
   const full = s as SetLog;
   const hasLoad = kg !== 0 || (s.reps ?? 0) > 0;
   return [
@@ -164,9 +162,9 @@ function row(
     ...exCols,
     order,
     type,
-    hasLoad ? round2(shown) : '',
+    hasLoad ? r2(shown) : '',
     hasLoad ? unitText(unit) : '',
-    hasLoad ? round2(kg) : '',
+    hasLoad ? r2(kg) : '',
     // 没有次数的组（有氧）留空，不写 0
     (s.reps ?? 0) > 0 ? s.reps : '',
     full.duration ?? '',

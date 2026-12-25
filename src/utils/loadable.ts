@@ -14,6 +14,7 @@
 import type { LoadKind } from '../hooks/useLoadKind';
 import { DEFAULT_PLATES, convert, type PlateUnit } from './plates';
 import { EQ_CABLE, EQ_MACHINE } from './exerciseAttrs';
+import { r2 } from './format';
 
 export interface IncSpec {
   v: number;
@@ -334,7 +335,7 @@ export const addonKey = (gym: string) => `${gym}|~addon`;
  */
 export function nextAddon(cur: AddonSpec | undefined, patch: { n: number } | { each: number | null; u: PlateUnit }): AddonSpec | '' {
   if ('n' in patch) return cur ? { ...cur, n: patch.n } : '';
-  return patch.each && patch.each > 0 ? { v: Math.round(patch.each * 100) / 100, u: patch.u, n: cur?.n ?? 1 } : '';
+  return patch.each && patch.each > 0 ? { v: r2(patch.each), u: patch.u, n: cur?.n ?? 1 } : '';
 }
 
 /** 取整器里的加片（当前单位）：每块多重按实重换算，口径同 startIn；on＝这个动作开了加片 */
@@ -516,7 +517,6 @@ function sideBracket(side: number, plates: number[], unit: PlateUnit): [number, 
   return [lo / Q, hi / Q];
 }
 
-export const r2 = (v: number) => Math.round(v * 100) / 100;
 
 /** 是不是要取整的器材：纯数字的动作（含没有重量这一项的）不管 */
 function snaps(kind: LoadKind): boolean {

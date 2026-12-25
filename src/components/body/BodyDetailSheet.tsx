@@ -6,13 +6,12 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Language, Measurement, WeightEntry } from '../../../types';
-import { KG_TO_LBS } from '../../constants';
 import { storage } from '../../../services/appStorage';
 import { useGoalsContext } from '../../contexts/GoalsContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { goalEta, metricPoints, seriesTarget, signed1, stepDeltas, trailingMean, weightPoints, windowStats } from '../../utils/bodySeries';
 import { clockText, shortDate } from '../../utils/dateUtils';
-import { formatBodyWeight, plural, unitText } from '../../utils/format';
+import { formatBodyWeight, plural, unitText, kgToShown, r1 } from '../../utils/format';
 import { BODY_RANGES, type BodyRange, SPAN_WEEK, type TimeWindow, placeWindow, presetWindow, windowBounds } from '../../utils/chartWindow';
 import { agoHead, rangeLabel, trimNum } from '../../utils/liftDisplay';
 import { Modal } from '../Modal';
@@ -99,7 +98,7 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
         unit: unitText(unit),
         points: weightPoints(weightEntries, unit),
         rows,
-        target: target == null ? null : unit === 'lbs' ? target * KG_TO_LBS : target,
+        target: target == null ? null : kgToShown(target, unit),
       };
     }
     const s = metricPoints(measurements, metric);
@@ -157,7 +156,7 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
     { label: isCn ? '最低' : 'Low', value: stats ? trimNum(stats.min) : dash },
     { label: isCn ? '最高' : 'High', value: stats ? trimNum(stats.max) : dash },
   ];
-  const toGo = view.target != null && latest ? Math.round((view.target - latest.v) * 10) / 10 : null;
+  const toGo = view.target != null && latest ? r1(view.target - latest.v) : null;
   // 预计哪天到只给体重：围度一个月量一次，按周外推没有意义
   const eta = metric === null && view.target != null ? goalEta(view.points, view.target, now) : null;
 

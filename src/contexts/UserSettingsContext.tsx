@@ -31,6 +31,7 @@ interface UserSettingsContextType {
   /** 全局撤销 / 重做写回之后：语言 / 单位按存储现状重读，键没了就回到首帧的默认值。不写存储、不打时间戳 */
   reloadLangUnit: () => void;
 
+  /** 从新到旧：第一条就是最近一次称重 */
   weightEntries: WeightEntry[];
   deleteWeightEntry: (id: string) => Promise<void>;
 

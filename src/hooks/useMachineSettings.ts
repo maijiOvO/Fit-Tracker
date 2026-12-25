@@ -15,6 +15,7 @@ import { keyedPatch, rigChoicePatch } from '../../services/appPrefs';
 import { Language, type Exercise, type SetLog, type SubSetLog } from '../../types';
 import { gymMachineKey, gymSwitchableKind, useLoadInfoOf } from './useLoadKind';
 import { oneSideKey, reRoundPending, snapUntouched, tareIn, useLoadRounder, withKind, withTare, type ExRounder } from './useLoadRounder';
+import { r1, r2 } from '../utils/format';
 import { cardSetsUnit } from '../utils/plates';
 import { ALT_RIG, cablePickKey, defaultProfile, distinctRigs, dropTwins, gymSpecOf, newRigId, rigInUnit, rigDeleteImpact, rigKind, rigListKey, rigPickOf, rigUsers, rigsOf, rigsPatch, sameSpec, type IncSpec, type Rig } from '../utils/loadable';
 import type { PlateUnit } from '../utils/plates';
@@ -213,9 +214,9 @@ export function useMachineSettings(
    * 改「最轻一格 · 每格」（2026-10-20 用户定：从 12.5 起、每格 +5 的龙门架）。最轻一格也是下限：
    * 和一档对齐（每格 5、最轻 15）照样要存；恰好等于一档也要存——不存就读回成「没设」＝跟着每格走。
    */
-  const setStack = (step: number, start: number) => editRig({ v: step, s: start > 0 ? Math.round(start * 100) / 100 : undefined });
+  const setStack = (step: number, start: number) => editRig({ v: step, s: start > 0 ? r2(start) : undefined });
   /** 最重一格（2026-11-13 用户定）：null＝不设限。在馆默认上设＝另存一台（馆默认那一格存不了它） */
-  const setStackEnd = (end: number | null) => editRig({ e: end !== null && end > 0 ? Math.round(end * 100) / 100 : undefined });
+  const setStackEnd = (end: number | null) => editRig({ e: end !== null && end > 0 ? r2(end) : undefined });
   /** 这个馆的加片（2026-11-30 用户定，loadable.AddonSpec）：全馆的配重片动作共用；改每块多重时按这台的单位存 */
   const writeAddon = useAddonWrite(gym, isCn, false);
   /** 这个动作在这个馆用不用加片（1 / 0）：关掉时没做完、没改过的组由上面的 effect 吸回插销的格子，同换刻度 */
@@ -252,7 +253,7 @@ export function useMachineSettings(
   // 自重：横划 / 打字都行；清空＝不知道（墓碑，算不算也一起清掉）
   const saveTare = (n: number | null) => {
     // 打的数留一位小数（和 tareIn 读回来的精度一样），否则显示单位换过来的长小数每次都「不等于」、白写一遍
-    const next = n === null ? undefined : Math.round(n * 10) / 10;
+    const next = n === null ? undefined : r1(n);
     if (next === tareG) return;
     writeTare(next, next !== undefined && tareCounted);
   };

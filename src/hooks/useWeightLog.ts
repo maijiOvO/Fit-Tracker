@@ -4,7 +4,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { Language, WeightEntry } from '../../types';
 import { db } from '../../services/db';
-import { KG_TO_LBS } from '../constants';
 import { bodyWeightKg } from '../utils/bodySeries';
 import { clampBodyweightD } from '../utils/load';
 import { localYmd } from '../utils/dateUtils';
@@ -126,8 +125,7 @@ export function useWeightLog(): UseWeightLogResult {
       setEditingWeightId(entry.id);
       anchorKg.current = entry.weight;
       setWeightInputDate(localYmd(new Date(entry.date)));
-      const currentVal = unit === 'kg' ? entry.weight : entry.weight * KG_TO_LBS;
-      setWeightInputValue(currentVal.toFixed(1).replace(/\.0$/, ''));
+      setWeightInputValue(formatBodyWeight(entry.weight, unit).replace(/\.0$/, ''));
       setShowWeightInput(true);
     },
     [unit],

@@ -4,9 +4,8 @@
  */
 import { Language, type SetLog } from '../../types';
 import { translations } from '../../translations';
-import { KG_TO_LBS } from '../constants';
 import { digitsOf, distToDisplay, metricDirOf, metricUnitLabel } from './exerciseConfig';
-import { pad2, plural, unitText } from './format';
+import { pad2, plural, unitText, kgToShown } from './format';
 import { E1RM, type ChartRange, type SetRef } from './liftHistory';
 import type { BodyRange } from './chartWindow';
 import type { RecordKind } from './prRecords';
@@ -34,7 +33,7 @@ const isLoadMetric = (metric: string) => metric === 'weight' || metric === E1RM;
 
 /** 存储单位 → 显示单位的数 */
 export function toDisplay(metric: string, v: number, unit: 'kg' | 'lbs'): number {
-  if (isLoadMetric(metric)) return unit === 'lbs' ? v * KG_TO_LBS : v;
+  if (isLoadMetric(metric)) return kgToShown(v, unit);
   return distToDisplay(metric, v);
 }
 
@@ -93,7 +92,7 @@ export function formatMetric(metric: string, v: number, unit: 'kg' | 'lbs'): str
  * 负荷的写法。带号的动作：+10 / −20 / 自重；普通动作：90。
  */
 export function formatLoad(kg: number, unit: 'kg' | 'lbs', signed: boolean, isCn: boolean): string {
-  const v = trimNum(unit === 'lbs' ? kg * KG_TO_LBS : kg);
+  const v = trimNum(kgToShown(kg, unit));
   if (!signed) return v;
   if (Number(v) === 0) return isCn ? '自重' : 'BW';
   return kg > 0 ? `+${v}` : `−${v.replace('-', '')}`;

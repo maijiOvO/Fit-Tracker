@@ -8,6 +8,7 @@
  *   - 最多 2 枚牌，再多合成「另 N 项刷新」—— 满屏印章就不是签名时刻了
  */
 import { WorkoutSession, Exercise } from '../../types';
+import { kgToShown } from './format';
 import { setVolumeKg } from './load';
 import { findRecords, isSignedLift, prRuleFor, prSetsOf, recordRank, type PRSet, type RecordKind } from './prRecords';
 
@@ -127,14 +128,14 @@ export function detectPRs({
  * 刊末页后面又标着当前单位，lbs 下不换算就成了「83.9 → 90.7 lbs」。
  * 次数类（reps）不是重量，不换算；有氧三种（距离 / 速度 / 时长）保持存储单位，刊末页按距离首选项自己换（审查 C85）；自建项本来就不是重量。
  */
-export function stampsInUnit(stamps: PRHit[], unit: 'kg' | 'lbs', kgToLbs: number): PRHit[] {
+export function stampsInUnit(stamps: PRHit[], unit: 'kg' | 'lbs'): PRHit[] {
   if (unit === 'kg') return stamps;
   return stamps.map(s =>
     isMetricKind(s.kind)
       ? s
       : s.kind === 'reps'
-      ? s.atKg !== undefined ? { ...s, atKg: s.atKg * kgToLbs } : s
-      : { ...s, prev: s.prev * kgToLbs, next: s.next * kgToLbs, delta: s.delta * kgToLbs },
+      ? s.atKg !== undefined ? { ...s, atKg: kgToShown(s.atKg, unit) } : s
+      : { ...s, prev: kgToShown(s.prev, unit), next: kgToShown(s.next, unit), delta: kgToShown(s.delta, unit) },
   );
 }
 

@@ -294,24 +294,24 @@ export interface GoalDraft {
   measure?: { name: string; unit: string };
 }
 
-/** newTitle：新建时先带上的名字（默认类别的自动名） */
-export function draftOf(g: Goal | null, newTitle: string): GoalDraft {
-  if (!g) return { type: 'weight', title: newTitle, target: null };
+/** 名字空着的由表单填当前语言的自动名 */
+export function draftOf(g: Goal | null): GoalDraft {
+  if (!g) return { type: 'weight', title: '', target: null };
   return { type: g.type, title: g.title, target: g.targetValue, lift: g.lift, metric: g.metric, measure: g.measure };
 }
 
 /**
- * 自动带的名字：力量＝绑的动作，身体指标＝那一项，体重 / 每周场数＝各自的叫法（names）；还没绑上返回 ''。
+ * 自动带的名字：力量＝绑的动作，身体指标＝那一项，体重 / 每周场数＝各自的叫法；还没绑上返回 ''。
  * liftName 是绑的动作现在的名字（带做法）。
  */
 export function autoGoalTitle(
   d: Pick<GoalDraft, 'type' | 'measure'>,
   liftName: string | undefined,
-  names: { weight: string; frequency: string },
+  lang: Language,
 ): string {
   if (d.type === 'strength') return liftName ?? '';
   if (d.type === 'measure') return d.measure?.name ?? '';
-  return d.type === 'weight' ? names.weight : d.type === 'frequency' ? names.frequency : '';
+  return langAutoTitle(d.type, lang);
 }
 
 /** 换了类别 / 动作 / 哪一项之后的名字：还是空的、或还是上一个自动名（没自己改过）就跟着换，自己起的留着 */
@@ -323,7 +323,7 @@ export function followTitle(title: string, prevAuto: string, nextAuto: string): 
  * 存得下：有名字、类型是有入口的四种之一、力量绑了动作、身体指标选了哪一项，目标值是正数。
  * signedWeight ＝ 带号的动作比重量：0 是自重、负数是辅助，都是正经的目标。
  */
-export function canSaveGoal(d: GoalDraft, signedWeight = false): boolean {
+export function canSaveGoal(d: GoalDraft, signedWeight: boolean): boolean {
   if (!d.title.trim() || !GOAL_TYPES.includes(d.type)) return false;
   if (d.type === 'strength' && !d.lift) return false;
   if (d.type === 'measure' && !d.measure) return false;

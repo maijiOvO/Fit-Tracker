@@ -24,20 +24,20 @@ import {
 } from '../utils/plates';
 import type { LoadKind } from '../hooks/useLoadKind';
 import type { ExRounder } from '../hooks/useLoadRounder';
-import { RIG_STEPS, faceRigs, plateSide, r2, sidePlates, splitStack, type Rig } from '../utils/loadable';
+import { RIG_STEPS, faceRigs, plateSide, sidePlates, splitStack, type Rig } from '../utils/loadable';
 import { TARE_MAX } from '../../services/appPrefs';
 import { ScrubNumber, listStepFn } from './ScrubNumber';
 import { AddonCount, AddonEach } from './AddonFields';
 import { STACK_PITCH } from '../utils/scrubFeel';
 import { RIG_NUM_MAX, SHORT_BAR_MAX, loadCapD } from '../utils/load';
 import { NameEdit } from './NameEdit';
-import { unitText } from '../utils/format';
+import { r2, unitText } from '../utils/format';
+import { trimNum } from '../utils/liftDisplay';
 import { loadWord, signedLoadText } from '../utils/setWrite';
 
 
-const fmt1 = (n: number) => (Math.round(n * 10) / 10).toString();
 /** 加片常见 1.25：保留两位 */
-const fmt2 = (n: number) => (Math.round(n * 100) / 100).toString();
+const fmt2 = (n: number) => trimNum(n, 2);
 
 /** 药丸上的编辑图标：不用 lucide 的 Pencil，笔形和 .stack-tag svg 的线宽配不上 */
 const PencilIcon = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M4 20h4L19 9l-4-4L4 16v4z" /></svg>;
@@ -282,7 +282,7 @@ function PinStackGlyph({
       </span>
       {at > 0 && (
         <em className="pin-label">
-          {fmt1(label)}
+          {trimNum(label)}
           <small>{unitText(unit)}</small>
         </em>
       )}
@@ -314,7 +314,7 @@ function DumbbellGlyph({ value, unit }: { value: number; unit: PlateUnit }) {
   const one = (
     <span className="db-one">
       {head}
-      <span className="db-grip">{value > 0 && <b className="db-num">{fmt1(value)}</b>}</span>
+      <span className="db-grip">{value > 0 && <b className="db-num">{trimNum(value)}</b>}</span>
       {head}
     </span>
   );
@@ -339,7 +339,7 @@ function KettlebellGlyph({ value, unit }: { value: number; unit: PlateUnit }) {
         <span className="kb-handle" />
         <span className="kb-body" />
       </span>
-      {value > 0 && <b className="kb-num">{fmt1(value)}</b>}
+      {value > 0 && <b className="kb-num">{trimNum(value)}</b>}
     </div>
   );
 }
@@ -351,7 +351,7 @@ function FixedBarGlyph({ value, unit }: { value: number; unit: PlateUnit }) {
   return (
     <div className="fb-bar" aria-hidden>
       {head}
-      <span className="fb-shaft">{value > 0 && <b className="db-num">{fmt1(value)}</b>}</span>
+      <span className="fb-shaft">{value > 0 && <b className="db-num">{trimNum(value)}</b>}</span>
       {head}
     </div>
   );
@@ -370,7 +370,7 @@ function SignedGlyph({ value, unit, belt, isCn }: { value: number; unit: PlateUn
         <span className="signed-mark" style={{ left: `${pos}%` }} />
         {/* 菱形上方写这一组的数：辅助 20 / 自重 / 负重 12.5。字比数宽，两头往里收，别伸出卡外 */}
         <b className="signed-num" style={{ left: `${Math.max(12, Math.min(88, pos))}%` }}>
-          {signedLoadText(Math.sign(value) * Number(fmt1(Math.abs(value))), isCn)}
+          {signedLoadText(Math.sign(value) * Number(trimNum(Math.abs(value))), isCn)}
         </b>
       </div>
       <div className="signed-load">
@@ -413,9 +413,8 @@ const railOf = (scrub: HeroScrub | undefined) =>
  */
 export function rigLabel(r: Rig, kind: LoadKind, isCn: boolean): string {
   if (r.n) return r.n;
-  const f = (n: number) => String(Math.round(n * 100) / 100);
   const u = unitText(r.u);
-  const spec = kind === 'pin' ? `${f(r.s && r.s > 0 ? r.s : r.v)} + ${f(r.v)} ${u}` : `+${f(r.v)} ${u}`;
+  const spec = kind === 'pin' ? `${fmt2(r.s && r.s > 0 ? r.s : r.v)} + ${fmt2(r.v)} ${u}` : `+${fmt2(r.v)} ${u}`;
   return r.id === '' ? `${isCn ? '默认' : 'Default'} · ${spec}` : spec;
 }
 
@@ -644,7 +643,7 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
                 onClick={() => machine.onUnit!(x)}
                 data-testid={`gym-machine-unit-${x}`}
               >
-                {x === 'kg' ? 'kg' : 'lb'}
+                {unitText(x)}
               </button>
             ))}
           </span>
@@ -1050,7 +1049,7 @@ export function LoadHero({
               {isCn ? BAR_LABEL[k].cn : BAR_LABEL[k].en}
               <small>
                 {k === 'short'
-                  ? `${fmt1(shortW)} ${unitText(shortU)}`
+                  ? `${trimNum(shortW)} ${unitText(shortU)}`
                   : `${fmt2(barWeight({ kind: k }, unit))} ${u}`}
               </small>
             </button>

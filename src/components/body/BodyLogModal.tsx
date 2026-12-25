@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { Language } from '../../../types';
+import { Language, type WeightEntry } from '../../../types';
 import { translations } from '../../../translations';
 import { db } from '../../../services/db';
 import { FITLOG_SOLO_USER_ID } from '../../../services/fitlogSolo';
@@ -59,10 +59,7 @@ export const BodyLogModal: React.FC<BodyLogModalProps> = ({ open, onClose }) => 
   }, [open]);
 
   const metrics = useMemo(() => latestByMetric(measurements), [measurements]);
-  const lastWeight = useMemo(
-    () => [...weightEntries].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0],
-    [weightEntries],
-  );
+  const lastWeight: WeightEntry | undefined = weightEntries[0];
   const names = [...metrics.map(m => m.name), ...added.map(a => a.name)];
   const presets = presetChoices(names, isCn, unit);
 
