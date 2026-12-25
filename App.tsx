@@ -34,10 +34,6 @@ import type { NamedCombo } from './src/utils/altCombos';
 import { isRemoteConfigured } from './services/fitlogRemote';
 import { switchDataEnv } from './services/fitlogRemoteSync';
 
-import {
-  ExerciseCategory,
-} from './src/constants/exercises';
-import { attrsPatch, regionsPatch, type Resistance } from './src/utils/exerciseAttrs';
 import { benchEndedText } from './src/utils/workbench';
 import { notSavedText, useNotSaved } from './src/hooks/useSave';
 import { BENCH_EXPIRED_EVENT } from './src/contexts/WorkoutContext';
@@ -45,8 +41,6 @@ import { writeDuration } from './src/utils/setWrite';
 import { ExercisePickerSheet, type NewExercisePreset, type PickerHost } from './src/components/ExercisePickerSheet';
 import { isPlanning } from './src/utils/benchMode';
 import { usedGyms } from './src/utils/gyms';
-import { nameClashText, normalizeName, warmPartsFor } from './src/utils/nameIndex';
-import { mergeOverride } from './src/utils/exerciseOverride';
 
 import { TabNavigation } from './src/components/TabNavigation';
 import { bodyPartTagFor } from './src/components/BodyPartPicker';
@@ -75,9 +69,9 @@ import {
 } from './src/components/modals';
 import { LegacySignAsk } from './src/components/modals/LegacySignAsk';
 import type { NoteModalData } from './src/components/modals/NoteModal';
-import { appPrefsNow, keyedPatch, newRigPatch, removeMetricDefsPatch } from './services/appPrefs';
-import { fallbackMetricsOf, initialMetricsOf, unusedCustomMetrics } from './src/utils/metricDefaults';
-import type { NewExerciseRig } from './src/components/modals/AddCustomExerciseModal';
+import { appPrefsNow, keyedPatch, removeMetricDefsPatch } from './services/appPrefs';
+import { unusedCustomMetrics } from './src/utils/metricDefaults';
+import type { NewExerciseStart } from './src/components/modals/AddCustomExerciseModal';
 
 import {
   AvatarProvider,
@@ -114,7 +108,6 @@ import { useResetAccount } from './src/hooks/useResetAccount';
 import { useGymSwitch } from './src/hooks/useGymSwitch';
 import { useGymAdmin, type GymRun } from './src/hooks/useGymAdmin';
 import { remoteConfigErrorText } from './src/utils/remoteErrorText';
-import { gymMachineKey } from './src/hooks/useLoadKind';
 import { usePrPool } from './src/hooks/usePrPool';
 import { WorkoutColophon } from './src/components/WorkoutColophon';
 import { createPortal } from 'react-dom';
@@ -204,10 +197,10 @@ const AppWithAuthShell: React.FC = () => {
   const undoBusy = useSyncExternalStore(undoJournal.subscribe, undoJournal.getState).busy;
 
   /**
-   * 新建动作弹窗建好的动作交给谁：null＝加进当前训练；计划编辑器的选动作弹层打开它时放自己的回调（加进计划）；
+   * 新建动作弹窗建好的动作交给谁：null＝加进工作台上这一场（排计划时就是加进计划）；
    * 'library'＝从「动作库与标签」建的，只进动作库（审查 Cm2：原来传空回调，弹窗副标题说成「加入计划」）。
    */
-  const createdExerciseTargetRef = useRef<'library' | null>(null);
+  const [createdExerciseTarget, setCreatedExerciseTarget] = useState<'library' | null>(null);
 
   // ============== 训练页「添加动作」弹层 ==============
   /** 首选项「动作库与标签 ›」打开的那一个：只管动作库，一打开就是整理态 */
@@ -233,23 +226,8 @@ const AppWithAuthShell: React.FC = () => {
 
 
   const [showAddExerciseModal, setShowAddExerciseModal] = useState(false);
-  const [newExerciseName, setNewExerciseName] = useState('');
-  /** 新动作的器材与阻力（resistance 不写 = 跟器材默认） */
-  const [newExerciseEquip, setNewExerciseEquip] = useState<{ equipment: string; resistance?: Resistance; attachment?: string }>({ equipment: '' });
-  const [newExerciseRig, setNewExerciseRig] = useState<NewExerciseRig | null>(null);
-  /** 新动作的细分（第 3 条）；'' = 未细分 */
-  const [newExerciseRegions, setNewExerciseRegions] = useState<string[]>([]);
-  const [newExerciseBodyPart, setNewExerciseBodyPart] = useState<string>('');
-  /** 从添加动作的「热身」栏点的新建：建出来挂上热身用途 */
-  const [newExerciseWarm, setNewExerciseWarm] = useState(false);
-  const [newExerciseCategory, setNewExerciseCategory] =
-    useState<ExerciseCategory>('STRENGTH');
-  /** 新动作记录哪些数：null＝没动过，跟这个类型的默认走（力量：重量 × 次数）；换类型时清回 null */
-  const [newExerciseMetrics, setNewExerciseMetrics] = useState<string[] | null>(null);
-  const newExerciseMetricsShown =
-    newExerciseMetrics ??
-    initialMetricsOf({ id: '', category: newExerciseCategory }, appPrefsNow().cardioMetrics) ??
-    fallbackMetricsOf(newExerciseCategory, appPrefsNow().cardioMetrics);
+  /** 新建动作弹窗照什么预填；每次打开换一个新对象，弹窗据此重新起草 */
+  const [newExerciseStart, setNewExerciseStart] = useState<NewExerciseStart>({});
 
   // ============== Dashboard PR 选择 / 图表偏好 ==============
   const [selectedPRProject, setSelectedPRProject] = useState<string | null>(null);
@@ -882,14 +860,13 @@ const AppWithAuthShell: React.FC = () => {
   }, [currentWorkout.exercises, pickerTargetGroup, prefs.resolveName]);
 
   /** 新建 / 恢复出来的动作：从动作库（整理态）建的只进库，否则加进工作台上这一场（排计划时就是进计划） */
-  const deliverCreatedExercise = (ex: ExerciseDefinition) => {
-    const target = createdExerciseTargetRef.current;
-    createdExerciseTargetRef.current = null;
-    if (target === 'library') return;
+  const deliverCreatedExercise = (ex: ExerciseDefinition, warmPick: boolean) => {
+    setCreatedExerciseTarget(null);
+    if (createdExerciseTarget === 'library') return;
     // 从动作组合「添加动作」弹层里新建 / 按名恢复的，照样进这个组（上架审查 C101）；弹层关着时 pickerTargetGroup 可能是上一次的残留
     const altGroup = pickerSheetOpen ? pickerTargetGroup : null;
     // 热身栏里新建的直接进热身区（同从热身栏点现成的动作）
-    const newId = addExerciseToWorkout(ex, { altGroup, warm: newExerciseWarm && !altGroup });
+    const newId = addExerciseToWorkout(ex, { altGroup, warm: warmPick && !altGroup });
     if (pickerSheetOpen) {
       lastAddedExerciseIdRef.current = newId;
       setSheetSessionAdded(n => n + 1);
@@ -899,31 +876,21 @@ const AppWithAuthShell: React.FC = () => {
    * 拆回的孤儿等拆回生效后的那次渲染再交出去：同一个事件里 addExerciseToWorkout 闭包里的 resolveName / mergeAliasOf
    * 还是拆回前的，卡会挂到目标名下、铺目标标准的底稿（第 17 批审查）
    */
-  const [unmergedToDeliver, setUnmergedToDeliver] = useState<ExerciseDefinition | null>(null);
+  const [unmergedToDeliver, setUnmergedToDeliver] = useState<{ ex: ExerciseDefinition; warm: boolean } | null>(null);
   useEffect(() => {
     if (!unmergedToDeliver) return;
     setUnmergedToDeliver(null);
-    deliverCreatedExercise(unmergedToDeliver);
+    deliverCreatedExercise(unmergedToDeliver.ex, unmergedToDeliver.warm);
   }, [unmergedToDeliver]);
 
-  /** preset：弹层眼下停的部位 / 细分 / 有氧栏、只筛了一样的器材，新动作照它预填（审查 A16 / C5：原来一律清空成力量、无部位） */
   const openCreateCustomExerciseModal = useCallback(
     (
       prefilledName?: string,
       target?: 'library',
       preset?: NewExercisePreset,
     ) => {
-      createdExerciseTargetRef.current = target ?? null;
-      setNewExerciseName(prefilledName?.trim() || '');
-      setNewExerciseBodyPart(preset?.bodyPart ?? '');
-      setNewExerciseEquip({ equipment: preset?.equipment ?? '' });
-      // 细分：竖栏正停在哪个细分组就带上那一组（new-ex-no-part-prefill）
-      setNewExerciseRegions(preset?.regions ?? []);
-      setNewExerciseWarm(!!preset?.warm);
-      setNewExerciseRig(null);
-      setNewExerciseMetrics(null);
-      const cat = preset?.category;
-      setNewExerciseCategory(cat === 'CARDIO' || cat === 'FREE' || cat === 'OTHER' ? cat : 'STRENGTH');
+      setCreatedExerciseTarget(target ?? null);
+      setNewExerciseStart({ name: prefilledName, preset });
       setShowAddExerciseModal(true);
     },
     [],
@@ -992,89 +959,19 @@ const AppWithAuthShell: React.FC = () => {
       <AddCustomExerciseModal
         open={showAddExerciseModal}
         lang={lang}
-        newExerciseName={newExerciseName}
-        setNewExerciseName={setNewExerciseName}
-        newExerciseCategory={newExerciseCategory}
-        setNewExerciseCategory={cat => {
-          setNewExerciseCategory(cat);
-          setNewExerciseMetrics(null);
-        }}
-        metrics={newExerciseMetricsShown}
-        onToggleMetric={m => {
-          const next = newExerciseMetricsShown.includes(m) ? newExerciseMetricsShown.filter(x => x !== m) : [...newExerciseMetricsShown, m];
-          // 最后一项关不掉：一项都不记的动作，组行什么都填不了
-          if (next.length) setNewExerciseMetrics(next);
-        }}
-        newExerciseBodyPart={newExerciseBodyPart}
-        setNewExerciseBodyPart={setNewExerciseBodyPart}
-        newExerciseEquip={newExerciseEquip}
-        setNewExerciseEquip={setNewExerciseEquip}
-        newExerciseRegions={newExerciseRegions}
-        setNewExerciseRegions={setNewExerciseRegions}
-        gym={createdExerciseTargetRef.current ? undefined : currentWorkout.gym}
-        newExerciseRig={newExerciseRig}
-        setNewExerciseRig={setNewExerciseRig}
+        start={newExerciseStart}
+        gym={createdExerciseTarget ? undefined : currentWorkout.gym}
         onClose={() => {
-          createdExerciseTargetRef.current = null;
+          setCreatedExerciseTarget(null);
           setShowAddExerciseModal(false);
-          setNewExerciseRig(null);
         }}
-        onConfirm={() => {
-          if (!newExerciseName.trim()) return;
-          // 撞名就拒绝（口径见 utils/nameIndex.findNameClash），弹窗留着改
-          // 撞上已成孤儿的并入动作（它的做法在目标上被删了）：拆回成独立动作交出去，历史还挂在它身上（审查 C29）
-          const typedKey = normalizeName(newExerciseName);
-          const orphan = prefs.orphanMerges.find(d => [d.name.cn, d.name.en, ...(d.aliases ?? [])].some(n => normalizeName(n) === typedKey));
-          if (orphan) {
-            prefs.unmergeExercise(orphan.id);
-            setUnmergedToDeliver({ ...orphan, hidden: false, mergedInto: undefined });
-            setShowAddExerciseModal(false);
-            setNewExerciseName('');
-            return;
-          }
-          const found = prefs.nameClashOf(newExerciseName);
-          const clash = found?.def;
-          // 撞上的是删掉（隐藏）的动作：把它恢复出来接着用，历史、PR 都还挂在它身上（hidden-builtin-name-locked）
-          if (clash && found.kind !== 'label' && prefs.exerciseOverrides[clash.id]?.hidden) {
-            prefs.restoreLibraryExercise(clash.id);
-            const restored = mergeOverride(clash, { ...prefs.exerciseOverrides[clash.id], hidden: false });
-            deliverCreatedExercise(restored);
-            setShowAddExerciseModal(false);
-            setNewExerciseName('');
-            return;
-          }
-          if (found) {
-            toast(nameClashText(found, newExerciseName, lang), 'error');
-            return;
-          }
-          const ex: ExerciseDefinition = {
-            id: Date.now().toString(),
-            name: { en: newExerciseName.trim(), cn: newExerciseName.trim() },
-            bodyPart: newExerciseBodyPart,
-            ...attrsPatch(newExerciseEquip.equipment, newExerciseEquip.resistance),
-            ...(newExerciseEquip.attachment ? { attachment: newExerciseEquip.attachment } : {}),
-            category: newExerciseCategory,
-            ...(newExerciseRegions.length ? regionsPatch(newExerciseRegions) : {}),
-            // 热身栏里建的：挂在选的部位上（没选部位就全部部位），训练用途照留
-            ...(newExerciseWarm ? { warmParts: warmPartsFor(newExerciseBodyPart, prefs.partIds) } : {}),
-          };
-          prefs.addCustomExercise(ex);
-          // 弹窗里选过就按选的；没动过时有氧按首选项「有氧默认记录」、自由类按时长先定好（不然交给计划的、动作库里看的都还是重量 × 次数）
-          const initial = newExerciseMetrics ?? initialMetricsOf(ex, appPrefsNow().cardioMetrics);
-          if (initial) prefs.seedMetricsIfUnset(ex.name.cn, initial);
-
-          // 建的时候就选了在这个馆用哪一台：先记下，加进训练时取整器已经按它算（换器材时弹窗已经把选的清掉）
-          const gym = createdExerciseTargetRef.current ? undefined : currentWorkout.gym;
-          const machineKey = gymMachineKey(gym, { defId: ex.id });
-          if (machineKey && newExerciseRig) settingsCtx.changeAppPrefs(newRigPatch(settingsCtx.appPrefs.gymRigs, newExerciseRig, machineKey));
-          setNewExerciseRig(null);
-
-          deliverCreatedExercise(ex);
+        onCreated={(ex, warm) => {
+          deliverCreatedExercise(ex, warm);
           setShowAddExerciseModal(false);
-          setNewExerciseName('');
-          setNewExerciseBodyPart('');
-          setNewExerciseEquip({ equipment: '' });
-          setNewExerciseRegions([]);
+        }}
+        onUnmerged={(ex, warm) => {
+          setUnmergedToDeliver({ ex, warm });
+          setShowAddExerciseModal(false);
         }}
       />
 
