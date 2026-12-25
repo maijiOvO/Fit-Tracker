@@ -66,12 +66,13 @@ export interface UseFitlogSyncResult {
  */
 export function useFitlogSync(): UseFitlogSyncResult {
   const { applyPrefsFromSnapshot } = useExercisePrefs();
-  const workoutCtx = useWorkoutContext();
-  const goalsCtx = useGoalsContext();
+  // 重读和首选项这几个函数取出来单独依赖：整个 context 每改一格重量就换新，跟着它的话下面几个监听会一遍遍拆装。
+  // 它们都是 [] 依赖、只碰 ref 和 setter 的，不会拿到旧闭包；哪个以后要读 state，先改成读 ref
+  const { refreshFromDb: refreshWorkouts, settleStale, recoverHydration } = useWorkoutContext();
+  const { refreshFromDb: refreshGoals } = useGoalsContext();
   const { refreshFromDb: refreshSchedules } = useScheduleContext();
-  const settingsCtx = useUserSettingsContext();
   const { setAvatarUrl } = useAvatar();
-  const { reloadLangUnit, reloadAppPrefs } = settingsCtx;
+  const { lang, changeAppPrefs, reloadFromIndexedDb, reloadLangUnit, reloadAppPrefs } = useUserSettingsContext();
   const { toast } = useUiOverlay();
 
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
@@ -96,21 +97,21 @@ export function useFitlogSync(): UseFitlogSyncResult {
     async (): Promise<boolean> => {
       try {
         const [ok] = await Promise.all([
-          workoutCtx.refreshFromDb(),
-          goalsCtx.refreshFromDb(),
+          refreshWorkouts(),
+          refreshGoals(),
           // 计划也重读：它的 Provider 挂载时读库早于启动拉取，合并进来的计划不重读就得等下次打开 App 才出现
           refreshSchedules(),
-          settingsCtx.reloadFromIndexedDb(),
+          reloadFromIndexedDb(),
         ]);
         // 拉取 / 恢复进来的行里可能有过期没结束的场：照启动时一样收尾（上架审查 C01）
-        await workoutCtx.settleStale();
+        await settleStale();
         return ok;
       } catch (error) {
         console.error('加载本地数据失败:', error);
         return false;
       }
     },
-    [workoutCtx, goalsCtx, settingsCtx, refreshSchedules],
+    [refreshWorkouts, refreshGoals, refreshSchedules, reloadFromIndexedDb, settleStale],
   );
 
   /** 存储里的首选项换过了（拉取、撤销、切数据环境）：界面照它重来一遍。键不在的回到默认，头像空的清掉 */
@@ -189,7 +190,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
               readPrefsFromLocalStorage().exerciseMetricConfigs ?? {},
               history,
             );
-            if (drop.length) settingsCtx.changeAppPrefs(removeMetricDefsPatch(drop));
+            if (drop.length) changeAppPrefs(removeMetricDefsPatch(drop));
           } catch (e) {
             console.error('[fitlog] 整理记录项失败:', e);
           }
@@ -232,7 +233,6 @@ export function useFitlogSync(): UseFitlogSyncResult {
 
   // 读库失败过（首页停在「读不出本机数据」），现在又读得出了：目标、体重、计划自己读失败后不会重试，四类都重读、
   // 全读到才放行。重读期间的成败翻转也会派发这个事件，不接着再来一轮
-  const { recoverHydration } = workoutCtx;
   const recoveringRef = useRef(false);
   useEffect(() => {
     const onReadOk = async () => {
@@ -280,12 +280,11 @@ export function useFitlogSync(): UseFitlogSyncResult {
       console.error('Sync Failure:', e?.message || e);
       setSyncStatus('error');
       const kind = e instanceof RemoteError ? e.kind : e instanceof PullFailedError ? e.reason : undefined;
-      const lang = settingsCtx.lang;
       toast(remoteConfigErrorText(kind, lang) ?? (lang === Language.CN ? '连不上服务器' : "Can't reach the server"), 'error');
     } finally {
       syncLockRef.current = false;
     }
-  }, [applyStoredPrefs, loadLocalData, settingsCtx.lang, toast]);
+  }, [applyStoredPrefs, lang, loadLocalData, toast]);
 
   return { syncStatus, setSyncStatus, lastSyncedAt, pushState, performFullSync, loadLocalData, applyStoredPrefs, whenBooted };
 }
