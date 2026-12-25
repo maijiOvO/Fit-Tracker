@@ -14,7 +14,9 @@ import { FAN_PARTS, type BodyPartKey } from './BodyPartPicker';
 import { haptic, H } from '../utils/haptics';
 import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
 import { useBackClose } from '../hooks/useBackClose';
-import type { ActiveTab } from '../hooks/useWorkoutMutations';
+
+/** 四个页；'new'＝训练页（底栏上是中间的 FAB） */
+export type ActiveTab = 'dashboard' | 'new' | 'plan' | 'profile';
 
 interface TabNavigationProps {
   activeTab: ActiveTab;

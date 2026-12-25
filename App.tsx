@@ -42,7 +42,7 @@ import { ExercisePickerSheet, type NewExercisePreset, type PickerHost } from './
 import { isPlanning } from './src/utils/benchMode';
 import { usedGyms } from './src/utils/gyms';
 
-import { TabNavigation } from './src/components/TabNavigation';
+import { TabNavigation, type ActiveTab } from './src/components/TabNavigation';
 import { bodyPartTagFor } from './src/components/BodyPartPicker';
 import { NewWorkoutTab } from './src/components/NewWorkoutTab';
 import { DateTimePicker } from './src/components/DateTimePicker';
@@ -93,7 +93,7 @@ import { useKeyboardScroll } from './src/hooks/useKeyboardScroll';
 import { useTheme } from './src/hooks/useTheme';
 import { useFitlogSync } from './src/hooks/useFitlogSync';
 import { useAltComboCollector } from './src/hooks/useAltComboCollector';
-import { useWorkoutMutations, type ActiveTab } from './src/hooks/useWorkoutMutations';
+import { useWorkoutMutations } from './src/hooks/useWorkoutMutations';
 import { useMeasurementLog } from './src/hooks/useMeasurementLog';
 import { BodyEntryModal, type BodyEntryTarget } from './src/components/body/BodyEntryModal';
 import { BodyDetailSheet, type BodyDetailKey } from './src/components/body/BodyDetailSheet';
