@@ -37,9 +37,11 @@ public class MainActivity extends BridgeActivity {
      * 锁屏回来整屏发灰的看门狗（上架审查 C93）。
      *
      * 现象：练到一半锁屏，解锁后整屏灰，点一下屏幕才恢复。灰的是原生窗口的底色（深色模式 #303030），也就是 WebView 没画进窗口。
-     * 真机取到三次（2026-12-01 20:49、12-04 20:03、12-04 20:45，HyperOS 3 / WebView 158）：网页照常出帧、回话，窗口截图整片底色，
-     * invalidate 和藏显 WebView 都救不回，下一次手指按下的瞬间恢复。12-04 两次的前一次进后台都是手指还按着、窗口先停了，
-     * 拖动事件被系统丢掉、抬起变成取消才送到；为什么这样 WebView 回来就不画，没查到。对策见 closeTouch / heal。
+     * 日志坐实四次（2026-12-01 20:49、12-04 20:03、12-04 20:45、12-07 17:50，HyperOS 3 / WebView 158）：网页照常出帧、回话，
+     * 窗口截图整片底色，invalidate 和藏显 WebView 都救不回；前三次是下一次手指按下的瞬间恢复，第四次是 heal 第一档（补一次触摸）救回的。
+     * 都发生在锁屏时手指还按着之后，但这样锁屏多数时候没事；为什么 WebView 回来就不画，根因未定。
+     * closeTouch 没见到收益：加上它之后 12-07 仍灰了一次、点不动一次。
+     * 调查全文（证据、排除过的假设、下一步取证）在仓库外 fitlog-audit-2026-12-08/gray/gray-research.md。
      * 另一种没取到证的可能：小米在后台用 cgroup 冻结渲染进程，解冻后不出帧 —— 下面的看门狗防的是这种。
      * 做法：回前台后第一次拿到焦点时向 WebView 要一帧（postVisualStateCallback），6 秒没回话就结束渲染进程，
      * onRenderProcessGone 里重建 Activity —— 页面冷加载，进行中的训练从本机库接回（services/workbenchPersist）。
@@ -47,9 +49,11 @@ public class MainActivity extends BridgeActivity {
      * 不用 onResume，它可能在锁屏界面后面就被调到）；
      * 60 秒内只救一次 / 只重建一次，防「崩溃 → 重建」死循环。
      *
-     * 另一种：画面在、点不动（2026-11-30、12-07 17:58）。触摸进了网页（touchstart / touchend 照收），浏览器却不再出 click，
-     * 换页面也一样，清后台才好；12-07 那次的前一次进后台正是手掌压着左边缘锁的屏。
-     * 卡的是 WebView 把触摸认成手势的那一层，页面的代码管不到。对策见 DEAD_TAP_JS / unstick。
+     * 另一种：画面在、点不动（2026-11-30、12-07 17:58）。12-07 那次触摸进了网页（touchstart / touchend 照收），浏览器却不再出 click，
+     * 换页面也一样，清后台才好；前一次进后台是手掌压着左边缘锁的屏。11-30 那次还没有网页侧计数，触摸进没进网页不知道。根因未定，两种猜测：
+     * - 残留触点（可能性大）：锁屏时有一个触点网页没收到它的结束，之后单指点网页都看到两指，index.html 的多指拦截把 click 吃掉。
+     *   原生记 stale touch 就是取这个证；只记，不自救 —— DEAD_TAP_JS 数不到这种（只认单指），unstick 不会出手。
+     * - WebView 把触摸认成手势的那一层卡住：对策见 DEAD_TAP_JS / unstick。
      *
      * 取证：生命周期、看门狗结论、回前台 15 秒内每秒一次的页面探测（之后到 2 分钟内每次按下补探一次）、触摸 / 返回键、
      * 主线程卡住 / 整个进程被冻结（心跳线程）、窗口截图采样（画面是不是一片单色）、音量键标记、上一个进程的退出原因，
@@ -109,7 +113,7 @@ public class MainActivity extends BridgeActivity {
 
     /**
      * 这一下短按浏览器该出 click 却没出，dd 加一；来一次 click 清零（在 TOUCH_COUNT_JS 里）。mt = 同时按着的手指数见过的最大值
-     *（单指点却是 2 = 上一次触摸没收尾、还挂在网页里）。
+     *（单指点却是 2 = 上一次触摸没收尾、还挂在网页里；这种短按不数，见 st）。
      * 只数没有别的解释的：单指、300ms 内抬起、位移 6px 内（比浏览器约 8px 的触摸容差紧）、touchstart / touchend 都没被页面
      * preventDefault（useTap 的控件自己判点击，本来就不出 click）、不在禁用控件上（禁用的按钮不发 click）、
      * 按下前半秒到判定时页面都没滚（点一下停住惯性滚动不出 click）。
@@ -128,13 +132,15 @@ public class MainActivity extends BridgeActivity {
     /**
      * 回前台时装上（只装一次）并清零网页侧的触摸计数，探测把它带回来：原生记到的触摸网页收到了几次、变没变成 click。
      * 2026-11-30 那次「画面在、JS 回话、触摸全无反应」分不清触摸是没进网页，还是进了网页没起作用，补的就是这一刀。
+     * st = 最近一次抬起 / 取消之后网页还认为按着的触点数，和原生「手指全抬起了」对照，见 deadCheck。
      */
     private static final String TOUCH_COUNT_JS = "(function(){if(!window.__fdT){"
         + "['touchstart','touchend','touchcancel','click'].forEach(function(n,i){var k=['ts','te','tc','ck'][i];"
-        + "window.addEventListener(n,function(e){window.__fdT[k]++;if(i===0)window.__fdLt=e.target;if(i===3)window.__fdT.dd=0},"
+        + "window.addEventListener(n,function(e){window.__fdT[k]++;if(i===0)window.__fdLt=e.target;"
+        + "if(i===1||i===2)window.__fdT.st=e.touches.length;if(i===3)window.__fdT.dd=0},"
         + "{capture:true,passive:true})});"
         + DEAD_TAP_JS + "}"
-        + "window.__fdT={ts:0,te:0,tc:0,ck:0,mt:0,dd:0};window.__fdLt=null})()";
+        + "window.__fdT={ts:0,te:0,tc:0,ck:0,mt:0,dd:0,st:0};window.__fdLt=null})()";
 
     /**
      * 点不动自救：页面数「连着几下短按没出 click」（dd，见 DEAD_TAP_JS），抬手后 DEAD_CHECK_MS 来读，到 DEAD_TAPS 下就按 unstick() 的三档试，
@@ -143,8 +149,8 @@ public class MainActivity extends BridgeActivity {
     private static final int DEAD_TAPS = 2;
     private static final long DEAD_CHECK_MS = 700;
     private static final long UNSTICK_GAP_MS = 1500;
-    /** 回「dd,ck」：ck 用来看上一档之后 click 回来没有 */
-    private static final String DEAD_READ_JS = "(function(){var t=window.__fdT;return t?t.dd+','+t.ck:'0,0'})()";
+    /** 回「dd,ck,st」：ck 用来看上一档之后 click 回来没有，st 只进日志 */
+    private static final String DEAD_READ_JS = "(function(){var t=window.__fdT;return t?t.dd+','+t.ck+','+t.st:'0,0,0'})()";
     private static final String DEAD_RESET_JS = "(function(){if(window.__fdT)window.__fdT.dd=0})()";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -332,7 +338,8 @@ public class MainActivity extends BridgeActivity {
 
     /**
      * 进后台时手指还按着：趁窗口还没停，先给整棵视图树发一个取消，把 WebView 手里这次触摸收掉。
-     * 不收的话窗口先停，后面的移动被系统丢掉、抬起变成取消才送到，12-04 两次灰屏前都是这样（见类注释）。
+     * 不收的话窗口先停，后面的移动被系统丢掉、抬起变成取消才送到，12-04 两次灰屏前都是这样。
+     * 没见到收益（见类注释），而且只取消 0 号手指：多指按着锁屏时，别的手指在网页里可能就没了结束。等 stale touch 的日志坐实再改。
      * 之后真的移动 / 抬起到了也找不到接收的视图，WebView 不会再收到。
      */
     private void closeTouch() {
@@ -490,7 +497,7 @@ public class MainActivity extends BridgeActivity {
 
     /**
      * 三档，一次比一次重：
-     * 1 tap —— 往 WebView 左上角送一组按下 + 取消。真机上三次灰屏都是手指按下的瞬间恢复，这一档照着它做；取消不会变成点击。
+     * 1 tap —— 往 WebView 左上角送一组按下 + 取消。前三次灰屏都是手指按下的瞬间恢复，这一档照着它做，第四次就是它救回的；取消不会变成点击。
      * 2 jsframe —— 让页面交一帧（REPAINT_JS）。
      * 3 wvresume —— WebView 走一遍 onPause / onResume，网页会收到一次 hidden → visible。
      * 手指正按着时不试：真的触摸自己就能救，再送一组假的会搅乱这次手势。
@@ -525,7 +532,11 @@ public class MainActivity extends BridgeActivity {
         }, HEAL_CHECK_MS);
     }
 
-    /** 抬手后读页面的 dd（连着几下短按没出 click），够数就救一档 */
+    /**
+     * 最后一根手指抬起后读页面的计数。dd（连着几下短按没出 click）够数就救一档。
+     * st > 0 = 原生这边手指全抬了、网页却还认为有触点按着，就是残留触点：只记一笔，不自救。
+     * 手掌还压着屏幕时不会误记：那样抬手是 ACTION_POINTER_UP，不走这里。
+     */
     private void deadCheck() {
         if (bridge == null) return;
         final WebView wv = bridge.getWebView();
@@ -535,14 +546,17 @@ public class MainActivity extends BridgeActivity {
             if (seq != probeSeq || episodeAt == 0) return;
             wv.evaluateJavascript(DEAD_READ_JS, r -> {
                 if (seq != probeSeq || episodeAt == 0) return;
-                int dd, ck;
+                int dd, ck, st;
                 try {
                     String[] p = r.replace("\"", "").split(",");
                     dd = Integer.parseInt(p[0]);
                     ck = Integer.parseInt(p[1]);
+                    st = Integer.parseInt(p[2]);
                 } catch (RuntimeException e) {
                     return;
                 }
+                // 等的这会儿又按下了就不比：网页看到的可能是新的这根手指
+                if (st > 0 && !touchOpen) DiagLog.log("stale touch web=" + st + " ck=" + ck);
                 if (unstickN > 0 && ck > ckAtUnstick) {
                     DiagLog.log("unstick ok after " + unstickN);
                     unstickN = 0;
