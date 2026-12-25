@@ -133,10 +133,10 @@ export interface EditDraftRow {
  * 启动时读到的草稿槽能不能接回：形状不对、原记录没了、原记录后来被改过（启动迁移之类，宁可丢草稿也不让旧数据复活）、
  * 草稿和原记录一样，都返回 null。数据从库里进来，防御只写在这一层。
  */
-export function resumableEditDraft(row: unknown, original: WorkoutSession | undefined): { base: string; draft: WorkoutSession } | null {
+export function resumableEditDraft(row: unknown, original: WorkoutSession | undefined): { original: WorkoutSession; draft: WorkoutSession } | null {
   if (!row || typeof row !== 'object' || !original) return null;
   const { base, draft } = row as Partial<EditDraftRow>;
   if (typeof base !== 'string' || !draft || typeof draft !== 'object' || typeof draft.id !== 'string' || !Array.isArray(draft.exercises)) return null;
   if (draft.id !== original.id || editKey(original) !== base || editKey(draft) === base) return null;
-  return { base, draft };
+  return { original, draft };
 }

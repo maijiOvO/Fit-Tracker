@@ -13,7 +13,7 @@ import { ENV_SWITCHED_EVENT } from '../../services/fitlogRemoteSync';
 import { createWorkbenchSaver, dropActiveId, EDIT_DRAFT_ID, findInProgress, isStale, lastChangeMs, readActiveId, staleRows, writeBench } from '../../services/workbenchPersist';
 import { removeSession, writeFinished } from '../../services/sessionWrite';
 import { finishBenchOps, markFinished } from '../../services/finishMarks';
-import { settledSession } from '../utils/workbench';
+import { isFinished, settledSession } from '../utils/workbench';
 import { PLAN_DRAFTS_KEY } from '../utils/planDrafts';
 import { restampStaleStart, settleStart } from '../utils/sessionDate';
 import { useUserSettingsContext } from './UserSettingsContext';
@@ -60,7 +60,9 @@ interface WorkoutContextType {
    * 编辑旧训练时，工作台上那份是草稿（edit-history-cannot-discard）：
    * 设了 id 之后自动落盘 / 切后台 / pagehide 都不写它，只有 saveEditedWorkout 写库。传 null 解除。
    */
-  setDraftWorkoutId: (id: string | null) => void;
+  setDraftWorkoutId: (id: string | null, asideId: string | undefined) => void;
+  /** 在练的那场的 id：工作台上的；编辑旧训练、排计划时是放在一边的那场。没有在练的就是 undefined */
+  liveId: string | undefined;
 
   /** 保存编辑过的旧训练：只写库 + 推送，不动 finishedAt / status（不是「再结束一次」） */
   saveEditedWorkout: (workout: WorkoutSession) => Promise<void>;
@@ -144,9 +146,13 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   /** 工作台上那份是编辑草稿时的 id：自动落盘的三条路都认它（见 setDraftWorkoutId） */
   const draftIdRef = useRef<string | null>(null);
-  const setDraftWorkoutId = useCallback((id: string | null) => {
+  /** 编辑 / 排计划期间放在一边的那场；null＝没在编辑（渲染要用，所以另存一份 state） */
+  const [aside, setAside] = useState<{ id: string | undefined } | null>(null);
+  const setDraftWorkoutId = useCallback((id: string | null, asideId: string | undefined) => {
     draftIdRef.current = id;
+    setAside(prev => (id === null ? null : prev && prev.id === asideId ? prev : { id: asideId }));
   }, []);
+  const liveId = aside ? aside.id : currentWorkout.id && currentWorkout.exercises?.length && !isFinished(currentWorkout) ? currentWorkout.id : undefined;
   /**
    * 对外的 setCurrentWorkout：训练中的改动过一遍 restampStaleStart（选馆后隔久了才第一次做组 / 改数，开练时刻改记成那一刻，审查 C87）。
    * 编辑草稿原样写。撤销源、接回、换环境、整份改写这些内部的整份替换用原始 setter，不重打：撤销第一次动手时 startTime 跟着回去
@@ -495,6 +501,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
     () => ({
       workouts,
       currentWorkout,
+      liveId,
       deleteWorkout,
       setCurrentWorkout: setLiveWorkout,
       createNewWorkout,
@@ -516,7 +523,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
       recoverHydration,
       hydration,
     }),
-    [workouts, currentWorkout, deleteWorkout, setLiveWorkout, createNewWorkout, persistCurrentWorkout, persistAside, finishWorkout, setDraftWorkoutId, saveEditedWorkout, renameGymInList, refreshFromDb, restoreInProgress, liveWorkbench, replaceWorkbench, whenHydrated, discardWorkbenchWith, keepWorkbenchWith, settleWorkbench, settleStale, recoverHydration, hydration],
+    [workouts, currentWorkout, liveId, deleteWorkout, setLiveWorkout, createNewWorkout, persistCurrentWorkout, persistAside, finishWorkout, setDraftWorkoutId, saveEditedWorkout, renameGymInList, refreshFromDb, restoreInProgress, liveWorkbench, replaceWorkbench, whenHydrated, discardWorkbenchWith, keepWorkbenchWith, settleWorkbench, settleStale, recoverHydration, hydration],
   );
 
   return <WorkoutContext.Provider value={value}>{children}</WorkoutContext.Provider>;

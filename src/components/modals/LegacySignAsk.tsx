@@ -20,9 +20,11 @@ import { Modal } from '../Modal';
 export const LegacySignAsk: React.FC<{
   lang: Language;
   bench: WorkoutSession;
-  /** 工作台上和放在一边的那场一起改 */
-  mapBench: (fn: (w: WorkoutSession) => WorkoutSession) => void;
-}> = ({ lang, bench, mapBench }) => {
+  /** 在练的那场（工作台上，或编辑时放在一边）：它跟着工作台落盘，不整批写 */
+  liveId: string | undefined;
+  /** 工作台、放在一边的那场、编辑时的原样一起改 */
+  mapBenches: (fn: (w: WorkoutSession) => WorkoutSession) => void;
+}> = ({ lang, bench, liveId, mapBenches }) => {
   const isCn = lang === Language.CN;
   const { signedLoadOf, takeSignEdit, stableIdOf, resolveName } = useExercisePrefs();
   const { workouts, refreshFromDb } = useWorkoutContext();
@@ -63,10 +65,11 @@ export const LegacySignAsk: React.FC<{
     if (!ask) return;
     const hit = (ex: Exercise) => ask.keys.has(stableIdOf(ex));
     const stamp = new Date().toISOString();
-    const rows = signLegacySets(workouts.filter(w => w.id !== bench.id), hit, mode).rows.map(w => ({ ...w, updatedAt: stamp }));
+    // 正在编辑的旧训练照样写：这一问答的是全部历史，不跟着放弃修改一起丢
+    const rows = signLegacySets(workouts.filter(w => w.id !== liveId), hit, mode).rows.map(w => ({ ...w, updatedAt: stamp }));
     // 历史写成了才改工作台、关弹窗：没写成的话两边口径不一样，这一问也不会再来第二次
     if (!(await save(() => db.saveMany('workouts', rows), refreshFromDb))) return;
-    mapBench(w => signLegacySets([w], hit, mode).rows[0] ?? w);
+    mapBenches(w => signLegacySets([w], hit, mode).rows[0] ?? w);
     setAsk(null);
     if (rows.length) scheduleDebouncedFitlogPush();
   };

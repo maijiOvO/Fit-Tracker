@@ -153,6 +153,9 @@ export interface UseWorkoutMutationsResult {
   replanAtGym: (w: WorkoutSession) => (gym: string | undefined, gyms?: Record<string, GymProfile>) => WorkoutSession;
   /** 全局改动落到放在一边的那场进行中训练上（见实现处） */
   mapStashedBench: (fn: (w: WorkoutSession) => WorkoutSession) => string | undefined;
+  /** 库里正在编辑的那场被整批改动时，编辑的原样跟着改（见实现处） */
+  mapEditOriginal: (fn: (w: WorkoutSession) => WorkoutSession) => void;
+  mapBenches: (fn: (w: WorkoutSession) => WorkoutSession) => void;
   /** 放弃这次没保存的计划改动，回计划页 */
   discardPlanEditing: () => void;
   /** 一份计划或一场练过的训练能存成动作组合的样子（确认面板列的就是它）；里面没有动作返回 null（已提示） */
@@ -232,14 +235,19 @@ export function useWorkoutMutations({
    */
   const resumedWorkoutIdsRef = useRef<Set<string>>(new Set());
 
-  /** rev：排计划时，草稿对的那一份（或当底的模板）进来时的内容版本（planBench.planRev）。跟着编辑态一起撤销 */
-  type EditOriginal = { id: string; key: string; rev?: string };
   /**
-   * 编辑旧训练：进来时那场的原样（存的是比较键）。工作台上改的是一份深拷贝的草稿，
+   * session：编辑旧训练时库里那场的原样，key 从它算，全局改动落到库里那场时它也跟着改（mapBenches）。
+   * rev：排计划时，草稿对的那一份（或当底的模板）进来时的内容版本（planBench.planRev）。跟着编辑态一起撤销
+   */
+  type EditOriginal = { id: string; key: string; rev?: string; session?: WorkoutSession };
+  /**
+   * 编辑旧训练：进来时那场的原样。工作台上改的是一份深拷贝的草稿，
    * 库里只在「保存修改」时写（edit-history-cannot-discard）；返回＝放弃修改（有改动先问），什么都不写。
    * 深拷贝是因为工作台有些改动仍是原地写对象（set-update-mutates-shared-objects），浅拷贝会连 workouts 里的原场次一起改掉。
    */
   const editOriginalRef = useRef<EditOriginal | null>(null);
+  /** 原样换了一份就加一：草稿没变时「改没改」和草稿槽也要重算 */
+  const [originalRev, setOriginalRev] = useState(0);
 
   // 全局撤销：「在编辑哪一场」跟工作台那一场一起撤（services/undoJournal.ts）。
   // 只撤工作台、不撤这个，会把进行中的那场当成编辑草稿去「保存修改」。
@@ -262,7 +270,8 @@ export function useWorkoutMutations({
           editModeRef.current = m;
           editOriginalRef.current = m.original;
           benchStashRef.current = m.stash;
-          workoutCtx.setDraftWorkoutId(m.id);
+          setOriginalRev(n => n + 1);
+          workoutCtx.setDraftWorkoutId(m.id, m.stash?.id);
           setEditingWorkoutId(m.id);
         },
       }),
@@ -275,7 +284,7 @@ export function useWorkoutMutations({
   // 正好落在某次提交和它的 effect 之间时，那一遍拿着旧的 null 把刚设的草稿 id 和原样清掉
   const { setDraftWorkoutId } = workoutCtx;
   useEffect(() => {
-    setDraftWorkoutId(editingWorkoutId);
+    setDraftWorkoutId(editingWorkoutId, benchStashRef.current?.id);
     if (!editingWorkoutId) editOriginalRef.current = null;
   }, [editingWorkoutId, setDraftWorkoutId]);
 
@@ -283,13 +292,16 @@ export function useWorkoutMutations({
     const orig = editOriginalRef.current;
     if (!editingWorkoutId || !orig || orig.id !== currentWorkout.id) return false;
     return (planDraftKey === null ? editKey(currentWorkout) : planBenchKey(currentWorkout)) !== orig.key;
-  }, [currentWorkout, editingWorkoutId, planDraftKey]);
+  }, [currentWorkout, editingWorkoutId, originalRev, planDraftKey]);
+
+  const originalOf = (session: WorkoutSession): EditOriginal => ({ id: session.id, key: editKey(session), session });
 
   /** 进编辑态，顺序不能换：先设草稿 id 再换工作台，App 的自动落盘 effect 不能先把这份写回库。bySystem 见 replaceWorkbench */
   const enterEditing = useCallback(
-    (id: string, key: string, bench: WorkoutSession, bySystem?: boolean, rev?: string) => {
-      workoutCtx.setDraftWorkoutId(id);
-      editOriginalRef.current = rev === undefined ? { id, key } : { id, key, rev };
+    (original: EditOriginal, bench: WorkoutSession, bySystem?: boolean) => {
+      const { id } = original;
+      workoutCtx.setDraftWorkoutId(id, benchStashRef.current?.id);
+      editOriginalRef.current = original;
       workoutCtx.replaceWorkbench(bench, bySystem);
       setEditingWorkoutId(id);
       setActiveTab('new');
@@ -323,7 +335,7 @@ export function useWorkoutMutations({
       wroteDraftRef.current = false;
       void db.delete('backups', EDIT_DRAFT_ID).catch(() => {});
     }
-  }, [currentWorkout, editingWorkoutId, hasUnsavedChanges, planDraftKey]);
+  }, [currentWorkout, editingWorkoutId, hasUnsavedChanges, originalRev, planDraftKey]);
 
   /**
    * 启动时接回被杀前没保存的编辑草稿（2026-11-24 作者定）：直接回到编辑页，「已修改」亮着，返回照常问放不放弃。
@@ -352,7 +364,7 @@ export function useWorkoutMutations({
         }
         const prevMode = editModeRef.current;
         benchStashRef.current = workoutCtx.getLiveWorkbench();
-        enterEditing(hit.draft.id, hit.base, hit.draft, true);
+        enterEditing(originalOf(hit.original), hit.draft, true);
         editModeRef.current = { id: hit.draft.id, original: editOriginalRef.current, stash: benchStashRef.current };
         undoJournal.rebaseSource('editMode', prevMode);
       } catch (err) {
@@ -380,6 +392,30 @@ export function useWorkoutMutations({
     [workoutCtx],
   );
 
+  /**
+   * 编辑旧训练时，全局改动也会改到库里那场：进来时的原样跟着改，不然没动过内容也亮「已修改」，
+   * 被杀后草稿对不上库里那场、接不回来。只收库里真会变的那部分改动
+   */
+  const mapEditOriginal = useCallback((fn: (w: WorkoutSession) => WorkoutSession) => {
+    const orig = editOriginalRef.current;
+    if (!orig?.session) return;
+    const session = fn(orig.session);
+    if (session === orig.session) return;
+    editOriginalRef.current = originalOf(session);
+    editModeRef.current = { ...editModeRef.current, original: editOriginalRef.current };
+    setOriginalRev(n => n + 1);
+  }, []);
+
+  /** 全局改动落到手上的三份：工作台、放在一边的那场、编辑时的原样 */
+  const mapBenches = useCallback(
+    (fn: (w: WorkoutSession) => WorkoutSession) => {
+      setCurrentWorkout(fn);
+      mapStashedBench(fn);
+      mapEditOriginal(fn);
+    },
+    [mapEditOriginal, mapStashedBench, setCurrentWorkout],
+  );
+
   /** 离开编辑态（保存完 / 放弃）：进来前在练的那场同步放回工作台，回到进来前的页面 */
   const exitEditing = useCallback(() => {
     // effect 也会删；这里直接删，缩短「刚放弃就被杀」草稿又复活的窗口。排计划不用这个槽，退出时不碰（见启动接回）
@@ -387,7 +423,7 @@ export function useWorkoutMutations({
     if (planDraftKeyOf(editOriginalRef.current?.id ?? null) === null) void db.delete('backups', EDIT_DRAFT_ID).catch(() => {});
     const stash = benchStashRef.current;
     benchStashRef.current = null;
-    workoutCtx.setDraftWorkoutId(null);
+    workoutCtx.setDraftWorkoutId(null, undefined);
     editOriginalRef.current = null;
     setEditingWorkoutId(null);
     const prev = getPreviousTab();
@@ -409,7 +445,7 @@ export function useWorkoutMutations({
    */
   useEffect(() => {
     const onSwitched = () => {
-      setDraftWorkoutId(null);
+      setDraftWorkoutId(null, undefined);
       editOriginalRef.current = null;
       // 换下来的那场属于旧环境，退出编辑时不能放回新环境的工作台
       benchStashRef.current = null;
@@ -695,7 +731,7 @@ export function useWorkoutMutations({
         if (!editingWorkoutId && hasDoneSets(currentWorkout)) {
           toast(isCn ? '进行中的训练已暂存，退出编辑后接回' : 'Your workout in progress is saved; it comes back after editing', 'info');
         }
-        enterEditing(workoutId, editKey(workoutToEdit), structuredClone(workoutToEdit));
+        enterEditing(originalOf(workoutToEdit), structuredClone(workoutToEdit));
         onEnterEditWorkout?.(focusExerciseId);
       }
     },
@@ -1174,7 +1210,7 @@ export function useWorkoutMutations({
         const combo = planIsTemplate(key);
         toast(isCn ? `接着上次没保存的${combo ? '组合' : '计划'}` : `Picking up your unsaved ${combo ? 'combo' : 'plan'}`, 'info');
       }
-      enterEditing(id, planBenchKey(base), start, undefined, rev);
+      enterEditing({ id, key: planBenchKey(base), rev }, start);
     },
     [currentWorkout, editingWorkoutId, enterEditing, isCn, planCards, toast, workoutCtx],
   );
@@ -1707,6 +1743,8 @@ export function useWorkoutMutations({
     enterPlanEditing,
     replanAtGym,
     mapStashedBench,
+    mapEditOriginal,
+    mapBenches,
     discardPlanEditing,
     comboDraftOf,
     saveAsTemplate,

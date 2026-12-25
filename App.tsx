@@ -328,6 +328,8 @@ const AppWithAuthShell: React.FC = () => {
     enterPlanEditing,
     replanAtGym,
     mapStashedBench,
+    mapEditOriginal,
+    mapBenches,
     discardPlanEditing,
     comboDraftOf,
     saveAsTemplate,
@@ -760,7 +762,7 @@ const AppWithAuthShell: React.FC = () => {
   /** 排的是还没存过的一份：页底和返回框里写「丢弃」而不是「放弃修改」 */
   const planNew = planMode && planScheduleIdOf(planDraftKeyOf(editingWorkoutId)!) === null;
 
-  const gymAdmin = useGymAdmin({ mode, replanAtGym, mapStashedBench, switchGym });
+  const gymAdmin = useGymAdmin({ mode, replanAtGym, mapStashedBench, mapEditOriginal, switchGym });
   const handleUnitToggle = useCallback(() => {
     switchUnit(unit === 'kg' ? 'lbs' : 'kg');
   }, [switchUnit, unit]);
@@ -791,14 +793,13 @@ const AppWithAuthShell: React.FC = () => {
     // 恢复成的那组比原来少了哪几项，没做的组先清掉那几格，再看自建项还有没有人用（顺序反了定义就留下）。
     // 库里的每一场也过一遍：正在练的那场在库里有一份还没清的副本，已结束的场没有待做组、不受影响
     const prune = pruneFor(name, prefs.resetMetricsToDefault(name));
-    setCurrentWorkout(prune);
-    mapStashedBench(prune);
+    mapBenches(prune);
     // 没人用了的自建项定义跟着清（design-ink §6.6，F-05）：这个动作的开关按已经删掉算
     const self = prefs.resolveName(name);
     const rest = Object.fromEntries(Object.entries(prefs.exerciseMetricConfigs).filter(([n]) => prefs.resolveName(n) !== self));
     const drop = unusedCustomMetrics(Object.keys(appPrefsNow().metricDefs), rest, [...workouts, currentWorkout].map(prune));
     if (drop.length) settingsCtx.changeAppPrefs(removeMetricDefsPatch(drop));
-  }, [confirm, currentWorkout, isCn, mapStashedBench, prefs, pruneFor, setCurrentWorkout, settingsCtx, showMetricModal, workouts]);
+  }, [confirm, currentWorkout, isCn, mapBenches, prefs, pruneFor, settingsCtx, showMetricModal, workouts]);
 
   /**
    * 训练中关掉一个记录项：这个动作指针以下、没改过的那一格清掉（上架审查 gap-2#2）。不清的话旧值藏在组里照样入册、
@@ -807,10 +808,9 @@ const AppWithAuthShell: React.FC = () => {
   const handleMetricsNarrowed = useCallback(
     (name: string, keep: string[]) => {
       const prune = pruneFor(name, keep);
-      setCurrentWorkout(prune);
-      mapStashedBench(prune);
+      mapBenches(prune);
     },
-    [mapStashedBench, pruneFor, setCurrentWorkout],
+    [mapBenches, pruneFor],
   );
 
   // ============== Time picker（单组时长） ==============
@@ -1439,10 +1439,8 @@ const AppWithAuthShell: React.FC = () => {
       <LegacySignAsk
         lang={lang}
         bench={currentWorkout}
-        mapBench={fn => {
-          setCurrentWorkout(fn);
-          mapStashedBench(fn);
-        }}
+        liveId={workoutCtx.liveId}
+        mapBenches={mapBenches}
       />
 
       <MetricSettingsModal

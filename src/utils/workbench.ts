@@ -1140,6 +1140,9 @@ const DEFAULT_TITLE_EN = /^Workout\s+[A-Za-z]{3,4}\.?\s+\d{1,2},\s+\d{4}$/;
 export const isDefaultTitle = (title: string | undefined): boolean =>
   !!title && (DEFAULT_TITLE_CN.test(title) || DEFAULT_TITLE_EN.test(title));
 
+/** 这场结束了没有。旧记录有的只写了 status */
+export const isFinished = (w: Pick<WorkoutSession, 'finishedAt' | 'status'>): boolean => !!w.finishedAt || w.status === 'completed';
+
 /** 用户自己起的标题：兜底格式的（isDefaultTitle）算没写，其余去首尾空白。组合名、开练标题别把「训练 日期」当成名字 */
 export const userTitle = (title: string | undefined): string => (isDefaultTitle(title) ? '' : (title ?? '').trim());
 

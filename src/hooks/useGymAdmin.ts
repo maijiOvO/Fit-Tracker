@@ -32,10 +32,11 @@ interface GymAdminParams {
   mode: BenchMode;
   replanAtGym: UseWorkoutMutationsResult['replanAtGym'];
   mapStashedBench: UseWorkoutMutationsResult['mapStashedBench'];
+  mapEditOriginal: UseWorkoutMutationsResult['mapEditOriginal'];
   switchGym: SwitchGym;
 }
 
-export function useGymAdmin({ mode, replanAtGym, mapStashedBench, switchGym }: GymAdminParams) {
+export function useGymAdmin({ mode, replanAtGym, mapStashedBench, mapEditOriginal, switchGym }: GymAdminParams) {
   const workoutCtx = useWorkoutContext();
   const scheduleCtx = useScheduleContext();
   const { appPrefs, changeAppPrefs, unit, lang } = useUserSettingsContext();
@@ -60,7 +61,8 @@ export function useGymAdmin({ mode, replanAtGym, mapStashedBench, switchGym }: G
   };
 
   /** 库里的历史训练、计划从 from 改到 to，一个事务写完才摘标记、报改了几场。skipId：正在练的那场，已经改名落盘 */
-  const moveRows = (from: string, to: string, skipId: string | undefined, done: string) =>
+  const moveRows = (from: string, to: string, skipId: string | undefined, done: string) => {
+    mapEditOriginal(w => (w.gym === from ? { ...w, gym: to } : w));
     void renameGymRows(from, to, skipId).then(
       n => {
         unmarkGymRename({ from, to });
@@ -73,6 +75,7 @@ export function useGymAdmin({ mode, replanAtGym, mapStashedBench, switchGym }: G
         toast(done + (isCn ? '，历史训练下次打开时补改' : ", but past workouts weren't updated — will retry next launch"), 'error');
       },
     );
+  };
 
   /** 选馆：这场换到 gym（undefined＝不标馆） */
   const switchBench = (gym: string | undefined) => {
