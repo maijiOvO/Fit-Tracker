@@ -11,7 +11,7 @@
     <meta name="theme-color" content="#0D1216" media="(prefers-color-scheme: dark)">
     <meta name="theme-color" content="#FFFFFF" data-dynamic="true">
 
-    <script>
+    <script id="first-paint">
       (function () {
         // Vite substitutes this flag in demo builds. The demo starts fresh and
         // light even when the system or another FitLog environment is dark.
@@ -33,7 +33,7 @@
         if (demo) pref = 'light';
         var dark = pref === 'dark' || (pref === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         if (dark) document.documentElement.classList.add('dark');
-        // 强调色五套，和 useTheme.ts 的 BASE_COLOR 同步
+        // 强调色五套和底色照抄 useTheme.ts（scripts/boot-check.mjs 核对两边一致）
         var accent = 'teal';
         try {
           var a = localStorage.getItem(prefix + 'accent-pref');

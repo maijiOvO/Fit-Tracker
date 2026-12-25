@@ -2,8 +2,8 @@
  * 数据安全这块的提示文案，和跨一次 reload 的提示：恢复 / 导入之后要重载页面让各个 context 重新水化，
  * 重载前弹的 toast 会被冲掉 —— 先存下来，新页面起来由 DataSafetyHost 弹出。
  */
-import { storage } from '../../../services/appStorage';
-import type { BackupErrorCode } from '../../../services/fitlogAutoBackup';
+import { storage, parseJsonOr } from '../../../services/appStorage';
+import { markBackupPending, type BackupErrorCode } from '../../../services/fitlogAutoBackup';
 import type { SaveOutcome } from '../../../services/fitlogSaveFile';
 import type { OverwriteCompare } from '../../../services/fitlogBackup';
 import { dateTimeText, fullDate } from '../../utils/dateUtils';
@@ -99,6 +99,12 @@ export function overwriteCompareText(c: OverwriteCompare, isCn: boolean): string
     : `Backup${when ? ` from ${when}` : ''}: ${c.backupCount} ${c.backupCount === 1 ? 'workout' : 'workouts'}, last one ${last(c.backupLast)}.\nOn this phone: ${c.localCount} ${c.localCount === 1 ? 'workout' : 'workouts'}, last one ${last(c.localLast)}.`;
 }
 
+/** 备份里有认不出的记录、是旧格式时各说一句（两个入口共用） */
+export const skippedNote = (n: number, isCn: boolean): string =>
+  isCn ? `另有 ${n} 条记录形态不对，不会恢复。` : `${n} malformed record${n > 1 ? 's' : ''} will be skipped.`;
+export const legacyNote = (isCn: boolean): string =>
+  isCn ? '旧版文件不含训练计划，保留现有计划。' : 'Old-format file has no schedule; yours is kept.';
+
 export function overwriteTitle(older: boolean, isCn: boolean): string {
   return older
     ? isCn ? '这份备份比手机上的旧，仍要覆盖？' : 'This backup is older than the data on this phone. Replace anyway?'
@@ -131,13 +137,18 @@ export function setFlash(message: string, variant: 'success' | 'error' | 'info')
   storage.setItem(KEY, JSON.stringify({ message, variant }));
 }
 
+/**
+ * 整份改写本机之后的收尾：存下提示、补一份自动备份，重载（所有 context 都是启动时从存储水化的，只能靠重载看到新数据）。
+ * 提示无条件给（上架审查 C61）：不说的话重载后像没发生过；note 是没推上去的那句（overwriteNote），有它就不报成功色。
+ */
+export function reloadWithFlash(message: string, note: string): void {
+  setFlash(message + note, note ? 'info' : 'success');
+  markBackupPending();
+  window.location.reload();
+}
+
 export function takeFlash(): { message: string; variant: 'success' | 'error' | 'info' } | null {
   const raw = storage.getItem(KEY);
-  if (!raw) return null;
-  storage.removeItem(KEY);
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
+  if (raw) storage.removeItem(KEY);
+  return parseJsonOr(raw, null);
 }

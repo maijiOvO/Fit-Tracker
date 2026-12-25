@@ -21,11 +21,8 @@ import { Language } from '../../../types';
 import { Modal } from '../Modal';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { useUiOverlay } from '../../contexts/UiOverlayContext';
-import { useWorkoutContext } from '../../contexts/WorkoutContext';
 import {
   BackupParseError,
-  applyBackup,
-  compareForOverwrite,
   lastWorkoutDate,
   localDataSummary,
   mergeBackup,
@@ -49,16 +46,15 @@ import {
   backupInFuture,
   getBackupFolder,
   listBackups,
-  markBackupPending,
   orderBackups,
   pickDefaultBackup,
-  pinNewerBackups,
   uncoveredRecords,
   type BackupErrorCode,
   type ListedBackup,
 } from '../../../services/fitlogAutoBackup';
-import { backupErrorText, backupParseErrorText, overwriteCompareText, overwriteFailedText, overwriteNote, overwriteTitle, setFlash, workbenchDropNote } from './flash';
+import { backupErrorText, backupParseErrorText, legacyNote, overwriteFailedText, overwriteNote, reloadWithFlash, skippedNote } from './flash';
 import { blockBack } from '../../hooks/useBackClose';
+import { useOverwriteBackup } from '../../hooks/useOverwriteBackup';
 import { dateTimeText, fullDate } from '../../utils/dateUtils';
 import { plural } from '../../utils/format';
 
@@ -134,8 +130,8 @@ async function summarize(e: Entry, local: FitlogRemoteSnapshot): Promise<Entry> 
 /** initialFolder：进程被回收后补回来的、为恢复选的文件夹（DataSafetyHost）—— 直接列，不再弹选择器 */
 export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; initialFolder?: FolderRef }> = ({ open, onClose, initialFolder }) => {
   const { lang } = useUserSettingsContext();
-  const { confirm, toast } = useUiOverlay();
-  const { currentWorkout, discardWorkbenchWith } = useWorkoutContext();
+  const { toast } = useUiOverlay();
+  const { confirmOverwrite, overwriteWith } = useOverwriteBackup();
   const isCn = lang === Language.CN;
   const t = (cn: string, en: string) => (isCn ? cn : en);
 
@@ -260,56 +256,47 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
       }
     }
     if (mode === 'overwrite' && localHas) {
-      const compare = compareForOverwrite(parsed, await localSnap.current!);
-      const go = await confirm({
-        title: overwriteTitle(compare.older, isCn),
-        message: overwriteCompareText(compare, isCn) + '\n\n' + t(
-          `现有的 ${summaryText(local, true)} 将整份换成备份，可撤销。`,
-          `Your current ${summaryText(local, false)} will be replaced by the backup (an undoable copy is saved first).`,
-        ) + (currentWorkout.exercises.length > 0 ? '\n\n' + workbenchDropNote(isCn) : ''),
-        confirmLabel: t('覆盖', 'Replace'),
-        danger: true,
-      });
+      const go = await confirmOverwrite(parsed, await localSnap.current!, t(
+        `现有的 ${summaryText(local, true)} 将整份换成备份，可撤销。`,
+        `Your current ${summaryText(local, false)} will be replaced by the backup (an undoable copy is saved first).`,
+      ));
       if (!go) return;
     }
     setPhase({ kind: 'applying' });
-    // 写数据的这段时间返回键不理（审查 B11）：写到一半把页面关了只会更糟
-    blockBack(true);
+    const backup = parsed;
+    // 从文件夹恢复的：还没有能用的备份文件夹才顺手设成这个（授权刚拿到）；已有的不改。单个文件不设
+    const adopted = async (): Promise<string> => {
+      if (source.kind !== 'folder') return '';
+      const prior = getBackupFolder();
+      return (await adoptRestoreFolder(source.folder)) && prior && prior.dirUri !== source.folder.dirUri
+        ? t(`；以后备份到「${where}」`, `; backups now go to "${where}"`)
+        : '';
+    };
     try {
-      // 覆盖时工作台上那场跟着丢；合并不动它（它在库里，合并照样留着）
-      let message: string;
-      if (mode === 'merge') {
+      if (mode === 'overwrite') {
+        const n = backup.counts.workouts;
+        await overwriteWith(backup, async () => t(`已恢复：${n} 场训练`, `Restored: ${n} ${plural(n, 'workout')}`) + (await adopted()));
+        return;
+      }
+      // 合并不动工作台上那场（它在库里，照样留着）。返回键同样不理
+      blockBack(true);
+      try {
         // 如实报新增几场、几场因为本机删过没带回（原来报备份里的总场数，没带回来的也算进去，C10）
-        const { pushed, added, blocked } = await mergeBackup(parsed);
-        message =
+        const { pushed, added, blocked } = await mergeBackup(backup);
+        const message =
           t(`已合并：新增 ${added} 场训练`, `Merged: ${added} new workout${added === 1 ? '' : 's'}`) +
           (blocked > 0
             ? t(`；${blocked} 场在这台手机上删过，没有带回`, `; ${blocked} deleted on this phone were not brought back`)
             : '') +
-          overwriteNote(pushed, isCn);
-      } else {
-        const backup = parsed;
-        const pushed = await discardWorkbenchWith(() => applyBackup(backup));
-        message = t(`已恢复：${parsed.counts.workouts} 场训练`, `Restored: ${parsed.counts.workouts} ${plural(parsed.counts.workouts, 'workout')}`) + overwriteNote(pushed, isCn);
+          (await adopted());
+        reloadWithFlash(message, overwriteNote(pushed, isCn));
+      } finally {
+        blockBack(false);
       }
-      // 从文件夹恢复的：还没有能用的备份文件夹才顺手设成这个（授权刚拿到）；已有的不改。单个文件不设。重载后补一份备份
-      if (source.kind === 'folder') {
-        const prior = getBackupFolder();
-        if ((await adoptRestoreFolder(source.folder)) && prior && prior.dirUri !== source.folder.dirUri) {
-          message += t(`；以后备份到「${where}」`, `; backups now go to "${where}"`);
-        }
-      }
-      // 覆盖成的可能是较旧的一份：备份文件夹（上面定下的）里比它新的钉住，不被之后的清理删掉（gap-1）
-      if (mode === 'overwrite') await pinNewerBackups(parsed.exportedAt);
-      markBackupPending();
-      setFlash(message, 'success');
-      window.location.reload();
     } catch (e) {
       console.error('Restore failed:', e);
       toast(overwriteFailedText(e, isCn, { cn: '恢复', en: 'Restore' }), 'error');
       setPhase({ kind: 'ready' });
-    } finally {
-      blockBack(false);
     }
   };
 
@@ -409,11 +396,11 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
               )}
               {!!cur.skipped && (
                 <p className="text-xs" data-testid="restore-skipped">
-                  {t(`另有 ${cur.skipped} 条记录形态不对，不会恢复`, `${cur.skipped} malformed record${cur.skipped > 1 ? 's' : ''} will be skipped`)}
+                  {skippedNote(cur.skipped, isCn)}
                 </p>
               )}
               {cur.legacy && (
-                <p className="text-xs">{t('旧版文件不含训练计划，保留现有计划。', 'Old-format file has no schedule; yours is kept.')}</p>
+                <p className="text-xs">{legacyNote(isCn)}</p>
               )}
             </div>
 

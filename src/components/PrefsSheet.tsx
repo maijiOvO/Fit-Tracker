@@ -201,14 +201,13 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
     { v: 'light', label: t('浅色', 'Light'), icon: <Sun size={18} strokeWidth={1.75} /> },
     { v: 'dark', label: t('深色', 'Dark'), icon: <Moon size={18} strokeWidth={1.75} /> },
   ];
-  // 色点直接用两套的实色值，不走 --accent（那只反映当前选中的一套）；只有色点，名字给读屏
-  const dark = theme.resolved === 'dark';
-  const accentOpts: { v: AccentPreference; name: string; c: string }[] = [
-    { v: 'teal', name: t('青', 'Teal'), c: dark ? '#2BE0C0' : '#12B39A' },
-    { v: 'sky', name: t('浅蓝', 'Sky'), c: dark ? '#38BDF8' : '#0EA5E9' },
-    { v: 'violet', name: t('紫', 'Violet'), c: dark ? '#7445F0' : '#7C3AED' },
-    { v: 'rose', name: t('玫红', 'Rose'), c: dark ? '#E0245C' : '#E11D5C' },
-    { v: 'orange', name: t('橙', 'Orange'), c: dark ? '#FF8A3D' : '#F97316' },
+  // 只有色点，名字给读屏；颜色读 --hue-*（index.css），不走 --accent（那只反映当前选中的一套）
+  const accentOpts: { v: AccentPreference; name: string }[] = [
+    { v: 'teal', name: t('青', 'Teal') },
+    { v: 'sky', name: t('浅蓝', 'Sky') },
+    { v: 'violet', name: t('紫', 'Violet') },
+    { v: 'rose', name: t('玫红', 'Rose') },
+    { v: 'orange', name: t('橙', 'Orange') },
   ];
   // 档名自己说清楚（审查 teaching-text-candidates：删掉每档下面那行说明）
   const motionOpts: Opt<MotionPreference>[] = [
@@ -504,7 +503,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
                         >
                           <span
                             className={`w-[22px] h-[22px] rounded-full transition-shadow duration-tap ease-paper ${on ? 'ring-2 ring-primary ring-offset-2 ring-offset-card' : ''}`}
-                            style={{ background: o.c }}
+                            style={{ background: `var(--hue-${o.v})` }}
                           />
                         </button>
                       );

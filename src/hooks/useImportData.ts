@@ -11,15 +11,13 @@ import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import {
   BackupParseError,
-  applyBackup,
-  compareForOverwrite,
   parseBackupFile,
   rollbackImport,
 } from '../../services/fitlogBackup';
-import { markBackupPending, pinNewerBackups } from '../../services/fitlogAutoBackup';
 import { collectLocalSnapshot } from '../../services/fitlogRemote';
-import { backupParseErrorText, overwriteCompareText, overwriteFailedText, overwriteNote, overwriteTitle, setFlash, undoImportWarning, workbenchDropNote } from '../components/data/flash';
+import { backupParseErrorText, legacyNote, overwriteFailedText, overwriteNote, reloadWithFlash, skippedNote, undoImportWarning } from '../components/data/flash';
 import { blockBack } from './useBackClose';
+import { useOverwriteBackup } from './useOverwriteBackup';
 import { pickFile } from '../../services/fitlogPickFile';
 import { plural } from '../utils/format';
 
@@ -27,8 +25,8 @@ export function useImportData(
   setBusy: (busy: boolean) => void,
 ): () => Promise<void> {
   const settingsCtx = useUserSettingsContext();
-  const { confirm, toast } = useUiOverlay();
-  const { currentWorkout, discardWorkbenchWith } = useWorkoutContext();
+  const { toast } = useUiOverlay();
+  const { confirmOverwrite, overwriteWith } = useOverwriteBackup();
 
   return useCallback(async () => {
     const lang = settingsCtx.lang;
@@ -49,48 +47,26 @@ export function useImportData(
     const summary = isCn
       ? `备份包含 ${counts.workouts} 场训练、${counts.weightLogs} 条体重、${counts.goals} 个目标、${counts.scheduledWorkouts} 条计划。`
       : `Backup has ${counts.workouts} ${plural(counts.workouts, 'workout')}, ${counts.weightLogs} ${plural(counts.weightLogs, 'weight entry', 'weight entries')}, ${counts.goals} ${plural(counts.goals, 'goal')}, ${counts.scheduledWorkouts} scheduled.`;
-    const skippedNote = parsed.skipped
-      ? isCn
-        ? `另有 ${parsed.skipped} 条记录形态不对，不会恢复。`
-        : ` ${parsed.skipped} malformed record${parsed.skipped > 1 ? 's' : ''} will be skipped.`
-      : '';
-    const legacyNote = parsed.legacy
-      ? isCn
-        ? '\n\n旧版文件不含训练计划，保留现有计划。'
-        : '\n\nOld-format file has no schedule; yours is kept.'
-      : '';
-    // 确认弹窗是纯文本渲染（UiOverlayContext 里就是 <p>{message}</p>），
-    // markdown 的 ** 会原样显示给用户。强调只能靠措辞，不能靠标记。
     const warning = isCn
       ? '\n\n当前数据将整份替换，可撤销。'
       : '\n\nThis replaces your current data entirely, no merge (an undoable copy is saved first).';
 
-    const compare = compareForOverwrite(parsed, await collectLocalSnapshot());
-    const go = await confirm({
-      title: overwriteTitle(compare.older, isCn),
-      message: overwriteCompareText(compare, isCn) + '\n\n' + summary + skippedNote + legacyNote + warning + (currentWorkout.exercises.length > 0 ? '\n\n' + workbenchDropNote(isCn) : ''),
-      confirmLabel: isCn ? '覆盖' : 'Replace',
-      danger: true,
-    });
-    if (!go) return;
+    const detail =
+      summary +
+      (parsed.skipped ? (isCn ? '' : ' ') + skippedNote(parsed.skipped, isCn) : '') +
+      (parsed.legacy ? '\n\n' + legacyNote(isCn) : '') +
+      warning;
+    if (!(await confirmOverwrite(parsed, await collectLocalSnapshot(), detail))) return;
 
     try {
       setBusy(true);
-      blockBack(true);
-      const pushed = await discardWorkbenchWith(() => applyBackup(parsed)).finally(() => blockBack(false));
-      await pinNewerBackups(parsed.exportedAt);
-      const note = overwriteNote(pushed, isCn);
-      // 无条件给提示、补一份自动备份（上架审查 C61）：原来推送正常时什么都不说，重载后像没发生过
-      setFlash((isCn ? '已恢复' : 'Restored') + note, note ? 'info' : 'success');
-      markBackupPending();
-      // 所有 context 都是启动时从存储水化的，只能靠重载让它们看到新数据
-      window.location.reload();
+      await overwriteWith(parsed, () => (isCn ? '已恢复' : 'Restored'));
     } catch (error) {
       console.error('Import failed:', error);
       toast(overwriteFailedText(error, isCn, { cn: '导入', en: 'Import' }), 'error');
       setBusy(false);
     }
-  }, [confirm, currentWorkout, discardWorkbenchWith, setBusy, settingsCtx, toast]);
+  }, [confirmOverwrite, overwriteWith, setBusy, settingsCtx, toast]);
 }
 
 /**
@@ -114,11 +90,8 @@ export function useRollbackImport(): (newer?: number) => Promise<void> {
     try {
       blockBack(true);
       const pushed = await keepWorkbenchWith(live => rollbackImport(live)).finally(() => blockBack(false));
-      const note = overwriteNote(pushed, isCn);
       // 撤销到空状态时，补的那次备份由「没有用户数据不写」跳过，这里不用另判
-      setFlash((isCn ? '已撤销' : 'Undone') + note, note ? 'info' : 'success');
-      markBackupPending();
-      window.location.reload();
+      reloadWithFlash(isCn ? '已撤销' : 'Undone', overwriteNote(pushed, isCn));
     } catch (error) {
       console.error('Rollback failed:', error);
       toast(

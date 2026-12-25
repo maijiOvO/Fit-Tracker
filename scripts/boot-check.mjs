@@ -11,7 +11,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-import { transformSync } from 'esbuild';
+import { buildSync, transformSync } from 'esbuild';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
@@ -116,6 +116,70 @@ await t('SW 开关：原生里不注册、注销旧的并清缓存（没有 cach
   d.load();
   await settle();
   assert.deepEqual(d.calls, []);
+});
+
+// 防：首帧脚本和正式代码各写一份环境前缀、强调色名、底色，改了一边忘另一边 —— 每次启动先按错的颜色画一帧再跳
+await t('首帧脚本画出来的和 useTheme 画出来的一样：深浅类、强调色、状态栏底色（各环境前缀 × 主题 × 五套强调色，含认不出的值）', () => {
+  const firstPaint = scriptOf('first-paint');
+  const css = readFileSync(join(ROOT, 'index.css'), 'utf8');
+  const bundles = new Map();
+  /** useTheme 真代码：React 只用到 useSyncExternalStore，换成直接取当前值 */
+  const themeCode = env => {
+    const key = JSON.stringify(env);
+    if (!bundles.has(key)) {
+      const out = buildSync({
+        stdin: { contents: "import { useTheme } from './src/hooks/useTheme.ts'; useTheme();", resolveDir: ROOT, loader: 'ts' },
+        bundle: true, write: false, format: 'iife', define: { 'import.meta.env': key },
+        alias: { react: join(ROOT, 'scripts/lib/react-stub.mjs') },
+      });
+      bundles.set(key, out.outputFiles[0].text);
+    }
+    return bundles.get(key);
+  };
+  const paint = (code, { ls, systemDark, native }) => {
+    const cls = new Set(), attrs = {}, meta = { content: null, setAttribute: (k, v) => { if (k === 'content') meta.content = v; } };
+    const ctx = {
+      console, localStorage: { getItem: k => (k in ls ? ls[k] : null), setItem: () => {}, removeItem: () => {}, key: () => null, length: 0 },
+      matchMedia: () => ({ matches: systemDark, addEventListener() {}, removeEventListener() {} }),
+      document: {
+        documentElement: { classList: { add: c => cls.add(c), toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) }, setAttribute: (k, v) => { attrs[k] = v; } },
+        querySelector: () => meta,
+      },
+      ...(native ? { Capacitor: { isNativePlatform: () => true } } : {}),
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(code, ctx);
+    return { dark: cls.has('dark'), accent: attrs['data-accent'], bar: meta.content };
+  };
+  const ENVS = [
+    { env: {}, prefix: 'dev:' },
+    { env: {}, prefix: '', ls: { fitlog_dev_mode: 'false' } },
+    { env: { VITE_FITLOG_DEV_MODE: 'false' }, prefix: '' },
+    { env: {}, prefix: '', native: true },
+    { env: { VITE_FITLOG_ENV: 'prod' }, prefix: '' },
+    { env: { VITE_FITLOG_SOLO: 'true' }, prefix: 'solo:' },
+  ];
+  for (const { env, prefix, ls: extra = {}, native = false } of ENVS) {
+    // 没配的变量 Vite 原样留着占位符
+    const html1 = firstPaint.replace(/%(VITE_\w+)%/g, (m, k) => env[k] ?? m);
+    for (const pref of [undefined, 'auto', 'light', 'dark']) for (const systemDark of [false, true]) {
+      for (const accent of [undefined, 'teal', 'rose', 'violet', 'orange', 'sky', 'pink']) {
+        // 别的环境存着相反的值：读错前缀就会露出来
+        const ls = { ...Object.fromEntries(['', 'dev:', 'solo:', 'demo:'].flatMap(p => [[p + 'theme-pref', pref === 'dark' ? 'light' : 'dark'], [p + 'accent-pref', accent === 'rose' ? 'sky' : 'rose']])), ...extra };
+        delete ls[prefix + 'theme-pref'];
+        delete ls[prefix + 'accent-pref'];
+        if (pref) ls[prefix + 'theme-pref'] = pref;
+        if (accent) ls[prefix + 'accent-pref'] = accent;
+        const how = { ls, systemDark, native };
+        const first = paint(html1, how);
+        const real = paint(themeCode(env), how);
+        assert.deepEqual(first, real, JSON.stringify({ env, native, pref, systemDark, accent }));
+        // 底色还得是 index.css 里那个 --bg-base
+        assert.ok(css.includes(`--bg-base: ${first.bar};`), `index.css 里没有 --bg-base: ${first.bar}`);
+      }
+    }
+  }
 });
 
 console.log(`\nboot-check: ${n} passed`);
