@@ -21,7 +21,7 @@ description: 用户人在健身房，用手机遥控这台电脑上的会话：�
    Bash 里：`GYM_NOTE=$'第一条\n第二条' npm run gym:ship`。
    它会打自用版正式签名包（走 `build-apk.ps1` 的闸门），从 APK 里读回构建戳，再替换掉下载页上的旧包。
    任何一步红了都不会发布。下载页永远只有最新的一个包。
-5. **把下载地址和构建戳发给用户**：<https://maiji-desktop-trt.taild995c6.ts.net:8443/>。
+5. **把下载地址和构建戳发给用户**：地址用 `gym:ship` 最后打印的那个网址。
    用户下载、覆盖安装，到「我的 › 首选项」最底下核对同一个戳，然后验证改动。
    手机的 Tailscale 开着时可以先试 `npm run android:connect`（adb 走 tailscale，不用插线），连上就把下载目录 `D:\Users\30257\fitlog-data\gym` 里刚发布的那个 APK 用 `adb install -r` 替用户装（adb 不在 PATH 上，全路径见 android-build skill 的预检）；连不上照常走下载页。
 6. **用户说好了再提交。** 说不行：接着改；改不动就 `git stash` 或 `git checkout` 回退这次改动，

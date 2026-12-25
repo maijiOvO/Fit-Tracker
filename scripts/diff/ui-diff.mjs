@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, requireFromRoot, parseArgs, outDir } from './_paths.mjs';
-import { DEFAULT_API_BASE_URL, readEnv } from '../fitlogEnvArgs.mjs';
+import { readEnv } from '../fitlogEnvArgs.mjs';
 
 const { pos: [baseA, baseB], opts } = parseArgs(process.argv.slice(2), {
   positional: 2, usage: 'usage: node scripts/diff/ui-diff.mjs <baseA> <baseB> [--api url] [--out dir] [--styles 1] [--scheme dark]', flags: { api: '', out: '', styles: '', scheme: 'light' },
@@ -15,13 +15,13 @@ const OUT = outDir('ui', opts.out);
 fs.mkdirSync(OUT, { recursive: true });
 const { chromium } = requireFromRoot('playwright');
 const TZ = 'America/Toronto';
-// 远端地址可能有三个来源（--api、仓库根 .env.local 的 VITE_API_URL、services/fitlogRemote.ts 的默认值）；
+// 远端地址的来源：--api、仓库根 .env.local 的 VITE_API_URL，2026-12-25 之前的树还在代码里写着一个 *.ts.net 的默认值；
 // 两棵树的 .env.local 不一定一样，所以 /api/fitlog/state 不限 host 一律接 mock，其余打向这些 host 的请求全部掐掉。
-const API_HOSTS = new Set([DEFAULT_API_BASE_URL]);
+const API_HOSTS = new Set();
 if (opts.api) API_HOSTS.add(opts.api.replace(/\/$/, ''));
 if (readEnv('VITE_API_URL')) API_HOSTS.add(readEnv('VITE_API_URL').replace(/\/$/, ''));
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const API_HOST_RE = new RegExp(`^(${[...API_HOSTS].map(escapeRe).join('|')})(:\\d+)?/`);
+const API_HOST_RE = new RegExp(`^(${['https://[^/:]+\\.ts\\.net', ...[...API_HOSTS].map(escapeRe)].join('|')})(:\\d+)?/`);
 
 // ── 种子（固定时间，两边同一份） ──
 const T0 = Date.UTC(2026, 9, 20, 22, 5, 0); // 2026-10-20 18:05 多伦多

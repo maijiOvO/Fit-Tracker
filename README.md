@@ -121,8 +121,7 @@ Three layers, cheapest first:
 ```powershell
 npm run apk:solo         # signed solo APK
 npm run apk:personal     # signed personal APK
-npm run android          # build, sync and install the personal build on a connected phone
-npm run android:reinstall # reinstall the existing APK without rebuilding
+npm run android          # install the latest personal APK on a connected phone, building and publishing it first if the code changed
 npm run android:live     # live reload against the local dev server (development only)
 npm run android:connect  # adb over the network instead of USB
 npm run android:screen   # same, then mirror the app into a desktop window
@@ -159,9 +158,9 @@ Further layers, so that a mistake is blocked rather than merely unlikely:
 
 ## Personal sync API (optional)
 
-With `VITE_API_KEY` set, a non-offline build pushes/pulls a single JSON snapshot to an HTTP server you control. Without it, syncing is skipped and the app stays local-only.
+With `VITE_API_URL` and `VITE_API_KEY` set, a non-offline build pushes/pulls a single JSON snapshot to an HTTP server you control. Without them, syncing is skipped and the app stays local-only.
 
-- **Base URL:** `VITE_API_URL`, falling back to the default in [`services/fitlogRemote.ts`](services/fitlogRemote.ts) (the author's own server — set your own).
+- **Base URL:** `VITE_API_URL` in `.env.local`. There is no built-in default.
 - **Endpoint:** `/api/fitlog/state` (prod) or `/api/fitlog/state-dev` (dev) — chosen by the data environment, not configurable.
 - **Auth:** `Authorization: Bearer <key>`. The prod environment uses `VITE_API_KEY`. The dev environment uses `VITE_API_KEY_DEV`, **but only under `npm run dev`** (`MODE=development`), so the dev key never enters a built bundle; everywhere else it falls back to `VITE_API_KEY`.
 - **Methods:** `GET` returns `{ schemaVersion: 2, env, ... }` or `404` for an empty remote; `PUT` sends the merged local snapshot with an `X-Fitlog-Env` header.

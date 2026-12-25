@@ -123,8 +123,7 @@ if ($Flavor -eq 'solo') {
     $zip = [System.IO.Compression.ZipFile]::OpenRead($apk.FullName)
     try {
         $needles = New-Object System.Collections.Generic.List[string]
-        $needles.Add('taild995c6')
-        $needles.Add('hometj')
+        $needles.Add('.ts.net')
         $needles.Add('state-dev')
         foreach ($name in @('VITE_API_KEY', 'VITE_API_KEY_DEV')) {
             $v = Read-EnvLocal $name

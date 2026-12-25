@@ -8,21 +8,19 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from 'vite';
 
-// 与 services/fitlogRemote.ts 的 RAW_API_URL 默认值保持一致：
-// 家庭 NAS，经 Tailscale Serve 暴露，必须用主机名（打 IP 会 404）。
-export const DEFAULT_API_BASE_URL = 'https://hometj.taild995c6.ts.net';
-
 /** 读一个 VITE_ 变量，和开发服务器同一套解析（引号、空格、行尾注释、空值都一致；进程环境变量优先）；没有就是空串 */
 const env = loadEnv('development', resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'VITE_');
 export const readEnv = name => (env[name] ?? '').trim();
 
 export function resolveTarget(argv = process.argv) {
-  const read = (name) => stripQuotes(raw.match(new RegExp(`^${name}\s*=\s*(.+)$`, 'm'))?.[1] || '');
-
   const wantsProd = argv.includes('--prod') || argv.includes('-p');
   const target = wantsProd ? 'prod' : 'dev';
 
-  const base = (readEnv('VITE_API_URL') || DEFAULT_API_BASE_URL).replace(/\/$/, '');
+  const base = readEnv('VITE_API_URL').replace(/\/$/, '');
+  if (!base) {
+    console.error('❌ .env.local 中缺少 VITE_API_URL（服务器地址，带 https://）');
+    process.exit(1);
+  }
   const statePath = target === 'prod' ? '/api/fitlog/state' : '/api/fitlog/state-dev';
 
   // 环境各用各的 key：dev key 打不动生产端点，服务端会 403

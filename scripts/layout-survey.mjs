@@ -144,7 +144,7 @@ for (const lang of LANGS) for (const unit of UNITS) for (const w of WIDTHS) {
   const key = `${w}-${lang}-${unit}`;
   const ctx = await browser.newContext({ viewport: { width: w, height: 820 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'zh-CN' });
   // Playwright 按注册倒序匹配：兜底 abort 必须先注册
-  await ctx.route(/^https:\/\/hometj\./, r => r.abort());
+  await ctx.route(/^https:\/\/[^/]+\.ts\.net\//, r => r.abort());
   await ctx.route(/\/api\/fitlog\/state.*/, r => r.request().method() === 'GET'
     ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(snapshot) })
     : r.fulfill({ status: 200, body: 'ok' }));

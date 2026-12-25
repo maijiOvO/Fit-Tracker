@@ -33,18 +33,13 @@ import { dropFailureMark } from '../src/utils/setValues';
 import { GYM_RENAME_ROW_ID } from './gymRename';
 
 /**
- * 个人服务器默认地址：家庭 NAS，经 Tailscale Funnel 对外暴露。
+ * 个人服务器地址：只从 .env.local 的 VITE_API_URL 来，代码里不留默认值（仓库是公开的）。没填就当没配置同步。
  *
- * ⚠️ 必须使用主机名，不能换成 Tailscale IP：
- *    Tailscale 按 Host 头路由，直接请求 IP 会返回 404。
- * ⚠️ Funnel = **公网可直达**，不需要设备连着 tailnet。
- *    因此这把 API key 是开放互联网与真实数据之间唯一的东西。
+ * 作者的服务器经 Tailscale Funnel 对外暴露：
+ * ⚠️ 填主机名，不能换成 Tailscale IP：Tailscale 按 Host 头路由，直接请求 IP 会返回 404。
+ * ⚠️ Funnel = **公网可直达**，不需要设备连着 tailnet，API key 是开放互联网与真实数据之间唯一的东西。
  *
- * 证书为 Let's Encrypt 正式签发，Android 无需 cleartext / 自签白名单。
- *
- * 覆盖方式：在 .env.local 设置 VITE_API_URL（环境变量优先级最高）。
  * 端点路径（state / state-dev）不可用环境变量覆盖 —— 见 services/appEnv.ts。
- * （旧的 fitlog.myronhub.com VPS 已于 2026-08-29 销毁，不再是回滚路径。）
  *
  * 演示构建（demo）与单机发行版（solo）里置空 —— 理由就是上面那条「公网可直达」：
  * 这两种产物都是交到别人手上的，把主机名留在里面等于把个人数据服务器的公网地址
@@ -58,12 +53,12 @@ import { GYM_RENAME_ROW_ID } from './gymRename';
  * 但主机名会原样留在 bundle 里，这层防护当场归零。
  *
  * ⚠️ **改动前后都要 grep 产物**，这是唯一能证明它真的被折掉的手段：
- *    npm run build:solo && grep -r "taild995c6" dist/   ← 必须零命中
+ *    npm run build:solo && grep -r "<自己服务器的主机名>" dist/   ← 必须零命中
  */
 const RAW_API_URL =
   import.meta.env.VITE_FITLOG_DEMO === 'true' || import.meta.env.VITE_FITLOG_SOLO === 'true'
     ? ''
-    : import.meta.env.VITE_API_URL || 'https://hometj.taild995c6.ts.net';
+    : import.meta.env.VITE_API_URL || '';
 
 /**
  * 两套凭据：dev 与 prod 各一把。

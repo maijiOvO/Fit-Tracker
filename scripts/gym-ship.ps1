@@ -43,6 +43,10 @@ if (-not $note) { Fail "没说这个包改了什么" "先设环境变量 GYM_NOT
 # -- 前置 ---------------------------------------------------------
 # 工作树里常缺 .env.local：照样构建成功，但包里没有 NAS 地址，装上去不同步
 if (-not (Test-Path '.env.local')) { Fail "没有 .env.local" "从主仓复制一份过来再打" }
+# 地址只从这里来（代码里没有默认值）：没填也照样构建成功，装上去不同步
+. "$PSScriptRoot\webFiles.ps1"
+$apiHost = (Read-EnvLocal 'VITE_API_URL') -replace '^https?://', '' -replace '[:/].*$', ''
+if (-not $apiHost) { Fail ".env.local 里没有 VITE_API_URL" "加一行 VITE_API_URL=https://<NAS 的主机名>" }
 # 残留的 live 开关会让 cap sync 写进 server.url，装上去离开数据线就白屏
 $env:CAP_LIVE_RELOAD = $null
 
@@ -82,7 +86,7 @@ try {
         $text = $reader.ReadToEnd()
         $reader.Close()
         if ($text.Contains($stamp)) { $hasStamp = $true }
-        if ($text.Contains('taild995c6')) { $hasRemote = $true }
+        if ($text.Contains($apiHost)) { $hasRemote = $true }
     }
     if (-not $hasStamp) { Fail "APK 里读不到构建戳 '$stamp'" "包里是旧代码" }
     if (-not $hasRemote) { Fail "APK 里没有 NAS 地址，装上去不会同步" "检查 .env.local 的 VITE_API_URL" }
