@@ -4,12 +4,17 @@
  * 同一个动作（同一做法）先找今天这个馆最近一次练过的；本馆没练过才退回任意馆最近一次。
  * 今天没标馆 → 照旧取最近一次（不分馆）。
  * 只有器械类（配重片 / 挂片，gymScopedKind）才按馆优先：杠铃、哑铃是真重量，别的馆上一次练的照样是最新的数
- * （审查 A11：原来一律本馆优先，会抄回本馆几个月前的旧数）。preferGym 由调用方按这条传。
- * 加动作（useWorkoutMutations.findLast）、换做法、换馆重新挑底稿（useGymSwitch）共用这一份。
+ * （审查 A11：原来一律本馆优先，会抄回本馆几个月前的旧数）。
+ *
+ * 加动作 / 计划开练、复制为今天、拖过热身线、换做法、换馆都走这里：找上一次用 lastFinder（同馆、热身、截止日期只在它里面定），
+ * 铺成底稿用 draftFrom，出处三个字段用 withSource 换。各入口自己决定的只有：抄哪一条、借不借、铺出来的行怎么落到卡上。
  */
 import type { Exercise, SetLog, WorkoutSession } from '../../types';
+import type { BenchMode } from './benchMode';
+import { signedSetsOf } from './load';
 import { customBeats, customOf, prRuleFor, prSetsOf, type PRRule, type PRSet } from './prRecords';
-import { setIsDraft } from './setValues';
+import { historyCutoff } from './sessionDate';
+import { setIsDraft, toGhostSets } from './setValues';
 import { cardHasDone, memberKeys } from './workbench';
 
 export interface LastHit {
@@ -17,7 +22,7 @@ export interface LastHit {
   workout: WorkoutSession;
   /** findLastIn 收齐的这一场里同项目的全部卡（按卡序，ex 是第一张）；动作组合那条路（findLastAltGroup）没有 */
   exs?: Exercise[];
-  /** 这个做法自己没练过，借的是同一个动作别的做法最近一次的（liftIdentity.cardSourceFor、换做法）：只抄数，做法不跟它走 */
+  /** 抄的不是这张卡自己的做法（没练过，借同一个动作别的做法的；复制来的做法已删）：只抄数，做法不跟它走，组上标「确认一下重量」 */
   borrowed?: boolean;
 }
 
@@ -77,6 +82,79 @@ export function findLastIn(
 export function sourceCards(hit: LastHit, k: number, n: number): Exercise[] {
   const exs = hit.exs ?? [hit.ex];
   return n <= 1 ? exs : [exs[Math.min(k, exs.length - 1)]];
+}
+
+/** 在哪一场里找「上一次」：跳过它自己（id）、器械先找这个馆、只看 before 之前的 */
+export interface PrefillScope {
+  id?: string;
+  gym?: string;
+  before?: string;
+}
+
+/** 工作台上这一场 */
+export const scopeOf = (w: WorkoutSession, mode: BenchMode): PrefillScope => ({ id: w.id, gym: w.gym, before: historyCutoff(w, mode) });
+
+/**
+ * 给一张卡找上一次：(做法) => 那一条，null＝不分做法、''＝标准。
+ * 本馆优先不优先看卡上的做法（variantId），借别的做法时也按它：借来的数是给这台器械用的。
+ */
+export function lastFinder(
+  lib: {
+    workouts: WorkoutSession[];
+    resolveName: (n: string) => string;
+    variantIdOf: (ex: Exercise) => string | undefined;
+    /** 重量只在同一个馆里算数的器械（useGymScopedPR） */
+    gymScoped: (ex: Exercise) => boolean;
+  },
+  card: Pick<Exercise, 'name' | 'variantId' | 'warm'>,
+  { id, gym, before }: PrefillScope,
+): (variantId: string | null) => PrefillHit | null {
+  const bare = { id: '', name: card.name, category: 'STRENGTH', sets: [], ...(card.variantId ? { variantId: card.variantId } : {}) } as Exercise;
+  const preferGym = gym && lib.gymScoped(bare) ? gym : undefined;
+  return vid => findLastIn(lib.workouts, lib.resolveName, lib.variantIdOf, card.name, vid, id, preferGym, before, card.warm);
+}
+
+/** 卡上记的底稿出处：哪一场、哪几张卡、那场的馆（和今天同不同馆都记，§12.11） */
+export type PrefillSource = Pick<Exercise, 'prefillFrom' | 'prefillIds' | 'prefillGym'>;
+
+/**
+ * 把上一次铺成一张卡的底稿（§12.6）和它的出处。没有可抄的组时两样都是空的。
+ * round 由调用方给（馆、取整器）。先标「确认一下重量」再取整：roundPrefill 对借来的一律就近取整、不留「上次」参考。
+ */
+export function draftFrom(
+  hit: LastHit,
+  card: Exercise,
+  o: {
+    /** 这一场同项目排了几张、这是第几张（planBench.planSlot）；不传＝只铺这一张 */
+    slot?: { index: number; count: number };
+    idPrefix: string;
+    /** 开着的记录项 */
+    metrics: string[];
+    /** 这张卡带不带正负 */
+    signed: boolean;
+    round: (sets: SetLog[], card: Exercise) => SetLog[];
+  },
+): { sets: SetLog[]; source: PrefillSource } {
+  const { date, gym } = hit.workout;
+  const from = o.slot ? sourceCards(hit, o.slot.index, o.slot.count) : sourceCards(hit, 0, 1);
+  const ghosts = toGhostSets(from.flatMap(e => signedSetsOf(e) ?? []), o.idPrefix, o.metrics, o.signed);
+  if (!ghosts.length) return { sets: [], source: {} };
+  return {
+    // 带上来源那场的馆：同馆同片的原样抄（useLoadRounder.keepOf）
+    sets: o.round(hit.borrowed ? ghosts.map(s => ({ ...s, checkWeight: true })) : ghosts, { ...card, prefillGym: gym }),
+    source: { prefillFrom: date, prefillIds: from.map(e => e.id), ...(gym ? { prefillGym: gym } : {}) },
+  };
+}
+
+/** 换掉卡上的底稿出处；source 是空的＝去掉 */
+export function withSource(ex: Exercise, source: PrefillSource): Exercise {
+  const { prefillFrom: _f, prefillIds: _i, prefillGym: _g, ...rest } = ex;
+  return {
+    ...rest,
+    ...(source.prefillFrom ? { prefillFrom: source.prefillFrom } : {}),
+    ...(source.prefillIds ? { prefillIds: source.prefillIds } : {}),
+    ...(source.prefillGym ? { prefillGym: source.prefillGym } : {}),
+  } as Exercise;
 }
 
 /**

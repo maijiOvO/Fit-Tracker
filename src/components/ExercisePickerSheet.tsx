@@ -341,7 +341,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
       const k = `${ex.id}|${vid ?? '*'}`;
       if (!cache.has(k)) {
         const name = ex.name[lang] || ex.name.cn;
-        // 同 useWorkoutMutations.preferGymFor：只有器械类（配重片 / 挂片）本馆优先
+        // 同 prefillSource.lastFinder：只有器械类（配重片 / 挂片）本馆优先
         const preferGym = gym && gymScoped({ id: '', name, category: 'STRENGTH', sets: [], ...(vid ? { variantId: vid } : {}) } as Exercise) ? gym : undefined;
         cache.set(k, rowLastSession(doneWorkouts, liftsById, resolveName, variantIdOf, v => (ex.variants ?? []).some(x => x.id === v), { id: ex.id, name }, vid, currentWorkout.id || undefined, preferGym, before));
       }

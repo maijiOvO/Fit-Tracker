@@ -8,18 +8,16 @@
  * 挑出来的不是现在这一场就重铺；有做完 / 改过的组的卡只重新取整。
  */
 import { useCallback } from 'react';
-import type { Exercise, WorkoutSession } from '../../types';
+import type { WorkoutSession } from '../../types';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { reRoundPending, roundPrefill, useLoadRounder } from './useLoadRounder';
 import { planSlot } from '../utils/planBench';
-import { toGhostSets } from '../utils/setValues';
 import { usesSignedLoad } from '../utils/load';
-import { findLastIn, isPristineDraftCard, sourceCards } from '../utils/prefillSource';
+import { draftFrom, isPristineDraftCard, lastFinder, scopeOf, withSource } from '../utils/prefillSource';
 import type { GymProfile } from '../utils/loadable';
 import { useGymScopedPR } from './useLoadKind';
 import type { BenchMode } from '../utils/benchMode';
-import { historyCutoff } from '../utils/sessionDate';
 
 export function useGymSwitch() {
   const { workouts } = useWorkoutContext();
@@ -39,30 +37,26 @@ export function useGymSwitch() {
       exercises: (w.exercises ?? []).map((e, i) => {
         const r = rounderFor(e, gym, gyms);
         if (repick && isPristineDraftCard(e.sets)) {
-          // 本馆优先只给器械类（审查 A11）；别的器材不按馆重挑，最近一次就是最近一次。旧训练、补录的场只找那天之前的
-          const hit = gymScoped(e)
-            ? findLastIn(workouts, resolveName, variantIdOf, e.name, variantIdOf(e) ?? '', w.id, gym, historyCutoff(w, mode), e.warm)
-            : null;
+          // 真重量的器材不按馆重挑（审查 A11）：最近一次就是最近一次
+          const vid = variantIdOf(e);
+          const hit = gymScoped(e) ? lastFinder({ workouts, resolveName, variantIdOf, gymScoped }, { name: e.name, variantId: vid, warm: e.warm }, scopeOf(w, mode))(vid ?? '') : null;
           if (hit && hit.workout.date !== e.prefillFrom) {
-            const { prefillGym: _pg, ...rest } = e;
-            // 这场里同项目有几张卡：第 k 张抄新来源那场的第 k 张（sourceCards），只有一张就抄那场合起来的全部组
-            const slot = planSlot(w.exercises ?? [], i, resolveName, x => variantIdOf(x) || undefined);
-            const src = sourceCards(hit, slot.index, slot.count);
-            const sets = roundPrefill(toGhostSets(src.flatMap(x => x.sets ?? []), `${Date.now()}_${i}`, getActiveMetrics(e.name), usesSignedLoad(e, signedLoadOf(e))), { ...rest, prefillGym: hit.workout.gym } as Exercise, r, gym);
-            return {
-              ...rest,
-              sets,
-              prefillFrom: hit.workout.date,
-              prefillIds: src.map(x => x.id),
-              ...(hit.workout.gym ? { prefillGym: hit.workout.gym } : {}),
-            } as Exercise;
+            const { sets, source } = draftFrom(hit, e, {
+              // 这场里同项目有几张卡：第 k 张抄新来源那场的第 k 张
+              slot: planSlot(w.exercises ?? [], i, resolveName, x => variantIdOf(x) || undefined),
+              idPrefix: `${Date.now()}_${i}`,
+              metrics: getActiveMetrics(e.name),
+              signed: usesSignedLoad(e, signedLoadOf(e)),
+              round: (ghosts, card) => roundPrefill(ghosts, card, r, gym),
+            });
+            return { ...withSource(e, source), sets };
           }
         }
         const sets = reRoundPending(e.sets ?? [], e, r, gym);
         return sets === e.sets ? e : { ...e, sets };
       }),
     }),
-    [rounderFor, workouts, resolveName, variantIdOf, gymScoped, signedLoadOf],
+    [rounderFor, workouts, resolveName, variantIdOf, getActiveMetrics, gymScoped, signedLoadOf],
   );
 
   /**
