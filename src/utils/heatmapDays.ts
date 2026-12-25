@@ -203,36 +203,26 @@ export function heatmapMonthRows(days: HeatmapDay[], todayKey: string, prDays: S
 
 /** 要喂 useDoneWorkouts 那份：还在练的那一场不算（审查 B10），不然练到一半格子先亮了、连续周数先涨了，结束前一放弃又掉回去 */
 export function buildHeatmapDays(workouts: WorkoutSession[]): HeatmapDay[] {
-  if (!workouts || workouts.length === 0) return [];
-
   const map = new Map<string, { sets: number; sessions: number }>();
-  workouts.forEach((w, index) => {
-    try {
-      if (!w || typeof w !== 'object') return;
-      if (!w.date || typeof w.date !== 'string') return;
-      const d = new Date(w.date);
-      if (isNaN(d.getTime())) return;
-      const currentYear = new Date().getFullYear();
-      const workoutYear = d.getFullYear();
-      if (workoutYear < 1900 || workoutYear > currentYear + 10) return;
+  for (const w of workouts) {
+    // 日期不对的行（解析不了、年份离谱）不进热力图
+    if (!w.date || typeof w.date !== 'string') continue;
+    const d = new Date(w.date);
+    if (isNaN(d.getTime())) continue;
+    const currentYear = new Date().getFullYear();
+    const workoutYear = d.getFullYear();
+    if (workoutYear < 1900 || workoutYear > currentYear + 10) continue;
 
-      // 按本地日期归日（和 ActivityHeatmap 的网格同一个函数），不是 UTC 日期
-      const dayString = localYmd(d);
+    // 按本地日期归日（和 ActivityHeatmap 的网格同一个函数），不是 UTC 日期
+    const dayString = localYmd(d);
 
-      const sets = (w.exercises || []).reduce(
-        (n: number, ex: any) =>
-          n + (ex?.sets?.filter((s: any) => !s.ghost).length || 0),
-        0,
-      );
-      // 一组都没做完的空场（放弃的、还在进行中的）不算一场
-      if (sets === 0) return;
-      const prev = map.get(dayString) || { sets: 0, sessions: 0 };
-      // 只做了热身的那场不算一次训练（规则 13）：组数照旧含热身，场数不加；这天没有别的正式训练就不画（下面滤掉）
-      map.set(dayString, { sets: prev.sets + sets, sessions: prev.sessions + (hasWorkSets(w) ? 1 : 0) });
-    } catch (e) {
-      console.warn(`Error processing workout at index ${index}:`, e, w);
-    }
-  });
+    const sets = w.exercises.reduce((n, ex) => n + ex.sets.filter(s => !s.ghost).length, 0);
+    // 一组都没做完的空场（放弃的、还在进行中的）不算一场
+    if (sets === 0) continue;
+    const prev = map.get(dayString) || { sets: 0, sessions: 0 };
+    // 只做了热身的那场不算一次训练（规则 13）：组数照旧含热身，场数不加；这天没有别的正式训练就不画（下面滤掉）
+    map.set(dayString, { sets: prev.sets + sets, sessions: prev.sessions + (hasWorkSets(w) ? 1 : 0) });
+  }
 
   return Array.from(map.entries())
     .filter(([, v]) => v.sessions > 0)

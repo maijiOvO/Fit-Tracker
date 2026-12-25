@@ -272,7 +272,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
    * 点哪一组的组号，哪一组就选中，指针落到它正下方，往回点也一样（2026-11-23 用户定：没有单独的「做完」）。
    * 删掉 / 拖书签之后清空选中。没选中时底栏操作条改的是指针下面那一组，小字写明第几组。
    */
-  const exs = currentWorkout.exercises ?? [];
+  const exs = currentWorkout.exercises;
   const [pickedSetId, setPickedSetId] = useState<string | null>(() => (keptPick?.workoutId === currentWorkout.id ? keptPick.setId : null));
   useEffect(() => {
     keptPick = pickedSetId ? { workoutId: currentWorkout.id, setId: pickedSetId } : null;
@@ -347,7 +347,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
 
   const setExs = (fn: (list: Exercise[]) => Exercise[]) =>
     setCurrentWorkout(w => {
-      const next = normalizeGroups(fn(w.exercises ?? []));
+      const next = normalizeGroups(fn(w.exercises));
       return { ...w, exercises: editing ? doneInGroups(next) : next };
     });
 
@@ -356,7 +356,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
 
   // 卡带不带正负变了（改器材 / 阻力、换做法）：没动过的底稿跟着改，按这台现在的格子重铺（计划编辑页不取整）
   useEffect(() => {
-    const list = currentWorkout.exercises ?? [];
+    const list = currentWorkout.exercises;
     const next = list.map(e => {
       const sets = reghostForSign(e.sets ?? [], isSigned(e));
       if (sets === e.sets || !sets.length) return e;
@@ -445,7 +445,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     if (seam?.exId === exId && seam.gap === gap) return;
     const after = movePointerTo(exs, exId, gap, true);
     // 拖指针扫过的组同样记下当时挂的片
-    setCurrentWorkout(w => ({ ...w, exercises: stampDoneUnit(w.exercises ?? [], after) }));
+    setCurrentWorkout(w => ({ ...w, exercises: stampDoneUnit(w.exercises, after) }));
     setPickedSetId(null);
     // 落定后不弹底部提示（2026-11-18 用户定）：10-29 加它是因为「拖到底了」其实没动；
     // 那个根因已由拖动时自动滚页（RestBookmark）修掉，落点在拖动中的书签上写着，改错了走顶栏撤销
@@ -456,7 +456,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     setCurrentWorkout(w => ({
       ...w,
       // 被母组带着平移的递减档按这一场的馆就近取整（docs/design-plates.md §3）；纯数字动作照旧纯平移
-      exercises: applySetUpdate(w.exercises ?? [], r, updates, e => rounderFor(e, w.gym)?.snapKg ?? null, new Set(appPrefsNow().followMetrics)),
+      exercises: applySetUpdate(w.exercises, r, updates, e => rounderFor(e, w.gym)?.snapKg ?? null, new Set(appPrefsNow().followMetrics)),
     }));
 
   /**
@@ -466,7 +466,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     setCurrentWorkout(w => ({
       ...w,
       // 编辑旧训练时加的组是补记做过的（审查 B3）：直接按做完，不用再点一下组号；新训练、排计划照旧从待做开始
-      exercises: addSet(w.exercises ?? [], exId, (e, last) => nextSetFrom(last, `${Date.now()}`, getActiveMetrics(e.name), cardUnit(e, w.gym), !editing)),
+      exercises: addSet(w.exercises, exId, (e, last) => nextSetFrom(last, `${Date.now()}`, getActiveMetrics(e.name), cardUnit(e, w.gym), !editing)),
     }));
 
   /**
@@ -475,14 +475,14 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
    */
   const removeSetAt = (r: RowRef) => {
     if (!findSet(exs, r)) return;
-    setCurrentWorkout(w => ({ ...w, exercises: removeSet(w.exercises ?? [], r) }));
+    setCurrentWorkout(w => ({ ...w, exercises: removeSet(w.exercises, r) }));
     if (pickedSetId === r.setId) setPickedSetId(null);
   };
 
   /** 删一档递减 / 递增：同删组，单击即删、不给撤销 */
   const removeSubSetAt = (r: RowRef, subIdx: number) => {
     const removed = (findSet(exs, r)?.subSets ?? [])[subIdx];
-    if (removed) setCurrentWorkout(w => ({ ...w, exercises: removeSubSet(w.exercises ?? [], r, removed.id) }));
+    if (removed) setCurrentWorkout(w => ({ ...w, exercises: removeSubSet(w.exercises, r, removed.id) }));
   };
 
   const exerciseCount = exs.length;
@@ -773,13 +773,13 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
             // 只有一种情况先问：有没起名、也没存过的动作组合（UnsavedCombosPanel，2026-12-08）
             onClick={onSave}
             // 编辑旧训练只看改没改：动作删光也能点，点了说去哪删整场（上架审查 C90）
-            disabled={saving || (live ? !currentWorkout.exercises?.length : !hasUnsavedChanges)}
+            disabled={saving || (live ? !currentWorkout.exercises.length : !hasUnsavedChanges)}
             data-testid="finish-button"
             aria-label={finishText}
             className={`h-11 px-2 rounded-card font-bold text-small whitespace-nowrap flex items-center justify-center gap-2 transition-ui active:scale-press-sm ${
               saving
                 ? 'bg-tertiary/30 text-tertiary cursor-not-allowed'
-                : (live ? !currentWorkout.exercises?.length : !hasUnsavedChanges)
+                : (live ? !currentWorkout.exercises.length : !hasUnsavedChanges)
                   ? 'bg-card/40 text-tertiary cursor-not-allowed'
                   : !live
                     ? 'bg-accent text-on-accent hover:opacity-90'
@@ -1057,7 +1057,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                   )}
                   onLeaveGroup={cardFn(at('leave'), ex.altGroup ? () => setExs(list => removeFromGroup(list, ex.id, editing)) : undefined)}
                   onUpdateExercise={cardFn('updateExercise', (exId: string, updates: Partial<Exercise>) =>
-                    setCurrentWorkout(w => ({ ...w, exercises: (w.exercises ?? []).map(e => (e.id === exId ? { ...e, ...updates } : e)) })),
+                    setCurrentWorkout(w => ({ ...w, exercises: w.exercises.map(e => (e.id === exId ? { ...e, ...updates } : e)) })),
                   )}
                   onDeleteExercise={cardFn(at('delete'), () => onDeleteExerciseFromSession([exIdx]))}
                   dragHandle={handleOf(ex.id, rowReorder, rowIdx)}
@@ -1180,7 +1180,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
           </button>
         )}
         {/* 进行中的训练：同一个位置、同一种样式。编辑旧训练、排计划不出 */}
-        {live && !!currentWorkout.exercises?.length && (
+        {live && !!currentWorkout.exercises.length && (
           <button type="button" onClick={onDiscardWorkout} className="tap-44 w-full text-center text-small font-medium text-primary active:opacity-60" data-testid="workout-discard">
             {isCn ? '放弃这场' : 'Discard workout'}
           </button>
@@ -1277,7 +1277,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
             const label = partTitleFor(bodyPart, lang);
             if (!label) return;
             setCurrentWorkout(w =>
-              (w.exercises?.length ?? 0) > 0 || !w.title || w.title === label || !isPartTitle(w.title, lang)
+              w.exercises.length > 0 || !w.title || w.title === label || !isPartTitle(w.title, lang)
                 ? w
                 : { ...w, title: label, focusPart: bodyPart },
             );

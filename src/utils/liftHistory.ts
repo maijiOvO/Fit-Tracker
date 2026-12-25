@@ -127,7 +127,7 @@ function buildSession(w: WorkoutSession, all: Exercise[], signed: boolean, track
   const cards = all.filter(cardHasDone);
   if (!cards.length) return null;
   const ex = cards[0];
-  const sets = cards.flatMap(c => (c.sets ?? []).filter((s: any) => !s.ghost));
+  const sets = cards.flatMap(c => c.sets.filter((s: any) => !s.ghost));
   let top: SetRef | null = null;
   let e1rm: LiftSession['e1rm'] = null;
   let mostReps: SetRef | null = null;
@@ -233,7 +233,7 @@ export function buildLiftSummaries({
   const map = new Map<string, LiftSummary>();
   const metricsOf = new Map<string, string[]>();
   for (const w of workouts) {
-    for (const ex of w.exercises ?? []) {
+    for (const ex of w.exercises) {
       // 热身区的卡不进逐场数据：只当热身做过的动作不出现在纪录里
       if (ex.warm) continue;
       const key = liftKey(ex);
@@ -267,7 +267,7 @@ export function buildLiftSummaries({
   // 号定下来之后再逐场算：同一个动作前后口径必须一致。同一场里同项目的几张卡合成一场
   for (const w of workouts) {
     const byKey = new Map<string, Exercise[]>();
-    for (const ex of w.exercises ?? []) {
+    for (const ex of w.exercises) {
       if (ex.warm) continue;
       const key = liftKey(ex);
       byKey.set(key, [...(byKey.get(key) ?? []), ex]);
@@ -292,7 +292,7 @@ export function buildLiftSummaries({
       s.records = tr.check(curs[i], s.gym).map(h => h.kind);
       tr.add(curs[i]);
     });
-    lift.loaded = lift.sessions.some(s => s.cards.some(c => (c.sets ?? []).some((set: any) =>
+    lift.loaded = lift.sessions.some(s => s.cards.some(c => c.sets.some((set: any) =>
       !set.ghost && (lift.signed ? signedKg(set, c) : Number(set.weight) || 0) !== 0)));
     lift.best = bestsOf(lift.sessions, lift.signed);
     out.push(lift);

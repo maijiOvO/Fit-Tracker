@@ -155,7 +155,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
     draftIdRef.current = id;
     setAside(prev => (id === null ? null : prev && prev.id === asideId ? prev : { id: asideId }));
   }, []);
-  const liveId = aside ? aside.id : currentWorkout.id && currentWorkout.exercises?.length && !isFinished(currentWorkout) ? currentWorkout.id : undefined;
+  const liveId = aside ? aside.id : currentWorkout.id && currentWorkout.exercises.length && !isFinished(currentWorkout) ? currentWorkout.id : undefined;
   /**
    * 对外的 setCurrentWorkout：训练中的改动过一遍 restampStaleStart（选馆后隔久了才第一次做组 / 改数，开练时刻改记成那一刻，审查 C87）。
    * 编辑草稿原样写。撤销源、接回、换环境、整份改写这些内部的整份替换用原始 setter，不重打：撤销第一次动手时 startTime 跟着回去
@@ -188,7 +188,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   const shouldAutoPersist = (w: WorkoutSession) =>
     !frozenRef.current &&
     w.id !== finishingIdRef.current &&
-    !!w.id && (w.exercises?.length ?? 0) > 0 && w.id !== draftIdRef.current && envRef.current === getDataEnv();
+    !!w.id && w.exercises.length > 0 && w.id !== draftIdRef.current && envRef.current === getDataEnv();
   const saverRef = useRef<ReturnType<typeof createWorkbenchSaver> | null>(null);
   saverRef.current ??= createWorkbenchSaver(writeBench);
   /**
@@ -231,10 +231,10 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
    * 删光动作的草稿 exercises 是空的，只看「工作台空着」会被当成空工作台换掉。进行中那场留在库里，退出编辑时照旧接回
    */
   const restoreInProgress = useCallback(async () => {
-    if (draftIdRef.current || (currentWorkoutRef.current.exercises?.length ?? 0) > 0) return;
+    if (draftIdRef.current || currentWorkoutRef.current.exercises.length > 0) return;
     try {
       const hit = findInProgress(await readWorkouts(), await readActiveId());
-      if (hit && !draftIdRef.current && (currentWorkoutRef.current.exercises?.length ?? 0) === 0) {
+      if (hit && !draftIdRef.current && currentWorkoutRef.current.exercises.length === 0) {
         // 接回来不算「动过」：库里已经是这个样子，接回本身不刷新 updatedAt
         saverRef.current!.adopt(hit);
         // 同步写 ref：接回落定之后紧接着的开练复查（getLiveWorkbench）要看得到这场。

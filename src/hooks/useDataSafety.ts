@@ -148,7 +148,7 @@ export function useExportCsv(): { exportCsv: (target: SaveHow | 'folder') => Pro
 
   const exportCsv = useCallback(
     async (target: SaveHow | 'folder') => {
-      const done = workouts.filter(w => (w.exercises ?? []).length);
+      const done = workouts.filter(w => w.exercises.length);
       if (!done.length) {
         toast(isCn ? '没有可导出的训练' : 'No workouts to export', 'info');
         return;

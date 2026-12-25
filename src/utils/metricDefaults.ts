@@ -49,8 +49,8 @@ export function seedMetricsOf(
 export function recordedNames(workouts: WorkoutSession[], resolveName: (n: string) => string): Set<string> {
   const out = new Set<string>();
   for (const w of workouts) {
-    for (const e of w.exercises ?? []) {
-      if ((e.sets ?? []).some(setHasValue)) out.add(resolveName(e.name));
+    for (const e of w.exercises) {
+      if (e.sets.some(setHasValue)) out.add(resolveName(e.name));
     }
   }
   return out;
@@ -78,7 +78,7 @@ export function weightOnlyCardio(workouts: WorkoutSession[], configs: Record<str
 }
 
 /** 这张卡的组上记过这一项的数 */
-const recorded = (e: Exercise, key: string): boolean => (e.sets ?? []).some(s => hasNumber(s, key));
+const recorded = (e: Exercise, key: string): boolean => e.sets.some(s => hasNumber(s, key));
 
 /**
  * 这个自定义记录项还有没有人用：别的动作开着它，或者任何一场的组上记过数。都没有＝在 exceptName 上关掉后定义也该删，
@@ -93,7 +93,7 @@ export function customKeyInUse(
 ): boolean {
   const self = resolveName(exceptName);
   if (Object.entries(configs).some(([n, list]) => list.includes(key) && resolveName(n) !== self)) return true;
-  return workouts.some(w => (w.exercises ?? []).some(e => recorded(e, key)));
+  return workouts.some(w => w.exercises.some(e => recorded(e, key)));
 }
 
 /** 「自定义」表单里打的名字指哪个记录项：撞内置项（中英文、不分大小写）就是它 */
@@ -109,7 +109,7 @@ export function typedMetricKey(typed: string): string {
 /** 这一项现在有哪些动作在用（开着它，或哪一场记过数），按现名去重 */
 export function metricUsers(key: string, configs: Record<string, string[]>, workouts: WorkoutSession[], resolveName: (n: string) => string): Set<string> {
   const out = new Set(Object.keys(configs).filter(n => configs[n].includes(key)).map(resolveName));
-  for (const w of workouts) for (const e of w.exercises ?? []) if (recorded(e, key)) out.add(resolveName(e.name));
+  for (const w of workouts) for (const e of w.exercises) if (recorded(e, key)) out.add(resolveName(e.name));
   return out;
 }
 
@@ -130,9 +130,9 @@ export function customKeysIn(workouts: WorkoutSession[], resolveName: (n: string
   const target = resolveName(name);
   const out: string[] = [];
   for (const w of workouts) {
-    for (const e of w.exercises ?? []) {
+    for (const e of w.exercises) {
       if (resolveName(e.name) !== target) continue;
-      for (const s of e.sets ?? []) {
+      for (const s of e.sets) {
         for (const [k, v] of Object.entries(s)) {
           if (k.startsWith('custom_') && typeof v === 'number' && Number.isFinite(v) && v !== 0 && !out.includes(k)) out.push(k);
         }

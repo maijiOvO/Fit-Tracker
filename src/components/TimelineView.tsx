@@ -266,8 +266,8 @@ const SessionCard: React.FC<SessionCardProps> = ({
     if (spot.scrollBy) window.scrollBy({ top: spot.scrollBy });
   }, [menuOpen]);
 
-  const exerciseCount = w.exercises?.length || 0;
-  const setCount = w.exercises?.reduce((s, ex) => s + realSets(ex).length, 0) || 0;
+  const exerciseCount = w.exercises.length;
+  const setCount = w.exercises.reduce((s, ex) => s + realSets(ex).length, 0);
   const when = new Date(w.date);
   const fmt = cardFormats(isCN);
   const dateStr = fmt.date.format(when);
@@ -448,7 +448,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
               {w.notes}
             </p>
           )}
-          {(w.exercises || []).map((ex, idx) => {
+          {w.exercises.map((ex, idx) => {
             const sets = realSets(ex);
             return (
               <div key={`${ex.id}-${idx}`} className={`space-y-1 ${idx > 0 ? 'border-t border-divider pt-2' : ''}`}>
@@ -657,11 +657,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         if (before >= limit) return null;
         const shown = group.workouts.slice(0, limit - before);
         const totalExercises = group.workouts.reduce(
-          (s, w) => s + (w.exercises?.length || 0),
+          (s, w) => s + w.exercises.length,
           0,
         );
         const totalSets = group.workouts.reduce(
-          (s, w) => s + (w.exercises?.reduce((ss, ex) => ss + realSets(ex).length, 0) || 0),
+          (s, w) => s + w.exercises.reduce((ss, ex) => ss + realSets(ex).length, 0),
           0,
         );
         const isCollapsed = collapsedGroups.has(group.key);

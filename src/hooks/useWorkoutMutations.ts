@@ -254,7 +254,7 @@ export function useWorkoutMutations({
   const deleteExercises = useCallback(
     (exIdxs: number[]) => {
       const bench = currentWorkout;
-      const remaining = (bench.exercises ?? []).filter((_, i) => !exIdxs.includes(i));
+      const remaining = bench.exercises.filter((_, i) => !exIdxs.includes(i));
       const dropWhole = remaining.length === 0 && !editingWorkoutId && !!bench.id && !isResumed(bench.id);
       // 删的是动作组合成员：组里只剩一个就拆掉（normalize）。
       // 整场删掉的工作台换一个新 id：旧 id 已写墓碑，「删了加回来」接着练的话，下次同步会被墓碑连库带云一起抹掉（2026-10-18 审查）
@@ -300,7 +300,7 @@ export function useWorkoutMutations({
 
     try {
       // 只给新训练：编辑旧训练删光动作要落到下面那句去向提示（上架审查 C90）
-      if (!editingWorkoutId && !bench.exercises?.length) {
+      if (!editingWorkoutId && !bench.exercises.length) {
         setSaving(false);
         return;
       }
@@ -349,7 +349,7 @@ export function useWorkoutMutations({
       });
       // 「比上次」（D6）：上一场按底稿的口径找（同做法，器械本馆优先），在写库之前找，免得找到这场自己
       const peersOf = (ex: Exercise) =>
-        [...earlier, finalWorkout].flatMap(w => (w.exercises ?? []).filter(e => liftKey(e) === liftKey(ex)).map(e => ({ e, gym: w.gym })));
+        [...earlier, finalWorkout].flatMap(w => w.exercises.filter(e => liftKey(e) === liftKey(ex)).map(e => ({ e, gym: w.gym })));
       const signedLift = (ex: Exercise) => isSignedLift(peersOf(ex).map(p => p.e), isSignedEx);
       const vsLast = pr.stamps.length
         ? []
@@ -371,7 +371,7 @@ export function useWorkoutMutations({
       // ctxFinishWorkout 才写 finishedAt；刊末页要的就是「到现在为止」，口径和时间线一致（补录的场没有 startTime，不显示）
       const durationMin = sessionDurationMin({ ...finalWorkout, finishedAt: new Date().toISOString() });
 
-      await ctxFinishWorkout(finalWorkout, bench.exercises ?? []);
+      await ctxFinishWorkout(finalWorkout, bench.exercises);
 
       setColophon({
         // 期号＝这场之前有几场真正练过的训练 + 1（空场、只热身的场不算；补录的场按日期排进去）。
@@ -425,7 +425,7 @@ export function useWorkoutMutations({
     // 没起名、也没存过的动作组合：先问留不留（名字＝要留，收录只收起了名的）。排计划、编辑旧训练不问
     if (mode === 'live') {
       const ask = unsavedCombos(
-        recordedExercises(currentWorkout.exercises ?? []),
+        recordedExercises(currentWorkout.exercises),
         comboItems(scheduleCtx.templates, appPrefsNow().altCombos, resolveName, variantIdOf),
         resolveName,
         variantIdOf,
@@ -443,7 +443,7 @@ export function useWorkoutMutations({
   const comboNameTaken = useCallback(
     (name: string) =>
       comboNameClash(
-        [...comboItems(scheduleCtx.templates, appPrefsNow().altCombos, resolveName, variantIdOf), ...frameItems(currentWorkout.exercises ?? [], resolveName, variantIdOf)],
+        [...comboItems(scheduleCtx.templates, appPrefsNow().altCombos, resolveName, variantIdOf), ...frameItems(currentWorkout.exercises, resolveName, variantIdOf)],
         name,
       ),
     [currentWorkout.exercises, resolveName, scheduleCtx.templates, variantIdOf],
@@ -452,7 +452,7 @@ export function useWorkoutMutations({
     async (names: Record<string, string>) => {
       setComboAsk(null);
       // 名字写在这一场的组上再入册；等不了 state，改过的这一份直接交给结束
-      const exercises = Object.entries(names).reduce((exs, [gid, name]) => renameGroup(exs, gid, name), currentWorkout.exercises ?? []);
+      const exercises = Object.entries(names).reduce((exs, [gid, name]) => renameGroup(exs, gid, name), currentWorkout.exercises);
       await finishWorkout({ ...currentWorkout, exercises });
     },
     [currentWorkout, finishWorkout],
@@ -572,7 +572,7 @@ export function useWorkoutMutations({
       const v = variantIdOf(e);
       return !!v && !variantsOf(e.name).some(x => x.id === v);
     };
-    const exercises: Exercise[] = normalizeGroups((src.exercises || [])
+    const exercises: Exercise[] = normalizeGroups(src.exercises
       .map((ex, i) => {
         // 和新卡同一个口径（utils/liftIdentity.cardSourceFor）：旧名是并入别名就换成目标现名、做法写明；
         // 做法已经删了就回到标准，底稿改抄标准的上一次；标准没练过就留着复制来的组，标「确认一下重量」

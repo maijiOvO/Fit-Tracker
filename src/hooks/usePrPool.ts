@@ -26,7 +26,7 @@ export function usePrPool(workouts: WorkoutSession[], currentWorkout: WorkoutSes
   const prHistoryByLift = useMemo(() => {
     const out = new Map<string, { ex: Exercise; gym?: string }[]>();
     for (const w of sessionsBefore(workouts, { id: currentWorkout.id, date: currentWorkout.date })) {
-      for (const e of w.exercises ?? []) {
+      for (const e of w.exercises) {
         const key = prefs.liftKey(e).trim();
         if (!out.has(key)) out.set(key, []);
         out.get(key)!.push({ ex: e, gym: w.gym });
@@ -43,7 +43,7 @@ export function usePrPool(workouts: WorkoutSession[], currentWorkout: WorkoutSes
     const out = new Set<string>();
     for (const w of workouts) {
       if (w.id === currentWorkout.id || w.id === liveId || !hasDoneSets(w)) continue;
-      for (const e of w.exercises ?? []) out.add(prefs.liftKey(e).trim());
+      for (const e of w.exercises) out.add(prefs.liftKey(e).trim());
     }
     return out;
   }, [workouts, currentWorkout.id, liveId, prefs.liftKey]);
@@ -54,7 +54,7 @@ export function usePrPool(workouts: WorkoutSession[], currentWorkout: WorkoutSes
    */
   const peerInfo = useMemo(() => {
     const groups = new Map<string, Exercise[]>();
-    for (const e of currentWorkout.exercises ?? []) {
+    for (const e of currentWorkout.exercises) {
       const key = prefs.liftKey(e).trim();
       groups.set(key, [...(groups.get(key) ?? []), e]);
     }

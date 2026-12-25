@@ -89,7 +89,7 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
     (cards: Exercise[]) =>
       setCurrentWorkout((p: WorkoutSession) => {
         const base = p.id ? p : { ...p, id: Date.now().toString(), startTime: p.startTime || new Date().toISOString() };
-        const placed = placeCards(base.exercises || [], cards, mode === 'edit');
+        const placed = placeCards(base.exercises, cards, mode === 'edit');
         return { ...base, exercises: mode === 'edit' ? doneInGroups(placed) : placed };
       }),
     [mode, setCurrentWorkout],
@@ -97,7 +97,7 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
   /** 编辑动作组合：成员不带 altGroup（整台非热身的卡就是这个组合），上限在这里数。再加 n 张放不下就说一声 */
   const templateFull = useCallback(
     (n: number) => {
-      if (mode !== 'combo' || (currentWorkout.exercises ?? []).filter(e => !e.warm).length + n <= COMBO_MAX) return false;
+      if (mode !== 'combo' || currentWorkout.exercises.filter(e => !e.warm).length + n <= COMBO_MAX) return false;
       toast(comboFullMsg, 'info');
       return true;
     },
@@ -109,7 +109,7 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
       const exerciseName = ex.name[lang];
       const resolvedTarget = resolveName(exerciseName);
       // 点的是某个做法：按名字 + 做法认（左右分记的「右」能加进有「左」的组，审查 gap-4#2）；点母行照旧按名字
-      const already = (currentWorkout.exercises ?? []).filter(
+      const already = currentWorkout.exercises.filter(
         e => resolveName(e.name) === resolvedTarget && (opts.variantId === undefined || (variantIdOf(e) ?? '') === opts.variantId),
       );
 
@@ -123,16 +123,16 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
           return inGroup.id;
         }
         // 界面上满员的组合「添加动作」已经置灰，这里兜的是弹层开着时组合被别的路径加满
-        if (comboFull(currentWorkout.exercises ?? [], gid)) {
+        if (comboFull(currentWorkout.exercises, gid)) {
           toast(comboFullMsg, 'info');
           return '';
         }
         // 只并同一个区的：整组的区跟第一个成员，热身卡排在最前，把它并进正式组会让整组（连做完的组）变成热身
-        const groupWarm = (currentWorkout.exercises ?? []).some(e => e.altGroup === gid && e.warm);
+        const groupWarm = currentWorkout.exercises.some(e => e.altGroup === gid && e.warm);
         const single = already.find(e => !e.altGroup && !!e.warm === groupWarm);
         if (single) {
           setCurrentWorkout((p: WorkoutSession) => {
-            const list = p.exercises ?? [];
+            const list = p.exercises;
             const members = list.filter(e => e.altGroup === gid).map(e => e.id);
             const joined = groupExercises(list, [...members, single.id], mode === 'edit');
             return { ...p, exercises: mode === 'edit' ? doneInGroups(joined) : joined };
@@ -160,7 +160,7 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
    */
   const addComboToWorkout = useCallback(
     (combo: NamedCombo) => {
-      const bench = currentWorkout.exercises ?? [];
+      const bench = currentWorkout.exercises;
       const names = combo.members.map(m => resolveName(m.name));
       const has = (n: string) => bench.some(e => resolveName(e.name) === n);
       const tag = { altGroup: newGroupId(), altName: combo.name };
@@ -197,17 +197,17 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
   const moveCard = useCallback(
     (from: number, to: number, byRow: boolean) => {
       // 往满员的组合里拖：moveRow 原样返回，这里说一句为什么没动
-      if (byRow && rowDropFull(currentWorkout.exercises ?? [], from, to)) {
+      if (byRow && rowDropFull(currentWorkout.exercises, from, to)) {
         toast(comboFullMsg, 'info');
         return;
       }
       // 模板工作台里热身卡拖进正式区：整台非热身的卡就是这个组合，同样不超过上限
-      if (mode === 'combo' && templateDropFull(currentWorkout.exercises ?? [], from, to, byRow)) {
+      if (mode === 'combo' && templateDropFull(currentWorkout.exercises, from, to, byRow)) {
         toast(comboFullMsg, 'info');
         return;
       }
       setCurrentWorkout((p: WorkoutSession) => {
-        const list = p.exercises ?? [];
+        const list = p.exercises;
         const was = new Map(list.map(e => [e.id, !!e.warm]));
         const exercises = (byRow ? moveRow(list, from, to, mode === 'edit') : moveCardIn(list, from, to)).map(e => {
           if (was.get(e.id) === !!e.warm || !isPristineDraftCard(e.sets)) return e;
@@ -232,7 +232,7 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
    */
   const switchVariantOn = useCallback(
     (p: WorkoutSession, exerciseId: string, variantId: string | undefined, name: string | undefined, at: BenchMode): WorkoutSession => {
-      const exs = p.exercises ?? [];
+      const exs = p.exercises;
       const idx = exs.findIndex(e => e.id === exerciseId);
       if (idx < 0) return p;
       const ex = exs[idx];
@@ -309,7 +309,7 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
   const releaseVariant = (exerciseName: string, variantId: string) => {
     const target = resolveName(exerciseName);
     const release = (w: WorkoutSession, at: BenchMode) =>
-      (w.exercises ?? [])
+      w.exercises
         .filter(ex => ex.variantId === variantId && resolveName(ex.name) === target)
         .reduce((p, ex) => switchVariantOn(p, ex.id, undefined, undefined, at), w);
     if (mode !== 'edit') setCurrentWorkout(w => release(w, mode));
