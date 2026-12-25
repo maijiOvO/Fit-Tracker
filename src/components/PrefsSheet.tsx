@@ -277,7 +277,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
       />
       <section
         ref={sheetRef}
-        className={`absolute inset-x-0 bottom-0 mx-auto max-w-2xl bg-base border-t border-divider rounded-t-sheet shadow-page flex flex-col transition-transform duration-page ease-paper ${
+        className={`absolute inset-x-0 bottom-0 mx-auto max-w-2xl bg-base border-t border-divider rounded-t-sheet shadow-page flex flex-col transition-transform duration-[calc(var(--dur-page)*var(--move))] ease-paper ${
           open ? 'translate-y-0' : 'translate-y-[103%]'
         }`}
         style={{ height: '92dvh' }}
@@ -355,33 +355,39 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
                 <Line name={t('距离单位', 'Distance unit')}>
                   <Seg inline num opts={[{ v: 'km', label: 'km' }, { v: 'mi', label: 'mi' }]} value={appPrefs.distUnit} onPick={v => changeAppPrefs({ distUnit: v })} testId="prefs-dist-unit" />
                 </Line>
-                {/* 有器材的动作按馆档案走（下面「馆」里改）；这两项只管没标器材的动作 */}
+                {/* 有重量刻度的动作（杠铃、哑铃、配重片）± 按馆档案走，下面「馆」里改；这一项只管其余的 */}
                 <Stack
                   name={
                     <span className="text-small font-medium text-primary">
-                      {t('未标器材的动作', 'Exercises with no gear')}
+                      {t('没有重量刻度的动作 ±', 'Exercises without increments ±')}
                       <span className="ml-1.5 font-mono text-small font-semibold text-tertiary">{unitText(unit)}</span>
                     </span>
                   }
                 >
-                  <div className="grid grid-cols-[36px_1fr] items-center gap-2">
-                    <span className="text-label text-tertiary">±</span>
-                    <Seg
-                      num
-                      opts={WEIGHT_STEP_OPTIONS.map(v => ({ v: v as number, label: String(v) }))}
-                      value={appPrefs.weightStep}
-                      onPick={v => changeAppPrefs({ weightStep: v })}
-                      testId="prefs-weight-step"
-                    />
-                    <span className="text-label text-tertiary">{t('递减', 'Drop')}</span>
-                    <Seg
-                      num
-                      opts={DROP_STEP_OPTIONS.map(v => ({ v: v as number, label: String(v) }))}
-                      value={appPrefs.dropStep}
-                      onPick={v => changeAppPrefs({ dropStep: v })}
-                      testId="prefs-drop-step"
-                    />
-                  </div>
+                  <Seg
+                    num
+                    opts={WEIGHT_STEP_OPTIONS.map(v => ({ v: v as number, label: String(v) }))}
+                    value={appPrefs.weightStep}
+                    onPick={v => changeAppPrefs({ weightStep: v })}
+                    testId="prefs-weight-step"
+                  />
+                </Stack>
+                {/* 递减对所有动作生效：有重量刻度的减完再落到能挂的那一格（setStep.ts） */}
+                <Stack
+                  name={
+                    <span className="text-small font-medium text-primary">
+                      {t('递减每档 · 所有动作', 'Drop per step · all exercises')}
+                      <span className="ml-1.5 font-mono text-small font-semibold text-tertiary">{unitText(unit)}</span>
+                    </span>
+                  }
+                >
+                  <Seg
+                    num
+                    opts={DROP_STEP_OPTIONS.map(v => ({ v: v as number, label: String(v) }))}
+                    value={appPrefs.dropStep}
+                    onPick={v => changeAppPrefs({ dropStep: v })}
+                    testId="prefs-drop-step"
+                  />
                 </Stack>
                 <Stack name={t('有氧默认记录', 'Cardio defaults')}>
                   <Seg

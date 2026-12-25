@@ -32,11 +32,11 @@ export const LocalLossCard: React.FC<{ loss: LocalLoss; isCn: boolean }> = ({ lo
       </div>
       <div className="flex gap-2">
         {canRestore && (
-          <button type="button" className="ui-btn-primary flex-1 py-2.5" onClick={() => openDataFlow('restore')} data-testid="local-loss-restore">
+          <button type="button" className="ui-btn-primary flex-1" onClick={() => openDataFlow('restore')} data-testid="local-loss-restore">
             {t('从备份恢复', 'Restore from backup')}
           </button>
         )}
-        <button type="button" className="ui-btn-secondary flex-1 py-2.5" onClick={clearLocalLoss} data-testid="local-loss-dismiss">
+        <button type="button" className="ui-btn-secondary flex-1" onClick={clearLocalLoss} data-testid="local-loss-dismiss">
           {t('不恢复', 'Not now')}
         </button>
       </div>
@@ -55,7 +55,7 @@ export const LocalReadErrorCard: React.FC<{ isCn: boolean }> = ({ isCn }) => {
           <p className="text-secondary">{t('数据还在，先检查手机存储空间，再重试。', 'Your data is still there. Check free storage, then retry.')}</p>
         </div>
       </div>
-      <button type="button" className="ui-btn-primary w-full py-2.5" onClick={() => window.location.reload()} data-testid="local-read-retry">
+      <button type="button" className="ui-btn-primary w-full" onClick={() => window.location.reload()} data-testid="local-read-retry">
         {t('重试', 'Retry')}
       </button>
     </div>

@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 
 const DURATION_MS = 700;
 
-/** 滚到 to 的整数读数。disabled：关掉滚动直接给终值（reduced-motion 或不该动的场合） */
+/** 滚到 to 的整数读数。disabled：关掉滚动直接给终值。减弱动效时照滚：数字变化不是位移（§5.6） */
 export function useCountUp(to: number, disabled: boolean): string {
   const [value, setValue] = useState(disabled ? to : 0);
   const rafRef = useRef<number | null>(null);

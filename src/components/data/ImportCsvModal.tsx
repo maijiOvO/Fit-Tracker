@@ -33,6 +33,7 @@ import { FITLOG_SOLO_USER_ID } from '../../../services/fitlogSolo';
 import { overwriteFailedText, overwriteNote, setFlash } from './flash';
 import { blockBack } from '../../hooks/useBackClose';
 import { fullDate } from '../../utils/dateUtils';
+import { Seg } from '../prefsRows';
 import { plural, unitText } from '../../utils/format';
 import { loadWord, signedLoadText } from '../../utils/setWrite';
 
@@ -40,18 +41,7 @@ const SOURCE_NAME = { strong: 'Strong', hevy: 'Hevy', fitlog: 'fitlog' } as cons
 const BAD_ENCODING: [string, string] = ['文件编码不是 UTF-8，请另存为 CSV UTF-8 再导入', "This file isn't UTF-8. Save it as CSV UTF-8, then import again"];
 
 const UnitToggle: React.FC<{ value: WeightUnit; onPick: (u: WeightUnit) => void; testId?: string }> = ({ value, onPick, testId }) => (
-  <span className="inline-flex rounded-control border border-divider overflow-hidden flex-shrink-0" data-testid={testId}>
-    {(['kg', 'lbs'] as WeightUnit[]).map(u => (
-      <button
-        key={u}
-        type="button"
-        onClick={() => onPick(u)}
-        className={`px-3 py-1.5 text-xs font-semibold ${value === u ? 'bg-accent text-on-accent' : 'text-secondary'}`}
-      >
-        {unitText(u)}
-      </button>
-    ))}
-  </span>
+  <Seg inline num opts={(['kg', 'lbs'] as const).map(u => ({ v: u, label: unitText(u) }))} value={value} onPick={onPick} testId={testId} />
 );
 
 export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
@@ -220,7 +210,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
       }
       testId="import-csv-modal"
       footer={
-        <button type="button" className={`ui-btn-primary w-full py-3.5 flex items-center justify-center gap-2${nothingWhy ? ' opacity-40' : ''}`} disabled={busy || !!nothingWhy} onClick={() => void run()} data-testid="import-csv-run">
+        <button type="button" className={`ui-btn-primary w-full flex items-center justify-center gap-2${nothingWhy ? ' opacity-40' : ''}`} disabled={busy || !!nothingWhy} onClick={() => void run()} data-testid="import-csv-run">
           {busy && <RefreshCw size={16} className="animate-spin" />}
           {nothingWhy ?? t(`导入 ${write.length} 场训练`, `Import ${write.length} ${plural(write.length, 'workout')}`)}
         </button>

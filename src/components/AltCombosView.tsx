@@ -279,7 +279,7 @@ export const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan
                 {monthDay(new Date(trained.get(item.key) ?? item.entry.at), isCn)}
               </div>
               {/* 次要样式：这一页每张卡都有这几颗，实心强调色留给右下角「开练」（一屏一个主操作） */}
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => void saved(item).then(t => t && setStarting(t.id))}
                   className={action}

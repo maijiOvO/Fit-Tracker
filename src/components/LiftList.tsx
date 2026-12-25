@@ -115,7 +115,7 @@ export const LiftList: React.FC<LiftListProps> = ({
       type="button"
       onClick={() => setPick(g)}
       aria-pressed={on === g}
-      className={`flex-shrink-0 min-h-[34px] px-3 rounded-chip text-xs font-bold active:opacity-70 ${on === g ? 'bg-accent text-on-accent' : 'bg-inset text-secondary'}`}
+      className={`flex-shrink-0 min-h-[34px] px-3 rounded-chip text-xs font-bold active:opacity-70 ${on === g ? 'bg-accent-soft text-accent' : 'bg-inset text-secondary'}`}
     >
       {label}
     </button>
@@ -147,7 +147,7 @@ export const LiftList: React.FC<LiftListProps> = ({
       )}
 
       {!q && groups.length > 1 && (
-        <div className="-mx-4 px-4 pt-2 pb-1 flex gap-1.5 overflow-x-auto" data-testid="lift-group-chips">
+        <div className="-mx-4 px-4 pt-2 pb-1 flex gap-1.5 overflow-x-auto hscroll-bare" data-testid="lift-group-chips">
           {chip(null, isCn ? '全部' : 'All')}
           {groups.map(({ g }) => chip(g, groupName(g)))}
         </div>

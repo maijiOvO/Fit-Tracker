@@ -33,6 +33,7 @@ import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../util
 /** 长按总时长。与全站默认一致（120 + 380）。 */
 const HOLD_MS = 500;
 import { CANCEL_PX, dragEngaged, scrollStripTop, slotAt, stripPitch, stripTopFor } from '../utils/reorderTrail';
+import { scrollBehavior } from '../utils/motion';
 
 export interface CardReorderHandle {
   onPointerDown: (e: React.PointerEvent) => void;
@@ -214,7 +215,7 @@ export function useCardReorder({ count, onReorder }: Options): Result {
       onReorderRef.current(from, to);
       // 等重排渲染完，把挪过去的那行卷进视口（不然拖到最后一格，人还停在原来那屏）
       requestAnimationFrame(() =>
-        requestAnimationFrame(() => els.current[to]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })),
+        requestAnimationFrame(() => els.current[to]?.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest' })),
       );
     }
     haptic(H.pick);

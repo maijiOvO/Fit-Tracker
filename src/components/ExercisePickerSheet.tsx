@@ -56,8 +56,8 @@ import { UnitKey } from './UnitKey';
 import { variantShownName } from '../utils/equipmentLib';
 
 const NO_EQUIPS: ReadonlySet<string> = new Set();
-/** 弹层滑入 / 滑出的时长（和面板上的 duration-[300ms] 同一个数）；挡板多留 50ms 盖住浏览器补发的 click */
-const SLIDE_MS = 300;
+/** 开合时挡板立多久：--dur-page（320ms）多留 50ms，盖住浏览器补发的 click。减弱动效时弹层直接到位，挡板照样立满 */
+const SETTLE_MS = 370;
 
 /**
  * 器材小剪影（「杠铃片」阶段二，2026-10-22）：和训练页大图同形 —— 杠铃＝杆＋两片、哑铃＝两头、
@@ -419,7 +419,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   }
   useEffect(() => {
     if (!settling) return;
-    const t = setTimeout(() => setSettling(false), SLIDE_MS + 50);
+    const t = setTimeout(() => setSettling(false), SETTLE_MS);
     return () => clearTimeout(t);
   }, [settling, open]);
   /** 看得见：开着，或正在滑出去。弹层常驻挂着，关着时训练页每改一格它都跟着重画，所以关着不铺竖栏和行（上千个节点） */
@@ -1305,7 +1305,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
       {/* 弹层 */}
       <section
         ref={sheetRef}
-        className={`absolute inset-x-0 mx-auto max-w-2xl bg-base border-t border-divider rounded-t-sheet shadow-page flex flex-col overflow-hidden transition-transform duration-[300ms] ease-out ${
+        className={`absolute inset-x-0 mx-auto max-w-2xl bg-base border-t border-divider rounded-t-sheet shadow-page flex flex-col overflow-hidden transition-transform duration-[calc(var(--dur-page)*var(--move))] ease-out ${
           open ? 'translate-y-0' : 'translate-y-[103%]'
         }`}
         style={{ bottom: inset, height: '90dvh', maxHeight: `max(300px, calc(100dvh - ${inset + 44}px))` }}

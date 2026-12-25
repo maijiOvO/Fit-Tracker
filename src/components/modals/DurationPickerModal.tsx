@@ -59,12 +59,12 @@ const Column: React.FC<{
   const arrow = 'w-full py-4 bg-card rounded-card flex justify-center text-accent active:bg-accent-ink active:text-on-accent transition-ui';
   return (
     // touch-none：竖向手势归这一列，不让浏览器当成滚动收走
-    <div className="flex flex-col items-center gap-4 flex-1 touch-none select-none" data-testid={`duration-col-${col.key}`} {...scrub.handlers}>
+    <div className="flex flex-col items-center gap-4 flex-1 min-w-0 touch-none select-none" data-testid={`duration-col-${col.key}`} {...scrub.handlers}>
       <button onClick={() => onTotal(shift(total, col.unit))} className={arrow}>
         <ChevronUp size={28} strokeWidth={3} />
       </button>
 
-      <div className="flex flex-col items-center">
+      <div className="flex flex-col items-center max-w-full">
         <ScrubNumber
           value={value}
           onCommit={n => onField(Math.floor(n ?? 0))}
@@ -76,7 +76,7 @@ const Column: React.FC<{
           pad={2}
           inputMode="numeric"
           enterKeyHint={col.key === 's' ? 'done' : 'next'}
-          inputClassName={`w-16 text-center text-4xl font-semibold tabular-nums focus:text-accent ${scrub.scrubbing ? 'text-accent' : 'text-primary'}`}
+          inputClassName={`max-w-full text-center text-4xl font-mono font-semibold focus:text-accent ${scrub.scrubbing ? 'text-accent' : 'text-primary'}`}
           ariaLabel={label}
           testId={`duration-${col.key}`}
           onKeyDown={nextBoxOnEnter}
@@ -104,8 +104,6 @@ export const DurationPickerModal: React.FC<DurationPickerModalProps> = ({
   useEffect(() => {
     if (open) setTempHMS(secondsToHMS(initialSeconds || 0));
   }, [initialSeconds, open]);
-
-  if (!open) return null;
 
   const total = tempHMS.h * 3600 + tempHMS.m * 60 + tempHMS.s;
 

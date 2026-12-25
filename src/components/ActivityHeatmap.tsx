@@ -45,11 +45,6 @@ const SCALES = [
   ['month', '月', 'M'],
 ] as const;
 
-const heatStyle = (level: number): React.CSSProperties => ({
-  ['--lvl' as string]: level,
-  background: level === 0 ? 'var(--bg-inset)' : 'color-mix(in srgb, var(--accent) calc(var(--lvl) * 22%), var(--bg-inset))',
-});
-
 /** 选中的那格描墨色粗圈；今天（本周 / 本月）没被选中时描一圈强调色 */
 const ringOf = (selected: boolean, current: boolean): string =>
   selected ? ' ring-2 ring-primary ring-offset-1 ring-offset-card' : current ? ' ring-1 ring-accent ring-offset-1 ring-offset-card' : '';
@@ -176,8 +171,7 @@ export const ActivityHeatmap: React.FC<Props> = ({ days, lang, onJump, prDays })
       aria-pressed={readout?.key === b.start}
       onClick={() => setPicked(b.start)}
       data-testid={`heatmap-cell-${b.start}`}
-      className={`h-7 rounded-chip${ringOf(readout?.key === b.start, b.current)}`}
-      style={heatStyle(b.level)}
+      className={`h-7 rounded-chip heat-${b.level}${ringOf(readout?.key === b.start, b.current)}`}
     />
   );
 
@@ -237,10 +231,7 @@ export const ActivityHeatmap: React.FC<Props> = ({ days, lang, onJump, prDays })
                   aria-pressed={selected}
                   onClick={() => setPicked(c.date)}
                   data-testid={`heatmap-cell-${c.date}`}
-                  className={`relative aspect-square rounded-chip flex items-center justify-center text-micro leading-none tabular-nums ${
-                    c.level >= 3 ? 'text-on-accent' : c.level >= 1 ? 'text-secondary' : 'text-tertiary'
-                  }${prDays.has(c.date) ? ' heat-pr' : ''}${ringOf(selected, c.isToday)}`}
-                  style={heatStyle(c.level)}
+                  className={`relative aspect-square rounded-chip flex items-center justify-center text-micro leading-none tabular-nums heat-${c.level}${prDays.has(c.date) ? ' heat-pr' : ''}${ringOf(selected, c.isToday)}`}
                 >
                   {dayText(c.date, isCn)}
                 </button>
@@ -338,7 +329,7 @@ export const ActivityHeatmap: React.FC<Props> = ({ days, lang, onJump, prDays })
         )}
         <span>{isCn ? '少' : 'Less'}</span>
         {[0, 1, 2, 3, 4].map(l => (
-          <span key={l} className="w-3 h-3 rounded-chip" style={heatStyle(l)} />
+          <span key={l} className={`w-3 h-3 rounded-chip heat-${l}`} />
         ))}
         <span>{isCn ? '多' : 'More'}</span>
         {scale === 'day' && prDays.size > 0 && (

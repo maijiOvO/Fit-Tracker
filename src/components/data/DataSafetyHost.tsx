@@ -134,7 +134,7 @@ export const DataSafetyHost: React.FC = () => {
           <div className="space-y-2">
             <button
               type="button"
-              className="ui-btn-primary w-full py-3.5 flex items-center justify-center gap-2"
+              className="ui-btn-primary w-full flex items-center justify-center gap-2"
               data-testid="backup-setup-choose"
               onClick={async () => {
                 storage.setItem(PROMPTED_KEY, '1');

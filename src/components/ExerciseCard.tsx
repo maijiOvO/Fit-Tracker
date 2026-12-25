@@ -34,6 +34,7 @@ import { useBackClose } from '../hooks/useBackClose';
 import { useMenuDismiss } from '../hooks/useMenuDismiss';
 import { ExerciseHistorySheet } from './LiftDetailSheet';
 import { lastSetLine, metricLabel } from '../utils/liftDisplay';
+import { scrollBehavior } from '../utils/motion';
 
 
 /** 训练中标 PB 要的东西：这个动作以前做完的每一组（带那场的馆）+ 比法要的记录项 / 带号 / 器械 + 今天的馆 */
@@ -170,7 +171,7 @@ export const revealMenu = (el: HTMLElement | null) => {
   const r = el.getBoundingClientRect();
   // 菜单比两条栏之间还高：顶对齐，前几项先露出来
   const dy = Math.min(r.bottom - bottom, r.top - top);
-  if (dy > 0) window.scrollBy({ top: dy, behavior: 'smooth' });
+  if (dy > 0) window.scrollBy({ top: dy, behavior: scrollBehavior() });
 };
 
 /**

@@ -291,9 +291,9 @@ const SessionCard: React.FC<SessionCardProps> = ({
     <div
       data-testid={`timeline-session-${w.id}`}
       data-day={localYmd(new Date(w.date))}
-      className={`ui-card-interactive relative scroll-mt-32 px-3 py-2.5 transition-ui touch-pan-y ${
+      className={`ui-card-interactive relative scroll-mt-32 px-3 py-2.5 touch-pan-y ${
         isExpanded ? 'ring-2 ring-accent/60' : ''
-      }${menuOpen ? ' z-30 shadow-overlay' : ''}`}
+      }${menuOpen ? ' z-sticky shadow-overlay' : ''}`}
       {...pressHandlers}
       // 捕获阶段：动作名按钮在冒泡阶段 stopPropagation，挂在 pressHandlers 上收不到它的按下
       onPointerDownCapture={e => {

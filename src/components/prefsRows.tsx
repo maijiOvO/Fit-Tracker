@@ -139,7 +139,7 @@ export const Primary: React.FC<{ children: React.ReactNode; onClick: () => void;
     type="button"
     onClick={onClick}
     data-testid={testId}
-    className={`ui-btn-primary flex-shrink-0 text-small flex items-center justify-center gap-1.5 active:scale-press-sm ${wide ? 'w-full py-3' : 'px-3.5 py-2'}`}
+    className={`ui-btn-primary flex-shrink-0 text-small flex items-center justify-center gap-1.5 ${wide ? 'w-full' : ''}`}
   >
     {children}
   </button>

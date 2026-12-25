@@ -194,7 +194,7 @@ const Dashboard: React.FC<DashboardProps> = ({
       return (
         <div className="space-y-4 anim-tab-enter">
           <LocalLossCard loss={health.loss} isCn={isCn} />
-          <button onClick={actions.onStartNewWorkout} className="ui-btn-secondary w-full flex items-center justify-center gap-2 px-6 py-3">
+          <button onClick={actions.onStartNewWorkout} className="ui-btn-secondary w-full flex items-center justify-center gap-2">
             <PlusCircle size={22} strokeWidth={1.75} />
             {translations.newWorkout[lang]}
           </button>
@@ -209,7 +209,7 @@ const Dashboard: React.FC<DashboardProps> = ({
         <h2 className="text-data-md text-primary mb-3">
           {translations.dashboardEmptyTitle[lang]}
         </h2>
-        <button onClick={actions.onStartNewWorkout} className="ui-btn-secondary flex items-center gap-2 px-6 py-3">
+        <button onClick={actions.onStartNewWorkout} className="ui-btn-secondary flex items-center gap-2">
           <PlusCircle size={22} strokeWidth={1.75} />
           {translations.newWorkout[lang]}
         </button>

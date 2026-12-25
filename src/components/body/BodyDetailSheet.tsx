@@ -188,7 +188,7 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
           <button
             type="button"
             onClick={() => onLog(shown)}
-            className="ui-btn-secondary tap-44 px-3 py-2 flex items-center gap-1 text-small font-semibold flex-shrink-0"
+            className="ui-btn-secondary tap-44 flex items-center gap-1 text-small flex-shrink-0"
             data-testid="body-log-one"
           >
             <Plus size={16} strokeWidth={2} />

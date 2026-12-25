@@ -45,7 +45,7 @@ export const FirstRunNotice: React.FC = () => {
       title={isCn ? '数据只存在这台手机上' : 'Your data lives on this phone only'}
       footer={
         <div className="space-y-2">
-          <button onClick={dismiss} className="ui-btn-primary w-full py-3.5">
+          <button onClick={dismiss} className="ui-btn-primary w-full">
             {isCn ? '知道了' : 'Got it'}
           </button>
           {/* 重装后第一眼看到的就是这个弹窗：恢复入口放这里，省得用户以为记录没了 */}

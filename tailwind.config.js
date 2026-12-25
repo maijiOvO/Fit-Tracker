@@ -100,7 +100,7 @@ export default {
         // 「杠铃片」§2：正文 Noto Sans SC；数字 Barlow Condensed。得意黑只用于训练页动作名（plates.css 的 .title-face）
         sans: ['"Noto Sans SC"', '"CJK Fallback"', 'system-ui', 'sans-serif'],
         // font-mono 沿用旧类名，指向窄体数字族。比例字体 + tabular-nums，不再用等宽
-        mono: ['"Barlow Condensed"', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+        mono: ['var(--font-num)'],
       },
       borderRadius: {
         card: 'var(--radius-card)',
@@ -143,6 +143,7 @@ export default {
         bar: '40',      // 常驻顶栏 / 底部添加栏
         nav: '50',      // 底部 tab
         sheet: '80',    // 底部弹层
+        panel: '90',    // 训练页里从底部升起的小面板（ComboFrame 的 Panel）
         modal: '100',
         'modal-2': '110',
         toast: '190',

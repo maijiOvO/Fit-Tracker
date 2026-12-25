@@ -214,7 +214,7 @@ export const EditPartsPanel: React.FC<Props> = ({ lang, startPart, countPart, co
                     setGrouping(null);
                   }}
                   className={`min-h-[44px] rounded-control text-small font-bold border ${
-                    partGroupOf(grouping.id, customTags) === p ? 'bg-accent text-on-accent border-transparent' : 'bg-card border-divider text-primary'
+                    partGroupOf(grouping.id, customTags) === p ? 'bg-accent-soft text-accent border-transparent' : 'bg-card border-divider text-primary'
                   }`}
                 >
                   {getTagName(p)}

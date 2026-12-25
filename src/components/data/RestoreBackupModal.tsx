@@ -306,7 +306,7 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
   const pickFileButton = (
     <button
       type="button"
-      className="ui-btn-secondary w-full py-3 flex items-center justify-center gap-2"
+      className="ui-btn-secondary w-full flex items-center justify-center gap-2"
       onClick={() => void chooseFile()}
       data-testid="restore-pick-file"
     >
@@ -349,7 +349,7 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
         {phase.kind === 'cancelled' && (
           <>
             <p data-testid="restore-cancelled">{t('没有选文件夹', 'No folder chosen')}</p>
-            <button type="button" className="ui-btn-secondary w-full py-3 flex items-center justify-center gap-2" onClick={() => void choose()}>
+            <button type="button" className="ui-btn-secondary w-full flex items-center justify-center gap-2" onClick={() => void choose()}>
               <FolderOpen size={18} strokeWidth={1.75} className="text-accent" />
               {t('选择文件夹', 'Choose folder')}
             </button>
@@ -362,7 +362,7 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
             <p data-testid="restore-none">
               {t(`「${where}」里没有能用的备份`, `No usable backup in "${where}"`)}
             </p>
-            <button type="button" className="ui-btn-secondary w-full py-3 flex items-center justify-center gap-2" onClick={() => void choose()}>
+            <button type="button" className="ui-btn-secondary w-full flex items-center justify-center gap-2" onClick={() => void choose()}>
               <FolderOpen size={18} strokeWidth={1.75} className="text-accent" />
               {t('重新选择文件夹', 'Choose another folder')}
             </button>
@@ -373,7 +373,7 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
         {phase.kind === 'error' && (
           <>
             <p className="text-danger">{t('读不了这个文件夹：', 'Could not read that folder: ') + backupErrorText(phase.code, isCn)}</p>
-            <button type="button" className="ui-btn-secondary w-full py-3" onClick={() => void choose()}>
+            <button type="button" className="ui-btn-secondary w-full" onClick={() => void choose()}>
               {t('重新选择文件夹', 'Choose folder again')}
             </button>
             {pickFileButton}
@@ -436,7 +436,7 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
             )}
 
             {!localHas ? (
-              <button type="button" className="ui-btn-primary w-full py-3.5" onClick={() => void apply('overwrite')} data-testid="restore-apply">
+              <button type="button" className="ui-btn-primary w-full" onClick={() => void apply('overwrite')} data-testid="restore-apply">
                 {t('恢复', 'Restore')}
               </button>
             ) : (
@@ -445,12 +445,12 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
                   {t(`这台手机上已经有 ${summaryText(local, true)}。`, `This phone already has ${summaryText(local, false)}.`)}
                 </p>
                 {!cur.legacy && (
-                  <button type="button" className="ui-btn-primary w-full py-3.5" onClick={() => void apply('merge')} data-testid="restore-merge">
+                  <button type="button" className="ui-btn-primary w-full" onClick={() => void apply('merge')} data-testid="restore-merge">
                     {/* 训练按条合并、首选项按 id / 键取并集（mergeBackup 的 unionPrefs），同一条两边都改过时较新的为准；不标「推荐」（审查 E8） */}
                     {t('合并：训练和设置两边都留', 'Merge: keep workouts and settings from both')}
                   </button>
                 )}
-                <button type="button" className="ui-btn-secondary w-full py-3" onClick={() => void apply('overwrite')} data-testid="restore-overwrite">
+                <button type="button" className="ui-btn-secondary w-full" onClick={() => void apply('overwrite')} data-testid="restore-overwrite">
                   {t('用备份覆盖', 'Replace with backup')}
                 </button>
               </div>

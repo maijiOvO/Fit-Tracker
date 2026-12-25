@@ -47,7 +47,7 @@ const btn =
   'w-full min-h-[48px] px-4 rounded-card bg-card border border-divider text-small font-bold text-primary flex items-center gap-2.5 active:bg-card-hover transition-colors';
 const cap = 'px-2 pt-2 text-micro font-bold tracking-[0.2em] text-secondary';
 const chipCls = (on: boolean) =>
-  `min-h-[38px] px-3 rounded-control text-xs font-bold transition-colors ${on ? 'bg-accent text-on-accent' : 'bg-card text-secondary active:bg-card-hover'}`;
+  `min-h-[38px] px-3 rounded-control text-xs font-bold transition-colors ${on ? 'bg-accent-soft text-accent' : 'bg-card text-secondary active:bg-card-hover'}`;
 
 export const ExerciseActionPanel: React.FC<Props> = ({
   ex,
@@ -209,7 +209,7 @@ export const ExerciseActionPanel: React.FC<Props> = ({
                 type="button"
                 aria-pressed={on}
                 onClick={() => toggleUse(k)}
-                className={`min-h-[36px] rounded-control text-small font-bold transition-colors ${on ? 'bg-accent text-on-accent' : 'text-tertiary'}`}
+                className={`min-h-[36px] rounded-control text-small font-bold transition-colors ${on ? 'bg-accent-soft text-accent' : 'text-tertiary'}`}
               >
                 {k === 'train' ? (isCn ? '训练' : 'Training') : isCn ? '热身' : 'Warm-up'}
               </button>

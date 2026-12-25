@@ -57,9 +57,9 @@ export const WeightInputModal: React.FC<WeightInputModalProps> = ({
         />
       }
     >
-      {/* 体重是「数据」，走 data-md 等宽而不是普通输入框字号（§3） */}
-      <label className="ledger-field justify-start gap-3 px-4 py-3 bg-inset border border-divider rounded-control">
-        <Scale size={20} strokeWidth={1.75} className="text-tertiary flex-shrink-0 self-center" />
+      {/* 体重是「数据」，走 data-lg 数字字体而不是普通输入框字号（§3） */}
+      <label className="flex items-center gap-3 px-4 py-3 bg-inset border border-divider rounded-control focus-within:border-accent">
+        <Scale size={20} strokeWidth={1.75} className="text-tertiary flex-shrink-0" />
         <ScrubNumber
           // 切了单位重新挂一次：autoFocus 把焦点和键盘拿回来，接着就能打新单位下的数
           key={unit}
@@ -76,9 +76,9 @@ export const WeightInputModal: React.FC<WeightInputModalProps> = ({
           ariaLabel={unitText(unit)}
           fill
           className="flex-1"
-          inputClassName="ledger-input text-left"
+          inputClassName="text-data-lg font-mono placeholder:text-tertiary"
         />
-        <UnitKey onSwitch={onSwitchUnit} className="self-center" />
+        <UnitKey onSwitch={onSwitchUnit} />
       </label>
       <label className="block mt-3">
         <span className="ui-section-label block mb-1">{isCn ? '日期' : 'Date'}</span>

@@ -208,7 +208,7 @@ export const BodyLogModal: React.FC<BodyLogModalProps> = ({ open, onClose }) => 
               type="button"
               onClick={() => addRow(custom.name, custom.unit)}
               disabled={!custom.name.trim()}
-              className="ui-btn-secondary tap-44 px-3 py-2 text-small font-semibold flex-shrink-0 disabled:opacity-40"
+              className="ui-btn-secondary tap-44 text-small flex-shrink-0 disabled:opacity-40"
               data-testid="body-custom-add"
             >
               {isCn ? '添加' : 'Add'}

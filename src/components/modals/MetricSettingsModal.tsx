@@ -30,6 +30,7 @@ import { hasRegionSection } from '../RegionChooser';
 import { NameEdit } from '../NameEdit';
 import { NAME_MAX } from '../../utils/format';
 import { metricLabel } from '../../utils/liftDisplay';
+import { scrollBehavior } from '../../utils/motion';
 
 interface MetricSettingsModalProps {
   open: boolean;
@@ -113,7 +114,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
     let tries = 0;
     let t = window.setTimeout(function tick() {
       const el = gymRef.current;
-      if (el?.querySelector('.metric-gym-slot')?.childElementCount) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      if (el?.querySelector('.metric-gym-slot')?.childElementCount) el.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
       else if (++tries < 10) t = window.setTimeout(tick, 60);
     }, 260);
     return () => window.clearTimeout(t);
@@ -379,9 +380,8 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
                   aria-label={isCn ? '自定义记录项' : 'Custom metric'}
                   autoFocus={!customForm.key}
                 />
-                {/* 定宽用 flex-basis：.ui-input 的 width:100% 压过 w-[92px]，名字框会被挤成 0 宽、拼音逐字上屏倒着存（M-02） */}
                 <input
-                  className="ui-input flex-[0_0_92px] min-w-0"
+                  className="ui-input w-[92px] flex-shrink-0"
                   placeholder={isCn ? '单位，可不填' : 'Unit'}
                   maxLength={METRIC_UNIT_MAX}
                   value={customForm.unit}

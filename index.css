@@ -382,8 +382,10 @@
   --accent-text: #38BDF8;
 }
 
-/* ── 动效令牌 §5.1（与主题无关） ── */
+/* ── 数字字体、动效令牌 §5.1（与主题无关） ── */
 :root {
+  --font-num: 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif; /* 数字：tailwind 的 font-mono 也指它 */
+
   --dur-tap: 120ms;     /* 按压、无位移的颜色变化 */
   --dur-base: 220ms;    /* 95% 的元件级过渡 */
   --dur-exit: 180ms;    /* 退场＝「划掉」那一笔的时长 */
@@ -410,6 +412,8 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --move: 0;
+    --press: 1;
+    --press-sm: 1;
     --dur-page: 120ms;
     --dur-stamp: 150ms;
     --dur-reveal: 200ms;
@@ -423,12 +427,16 @@
    ="0" 这一档才做得出来。 */
 :root[data-reduced-motion="1"] {
   --move: 0;
+  --press: 1;
+  --press-sm: 1;
   --dur-page: 120ms;
   --dur-stamp: 150ms;
   --dur-reveal: 200ms;
 }
 :root[data-reduced-motion="0"] {
   --move: 1;
+  --press: 0.985;
+  --press-sm: 0.94;
   --dur-page: 320ms;
   --dur-stamp: 520ms;
   --dur-reveal: 700ms;
@@ -510,26 +518,92 @@ button {
   font-family: inherit;
 }
 
-/* Plain-CSS component helpers (avoid @apply with token classes) */
-.ui-card {
-  background-color: var(--bg-card);
-  border-radius: var(--radius-card);
-  border: 1px solid var(--divider);
-}
-
-.ui-card-interactive {
-  background-color: var(--bg-card);
-  border-radius: var(--radius-card);
-  border: 1px solid var(--divider);
-  transition: background-color var(--dur-tap) var(--ease-paper), transform var(--dur-tap) var(--ease-paper);
-}
-@media (hover: hover) {
-  .ui-card-interactive:hover {
-    background-color: var(--bg-card-hover);
+/* 公共类放进 components 层：排在工具类前面，元素上另写的 pl-8、border-danger 之类才压得过它们。
+   （写在层外时两边优先级一样、后写的赢，四十来处工具类写了等于没写） */
+@layer components {
+  .ui-card {
+    background-color: var(--bg-card);
+    border-radius: var(--radius-card);
+    border: 1px solid var(--divider);
   }
-}
-.ui-card-interactive:active {
-  transform: scale(0.99);
+
+  .ui-card-interactive {
+    background-color: var(--bg-card);
+    border-radius: var(--radius-card);
+    border: 1px solid var(--divider);
+    transition: background-color var(--dur-tap) var(--ease-paper), transform var(--dur-tap) var(--ease-paper);
+  }
+  @media (hover: hover) {
+    .ui-card-interactive:hover {
+      background-color: var(--bg-card-hover);
+    }
+  }
+  .ui-card-interactive:active {
+    transform: scale(var(--press));
+  }
+
+  .ui-btn-primary {
+    background-color: var(--accent);
+    /* 曾是硬编码 #fff：在新的深色朱砂 #E0674B 上只有 2.8:1，不过 AA。
+       --text-on-accent 深浅两色分别是 5.75:1 / 5.47:1。 */
+    color: var(--text-on-accent);
+    font-weight: 600;
+    border-radius: var(--radius-control);
+    padding: 0.625rem 1rem;
+    transition: opacity var(--dur-tap) var(--ease-paper), transform var(--dur-tap) var(--ease-paper);
+  }
+  @media (hover: hover) {
+    .ui-btn-primary:hover {
+      opacity: 0.9;
+    }
+  }
+  .ui-btn-primary:active {
+    transform: scale(var(--press));
+  }
+
+  /* 次要按钮用 --bg-btn，不用 inset：inset 是凹槽，深色下比卡片还黑，按钮像个洞
+     （2026-10-22 颜色审查）。按下才沉到 inset。 */
+  .ui-btn-secondary {
+    background-color: var(--bg-btn);
+    color: var(--text-primary);
+    font-weight: 500;
+    border-radius: var(--radius-control);
+    padding: 0.625rem 1rem;
+    border: 1px solid var(--divider);
+    transition: background-color var(--dur-tap) var(--ease-paper), transform var(--dur-tap) var(--ease-paper);
+  }
+  .ui-btn-secondary:active {
+    background-color: var(--bg-inset);
+    transform: scale(var(--press));
+  }
+
+  .ui-input {
+    width: 100%;
+    background-color: var(--bg-inset);
+    color: var(--text-primary);
+    border-radius: var(--radius-control);
+    padding: 0.75rem 1rem;
+    font-size: var(--fs-body);
+    border: 1px solid var(--divider);
+    outline: none;
+    transition: border-color var(--dur-tap) var(--ease-ink);
+  }
+  .ui-input::placeholder {
+    color: var(--text-tertiary);
+  }
+  /* 聚焦是描边不是光晕：ring 与外发光是 Material 的东西，纸上没有辐射源（§5.3）。
+     底边加粗一档，像笔尖压在那一行上。 */
+  .ui-input:focus {
+    border-color: var(--accent);
+    border-bottom-width: 2px;
+    padding-bottom: calc(0.75rem - 1px);
+  }
+
+  .ui-section-label {
+    font-size: var(--fs-label);
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
 }
 
 /* 分段切换（多选一的视图 / 设置切换）的选中项：白色凸起滑块 + 正文色字，只有图标染强调色。
@@ -541,67 +615,12 @@ button {
 }
 .seg-on svg { color: var(--accent-text); }
 
-.ui-btn-primary {
-  background-color: var(--accent);
-  /* 曾是硬编码 #fff：在新的深色朱砂 #E0674B 上只有 2.8:1，不过 AA。
-     --text-on-accent 深浅两色分别是 5.75:1 / 5.47:1。 */
-  color: var(--text-on-accent);
-  font-weight: 600;
-  border-radius: var(--radius-control);
-  padding: 0.625rem 1rem;
-  transition: opacity var(--dur-tap) var(--ease-paper), transform var(--dur-tap) var(--ease-paper);
-}
-@media (hover: hover) {
-  .ui-btn-primary:hover {
-    opacity: 0.9;
-  }
-}
-.ui-btn-primary:active {
-  transform: scale(0.98);
-}
-
-/* 次要按钮用 --bg-btn，不用 inset：inset 是凹槽，深色下比卡片还黑，按钮像个洞
-   （2026-10-22 颜色审查）。按下才沉到 inset。 */
-.ui-btn-secondary {
-  background-color: var(--bg-btn);
-  color: var(--text-primary);
-  font-weight: 500;
-  border-radius: var(--radius-control);
-  padding: 0.625rem 1rem;
-  border: 1px solid var(--divider);
-  transition: background-color var(--dur-tap) var(--ease-paper), transform var(--dur-tap) var(--ease-paper);
-}
-.ui-btn-secondary:active {
-  background-color: var(--bg-inset);
-  transform: scale(0.98);
-}
-
-.ui-input {
-  width: 100%;
-  background-color: var(--bg-inset);
-  color: var(--text-primary);
-  border-radius: var(--radius-control);
-  padding: 0.75rem 1rem;
-  font-size: var(--fs-body);
-  border: 1px solid var(--divider);
-  outline: none;
-  transition: border-color var(--dur-tap) var(--ease-ink);
-}
-.ui-input::placeholder {
-  color: var(--text-tertiary);
-}
-/* 聚焦是描边不是光晕：ring 与外发光是 Material 的东西，纸上没有辐射源（§5.3）。
-   底边加粗一档，像笔尖压在那一行上。 */
-.ui-input:focus {
-  border-color: var(--accent);
-  border-bottom-width: 2px;
-  padding-bottom: calc(0.75rem - 1px);
-}
-
-.ui-section-label {
-  font-size: var(--fs-label);
-  font-weight: 500;
-  color: var(--text-secondary);
+/* 横滚的一行标签：不露系统滚动条；hscroll-fade 再让右边淡出，表示还能往右滑（行末要留一段空，滚到头时最后一个不淡） */
+.hscroll-bare { scrollbar-width: none; }
+.hscroll-bare::-webkit-scrollbar { display: none; }
+.hscroll-fade {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
 
 .custom-scrollbar::-webkit-scrollbar {
@@ -973,7 +992,7 @@ button {
   border: 0;
   outline: none;
   text-align: center;
-  font-family: 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
+  font-family: var(--font-num);
   font-weight: 700;
   /* 窄体数字同字号下比等宽字体瘦一圈，30px 才有等宽字体 26px 的分量（「杠铃片」§2） */
   font-size: 30px; /* 阶梯外：账本数字按列宽自适应，这是上限 */
@@ -1100,8 +1119,8 @@ button {
   border-radius: var(--radius-card);
   background: var(--bg-base);
   box-shadow: var(--shadow-overlay);
-  font-family: 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
-  font-size: var(--fs-small, 13px);
+  font-family: var(--font-num);
+  font-size: var(--fs-small);
   font-weight: 600;
   line-height: 1;
   color: var(--text-secondary);
@@ -1232,12 +1251,6 @@ button {
   animation: ink-mark var(--dur-stamp) var(--ease-ink);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .anim-ink-mark.anim-ink-mark {
-    /* 颜色变化不引发前庭反应，保留 */
-    animation-duration: var(--dur-base);
-  }
-}
 
 /* 旧的 anim-add-flash / anim-ring / anim-chip-pop 已按 §5.5 处置：
    前者改造成上面的 .anim-ink-mark，后两者废弃。 */
@@ -1289,7 +1302,7 @@ button {
 .picker-rail-item i {
   display: block;
   margin-top: 2px;
-  font: normal 600 var(--fs-micro)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
+  font: normal 600 var(--fs-micro)/1 var(--font-num);
 }
 /* 这一组里本次加了几个 */
 .picker-rail-item em {
@@ -1302,7 +1315,7 @@ button {
   border-radius: 8px;
   background: var(--accent);
   color: var(--text-on-accent);
-  font: normal 700 var(--fs-micro)/15px 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
+  font: normal 700 var(--fs-micro)/15px var(--font-num);
   text-align: center;
 }
 .picker-rail-item.is-on {
@@ -1335,7 +1348,7 @@ button {
   font-weight: 600;
   color: var(--text-tertiary);
 }
-.picker-lbl i { font: normal 600 var(--fs-label)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif; }
+.picker-lbl i { font: normal 600 var(--fs-label)/1 var(--font-num); }
 .picker-block {
   background: var(--bg-card);
   border: 1px solid var(--divider);
@@ -1440,7 +1453,7 @@ button {
 .picker-row.is-added .picker-row-add {
   background: var(--accent);
   color: var(--text-on-accent);
-  font: 700 var(--fs-body)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
+  font: 700 var(--fs-body)/1 var(--font-num);
 }
 /* 兼练：收在组尾一行，点开才铺 */
 .picker-also-tog {
@@ -1456,7 +1469,7 @@ button {
   font-weight: 600;
   color: var(--text-tertiary);
 }
-.picker-also-tog i { font: normal 600 var(--fs-label)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif; }
+.picker-also-tog i { font: normal 600 var(--fs-label)/1 var(--font-num); }
 .picker-also-tog span { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* 器材小剪影：名字前一个 14×10 的灰色小图，和训练页大图同形；已添加的行里跟着字色反白 */
@@ -1513,7 +1526,7 @@ button {
   border-radius: var(--radius-control);
   background: var(--bg-btn);
   color: var(--text-secondary);
-  font-family: 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
+  font-family: var(--font-num);
   font-weight: 600;
   font-size: var(--fs-small);
   line-height: 1;
@@ -1734,7 +1747,7 @@ button {
   box-shadow: var(--shadow-overlay);
   opacity: 0;
   pointer-events: none;
-  transform: translate(calc(var(--dx) * var(--move)), calc(var(--dy) * var(--move))) scale(0.35);
+  transform: translate(calc(var(--dx) * var(--move)), calc(var(--dy) * var(--move))) scale(calc(1 - 0.65 * var(--move)));
   transition:
     transform var(--dur-base) var(--ease-paper),
     opacity var(--dur-exit) var(--ease-ink),
@@ -1758,7 +1771,7 @@ button {
   background: var(--accent);
   color: var(--text-on-accent);
   border-color: var(--accent);
-  transform: translate(calc(var(--hx) * var(--move)), calc(var(--hy) * var(--move))) scale(1.16);
+  transform: translate(calc(var(--hx) * var(--move)), calc(var(--hy) * var(--move))) scale(calc(1 + 0.16 * var(--move)));
   transition-duration: var(--dur-tap);
   z-index: 57;
 }
@@ -1771,13 +1784,13 @@ button {
 }
 @keyframes seal-fan-commit {
   0% {
-    transform: translate(calc(var(--hx) * var(--move)), calc(var(--hy) * var(--move))) scale(1.16);
+    transform: translate(calc(var(--hx) * var(--move)), calc(var(--hy) * var(--move))) scale(calc(1 + 0.16 * var(--move)));
   }
   55% {
-    transform: translate(calc(var(--hx) * var(--move)), calc(var(--hy) * var(--move))) scale(0.93);
+    transform: translate(calc(var(--hx) * var(--move)), calc(var(--hy) * var(--move))) scale(calc(1 - 0.07 * var(--move)));
   }
   100% {
-    transform: translate(calc(var(--hx) * var(--move)), calc(var(--hy) * var(--move))) scale(1.04);
+    transform: translate(calc(var(--hx) * var(--move)), calc(var(--hy) * var(--move))) scale(calc(1 + 0.04 * var(--move)));
   }
 }
 /* 英文补签：常驻在每枚印的径向外侧（§12.4）。
@@ -1890,7 +1903,7 @@ button {
   flex: none;
   width: 20px;
   text-align: right;
-  font: 600 var(--fs-label)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
+  font: 600 var(--fs-label)/1 var(--font-num);
   color: var(--text-tertiary);
 }
 .reorder-strip li.is-moving .reorder-no { color: var(--accent-text); }
@@ -1979,11 +1992,16 @@ button {
 .scrub-num.is-fill { display: flex; width: 100%; margin: 0; }
 .scrub-num input {
   min-width: 0; background: transparent; border: 0; outline: none; padding: 0 0 1px;
-  font: inherit; color: inherit; text-align: left; cursor: ew-resize;
+  cursor: ew-resize;
   font-variant-numeric: tabular-nums;
   border-bottom: 1px dashed var(--accent);
 }
+/* 字体、颜色、对齐只是默认（:where 不加权重）：inputClassName 写了别的就听它的。
+   默认跟外壳走，要大号粗体数字就把字体写在外壳上；左对齐是为了 12 ⇄ 12.5 时整数位不跳 */
+:where(.scrub-num) input { font: inherit; color: inherit; text-align: left; }
 .scrub-num.is-fill input { width: 100%; }
+/* 当表单格子用时和旁边的 .ui-input 一样高：里面的虚线占 2px，从下边距里扣 */
+.scrub-num.ui-input { padding: 0.75rem 1rem calc(0.75rem - 2px); }
 .scrub-num input:focus { cursor: text; border-bottom-style: solid; }
 .scrub-num.is-scrubbing input { border-bottom-style: solid; color: var(--accent-text); }
 

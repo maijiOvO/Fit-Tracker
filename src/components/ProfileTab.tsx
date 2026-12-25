@@ -132,7 +132,7 @@ const ProfileTab: React.FC<ProfileTabProps> = ({
         <div className="flex flex-col gap-2">
           <button
             type="button"
-            className="ui-btn-secondary w-full py-3"
+            className="ui-btn-secondary w-full"
             data-testid="avatar-change"
             onClick={() => {
               setAvatarMenu(false);
@@ -143,7 +143,7 @@ const ProfileTab: React.FC<ProfileTabProps> = ({
           </button>
           <button
             type="button"
-            className="ui-btn-secondary w-full py-3"
+            className="ui-btn-secondary w-full"
             data-testid="avatar-remove"
             onClick={() => {
               setAvatarMenu(false);

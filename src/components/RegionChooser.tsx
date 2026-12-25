@@ -158,7 +158,7 @@ export const RegionChooser: React.FC<RegionChooserProps> = ({ part, value, onCha
                   aria-pressed={current[0] === id}
                   onClick={() => onChange(movePrimary(current, id))}
                   className={`min-h-[36px] px-3.5 rounded-control text-xs font-bold transition-ui ${
-                    current[0] === id ? 'bg-accent text-on-accent' : 'bg-card text-secondary hover:bg-card-hover'
+                    current[0] === id ? 'bg-accent-soft text-accent' : 'bg-card text-secondary hover:bg-card-hover'
                   }`}
                   data-testid="region-primary-pick"
                 >

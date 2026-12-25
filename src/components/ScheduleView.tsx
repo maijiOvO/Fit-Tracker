@@ -16,6 +16,7 @@ import { haptic, H } from '../utils/haptics';
 import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
 import { dateFormat, dateOfYmd, localYmd, rotateWeekdays, startOfWeek, yearMonth } from '../utils/dateUtils';
 import { useToday } from '../hooks/useToday';
+import { moveMs } from '../utils/motion';
 
 /* ── 翻月横滑 §12.9：松手判定与弹层同一套速度投影数学（§5.3） ── */
 /** 横向位移 ≥12px 且横>竖才认定是翻月 */
@@ -123,6 +124,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartS
     const track = trackRef.current;
     if (!track || animatingRef.current) return;
     animatingRef.current = true;
+    const ms = moveMs(settleMs);
     let fired = false; // transitionend 和兜底 timer 只许进一个（demo 里双触发翻过两个月）
     const done = () => {
       if (fired) return;
@@ -139,15 +141,16 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartS
       haptic(H.tap);
     };
     track.addEventListener('transitionend', done);
-    track.style.transition = `transform ${settleMs}ms var(--ease-paper)`;
+    track.style.transition = `transform ${ms}ms var(--ease-paper)`;
     track.style.transform = `translateX(${dir > 0 ? -66.6667 : 0}%)`;
-    window.setTimeout(done, settleMs + 80);
+    window.setTimeout(done, ms && ms + 80);
   }, []);
 
   const snapBack = useCallback((settleMs: number) => {
     const track = trackRef.current;
     if (!track) return;
     animatingRef.current = true;
+    const ms = moveMs(settleMs);
     let fired = false;
     const done = () => {
       if (fired) return;
@@ -156,9 +159,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartS
       animatingRef.current = false;
     };
     track.addEventListener('transitionend', done);
-    track.style.transition = `transform ${settleMs}ms var(--ease-paper)`;
+    track.style.transition = `transform ${ms}ms var(--ease-paper)`;
     track.style.transform = 'translateX(-33.3333%)';
-    window.setTimeout(done, settleMs + 80);
+    window.setTimeout(done, ms && ms + 80);
   }, []);
 
   const onSwipeDown = (e: React.PointerEvent) => {

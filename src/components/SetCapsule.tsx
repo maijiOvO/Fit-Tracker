@@ -604,7 +604,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                       e.preventDefault();
                       flipSign();
                     }}
-                    className="ledger-unit marginalia pointer-events-auto"
+                    className="ledger-unit marginalia"
                     aria-label={isCn ? (setSign < 0 ? '改成负重' : '改成辅助') : setSign < 0 ? 'Switch to weighted' : 'Switch to assisted'}
                     data-testid="load-sign"
                   >

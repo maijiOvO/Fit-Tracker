@@ -14,6 +14,7 @@ import {
   MapPin,
   Plus,
   StickyNote,
+  RefreshCw,
 } from 'lucide-react';
 import {
   Exercise,
@@ -82,6 +83,7 @@ import { LocalDataAlert } from './LocalDataAlert';
 import { nextSetFrom } from '../utils/setValues';
 import { SetActionStrip } from './SetActionStrip';
 import { NameEdit } from './NameEdit';
+import { scrollBehavior } from '../utils/motion';
 
 /**
  * 选中的那一组（组号实心）：去首页看一眼再回来，训练页是整页重挂的，不记的话实心没了、只剩指针，
@@ -264,7 +266,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   useEffect(() => setNoteOpen(false), [currentWorkout.id]);
   /** 吸顶页头里的备注入口（审查 A8）：练到后半场不用滚回页顶找眉批 */
   const openNoteFromHeader = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: scrollBehavior() });
     setNoteOpen(true);
   };
 
@@ -306,12 +308,12 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     scrollToSetRef.current = null;
     if (setId)
       requestAnimationFrame(() =>
-        requestAnimationFrame(() => document.querySelector(`[data-set-id="${CSS.escape(setId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })),
+        requestAnimationFrame(() => document.querySelector(`[data-set-id="${CSS.escape(setId)}"]`)?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' })),
       );
     const key = scrollToCardRef.current;
     if (!key) return;
     scrollToCardRef.current = null;
-    document.querySelector<HTMLElement>(`[data-card-key="${key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.querySelector<HTMLElement>(`[data-card-key="${key}"]`)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   }, [exs]);
 
   /**
@@ -559,7 +561,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   /** 落定后等重排渲染完，把挪过的那张卷进视口（不然拖到最后一格，人还停在原来那屏） */
   const revealCard = (key: string) =>
     requestAnimationFrame(() =>
-      requestAnimationFrame(() => document.querySelector(`[data-card-key="${key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })),
+      requestAnimationFrame(() => document.querySelector(`[data-card-key="${key}"]`)?.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest' })),
     );
   // 按卡排：长按动作组合的刊头，整个组合一起挪
   const reorder = useCardReorder({
@@ -714,7 +716,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     const target = (snap && !snap.has(flashExerciseId) && exs.find(e => !snap.has(e.id))?.id) || flashExerciseId;
     const el = document.querySelector<HTMLElement>(`[data-card-key="${target}"]`);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
       // §5.5：anim-ring（1.6s 的 box-shadow 光晕）已废弃——那是 Material 的辐射语汇，
       // 纸上没有辐射源，而且逐帧重绘 96 帧。改成一次墨色过冲。
       el.classList.remove('anim-ink-mark');
@@ -740,10 +742,10 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   const dateText = isCn
     ? dateFormat('zh-CN', { month: 'numeric', day: 'numeric', weekday: 'short' }).format(new Date(currentWorkout.date))
     : monthDay(new Date(currentWorkout.date), false);
-  // 四列：返回 / 日期 · 标题 / 馆 · 备注 / 单位 · 结束 / 撤销重做；第四列 = 两个 44px 键加一道间距
-  const headCols = `${dateIsIcon ? 'grid-cols-[44px_minmax(0,1fr)_52px_98px]' : 'grid-cols-[auto_minmax(0,1fr)_52px_98px]'} sm:grid-cols-[auto_minmax(0,1fr)_64px_130px]`;
+  // 四列：返回 / 日期 · 标题 / 馆 · 备注 / 单位 · 结束 / 撤销重做；第四列 = 两个 44px 键加一道间距，字号放大后结束键的字放不下就撑宽，标题那列让出来
+  const headCols = `${dateIsIcon ? 'grid-cols-[44px_minmax(0,1fr)_52px_minmax(98px,auto)]' : 'grid-cols-[auto_minmax(0,1fr)_52px_minmax(98px,auto)]'} sm:grid-cols-[auto_minmax(0,1fr)_64px_minmax(130px,auto)]`;
 
-  // 结束键一行字、宽度固定在第四列。手机宽度下不带图标
+  // 结束键一行字，在第四列。手机宽度下不带图标，英文只写 End
   const finishText =
     saving ? (live ? (isCn ? '结束中' : 'Ending') : isCn ? '保存中' : 'Saving')
     : planMode ? (template ? (isCn ? '保存组合' : 'Save') : isCn ? '保存计划' : 'Save plan')
@@ -820,13 +822,13 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
             }`}
           >
             {saving ? (
-              <div className="max-sm:hidden w-4 h-4 border-2 border-current/30 border-t-current rounded-full animate-spin" />
+              <RefreshCw size={16} strokeWidth={3} className="max-sm:hidden animate-spin" />
             ) : !live ? (
               <Check size={16} strokeWidth={3} className="max-sm:hidden" />
             ) : (
               <Flag size={16} strokeWidth={3} className="max-sm:hidden" />
             )}
-            {finishText}
+            {finishText === 'End workout' ? <>End<span className="max-sm:hidden"> workout</span></> : finishText}
           </button>
         </div>
 
@@ -914,7 +916,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
         {noteOpen ? (
           <>
             <textarea
-              className="ui-input w-full min-h-[64px] resize-none text-small"
+              className="ui-input min-h-[64px] resize-none"
               value={currentWorkout.notes ?? ''}
               onChange={e => setCurrentWorkout({ ...currentWorkout, notes: e.target.value })}
               onBlur={() => setNoteOpen(false)}

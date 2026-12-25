@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { scrollBehavior } from '../utils/motion';
 
 /**
  * 软键盘弹起时，将聚焦的 input/textarea 滚入可视区域（Capacitor / 移动浏览器）。
@@ -26,7 +27,7 @@ export function useKeyboardScroll(enabled: boolean): void {
       }
       window.setTimeout(() => {
         if (document.activeElement !== el || fullyVisible(el)) return;
-        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        el.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
       }, 320);
     };
 

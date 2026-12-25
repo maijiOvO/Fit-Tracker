@@ -120,7 +120,7 @@ export const AddCustomExerciseModal: React.FC<AddCustomExerciseModalProps> = ({
           {isCn ? '动作名称' : 'Exercise name'}
         </label>
         <input
-          className="w-full bg-card border border-divider rounded-card py-4 px-6 text-primary outline-none focus:ring-2 focus:ring-accent transition-ui min-h-[48px]"
+          className="ui-input"
           value={newExerciseName}
           onChange={e => setNewExerciseName(e.target.value)}
           placeholder={translations.exerciseNamePlaceholder[lang]}

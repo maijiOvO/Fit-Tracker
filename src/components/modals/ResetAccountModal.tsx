@@ -1,5 +1,5 @@
 import React from 'react';
-import { Trash2 } from 'lucide-react';
+import { RefreshCw, Trash2 } from 'lucide-react';
 import { Language } from '../../../types';
 import { translations } from '../../../translations';
 import { Modal, ModalFooter } from '../Modal';
@@ -48,7 +48,7 @@ export const ResetAccountModal: React.FC<ResetAccountModalProps> = ({
           danger
           confirmIcon={
             isResetting ? (
-              <span className="w-4 h-4 border-2 border-current/30 border-t-current rounded-full animate-spin" />
+              <RefreshCw size={16} strokeWidth={2} className="animate-spin" />
             ) : (
               <Trash2 size={16} strokeWidth={2} />
             )

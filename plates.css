@@ -31,7 +31,7 @@
   position: absolute;
   top: 6px;
   right: 10px;
-  font: 600 var(--fs-micro)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
+  font: 600 var(--fs-micro)/1 var(--font-num);
   color: var(--text-secondary);
   pointer-events: none;
 }
@@ -60,10 +60,10 @@
   padding: 0 10px;
   border: 1.5px solid var(--text-primary);
   border-radius: 4px;
-  font: 700 var(--fs-body)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
+  font: 700 var(--fs-body)/1 var(--font-num);
   color: var(--text-primary);
 }
-.load-near button:active { transform: scale(.97); }
+.load-near button:active { transform: scale(var(--press-sm)); }
 /* 馆档案表单（选馆弹层里的「编辑」/「新的馆…」） */
 .gym-form { display: flex; flex-direction: column; gap: 14px; padding-bottom: 8px; }
 .gym-field { display: flex; flex-direction: column; gap: 6px; }
@@ -72,7 +72,7 @@
 .gym-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-height: 40px; }
 /* 馆档案里就地改一种存下来的刻度（2026-11-24）：缩进一条竖线；数字会有两位小数（换单位换出来的 2.25），ScrubNumber 默认只留一位的宽度 */
 .gym-rig-editor { padding-left: 12px; border-left: 1px solid var(--divider); }
-.gym-rig-editor .scrub-num input { width: 5ch !important; text-align: right; }
+.gym-rig-editor .scrub-num input { width: 5ch !important; }
 .gym-seg {
   display: inline-flex;
   align-self: flex-start;
@@ -94,7 +94,7 @@
   padding: 3px 10px 3px 6px;
   border: 1.5px solid var(--divider);
   border-radius: 4px;
-  font: 600 var(--fs-body)/1 'Barlow Condensed', system-ui, sans-serif;
+  font: 600 var(--fs-body)/1 var(--font-num);
   color: var(--text-primary);
 }
 .gym-chips button i { width: 8px; border-radius: 1px; }
@@ -113,7 +113,7 @@
   border: 1px solid var(--divider);
   border-radius: var(--radius-control);
   background: var(--bg-btn);
-  font: 700 var(--fs-h2)/1 'Barlow Condensed', system-ui, sans-serif;
+  font: 700 var(--fs-h2)/1 var(--font-num);
   color: var(--text-primary);
 }
 .gym-inc-stepper span { font-size: var(--fs-label); color: var(--text-secondary); }
@@ -154,7 +154,7 @@
   gap: 6px;
 }
 .bar-menu > button small {
-  font: 600 var(--fs-label)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
+  font: 600 var(--fs-label)/1 var(--font-num);
   color: var(--text-tertiary);
 }
 .bar-menu > button[aria-pressed='true'] {
@@ -197,7 +197,7 @@
 .load-addon button {
   flex: none; min-width: 64px; min-height: 44px; padding: 0 12px;
   border: 1px solid var(--divider); border-radius: var(--radius-control); background: var(--bg-btn);
-  font: 700 var(--fs-h2)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif; color: var(--text-primary); font-variant-numeric: tabular-nums;
+  font: 700 var(--fs-h2)/1 var(--font-num); color: var(--text-primary); font-variant-numeric: tabular-nums;
 }
 .load-addon button:disabled { color: var(--text-tertiary); opacity: 0.45; }
 .load-addon button:active:not(:disabled) { background: var(--bg-inset); }
@@ -229,15 +229,11 @@
 .stack-seg > small:last-child { width: auto; padding-right: 12px; }
 .stack-seg button { width: 42px; min-height: 40px; font-size: var(--fs-h2); color: var(--text-secondary); }
 .stack-seg button:active { background: var(--bg-inset); }
-.stack-seg input {
-  width: 56px; text-align: right; background: transparent; border: 0; outline: none; padding: 0;
-  font: 700 var(--fs-h2)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif; color: var(--text-primary);
-}
 .stack-seg small { width: 22px; padding-left: 3px; font-size: var(--fs-micro); color: var(--text-tertiary); }
 /* 每格 / 最轻一格下方常驻的预设：点一下填进选中的那一行（.stack-stp.is-on），横划也在这几格里跳 */
 .stack-stp.is-on > span:first-child { color: var(--accent-text); font-weight: 700; }
 .stack-stp.is-on .stack-seg { border-color: var(--accent); }
-.stack-presets { display: flex; gap: 6px; align-items: center; margin: 4px 0 12px; font: 700 var(--fs-body)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif; }
+.stack-presets { display: flex; gap: 6px; align-items: center; margin: 4px 0 12px; font: 700 var(--fs-body)/1 var(--font-num); }
 /* 预设只排在「每格」下面，选中「最轻一格」时靠这行字说清填进哪一格 */
 .stack-presets-to { display: block; margin-top: 8px; font-size: var(--fs-label); font-weight: 600; color: var(--accent-text); }
 .stack-presets button { flex: 1; min-height: 40px; border-radius: var(--radius-control); background: var(--bg-base); border: 1px solid var(--divider); color: var(--text-secondary); }
@@ -260,7 +256,7 @@
 .metric-variant-menu button.is-on { color: var(--accent-text); font-weight: 700; }
 .metric-variant-menu small { margin-left: auto; padding-left: 12px; font-size: var(--fs-label); font-weight: 400; color: var(--text-tertiary); }
 .metric-sec { padding: 4px 0 20px; scroll-margin-top: 64px; }
-.metric-sec + .metric-sec { padding-top: 20px; border-top: 1px solid var(--rule-strong, var(--divider)); }
+.metric-sec + .metric-sec { padding-top: 20px; border-top: 1px solid var(--rule-strong); }
 .metric-sec-head { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; margin-bottom: 4px; }
 .metric-sec-head b { font-size: var(--fs-small); font-weight: 700; color: var(--text-primary); }
 .metric-sec-head small { font-size: var(--fs-label); color: var(--text-tertiary); }
@@ -378,7 +374,7 @@
   animation: plate-in var(--dur-exit) var(--ease-paper) both;
 }
 .plate b {
-  font: 700 10px/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif; /* 阶梯外：片子图形上的数字 */
+  font: 700 10px/1 var(--font-num); /* 阶梯外：片子图形上的数字 */
   color: var(--plate-num);
   transform: rotate(-90deg);
   white-space: nowrap;
@@ -427,7 +423,7 @@
 .pin-addon {
   position: absolute; top: 0; left: calc(50% - 70px + var(--i) * 37px); width: 34px; height: 12px;
   border-radius: 2px; background: var(--text-primary); color: var(--bg-base);
-  font: 700 9px/12px 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif; text-align: center; /* 阶梯外：加片图形上的数字 */
+  font: 700 9px/12px var(--font-num); text-align: center; /* 阶梯外：加片图形上的数字 */
 }
 .pin-rod {
   position: absolute; top: 8px; height: 124px; width: 2px; border-radius: 1px; background: var(--rule-strong);
@@ -458,7 +454,7 @@
 /* 插销那一片的确切重量：和杠铃片上的数字同一套字（Barlow Condensed） */
 .pin-label {
   position: absolute; right: calc(50% + 96px); top: calc(var(--win-top) + var(--pin-y) - 13px);
-  font: 700 var(--fs-data-lg)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif; font-style: normal;
+  font: 700 var(--fs-data-lg)/1 var(--font-num); font-style: normal;
   color: var(--text-primary); white-space: nowrap;
   transition: top var(--dur-tap) var(--ease-ink);
 }
@@ -509,12 +505,23 @@
   left: 50%;
   bottom: 9px;
   transform: translateX(-50%);
-  font: 700 var(--fs-body)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
+  font: 700 var(--fs-body)/1 var(--font-num);
   color: var(--text-primary);
   white-space: nowrap;
 }
 
 /* 热力图镁粉点：破纪录那天格子右上角一颗白点（中间写着日期），描一圈深线（镁粉白在浅色格子上要看得见） */
+/* 热力图四档。格子里有日期数字，每档的底和字配成对，十种主题 × 强调色都过 4.5:1：
+   浅色的玫红 / 紫本身深，第 3 档压强调色上的白字不够，改混浅一点、压正文色 */
+:root { --heat-3: 75%; --heat-3-ink: var(--text-on-accent); }
+:root[data-accent='rose']:not(.dark),
+:root[data-accent='violet']:not(.dark) { --heat-3: 66%; --heat-3-ink: var(--text-primary); }
+.heat-0 { background: var(--bg-inset); color: var(--text-tertiary); }
+.heat-1 { background: color-mix(in srgb, var(--accent) 22%, var(--bg-inset)); color: var(--text-secondary); }
+.heat-2 { background: color-mix(in srgb, var(--accent) 44%, var(--bg-inset)); color: var(--text-primary); }
+.heat-3 { background: color-mix(in srgb, var(--accent) var(--heat-3), var(--bg-inset)); color: var(--heat-3-ink); }
+.heat-4 { background: var(--accent); color: var(--text-on-accent); }
+
 .heat-pr::after,
 .heat-pr-dot {
   content: '';
@@ -567,7 +574,7 @@
   left: 50%;
   bottom: 9px;
   transform: translateX(-50%);
-  font: 700 var(--fs-body)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
+  font: 700 var(--fs-body)/1 var(--font-num);
   color: var(--bg-base);
   white-space: nowrap;
 }
@@ -594,7 +601,7 @@
   position: absolute;
   top: -18px;
   transform: translateX(-50%);
-  font: 700 var(--fs-small)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
+  font: 700 var(--fs-small)/1 var(--font-num);
   color: var(--text-primary);
   white-space: nowrap;
   transition: left var(--dur-base) var(--ease-paper);
@@ -638,7 +645,7 @@
   position: absolute;
   bottom: -12px;
   left: 0;
-  font: 600 var(--fs-micro)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
+  font: 600 var(--fs-micro)/1 var(--font-num);
   letter-spacing: .02em;
   color: var(--text-tertiary);
   white-space: nowrap;
@@ -658,7 +665,7 @@
   padding: 1px 4px;
   border: 1.5px solid var(--text-on-chalk);
   border-radius: 2px;
-  font: 700 var(--fs-micro)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
+  font: 700 var(--fs-micro)/1 var(--font-num);
   letter-spacing: .06em;
   color: var(--text-on-chalk);
   background: var(--chalk);
@@ -688,25 +695,7 @@
   letter-spacing: 0;
 }
 
-/* 步进器中间的数换成 ScrubNumber 后保持原来的粗体数字（一档、短杠、刻度设置面） */
-.gym-inc-stepper .scrub-num input,
-.bar-short-w .scrub-num input {
-  font: 700 var(--fs-h2)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
-  text-align: left;
-  color: var(--text-primary);
-}
-/* 上面 .stack-seg input 清了边框：把 ScrubNumber「下面虚线＝能拖」的提示补回来 */
-.stack-seg .scrub-num input,
-.gym-inc-stepper .scrub-num input,
-.bar-short-w .scrub-num input {
-  border-bottom: 1px dashed var(--accent);
-  padding-bottom: 1px;
-}
-.stack-seg .scrub-num.is-scrubbing input,
-.gym-inc-stepper .scrub-num.is-scrubbing input,
-.bar-short-w .scrub-num.is-scrubbing input { border-bottom-style: solid; color: var(--accent-text); }
-/* 刻度设置面的数字也按整数位钉住（.stack-seg input 原来右对齐，12 ⇄ 12.5 时整数位会跳） */
-.stack-seg .scrub-num input { text-align: left; font-variant-numeric: tabular-nums; }
+/* 步进器中间的数：粗体大号（一档、短杠、刻度设置面）。写在外壳上，输入框自己继承 */
+:is(.stack-seg, .gym-inc-stepper, .bar-short-w) .scrub-num { font: 700 var(--fs-h2)/1 var(--font-num); color: var(--text-primary); }
 .stack-note { font-size: var(--fs-label); color: var(--text-tertiary); margin-top: 2px; }
 .stack-stp .gym-seg { flex-shrink: 0; }

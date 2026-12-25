@@ -242,10 +242,9 @@ export function GoalFormModal({
         </div>
         <div>
           <div className="text-label text-tertiary mb-1.5">{translations.target[lang]}</div>
-          <div className="flex items-stretch gap-2">
+          <div className="space-y-2">
           {signedWeight && (
             <Seg
-              inline
               opts={[
                 { v: 'assist', label: translations.goalAssist[lang] },
                 { v: 'added', label: translations.goalAdded[lang] },
@@ -258,7 +257,7 @@ export function GoalFormModal({
               testId="goal-sign"
             />
           )}
-          <label className="ledger-field flex-1 min-w-0 justify-start gap-3 px-4 py-3 bg-inset border border-divider rounded-control">
+          <label className="flex items-center gap-3 px-4 py-3 bg-inset border border-divider rounded-control focus-within:border-accent">
             <ScrubNumber
               // 原来是辅助 / 自重的目标、动作现在不带正负了：空着让人重填，不能写个 10 却存不了
               value={draft.target == null || (load && !signedWeight && draft.target <= 0) ? null : Math.abs(draft.target) * f}
@@ -274,9 +273,9 @@ export function GoalFormModal({
               ariaLabel={String(translations.target[lang])}
               fill
               className="flex-1"
-              inputClassName="ledger-input text-left"
+              inputClassName="text-data-lg font-mono placeholder:text-body placeholder:text-tertiary"
             />
-            {load ? <UnitKey className="self-center" /> : <span className="ledger-unit self-center">{unitLabel}</span>}
+            {load ? <UnitKey /> : <span className="ledger-unit">{unitLabel}</span>}
           </label>
           </div>
         </div>
