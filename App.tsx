@@ -36,7 +36,6 @@ import { isRemoteConfigured } from './services/fitlogRemote';
 import { switchDataEnv } from './services/fitlogRemoteSync';
 
 import {
-  BODY_PARTS,
   ExerciseCategory,
 } from './src/constants/exercises';
 import { attrsPatch, regionsPatch, type Resistance } from './src/utils/exerciseAttrs';
@@ -1208,7 +1207,7 @@ const AppWithAuthShell: React.FC = () => {
             category: newExerciseCategory,
             ...(newExerciseRegions.length ? regionsPatch(newExerciseRegions) : {}),
             // 热身栏里建的：挂在选的部位上（没选部位就全部部位），训练用途照留
-            ...(newExerciseWarm ? { warmParts: warmPartsFor(newExerciseBodyPart, [...BODY_PARTS, ...prefs.customTags.filter(t => t.category === 'bodyPart').map(t => t.id)]) } : {}),
+            ...(newExerciseWarm ? { warmParts: warmPartsFor(newExerciseBodyPart, prefs.partIds) } : {}),
           };
           prefs.addCustomExercise(ex);
           // 弹窗里选过就按选的；没动过时有氧按首选项「有氧默认记录」、自由类按时长先定好（不然交给计划的、动作库里看的都还是重量 × 次数）

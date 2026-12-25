@@ -12,7 +12,7 @@
  */
 import React, { useState } from 'react';
 import { Language } from '../../types';
-import { BODY_PARTS, BODY_REGIONS } from '../constants/exercises';
+import { BODY_REGIONS } from '../constants/exercises';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { movePrimary, toggleRegion } from '../utils/exerciseAttrs';
 import { ChevronRight, PlusCircle } from 'lucide-react';
@@ -38,7 +38,7 @@ export function hasRegionSection(part: string, category: string, regionsOf: (par
 }
 
 export const RegionChooser: React.FC<RegionChooserProps> = ({ part, value, onChange, lang, variantOptions }) => {
-  const { regionsOf, getTagName, addRegionTag, customTags, sortParts } = useExercisePrefs();
+  const { regionsOf, getTagName, addRegionTag, partIds } = useExercisePrefs();
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
   const [showOthers, setShowOthers] = useState<boolean | null>(null);
@@ -50,7 +50,7 @@ export const RegionChooser: React.FC<RegionChooserProps> = ({ part, value, onCha
     : regionsOf(part);
   const own = regs.map(r => r.id);
   /** 别的部位和它们的细分（系统 + 自建部位，没有细分的不列；删掉的系统细分不在内） */
-  const otherParts = sortParts([...BODY_PARTS, ...customTags.filter(t => t.category === 'bodyPart').map(t => t.id)])
+  const otherParts = partIds
     .filter(p => p !== part)
     .map(p => ({ part: p, regs: regionsOf(p) }))
     .filter(g => g.regs.length);

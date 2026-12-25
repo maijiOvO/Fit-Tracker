@@ -7,7 +7,6 @@
  * 网格列宽由父卡片通过 --cols 下发，父行与子组行共用同一个变量，
  * 根治原先「表头 px-2、行 p-3」的 4px 错位。
  */
-import { translations } from '../../translations';
 import React, { useContext, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { Exercise, Language, SubSetLog, SetLog } from '../../types';
@@ -25,7 +24,7 @@ import { UserSettingsContext } from '../contexts/UserSettingsContext';
 import { appPrefsNow } from '../../services/appPrefs';
 import type { ExRounder } from '../hooks/useLoadRounder';
 import { durationStep, DURATION_MAX } from '../utils/setStep';
-import { clockOf, trimNum } from '../utils/liftDisplay';
+import { clockOf, metricLabel, trimNum } from '../utils/liftDisplay';
 import { afterRemoveTap, removeTapOk } from '../utils/tap';
 
 /**
@@ -584,7 +583,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                 className={`ledger-input${m === 'weight' ? ' is-int-anchored' : ''}`}
                 placeholder="0"
                 aria-label={unitLabel ? `${m} (${m === 'weight' && rowWord ? `${rowWord} ` : ''}${unitLabel})` : m}
-                data-undo-label={`${isCn ? `第 ${setIdx + 1} 组` : `Set ${setIdx + 1} `}${translations[m as keyof typeof translations]?.[lang] ?? m}`}
+                data-undo-label={`${isCn ? `第 ${setIdx + 1} 组` : `Set ${setIdx + 1} `}${metricLabel(m, lang)}`}
                 value={shown}
                 onFocus={e => {
                   selectOnFocus(e);

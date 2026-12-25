@@ -25,7 +25,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Filter, Layers, Lock, Merge, Plus, Search, Star, Trash2, X } from 'lucide-react';
 import { Exercise, ExerciseDefinition, ExerciseVariant, Language } from '../../types';
-import { BODY_PARTS } from '../constants/exercises';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useExerciseStats } from '../hooks/useFilteredExercises';
@@ -33,7 +32,7 @@ import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 import { normalizeSearch } from '../utils/exerciseSearch';
 import { mergeOverride } from '../utils/exerciseOverride';
 import { normalizeName } from '../utils/nameIndex';
-import { useExercisePickerData, PickerAxis, matchAxis, equipmentsOf, rowLastSession, browseRank } from '../hooks/useExercisePickerData';
+import { useExercisePickerData, PickerAxis, matchAxis, equipmentsOf, rowLastSession, browseRank, isWarmOnly, matchEquips } from '../hooks/useExercisePickerData';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { useGymScopedPR } from '../hooks/useLoadKind';
 import { EQ_BARBELL, RESISTANCES, RESISTANCE_NAMES, defaultResistance, resistanceSelectable, variantAttrs, type Resistance } from '../utils/exerciseAttrs';
@@ -54,6 +53,7 @@ import { useBackClose } from '../hooks/useBackClose';
 import { NAME_MAX, plural } from '../utils/format';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { UnitKey } from './UnitKey';
+import { variantShownName } from '../utils/equipmentLib';
 
 const NO_EQUIPS: ReadonlySet<string> = new Set();
 /** 弹层滑入 / 滑出的时长（和面板上的 duration-[300ms] 同一个数）；挡板多留 50ms 盖住浏览器补发的 click */
@@ -327,7 +327,6 @@ interface ComboRow {
 export type NewExercisePreset = { bodyPart?: string; category?: string; regions?: string[]; equipment?: string; warm?: boolean };
 
 const warmPartsOf = (ex: ExerciseDefinition) => (ex.warmParts ?? []).map(p => p.toLowerCase());
-const isWarmOnly = (ex: ExerciseDefinition) => !!ex.warmOnly && (ex.warmParts ?? []).length > 0;
 const isStrength = (ex: ExerciseDefinition) => (ex.category || 'STRENGTH') === 'STRENGTH';
 export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   open,
@@ -358,7 +357,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     effectiveRegion,
     effectiveRegions,
     effectivePart,
-    sortParts,
+    partIds,
     renameTag,
     addTag,
     setEquipmentResistance,
@@ -429,7 +428,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
 
   // 整理：不按器材筛（整理态看不到器材格，筛着会让组缺一块，arrange-hidden-equip-filter）
   // equips＝还在器材格里的那几样（删掉的器材不再暗中筛人，C98）；blocked＝搜得到但被器材挡住的（C99）
-  const { searching, results: found, blocked: foundBlocked, activeEquips: equips, equipCounts, axisAvailable, equipIds, customPartIds, merged, byId, deleted, noPart } =
+  const { searching, results: found, blocked: foundBlocked, activeEquips: equips, equipCounts, axisAvailable, equipIds, merged, byId, deleted, noPart } =
     useExercisePickerData({ query, axis, equips: arranging ? NO_EQUIPS : pickedEquips });
   // 只选一个：选不了的（allow 说了算）和只用来热身的不列
   // barred＝搜得到、但定不了目标的第一个（搜空时说明原因）
@@ -570,9 +569,9 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
 
   // ===== 部位标签（系统部位 + 自建部位按用户排的顺序，再接有氧 / 自由） =====
   const axisChips = useMemo(() => {
-    const parts = sortParts([...BODY_PARTS, ...customPartIds]).map(p => ({ kind: 'part' as const, v: p }));
+    const parts = partIds.map(p => ({ kind: 'part' as const, v: p }));
     return [...parts, { kind: 'cat' as const, v: 'CARDIO' }, { kind: 'cat' as const, v: 'FREE' }];
-  }, [customPartIds, sortParts]);
+  }, [partIds]);
   const axisLabel = (chip: { kind: 'part' | 'cat'; v: string }) => {
     if (chip.kind === 'cat') return chip.v === 'CARDIO' ? (isCn ? '有氧' : 'Cardio') : isCn ? '自由' : 'Free';
     return getTagName(chip.v);
@@ -587,11 +586,10 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   // ===== 分组：竖栏的每一项 = 右边的一组 =====
   const exGroups = useMemo<Group[]>(() => {
     // 器材筛选按行的实际器材：母行看动作的，做法行看做法生效的（没设就跟动作走）。
-    // results 按「动作 + 各做法」的并集放进来，到这里再按行筛；热身 / 兼练不列做法行，任一做法对得上就列（rowOk）
+    // results 已经按「动作 + 各做法」的并集筛过，这里只管母行和做法行各自列不列；从整个库里找的兼练自己再筛一遍
     const equipOk = (ex: ExerciseDefinition, vid?: string) =>
       arranging || !equips.size || equips.has(attrsOf(ex, vid).equipment.toLowerCase());
-    const rowOk = (ex: ExerciseDefinition) => equipOk(ex) || (ex.variants ?? []).some(v => equipOk(ex, v.id));
-    const items = (arr: ExerciseDefinition[]): Item[] => arr.filter(rowOk).map(ex => ({ ex }));
+    const items = (arr: ExerciseDefinition[]): Item[] => arr.map(ex => ({ ex }));
     /**
      * 母行 + 缩进在它下面的各个做法行（有别的做法时先是默认做法一行）；
      * elsewhere＝细分组里：做法带的细分是别的组的，落在那一组，这里不重复
@@ -660,7 +658,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     if (!regs.length) return [warm, { key: 'all', title: axisLabel(axis), items: rows(byRank(train)) }];
     const regIds = new Set(regs.map(r => r.id));
     // 兼练可以来自别的部位（硬拉＝下背主、兼腿后侧和臀）：从整个库里找，器材筛选照样算
-    const pool = merged.filter(ex => isStrength(ex) && !isWarmOnly(ex) && rowOk(ex) && (!pickOne || pickOne.allow(ex)));
+    const pool = merged.filter(ex => isStrength(ex) && !isWarmOnly(ex) && (arranging || matchEquips(ex, equips)) && (!pickOne || pickOne.allow(ex)));
     return [
       warm,
       ...regs.map(({ id }) => {
@@ -697,17 +695,15 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     }
     const nq = normalizeSearch(q);
     const found = new Set(results.map(r => r.ex.id));
-    const equipOk = (ex: ExerciseDefinition) =>
-      equips.has(attrsOf(ex).equipment.toLowerCase()) || (ex.variants ?? []).some(v => equips.has(attrsOf(ex, v.id).equipment.toLowerCase()));
     const combos = all
       .filter(
         r =>
           (q ? normalizeSearch(r.c.ex.altName ?? '').includes(nq) || r.defs.some(d => found.has(d.id)) : !axis || r.defs.some(d => matchAxis(d, axis))) &&
-          (!equips.size || r.defs.some(equipOk)),
+          (!equips.size || r.defs.some(d => matchEquips(d, equips))),
       )
       .sort((a, b) => b.c.workout.date.localeCompare(a.c.workout.date));
     return combos.length ? [...exGroups, { key: 'combo', title: isCn ? '组合' : 'Combos', items: [], combos }] : exGroups;
-  }, [exGroups, altCombos, arranging, targetLabel, pickOne, merged, resolveName, lang, q, results, axis, equips, attrsOf, isCn]);
+  }, [exGroups, altCombos, arranging, targetLabel, pickOne, merged, resolveName, lang, q, results, axis, equips, isCn]);
 
   // 普通态只列有动作的组；整理态细分空着也列（看得到才知道往哪归）。只选一个时没有热身栏（热身卡定不了目标）
   const visible = groups.filter(g => (g.items.length || g.combos || (arranging && g.region)) && !(pickOne && g.key === 'warm'));
@@ -810,7 +806,6 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     if (el) rowRefs.current.set(id, el);
     else rowRefs.current.delete(id);
   };
-  const isStarredName = (name: string) => Object.keys(starredExercises).some(k => k.toLowerCase() === name.toLowerCase());
   const equipOf = (ex: ExerciseDefinition, vid?: string) => {
     const icon = equipIconOf(attrsOf(ex, vid));
     // 2026-10-22：悍马卧推在动作库里是插销，在 fit4less 改成了挂片，图标原来还画成插销
@@ -882,7 +877,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           name={baseName}
           sub={it.std ? standardNameOf(baseName) : v?.name}
           child={it.child}
-          isStarred={vid === undefined && !g.deleted && isStarredName(baseName)}
+          isStarred={vid === undefined && !g.deleted && !!starredExercises[baseName]}
           also={also}
           equip={equipOf(ex, vid || undefined)}
           meta={g.deleted ? (isCn ? '已删除' : 'Deleted') : meta}
@@ -1154,7 +1149,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
               <span className="min-w-0 truncate text-small font-semibold text-primary">{resolveName(ex.name[lang])}</span>
               {v && (
                 <span className="min-w-0 truncate text-xs text-secondary">
-                  · {v.name || getTagName(v.attachment || v.equipment || '')}
+                  · {variantShownName(v, getTagName)}
                 </span>
               )}
               <ChevronRight size={15} className="ml-auto flex-shrink-0 text-tertiary" />

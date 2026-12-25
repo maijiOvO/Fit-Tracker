@@ -11,6 +11,7 @@ import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { loadKindOf } from '../../hooks/useLoadKind';
 import { cablePickKey, defaultProfile, distinctRigs, gymSpecOf, newRigId, rigKind, rigListKey, rigPickOf, rigsOf, type Rig } from '../../utils/loadable';
+import { metricLabel } from '../../utils/liftDisplay';
 
 /** 新建时点过的那一台：rig＝null 是点了「默认」；没碰过整个是 null，建的时候什么都不记（换了器材回到没碰过）。listKey＝馆|器材，cableKey 见 cablePickKey */
 export interface NewExerciseRig {
@@ -157,7 +158,7 @@ export const AddCustomExerciseModal: React.FC<AddCustomExerciseModalProps> = ({
             return (
               <button key={m} type="button" aria-pressed={on} onClick={() => onToggleMetric(m)} className={`metric-chip ${on ? 'is-on' : ''}`}>
                 {on && <Check size={14} strokeWidth={2.5} />}
-                {translations[m as keyof typeof translations]?.[lang] || m.replace('custom_', '')}
+                {metricLabel(m, lang)}
               </button>
             );
           })}

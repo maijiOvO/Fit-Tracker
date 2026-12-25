@@ -51,8 +51,8 @@ function dropSignedLoad<T extends Layer | ExerciseVariant>(x: T): T {
 type Field = 'equipment' | 'attachment';
 type TagName = (id: string) => string;
 
-/** 做法在列表上叫什么（同 context 的 withVariantNames）：自己的名字，没有就配件名、再没有器材名 */
-const shownName = (v: ExerciseVariant, tagName: TagName) => v.name || tagName(v.attachment || v.equipment || '');
+/** 做法在列表上叫什么：自己的名字，没有就配件名、再没有器材名 */
+export const variantShownName = (v: ExerciseVariant, tagName: TagName) => v.name || tagName(v.attachment || v.equipment || '');
 
 /** 这个名字被占了就在后面加号 */
 function freeName(name: string, taken: Set<string>): string {
@@ -119,7 +119,7 @@ export function planMergeEquipment(
       const twin = d.variants!.find(x => !x.name && same(x[field], to) && shape(x, d) === shape(v, d));
       if (twin) folds.push({ defId: raw.id, variantId: v.id, into: twin.id });
       // 器材和配件都和默认一样、只有阻力不同而留下来的：落下原来的名字，不然列表上它和默认一个名字
-      else if (shownName(v, tagName) === tagName(from)) renamed.push({ defId: raw.id, variantId: v.id, apart: withDefault && other(v, d) === otherOfDefault(d) });
+      else if (variantShownName(v, tagName) === tagName(from)) renamed.push({ defId: raw.id, variantId: v.id, apart: withDefault && other(v, d) === otherOfDefault(d) });
     }
   }
 
@@ -151,8 +151,8 @@ export function planMergeEquipment(
     const raw = builtins.find(d => d.id === defId) ?? state.customs.find(d => d.id === defId)!;
     const list = mergeOverride(raw, state.overrides[defId]).variants ?? [];
     const v = list.find(x => x.id === variantId)!;
-    const taken = new Set(list.filter(x => x !== v).map(x => shownName(x, tagName)));
-    if (!apart && !taken.has(shownName(v, tagName))) continue;
+    const taken = new Set(list.filter(x => x !== v).map(x => variantShownName(x, tagName)));
+    if (!apart && !taken.has(variantShownName(v, tagName))) continue;
     const name = freeName(tagName(from), taken);
     state = mapLayers(state, (layer, id) => (id === defId ? mapVariants(layer, x => (x.id === variantId ? { ...x, name } : x)) : layer));
   }
@@ -166,7 +166,7 @@ export function planMergeEquipment(
 export function planBakeEquipmentName(st: LibState, id: string, field: Field, tagName: TagName): LibState {
   const bakes = (v: ExerciseVariant) => !v.name && same(v[field], id) && !(field === 'equipment' && !!v.attachment && !!tagName(v.attachment));
   return mapLayers(st, layer => {
-    const taken = new Set((layer.variants ?? []).filter(v => !bakes(v)).map(v => shownName(v, tagName)));
+    const taken = new Set((layer.variants ?? []).filter(v => !bakes(v)).map(v => variantShownName(v, tagName)));
     return mapVariants(layer, (v, list) => {
       if (!bakes(v)) return v;
       if (list !== layer.variants) return { ...v, name: tagName(id) };

@@ -148,6 +148,7 @@ export const EditPartsPanel: React.FC<Props> = ({ lang, startPart, countPart, co
     customTags,
     getTagName,
     sortParts,
+    partIds,
     reorderParts,
     renameTag,
     addTag,
@@ -168,7 +169,6 @@ export const EditPartsPanel: React.FC<Props> = ({ lang, startPart, countPart, co
   useBackClose(!!grouping, () => setGrouping(null));
   useBackClose(!!part && !grouping, () => setPart(null));
 
-  const partIds = sortParts([...BODY_PARTS, ...customTags.filter(t => t.category === 'bodyPart').map(t => t.id)]);
   const hidden = part ? hiddenRegionsOf(part) : [];
 
   return (

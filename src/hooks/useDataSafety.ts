@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Language } from '../../types';
-import { translations } from '../../translations';
+import { systemTagName } from '../utils/tagRename';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
@@ -167,8 +167,7 @@ export function useExportCsv(): { exportCsv: (target: SaveHow | 'folder') => Pro
           const def = findExerciseDef(name);
           const bp = def ? effectivePart(mergeOverride(def, exerciseOverrides[def.id])) : '';
           if (!bp) return '';
-          const tr = (translations as unknown as Record<string, Record<string, string> | undefined>)[bp];
-          return tr?.[lang] ?? getTagName(bp) ?? '';
+          return systemTagName(bp, lang) ?? getTagName(bp);
         },
         regionsOf: name => {
           const def = findExerciseDef(name);

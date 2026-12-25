@@ -17,7 +17,7 @@ import type { LiftSession, LiftSummary } from '../utils/liftHistory';
 import { findLastIn } from '../utils/prefillSource';
 import { cardSourceFor, variantHead } from '../utils/liftIdentity';
 import { mergeOverride } from '../utils/exerciseOverride';
-import { translations } from '../../translations';
+import { systemTagNames } from '../utils/tagRename';
 import {
   ExerciseSearchEntry,
   buildSearchEntry,
@@ -127,7 +127,11 @@ export function liveEquips(equips: ReadonlySet<string>, equipIds: readonly strin
   return live.length === equips.size ? equips : new Set(live);
 }
 
-function matchEquips(ex: ExerciseDefinition, equips: ReadonlySet<string>): boolean {
+/** 只当热身的动作：挂在某个部位的热身里、不算训练动作 */
+export const isWarmOnly = (ex: ExerciseDefinition) => !!ex.warmOnly && !!ex.warmParts?.length;
+
+/** 动作本身或任一做法用着筛的器材 */
+export function matchEquips(ex: ExerciseDefinition, equips: ReadonlySet<string>): boolean {
   if (equips.size === 0) return true;
   return equipmentsOf(ex).some(t => equips.has(t));
 }
@@ -146,7 +150,6 @@ export function useExercisePickerData({
     customExercises,
     exerciseOverrides,
     orphanMerges,
-    customTags,
     getTagName,
     effectiveRegions,
     effectivePart,
@@ -178,7 +181,7 @@ export function useExercisePickerData({
   }, [library, orphanMerges]);
   /** 整理的「未分部位」：力量动作没有部位，或部位（自建）已被删掉；只当热身的不算（它本来就不归部位） */
   const noPart = useMemo(
-    () => merged.filter(ex => (ex.category || 'STRENGTH') === 'STRENGTH' && !effectivePart(ex) && !(ex.warmOnly && ex.warmParts?.length)),
+    () => merged.filter(ex => (ex.category || 'STRENGTH') === 'STRENGTH' && !effectivePart(ex) && !isWarmOnly(ex)),
     [merged, effectivePart],
   );
 
@@ -189,9 +192,8 @@ export function useExercisePickerData({
     const m = new Map<string, ExerciseSearchEntry>();
     // 系统部位 / 器材 / 细分两种语言的名字都能搜（英文界面搜「胸」、中文界面搜 chest 都找得到）
     const namesOf = (tid: string): string[] => {
-      const key = Object.keys(translations).find(k => k.toLowerCase() === tid.toLowerCase());
-      const t = key ? (translations as Record<string, { en: unknown; cn: unknown }>)[key] : null;
-      return [getTagName(tid), ...(t ? [t.en, t.cn] : [])].filter((n): n is string => typeof n === 'string' && !!n);
+      const t = systemTagNames(tid);
+      return [getTagName(tid), ...(t ? [t.en, t.cn] : [])].filter(Boolean);
     };
     for (const ex of merged) {
       const tagNames: string[] = [];
@@ -272,12 +274,6 @@ export function useExercisePickerData({
     [scored, axis, activeEquips, searching, boardPart],
   );
 
-  /** 部位轴候选：系统部位在组件侧引入（BODY_PARTS），这里只补自定义部位标签 */
-  const customPartIds = useMemo(
-    () => customTags.filter(t => t.category === 'bodyPart').map(t => t.id),
-    [customTags],
-  );
-
   const equipCounts = useMemo(() => {
     const counts = new Map<string, number>();
     const lowerToId = new Map<string, string>();
@@ -316,7 +312,6 @@ export function useExercisePickerData({
     equipCounts,
     axisAvailable,
     equipIds,
-    customPartIds,
     merged,
     byId,
     deleted,

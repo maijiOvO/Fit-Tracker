@@ -27,6 +27,7 @@ import { recordedNames } from '../utils/metricDefaults';
 import { ExerciseAttrFields, attrValueOf, type AttrValue } from './ExerciseAttrFields';
 import { hasRegionSection } from './RegionChooser';
 import { NameEdit } from './NameEdit';
+import { isWarmOnly } from '../hooks/useExercisePickerData';
 
 interface Props {
   ex: ExerciseDefinition;
@@ -63,8 +64,7 @@ export const ExerciseActionPanel: React.FC<Props> = ({
     resolveName,
     effectivePart,
     getTagName,
-    customTags,
-    sortParts,
+    partIds: parts,
     starredExercises,
     toggleStarExercise,
     renameExercise,
@@ -88,11 +88,10 @@ export const ExerciseActionPanel: React.FC<Props> = ({
   // 并入搜索是第二屏：返回键先退回动作面板，不是整个关掉
   useBackClose(mergeQ !== null, () => setMergeQ(null));
 
-  const starred = Object.keys(starredExercises).some(k => k.toLowerCase() === name.toLowerCase());
+  const starred = !!starredExercises[name];
   const warmParts = ex.warmParts ?? [];
   const warm = warmParts.length > 0;
-  const train = !(warm && ex.warmOnly);
-  const parts = sortParts([...BODY_PARTS, ...customTags.filter(t => t.category === 'bodyPart').map(t => t.id)]);
+  const train = !isWarmOnly(ex);
 
   const commitRename = () => {
     const v = draft.trim();

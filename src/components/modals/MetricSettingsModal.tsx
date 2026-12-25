@@ -29,6 +29,7 @@ import { ExerciseAttrFields, attrValueOf, type AttrValue } from '../ExerciseAttr
 import { hasRegionSection } from '../RegionChooser';
 import { NameEdit } from '../NameEdit';
 import { NAME_MAX } from '../../utils/format';
+import { metricLabel } from '../../utils/liftDisplay';
 
 interface MetricSettingsModalProps {
   open: boolean;
@@ -129,7 +130,6 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
   const allWorkouts = useMemo(() => [...workouts, currentWorkout], [workouts, currentWorkout]);
   // 历史里记过数的自定义项：关掉以后照样列着，能点回来（审查 gap-5#8）；没记过数的错字项关掉就消失
   const historyCustoms = useMemo(() => (name ? customKeysIn(allWorkouts, resolveName, name) : []), [allWorkouts, resolveName, name]);
-  const metricName = (m: string) => translations[m as keyof typeof translations]?.[lang] || m.replace('custom_', '');
   const customKeys = Array.from(new Set([...activeMetrics, ...historyCustoms])).filter(m => m.startsWith('custom_'));
   /** 自定义项还有没有别处在用（别的动作开着、哪一场记过数）：没有的话关掉时定义一起删 */
   const customInUse = (m: string) => customKeyInUse(m, allWorkouts, exerciseMetricConfigs, resolveName, name);
@@ -314,7 +314,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
                   className={`metric-chip ${on ? 'is-on' : ''}`}
                 >
                   {on && <Check size={14} strokeWidth={2.5} />}
-                  {metricName(m)}
+                  {metricLabel(m, lang)}
                 </button>
               );
             })}
@@ -340,9 +340,9 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
                     type="button"
                     // 名字独占一行：单位和方向排在同一行时，大字号英文下名字被挤没（M-17）
                     className="min-h-[44px] py-1 flex flex-col justify-center text-left"
-                    onClick={() => setCustomForm({ key: k, name: metricName(k), unit: d?.unit ?? '', dir: d?.dir ?? null })}
+                    onClick={() => setCustomForm({ key: k, name: metricLabel(k, lang), unit: d?.unit ?? '', dir: d?.dir ?? null })}
                   >
-                    <span className="w-full truncate text-small text-primary">{metricName(k)}</span>
+                    <span className="w-full truncate text-small text-primary">{metricLabel(k, lang)}</span>
                     <span className={`w-full truncate text-micro ${d ? 'text-tertiary' : 'text-warning'}`}>
                       {d ? [d.unit, dirLabel(d.dir)].filter(Boolean).join(' · ') : isCn ? '未设方向' : 'No direction'}
                     </span>

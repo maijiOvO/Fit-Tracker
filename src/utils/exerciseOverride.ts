@@ -10,12 +10,12 @@
  * 不然用定义的。合并结果一律带 equipment（'' = 无器材），读处不用再管旧 tags。
  */
 import type { ExerciseDefinition } from '../../types';
-import { translations } from '../../translations';
 import { combineVariants, layerAttrs } from './exerciseAttrs';
+import { systemTagNames } from './tagRename';
 
 /** 内置器材的中英文名（认「用户早先自己建的同名做法」用） */
 function equipmentNames(id: string): string[] {
-  const t = (translations as Record<string, { cn: string; en: string } | undefined>)[id];
+  const t = systemTagNames(id);
   return t ? [t.cn, t.en] : [];
 }
 

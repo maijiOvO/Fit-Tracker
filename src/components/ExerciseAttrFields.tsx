@@ -74,7 +74,7 @@ type RowKey = 'part' | 'region' | 'equipment' | 'resistance' | 'attachment';
 export type AttrRow = 'category' | RowKey;
 
 export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, variant, testId, rows, flat }) => {
-  const { getTagName, customTags, equipmentIds, attachmentIds, addTag, regionsOf } = useExercisePrefs();
+  const { getTagName, customTags, partIds, equipmentIds, attachmentIds, addTag, regionsOf } = useExercisePrefs();
   const [open, setOpen] = useState<RowKey | null>(null);
   const hintNewInPlace = useNewInPlaceHint();
   /** 就地新建器材（新动作用的器材库里还没有时，不用先退出去建）：名字 + 默认阻力 */
@@ -123,7 +123,6 @@ export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, var
     ? `${isCn ? '跟动作走' : 'Same as exercise'}${isCn ? `（${inheritedAtt}）` : ` (${inheritedAtt})`}`
     : (value.attachment && getTagName(value.attachment)) || noAttLabel;
 
-  const partIds = [...BODY_PARTS, ...customTags.filter(t => t.category === 'bodyPart').map(t => t.id)];
   const showRegion = shows('region') && (variant ? variant.regions.length > 0 : hasRegionSection(value.bodyPart, value.category, regionsOf));
 
   const noneEquipLabel = variant

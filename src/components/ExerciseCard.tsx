@@ -12,7 +12,6 @@ import { MoreHorizontal, StickyNote, Settings as SettingsIcon, Trash2, Plus, Shu
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { VariantModal } from './modals/VariantModal';
 import { Exercise, Language, SetLog } from '../../types';
-import { translations } from '../../translations';
 import { clockText, monthDay } from '../utils/dateUtils';
 import { SetCapsule, weightScrubFor } from './SetCapsule';
 import { formatLoad, markTouched, restoreKgOf, restoreUpdate, rowSign, scrubRange, shownWeight, signedLoadText, snapOthers, weightFromShown } from '../utils/setWrite';
@@ -34,7 +33,7 @@ import { heroFocus } from '../utils/scrubFeel';
 import { useBackClose } from '../hooks/useBackClose';
 import { useMenuDismiss } from '../hooks/useMenuDismiss';
 import { ExerciseHistorySheet } from './LiftDetailSheet';
-import { lastSetLine } from '../utils/liftDisplay';
+import { lastSetLine, metricLabel } from '../utils/liftDisplay';
 
 
 /** 训练中标 PB 要的东西：这个动作以前做完的每一组（带那场的馆）+ 比法要的记录项 / 带号 / 器械 + 今天的馆 */
@@ -758,7 +757,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
           // 行里数字右边挂着单位，数字居中在「列宽 − 单位宽」里；表头右边让出同样的单位宽，
           // 列名才落在数字正上方。以前整列居中，和数字错开约半个单位宽（2026-10-22 界面审查）
           const u = metricUnitLabel(m, unit, isCn);
-          const label = translations[m as keyof typeof translations]?.[lang] || m.replace('custom_', '');
+          const label = metricLabel(m, lang);
           return (
             <span
               key={m}
