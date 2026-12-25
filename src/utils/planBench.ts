@@ -223,7 +223,7 @@ export function planSaveOf(
   return { fork: false, status: existing?.status === 'skipped' && moved ? 'planned' : (existing?.status ?? 'planned'), linkedWorkoutId: existing?.linkedWorkoutId };
 }
 
-/** 计划的本地日期 'YYYY-MM-DD' → 工作台上那一场的 date（当地正午，哪个时区读回来都是同一天） */
+/** 计划的本地日期 'YYYY-MM-DD' → 工作台上那一场的 date（当地正午，时差不到 12 小时的地方读回来都是同一天） */
 export const planDateIso = (ymd: string): string => {
   const [y, m, d] = ymd.split('-').map(Number);
   return new Date(y, m - 1, d, 12).toISOString();
@@ -322,7 +322,7 @@ export function planWeight(kg: number, ex: Exercise, r: ExRounder): Partial<SetL
 /**
  * 计划行的逐组目标 → 卡上的组：一律待做（点组号才算做完），组数就是计划的，不叠历史底稿。
  * 只铺 metrics 里开着的记录项（和底稿同一套 toGhostSets）：关掉的项不能看不见地跟着入册（H-05）。signed＝开练这张卡带不带正负：带的照计划的号，不带的不抄（看到 50 就记 50）。
- * r：今天这个馆的取整（开练）——就近取整、记成计划来的参考（眉批「计划 x」，切单位从计划的数重算）；
+ * r：今天这个馆的取整（开练）——就近取整、记成计划来的参考（眉批「计划 x」，换馆从计划的数重算）；
  * 进编辑页不取整（传 null）：排的是多少就显示多少，存回去不会越存越漂。
  */
 export function planCardSets(planSets: SetLog[], ex: Exercise, r: ExRounder | null, gym: string | undefined, metrics: string[], signed: boolean): SetLog[] {

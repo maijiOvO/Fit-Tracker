@@ -51,9 +51,9 @@ export interface ColophonState {
   extraCount: number;
   /**
    * 没破纪录时的「比上次」：每个项目这场与上一场的最好一组（带符号 kg，显示时再换单位）；破了纪录就是空的。
-   * name＝项目键（带做法，同 PB 牌）；lastGym＝器械上一场不在今天这个馆时那个馆的名字
+   * name＝项目键（带做法，同 PB 牌）；lastGym＝器械上一场不在今天这个馆时那个馆的名字；
+   * metrics＝这个动作的记录项，刊末页按它写这一组（有氧写「30:00 5 km」）
    */
-  /** metrics：这个动作的记录项，刊末页按它写这一组（有氧写「30:00 5 km」） */
   vsLast: { name: string; signed: boolean; metrics: string[]; now: VsSet; last: VsSet; lastGym?: string }[];
 }
 
@@ -131,7 +131,7 @@ export interface UseWorkoutMutationsResult {
 
   /** 从工作台删掉这几张卡（下标）；新训练删光＝这场不存在了 */
   deleteExercises: (exIdxs: number[]) => void;
-  /** 切换一张卡的练法（第 8 条）；undefined＝标准 */
+  /** 切换一张卡的做法（第 8 条）；undefined＝默认做法 */
   switchExerciseVariant: (exerciseId: string, variantId: string | undefined, name?: string) => void;
   /**
    * 添加动作到当前训练
@@ -492,7 +492,7 @@ export function useWorkoutMutations({
       if (!w) return;
       const n = w.exercises.length;
       const sets = w.exercises.reduce((k, ex) => k + realSets(ex).length, 0);
-      // 删整场训练一律先确认（design-ink-and-paper §12.5 通则 3 的例外名单），时间线长按菜单也不例外。
+      // 删整场训练一律先确认（design-ink-and-paper §12.5 通则 3 规则 1），时间线长按菜单也不例外。
       // 动作详情里删掉一场的最后一条也走这里，所以写明是整场
       const ok = await confirmDelete({
         name: [dayLabel(w.date), w.title?.trim()].filter(Boolean).join(' '),
@@ -623,8 +623,7 @@ export function useWorkoutMutations({
    *
    * 不发明新机制：动作与组数结构照抄，但每一组都以底稿铺下去
    * （§12.6 的 ghost + prefillFrom 全套语义），出处指向来源那一场。
-   * 于是照抄仍是一组一击（点组号描实），而没描实的组结束训练时整行丢弃 ——
-   * 复制永远不会替用户上报他没做的事。
+   * 铺出来的组一律待做；入不入册看 workbench.willRecord，不想记的要自己删掉。
    */
   const handleCopyWorkoutToToday = useCallback(
     async (workoutId: string): Promise<StartPlan | null> => {

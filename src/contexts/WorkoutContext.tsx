@@ -84,7 +84,7 @@ interface WorkoutContextType {
   /** 启动读库、收尾、接回都落定了（读不出也算落定）。开练入口先等它，免得在接回之前把进行中的那场顶掉（C06） */
   whenHydrated: () => Promise<void>;
   /**
-   * 整份改写本机（覆盖恢复 / 重置）时工作台这场跟着丢（2026-11-14 用户定，编辑旧训练的草稿、草稿槽、计划编辑器的草稿也一样）：
+   * 整份改写本机（覆盖恢复 / 重置）时工作台这场跟着丢（2026-11-14 用户定，编辑旧训练的草稿、草稿槽、排计划的草稿也一样）：
    * 改写期间停掉自动落盘，成功后清空工作台；改写失败（已换回原样）照常放开，工作台原样留着。
    */
   discardWorkbenchWith: <T,>(overwrite: () => Promise<T>) => Promise<T>;
@@ -175,7 +175,6 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
    * 等 ENV_SWITCHED_EVENT 把工作台换成新环境那边的。
    */
   const envRef = useRef(getDataEnv());
-  /** 这一份该不该自动落盘：有 id、有动作、不是编辑草稿、不在结束写库中、还在接它来的那个环境 */
   /** 整份改写进行中（见 discardWorkbenchWith）：这时落一次盘，会把被改写掉的那场写回新库、还不挂墓碑 */
   const frozenRef = useRef(false);
   /**
@@ -183,6 +182,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
    * 结束写库失败时放开；成功后等 replaceWorkbench 换上别的 id 才放开（继续这场 / 撤销把同一 id 放回工作台时照常落盘）
    */
   const finishingIdRef = useRef<string | null>(null);
+  /** 这一份该不该自动落盘：有 id、有动作、不是编辑草稿、不在结束写库中、还在接它来的那个环境 */
   const shouldAutoPersist = (w: WorkoutSession) =>
     !frozenRef.current &&
     w.id !== finishingIdRef.current &&
@@ -450,7 +450,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
     }
     // 成功后不解冻：三个调用方紧接着都整页重载，重载前 pagehide 那次落盘也不该写
     draftIdRef.current = null;
-    // 编辑草稿槽和计划编辑器的草稿一起丢，且要在调用方重载之前删完：重开时不能把它们接回到改写后的库上。
+    // 编辑草稿槽和排计划的草稿一起丢，且要在调用方重载之前删完：重开时不能把它们接回到改写后的库上。
     // 删不掉也不算改写失败：原记录多半已被改写，槽对不上 editKey，启动时照样不接回（resumableEditDraft）
     await db.delete('backups', EDIT_DRAFT_ID).catch(() => {});
     storage.removeItem(PLAN_DRAFTS_KEY);

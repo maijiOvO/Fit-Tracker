@@ -29,7 +29,7 @@ export type PickedExercise = { id: string; name: { en: string; cn: string }; cat
 export interface AddExerciseOpts {
   /** 加进这个动作组合（动作组合卡的「添加动作」）：本场已经有这个动作的单独卡片就把那张并进来，已经在组里就不重复加 */
   altGroup?: string | null;
-  /** 直接用这个做法（细分格里点的是某个做法的小卡） */
+  /** 直接用这个做法（添加动作里点的是某个做法的那一行） */
   variantId?: string;
   /** 加进热身区（从弹层的「热身」栏点的）：底稿抄上一次的热身卡 */
   warm?: boolean;
@@ -51,7 +51,7 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
   const comboFullMsg = isCn ? `一个动作组合最多 ${COMBO_MAX} 个动作` : `A combo holds up to ${COMBO_MAX} exercises`;
 
   /**
-   * 工作台上要加的一张新卡，还没放上去。底稿预填（§12.6）：上次的每一组以 ghost 行躺进来 —— 点组号照抄、改哪格记哪格，没描实的结束时整行丢弃。
+   * 工作台上要加的一张新卡，还没放上去。底稿预填（§12.6）：上次的每一组以 ghost 行躺进来 —— 点组号照抄、改哪格记哪格，入不入册看 workbench.willRecord。
    * 指定了做法就找这个做法上次的那几组；它还没练过就借这个动作最近一次的，标「确认一下重量」（cardSourceFor）。
    * 找上一次的范围（scopeOf）：跳过这一场自己（它也存在 workouts 里），旧训练、补录的场只抄那之前的。
    */

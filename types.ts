@@ -16,7 +16,7 @@ export type ExerciseCategory = 'STRENGTH' | 'CARDIO' | 'FREE' | 'OTHER';
 interface WorkbenchFields {
   /**
    * 底稿抄自上一次时那一组的原值（带符号的 kg）和当时的片子单位。
-   * 同馆同片时就是默认值（keep），别处只做参考：「上次 135 lb」；切单位 / 换馆时没动过的底稿从它重算，不会越换越漂。
+   * 同馆同片时就是默认值（keep），别处只做参考：「上次 135 lb」；换馆 / 换台时没动过的底稿从它重算，不会越换越漂。
    */
   prefillRef?: {
     kg: number;
@@ -69,7 +69,7 @@ export interface SetLog extends WorkbenchFields {
 
   /**
    * 指针下面的行上手改过哪几格（工作台专用，入册时剥掉）。
-   * 改过的格子不再被前面的组带着跟随，墨色变实。键是 VALUE_KEYS 里的字段名。
+   * 改过的格子不再被前面的组带着跟随，墨色变实。哪些键算数见 setValues.isTouchKey。
    */
   touched?: Partial<Record<string, boolean>>;
 
@@ -93,11 +93,11 @@ export interface SetLog extends WorkbenchFields {
   /** 工作台专用（入册时剥掉）：计划编辑页铺出的逐组目标（开练时的目标行靠 prefillRef.plan）。排的是多少就是多少，换做法不重铺 */
   fromPlan?: boolean;
 
-  // ✅ 增强：递增递减组子组数据
+  /** 递减 / 递增档 */
   subSets?: SubSetLog[];
 }
 
-// ✅ 新增：子组数据结构
+/** 一档递减 / 递增 */
 export interface SubSetLog extends WorkbenchFields {
   id: string;
   weight: number;    // 独立的重量设置
@@ -117,9 +117,9 @@ export interface Exercise {
   bodyPart?: string; 
   sets: SetLog[];
   /**
-   * 练法（第 8 条）：同一个动作的不同做法（宽握 / 窄握 / 暂停…）。一条记录只选一种。
-   * variantId 指向动作定义上的 variants；variantName 是当时的名字（练法被删 / 改名后，历史仍能显示）。
-   * 都没有＝「标准」。可选字段，旧记录天然归标准，不改写历史。
+   * 做法（第 8 条）：同一个动作的不同做法（宽握 / 窄握 / 暂停…）。一条记录只选一种。
+   * variantId 指向动作定义上的 variants；variantName 是当时的名字（做法被删 / 改名后，历史仍能显示）。
+   * 都没有＝默认做法。可选字段，旧记录天然归默认做法，不改写历史。
    */
   variantId?: string;
   variantName?: string;
@@ -137,14 +137,14 @@ export interface Exercise {
    * 同一个动作既热身又正式＝热身区一张卡、正式区一张卡。和动作库的热身用途（warmParts）无关：那个只管选动作时好找。
    */
   warm?: boolean;
-  // ✅ 新增：动作的具体训练时间
+  /** 这个动作的训练时刻 */
   exerciseTime?: string; // ISO 8601 格式
   
   /**
    * 底稿的出处（§12.6）：预填自哪一场训练的 date（ISO）。
    * 结束训练时剥掉，不进历史。
    *
-   * 读的地方：卡头眉批「底稿 · 10/4」（ExerciseCard，C2 起恢复），点开看那次做了哪几组。
+   * 读的地方：卡头眉批「参考 · 10/4」（ExerciseCard），点开看那次做了哪几组。
    */
   prefillFrom?: string;
 
@@ -157,7 +157,7 @@ export interface Exercise {
 
   /**
    * 底稿来源那一场的场地（§12.11），无条件记，「跟本场是不是同一个馆」渲染时再比。
-   * 不是同一个馆时眉批写「底稿 · 在 X 10/4」（design-plates.md「换馆重量」A：本馆没练过才会抄别的馆）。
+   * 不是同一个馆时眉批写「参考 · 在 X 10/4」（design-plates.md「换馆重量」A：本馆没练过才会抄别的馆）。
    * 同 prefillFrom：结束训练时剥掉。
    */
   prefillGym?: string;
@@ -172,15 +172,15 @@ export interface Exercise {
 }
 
 /**
- * 做法（变体第一层，原「练法」）：同一个动作的不同做法（宽握 / 窄握 / V 把…）。
- * 可以带自己的细分和器材：添加动作的细分格里，带细分的做法单独成一张小卡、落在自己那一列
+ * 做法（变体第一层）：同一个动作的不同做法（宽握 / 窄握 / V 把…）。
+ * 可以带自己的细分和器材：添加动作里，带细分的做法单独成一行、落在自己那个细分组
  * （用户要找的是「练到这块肌肉的动作」，具体是哪个动作的哪种做法不那么重要）。
  * 不写 region / tags＝跟动作本身走。
  */
 export interface ExerciseVariant {
   id: string;
   name: string;
-  /** 主细分（细分格里只摆在这一列）；不写＝跟动作走 */
+  /** 主细分（添加动作里照常排在这一组）；不写＝跟动作走 */
   region?: string;
   /** 全部细分（多选，2026-10-21），主细分在前；读法同 ExerciseDefinition.regions */
   regions?: string[];
@@ -229,7 +229,7 @@ export interface ExerciseDefinition {
   /**
    * 全部细分（2026-10-21 起多选：深蹲练股四也练臀），主细分在前。region 仍是主细分、照旧单独存：
    * 旧版 APK 只认它。读的时候主细分以 region 为准，这里别的几个当次要细分
-   * （添加动作的细分格里只出现在主细分那一列，次要的能搜到）。没有 region＝未细分，这里不单独生效。
+   * （添加动作里照常排在主细分那一组，在次要细分那几组收在组尾「兼练」）。没有 region＝未细分，这里不单独生效。
    * 见 src/utils/exerciseAttrs.ts regionList。
    */
   regions?: string[];
@@ -243,8 +243,8 @@ export interface ExerciseDefinition {
   /** 只当热身、不是训练动作（手臂绕环）：训练的部位 / 细分组里不出现。只在 warmParts 非空时有意义 */
   warmOnly?: boolean;
   /**
-   * 练法（第 8 条）。内置动作写在覆盖层、自建动作写在定义本身（已有同步容器）。
-   * 底稿预填、PR、PR 列表、趋势图按「动作 + 练法」分开；备注与动作设置按动作共享。
+   * 做法（第 8 条）。内置动作写在覆盖层、自建动作写在定义本身（已有同步容器）。
+   * 底稿预填、PR、PR 列表、趋势图按「动作 + 做法」分开；备注与动作设置按动作共享。
    */
   variants?: ExerciseVariant[];
   /**
@@ -290,7 +290,6 @@ export interface ExerciseDefinition {
    * 只写在覆盖层 exerciseOverrides[id] 上；定义本身不动，历史记录照样认得这个名字。
    */
   hidden?: boolean;
-  // ✅ 新增这一行，允许存储分类信息
   category?: ExerciseCategory;
   
   // 内置动作的特殊属性
@@ -315,10 +314,8 @@ export interface WorkoutSession {
   /** 来自训练计划标记 */
   fromSchedule?: WorkoutFromSchedule;
   /**
-   * 这一场在哪个馆练的（§12.11）。存**字面量**（'F4L' / '国内'），不存 id ——
-   * 场地表如果放进 prefs，就得同时改 FitlogSyncedPrefs / read / write /
-   * mergeFitlogPrefs 四处枚举，漏一处每次同步都会静默吞掉它。候选列表改成
-   * 从历史 workouts 现算（src/utils/gyms.ts），零同步面。
+   * 这一场在哪个馆练的（§12.11）。存**字面量**（'F4L' / '国内'），不存 id：
+   * 馆名从历史 workouts 现算（理由见 src/utils/gyms.ts），馆档案按同一个名字存在 AppPrefs.gyms。
    *
    * 纪录按它分馆：配重片 / 挂片器械、带号动作的辅助段只和同一个馆比，杠铃、哑铃、自重跨馆比（prRecords 头注释）。
    *
@@ -335,7 +332,7 @@ export interface WorkoutSession {
   updatedAt?: string;
   /** 训练实际结束时间（ISO 8601）。为空表示用户尚未手动结束 */
   finishedAt?: string;
-  /** @deprecated 保留向后兼容，不再用于分流 UI */
+  /** 结束时写 'completed'。判断结束没有一律用 workbench.isFinished：旧记录有的只有它、没有 finishedAt */
   status?: 'draft' | 'completed';
 }
 
@@ -438,7 +435,7 @@ export interface ScheduledExercise {
   instanceConfig?: Exercise['instanceConfig'];
 }
 
-/** 'template'：训练模板 —— 不属于哪一天（date 是空串）、没有完成与否，其余和计划同形，存在同一张表里（utils/planBench） */
+/** 'template'：存着的动作组合 —— 不属于哪一天（date 是空串）、没有完成与否，其余和计划同形，存在同一张表里（utils/planBench） */
 type ScheduleStatus = 'planned' | 'completed' | 'skipped' | 'template';
 
 export interface ScheduledWorkout {

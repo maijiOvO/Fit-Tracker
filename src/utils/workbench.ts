@@ -92,11 +92,6 @@ export function warmFirst(exs: Exercise[]): Exercise[] {
   return [...exs.filter(e => e.warm), ...exs.filter(e => !e.warm)];
 }
 
-/**
- * 把动作组合成员挪到一起（以第一个成员的位置为准），只剩一个成员的组拆掉；
- * 动作组合整组在一个区（跟第一个成员），热身区的卡排在最前。
- * 组名（altName）全组一个：跟第一个有名字的成员，新加进来的成员补上；不在组里的卡不带。
- */
 /** 先后号只在组合里有意义：出了组合还带着，再进别的组合会按旧先后乱排 */
 function dropOrd(e: Exercise): Exercise {
   if (!e.sets.some(s => s.ord !== undefined)) return e;
@@ -120,6 +115,11 @@ export function doneInGroups(exs: Exercise[]): Exercise[] {
   return exs.some(e => e.altGroup && e.sets.some(isPending)) ? exs.map(e => (e.altGroup ? logAsDone(e) : e)) : exs;
 }
 
+/**
+ * 把动作组合成员挪到一起（以第一个成员的位置为准），只剩一个成员的组拆掉；
+ * 动作组合整组在一个区（跟第一个成员），热身区的卡排在最前。
+ * 组名（altName）全组一个：跟第一个有名字的成员，新加进来的成员补上；不在组里的卡不带。
+ */
 export function normalizeGroups(exs: Exercise[]): Exercise[] {
   const count = new Map<string, number>();
   for (const e of exs) if (e.altGroup) count.set(e.altGroup, (count.get(e.altGroup) ?? 0) + 1);
@@ -192,10 +192,6 @@ export function reorderRows(exs: Exercise[]): ReorderRow[] {
   return rows;
 }
 
-/**
- * 拖一个动作（from / to 是 reorderRows 的行号）：落在组头和组尾之间＝进那个组、排在那一位；落在外面＝单独一张卡
- *（原来的组只剩一个就拆掉）；落在分界线上面＝热身区。组头、组尾、分界线自己拖不动。往满员的组合里拖＝原样返回。
- */
 /** 这一拖是不是把动作拖进一个已经满员的别的组合（moveRow 会原样返回；调用方据此给一句提示） */
 export function rowDropFull(exs: Exercise[], from: number, to: number): boolean {
   const rows = reorderRows(exs);
@@ -222,6 +218,10 @@ export function templateDropFull(exs: Exercise[], from: number, to: number, byRo
   return formal(next) > COMBO_MAX && formal(next) > formal(exs);
 }
 
+/**
+ * 拖一个动作（from / to 是 reorderRows 的行号）：落在组头和组尾之间＝进那个组、排在那一位；落在外面＝单独一张卡
+ *（原来的组只剩一个就拆掉）；落在分界线上面＝热身区。组头、组尾、分界线自己拖不动。往满员的组合里拖＝原样返回。
+ */
 export function moveRow(exs: Exercise[], from: number, to: number, editing = false): Exercise[] {
   const rows = reorderRows(exs);
   const moved = rows[from];
@@ -617,7 +617,7 @@ export function tapSetNumEditing(exs: Exercise[], r: RowRef): TapResult {
  *   - followFrom：打完（离开输入框 / 回车）。按「聚焦时的值 → 现在的值」的总差值平移一次。
  *     sub 是递减档下标，不写＝母组。
  *   - followVal：重量以外的格子打完。按「聚焦时的值 → 现在的值」带一次后面的组（打 12 会先经过 1，逐键带会把原来是 1 的组吸进来）。
- * 横拖和 ±5 每档都是小步，不带标记，逐档实时带。
+ * 横拖和 ± 每档都是小步，不带标记，逐档实时带。
  */
 export type SetUpdate = Partial<SetLog> & {
   holdFollow?: boolean;
@@ -626,6 +626,13 @@ export type SetUpdate = Partial<SetLog> & {
   /** 只管这一组：自己的递减链照常保持差值，后面的组不带（「改成能挂的」逐组各写一笔，setWrite.snapOthers） */
   noCarry?: boolean;
 };
+
+/**
+ * 「杠铃片」馆档案（2026-10-18）：被母组带着平移的递减档，平移完再吸到最近能挂的重量。
+ * 给的是带符号 kg → 带符号 kg；不传（纯数字的动作、workbench-check）就是纯平移。
+ * 被改的那一行自己照原样（打的数照原样记）。
+ */
+export type SnapFor = (ex: Exercise) => ((kgSigned: number) => number) | null;
 
 /**
  * 改一组的值：默认**只改这一组，别的组一律不变**（2026-11-23 用户定，真机练下来改一组带动后面几组反而要逐组改回去）。
@@ -641,13 +648,6 @@ export type SetUpdate = Partial<SetLog> & {
  *   - 只换号（辅助 ⇄ 负重），自己的档保持差值跟过去。
  *   - 改第 j 档的重量，它下面没改过的档一起挪（60→50→40 改第一档成 45 → 60→45→35）。
  */
-/**
- * 「杠铃片」馆档案（2026-10-18）：被母组带着平移的递减档，平移完再吸到最近能挂的重量。
- * 给的是带符号 kg → 带符号 kg；不传（纯数字的动作、workbench-check）就是纯平移。
- * 被改的那一行自己照原样（打的数照原样记）。
- */
-export type SnapFor = (ex: Exercise) => ((kgSigned: number) => number) | null;
-
 export function applySetUpdate(exs: Exercise[], r: RowRef, raw: SetUpdate, snapFor?: SnapFor, follow?: ReadonlySet<string>): Exercise[] {
   const { holdFollow, followFrom, followVal, noCarry, ...updates } = raw;
   return exs.map(e => {
@@ -657,7 +657,7 @@ export function applySetUpdate(exs: Exercise[], r: RowRef, raw: SetUpdate, snapF
     if (i < 0) return e;
     const before = e.sets[i];
     const edited = { ...before, ...updates };
-    // 用户改了重量 / 号：这一组不再是「从上一次纯换算来的」—— 切单位时从当前值换，不回到上一次的原值。
+    // 用户改了重量 / 号：这一组不再是「从上一次纯换算来的」—— 换馆时从当前值换，不回到上一次的原值。
     // 只看 touched 不够：做完会剥掉 touched，退回之后又成了「没改过」（审查 2026-10-18）
     if ('weight' in updates || 'bodyweightMode' in updates) {
       edited.draftAuto = false;
@@ -823,7 +823,7 @@ function shiftRow<T extends SetLog | SubSetLog>(
   x: T, shift: number, ex: Exercise, signed: boolean, parent?: SetLog, snap?: (kg: number) => number,
 ): T {
   const { want, ...rest } = x;
-  // 被带着平移过就不再是「从上一次纯换算来的」：切单位时从当前值重算，不再回到上一次的原值
+  // 被带着平移过就不再是「从上一次纯换算来的」：换馆时从当前值重算，不再回到上一次的原值
   if (signed) {
     const target = (want ?? signedKg(x, ex, parent)) + shift;
     return { ...rest, ...fromSignedKg(snap ? snap(target) : target), draftAuto: false } as T;

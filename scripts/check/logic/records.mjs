@@ -4,7 +4,7 @@ import { t } from '../harness.mjs';
 import { L } from './_env.mjs';
 import { DAY, K, NOW, ago } from './_fixtures.mjs';
 
-// ── PR 印章换单位（pr-stamp-kg-labeled-lbs）──────────────────────────
+// ── PB 牌换单位（pr-stamp-kg-labeled-lbs）──────────────────────────
 t('印章换单位：lbs 下重量 / 容量换算，次数、距离、速度、时长不换；kg 下原样返回', () => {
   // 防的错（后三种）：C85 有氧的牌按重量乘 2.2，5 km 写成 11
   const stamps = [

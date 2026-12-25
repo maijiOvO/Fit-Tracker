@@ -152,8 +152,7 @@ export interface GoalView {
 
 const NO_RECORD: GoalView = { current: null, start: null, achievedAt: null, done: false };
 const MISSING: GoalView = { ...NO_RECORD, missing: true };
-/** 比到没到目标值时让的一点：kg ↔ lb 来回换算的尾数 */
-/** 重量按 kg 存：换算、导入各取舍一次就差出万分之几，差这么点算到了 */
+/** 比到没到目标值时让的一点。重量按 kg 存：kg ↔ lb 换算、导入各取舍一次就差出万分之几，差这么点算到了 */
 const EPS = 1e-3;
 
 interface Point {
