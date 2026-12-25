@@ -229,8 +229,6 @@ const AppWithAuthShell: React.FC = () => {
   const [pickerFocusPart, setPickerFocusPart] = useState<string | null>(null);
   /** 这次弹层是从动作组合「添加动作」打开的：选的动作加进这个组 */
   const [pickerTargetGroup, setPickerTargetGroup] = useState<string | null>(null);
-  /** FAB 印谱开练时先存在这里，等进页后 pendingScrollToPicker 那一拍打开弹层时再交出去 */
-  const pendingFocusPartRef = useRef<string | null>(null);
   // 这一场开练时选的部位：给「添加动作」当默认栏。放 ref：打开弹层的回调是稳定的（[] 依赖），直接读会拿到旧闭包
   const sessionFocusPartRef = useRef<string | null>(null);
   sessionFocusPartRef.current = currentWorkout.focusPart ?? null;
@@ -573,14 +571,8 @@ const AppWithAuthShell: React.FC = () => {
   useEffect(() => {
     if (activeTab === 'new' && pendingScrollToPicker) {
       const timer = setTimeout(() => {
-        // 打开就要复位动作组合目标和这次的添加数，同 handlePickerSheetOpenChange
-        setPickerTargetGroup(null);
-        setSheetSessionAdded(0);
-        lastAddedExerciseIdRef.current = null;
-        // FAB 印谱那条路留下部位；没留的 → 退回这一场开练时选的部位
-        setPickerFocusPart(pendingFocusPartRef.current ?? sessionFocusPartRef.current);
-        pendingFocusPartRef.current = null;
-        setPickerSheetOpen(true);
+        // 停在这一场开练时选的部位（focusPart）
+        handlePickerSheetOpenChange(true);
         setPendingScrollToPicker(false);
       }, 120);
       return () => clearTimeout(timer);
@@ -684,14 +676,19 @@ const AppWithAuthShell: React.FC = () => {
     [inProgress, workoutCtx, setActiveTab],
   );
 
+  /** 开空白一场（首页按钮和 FAB 同一条路）：先选馆，再新建一个带 id / startTime 的对象，别复用上一个 currentWorkout */
+  const startBlank = useCallback(
+    () => resumeOrStart(() => startAtGym(() => workoutCtx.createNewWorkout())),
+    [resumeOrStart, startAtGym, workoutCtx],
+  );
+
   const dashboardActions = useMemo(
     () => ({
       onResumeWorkout: () => resumeOrStart(() => {}),
       onEndInProgress: () => void handleFinish(),
       onDiscardInProgress: () => void handleDiscardWorkout(),
       onStartScheduledSession: (id: string) => void handleStartScheduledSession(id),
-      // 和 FAB 同一条路：先选馆，再新建一个带 id / startTime 的对象，别复用上一个 currentWorkout
-      onStartNewWorkout: () => resumeOrStart(() => startAtGym(() => workoutCtx.createNewWorkout())),
+      onStartNewWorkout: startBlank,
       onResumeFinishedWorkout: (id: string) => {
         const w = workouts.find(x => x.id === id);
         if (w) void resumeWorkout(w).catch(notSaved);
@@ -714,10 +711,9 @@ const AppWithAuthShell: React.FC = () => {
       handleStartScheduledSession,
       handleDeleteExerciseRecord,
       openNewWeight,
-      startAtGym,
+      startBlank,
       resumeWorkout,
       workouts,
-      workoutCtx,
       resumeOrStart,
       handleFinish,
       handleDiscardWorkout,
@@ -1471,12 +1467,10 @@ const AppWithAuthShell: React.FC = () => {
           onTabChange={setActiveTab}
           lang={lang}
           resume={inProgress}
-          onStartWorkout={() =>
-            // 有进行中的训练：FAB 就是「回到训练」（workbench-not-restored），过期了的先收尾再开新的（resumeOrStart）。
-            // 先选馆再开练（startAtGym）。进页后【不】自动弹添加动作弹层：空白页现在先问「今天练哪里」
-            // （BodyPartPicker），选完即作为训练名称，再进正常的添加动作流程。
-            resumeOrStart(() => startAtGym(() => workoutCtx.createNewWorkout()))
-          }
+          // 有进行中的训练：FAB 就是「回到训练」（workbench-not-restored），过期了的先收尾再开新的（resumeOrStart）。
+          // 进页后【不】自动弹添加动作弹层：空白页现在先问「今天练哪里」（BodyPartPicker），
+          // 选完即作为训练名称，再进正常的添加动作流程。
+          onStartWorkout={startBlank}
           onStartWorkoutWithPart={(partKey, title) => resumeOrStart(() => {
             // §12.4 印谱扇开：一笔完成「开练 + 选部位」。
             // 部位印 → 标题已定，进页后 120ms 自动弹动作弹层（pendingScrollToPicker）；
@@ -1486,12 +1480,9 @@ const AppWithAuthShell: React.FC = () => {
             startAtGym(
               () => ({ ...workoutCtx.createNewWorkout(), ...(title ? { title } : {}), ...(focus ? { focusPart: focus } : {}) }),
               w => {
+                // 选的是「胸」印 → 弹层打开时直接停在胸部那一栏（focusPart）
                 if (partKey === 'other') setPartPrechosenId(w.id);
-                if (partKey !== 'other') {
-                  // 选的是「胸」印 → 弹层打开时直接停在胸部那一栏
-                  pendingFocusPartRef.current = bodyPartTagFor(partKey);
-                  setPendingScrollToPicker(true);
-                }
+                else setPendingScrollToPicker(true);
               },
             );
           })}
