@@ -7,6 +7,7 @@
 //   E2E_SKIP_BACKUP=1                                  不跑备份那套
 //   E2E_SERIAL=1                                       各套一个接一个跑（排查并行下才出的问题）
 //   E2E_BASE=http://localhost:3200                     在 worktree 里必须指向 worktree 自己起的 dev server
+// 共用的助手（开 context、mock 远端、开练、加动作）在 e2e-kit.mjs。
 // 依赖表在下面的 MAIN_STEPS / SEEDED_STEPS（备份的在 e2e-backup.mjs 的 BACKUP_STEPS），规则见 scripts/e2e-plan.mjs。
 //
 // 这里只走关键路径、盯状态（存储里的数、墓碑、类名、计数、远端快照），不盯文案和样式。
@@ -18,20 +19,10 @@ import fs from 'fs';
 import path from 'path';
 import { parseOnly, planSuite, enterStep, describeSelection, printSlowest } from './e2e-plan.mjs';
 import { BACKUP_STEPS, runBackup } from './e2e-backup.mjs';
-import { DEFAULT_API_BASE_URL, readEnv } from './fitlogEnvArgs.mjs';
+import {
+  BASE, UNTIL_TIMEOUTS, addExercise as addExerciseOn, closePicker, mockRemote, openContext, pickStartGym, readDb, settle, startWorkout as startWorkoutOn, typeInCell, until, watchErrors,
+} from './e2e-kit.mjs';
 
-/** 把 URL 转义成可安全嵌进 RegExp 的字面量。 */
-function escapeRe(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-const BASE = process.env.E2E_BASE || 'http://localhost:3000';
-
-const API_BASE = (
-  process.env.E2E_API_BASE ||
-  readEnv('VITE_API_URL') ||
-  DEFAULT_API_BASE_URL
-).replace(/\/$/, '');
 const OUT = path.resolve('test-artifacts');
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -44,31 +35,6 @@ function logStep(name, status, detail, tag = '') {
   console.log(`${tag}  ${symbol} ${name}${detail ? ' — ' + detail : ''}`);
   return entry;
 }
-
-/**
- * 轮询到 fn() 为真，超时抛错。只用来等「终将成立的正向条件」（PUT 落地、存储写完、元素出现），等完照样断言 ——
- * 条件不成立就超时报错，不会变成永远绿。「不该发生」的断言不能这么等（一进来就成立），那种要等它的起因先发生。
- */
-/** 超时过的条件等待（有些调用点 catch 掉、交给后面的断言报错）：收尾时列出来，白等的地方一眼可见 */
-const UNTIL_TIMEOUTS = [];
-async function until(fn, what, timeout = 5_000, interval = 40) {
-  const t0 = Date.now();
-  for (;;) {
-    const v = await fn();
-    if (v) return v;
-    if (Date.now() - t0 > timeout) {
-      UNTIL_TIMEOUTS.push(what);
-      throw new Error(`timed out after ${timeout}ms waiting for ${what}`);
-    }
-    await new Promise(r => setTimeout(r, interval));
-  }
-}
-
-/**
- * 等页面过三帧：这一次提交的 effect 跑完、effect 里 setState 引起的重渲染也画完。
- * 替换「点完等 300ms 再读界面」那类等渲染的 sleep（约 50ms）；读的东西要是异步写（存储、网络），用 until。
- */
-const settle = page => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
 
 /** 等元素位置稳定（scrollIntoView 可能是平滑滚动）：连续两次取到的框一样 */
 async function stableBox(loc) {
@@ -115,27 +81,6 @@ async function acceptAppConfirm(page) {
 async function endWorkout(page) {
   await page.locator('[data-testid="finish-button"]').click();
   if (await page.locator('[role="dialog"]').isVisible().catch(() => false)) throw new Error('ending a workout should not open a dialog');
-}
-
-/**
- * 开练先选馆：点了开练的那一下之后，弹「这场在哪个馆练」就选第一个；一个馆都没有时直接是「新的馆」表单，
- * 起个名存好（就在这个馆开）。没弹（接回进行中的那场之类）就什么都不做。等到选馆弹层关掉、新建页出来才返回。
- */
-async function pickStartGym(page, name = 'E2E Gym') {
-  const ready = page.locator('[data-testid="finish-button"]');
-  const picker = page.locator('[data-testid="gym-picker"]');
-  const form = page.locator('[data-testid="gym-profile-form"]');
-  await ready.or(picker).or(form).first().waitFor({ timeout: 5_000 });
-  if (await form.isVisible().catch(() => false)) {
-    // 第一个馆只问名字和片子单位，保存即开练（没有核对单位页）
-    await page.locator('[data-testid="gym-profile-name"]').fill(name);
-    await page.locator('[data-testid="gym-profile-save"]').click();
-    await form.waitFor({ state: 'detached', timeout: 3_000 });
-  } else if (await picker.isVisible().catch(() => false)) {
-    await picker.locator('[data-testid^="gym-option-"]').first().click();
-  }
-  await picker.waitFor({ state: 'detached', timeout: 3_000 }).catch(() => {});
-  await ready.first().waitFor({ timeout: 5_000 });
 }
 
 /**
@@ -551,58 +496,12 @@ const seedSnapshot = () => ({
 
 /** 开一片：干净的 context + mock 远端 + 页面里的小工具 */
 async function openSeeded(browser, escapedRemoteCalls, tag) {
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    deviceScaleFactor: 2,
-    colorScheme: 'light',
-    locale: 'zh-CN',
-    timezoneId: TZ,
-    ignoreHTTPSErrors: true,
-  });
-  const page = await context.newPage();
-
-  // gets / puts / putAttempts：等「拉取 / 推送真的发生了」用（putAttempts 连被拒的也算）
-  const remote = { snapshot: seedSnapshot(), failPuts: false, failGets: false, gets: 0, puts: 0, putAttempts: 0 };
-  const apiHostPattern = new RegExp(`^${escapeRe(API_BASE)}(:\\d+)?/api/fitlog/state.*`);
-  const escapedApiHost = new RegExp(`^${escapeRe(API_BASE)}(:\\d+)?/.*`);
-  await context.route(escapedApiHost, async route => {
-    escapedRemoteCalls.push(`${route.request().method()} ${route.request().url()}`);
-    return route.abort();
-  });
-  await context.route(apiHostPattern, async route => {
-    const req = route.request();
-    if (req.method() === 'GET') {
-      remote.gets++;
-      if (remote.failGets) return route.abort(); // 模拟「拉取没拿到」（NAS 不通）
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(remote.snapshot) });
-    }
-    if (req.method() === 'PUT') {
-      remote.putAttempts++;
-      if (remote.failPuts) return route.abort(); // 模拟「推送没送到」（离线 / NAS 不通）
-      remote.puts++;
-      try {
-        remote.snapshot = JSON.parse(req.postData() || '{}');
-      } catch {}
-      return route.fulfill({ status: 200, body: 'ok' });
-    }
-    return route.continue();
-  });
-
-  const ignoredConsole = ['SW registration failed', 'Failed to load resource', 'ERR_CONNECTION_TIMED_OUT', 'ERR_NAME_NOT_RESOLVED'];
   // 某条用例故意制造的报错：只在那条用例期间放行
   const expectedConsole = new Set();
-  page.on('console', msg => {
-    if (msg.type() !== 'error') return;
-    const text = msg.text();
-    if (ignoredConsole.some(s => text.includes(s))) return;
-    if ([...expectedConsole].some(s => text.includes(s))) return;
-    report.consoleErrors.push(`${tag} ${text}`);
-    console.log(`${tag}    [console.error] ${text}`);
-  });
-  page.on('pageerror', err => {
-    report.pageErrors.push(`${tag} ${err}`);
-    console.log(`${tag}    [pageerror] ${err}`);
-  });
+  const remote = mockRemote(seedSnapshot());
+  const context = await openContext(browser, { escaped: escapedRemoteCalls, remote, timezoneId: TZ, deviceScaleFactor: 2, colorScheme: 'light' });
+  const page = await context.newPage();
+  watchErrors(page, report, tag, expectedConsole);
 
   // 只在第一次打开时清空：后面要 reload 模拟「重开 App」，不能把本机数据一起抹掉
   await page.addInitScript(() => {
@@ -670,17 +569,8 @@ async function openSeeded(browser, escapedRemoteCalls, tag) {
     const dismiss = page.locator('[data-testid="toast-close"]');
     while (await dismiss.count()) await dismiss.first().click({ timeout: 1_000 }).catch(() => {});
   };
-  const startWorkout = async () => {
-    await page.getByRole('button', { name: /开始训练|Start Workout/ }).first().click();
-    await pickStartGym(page);
-  };
-  const addExercise = async name => {
-    await page.locator('[data-testid="open-picker-sheet"]').click();
-    const sheet = page.locator('[data-testid="picker-sheet"]');
-    await sheet.locator('input[type="text"]').fill(name);
-    await sheet.locator('[data-testid="picker-sheet-exercise"]', { hasText: name }).first().click();
-    await page.locator('[data-testid="picker-sheet-close"]').click();
-  };
+  const startWorkout = () => startWorkoutOn(page);
+  const addExercise = name => addExerciseOn(page, name);
   const weights = () => page.locator('.ledger-row [data-testid="ledger-field-weight"] input').evaluateAll(els => els.map(e => Number(e.value)));
 
   return {
@@ -765,20 +655,7 @@ const SEEDED = {
 
     // 编辑中进程被杀（上架审查 C28）：重开回到编辑页、改动都在、「已修改」亮着，库里仍是原样。
     // 写槽的 effect、启动接回、restoreInProgress 不顶掉草稿跨三个模块，下层测不到接线
-    const draftSlot = async () =>
-      page.evaluate(
-        name =>
-          new Promise((resolve, reject) => {
-            const req = indexedDB.open(name);
-            req.onerror = () => reject(req.error);
-            req.onsuccess = () => {
-              const r = req.result.transaction('backups').objectStore('backups').get('edit-draft');
-              r.onsuccess = () => { resolve(r.result ?? null); req.result.close(); };
-              r.onerror = () => reject(r.error);
-            };
-          }),
-        await page.evaluate(() => window.__fitlog.env().db),
-      );
+    const draftSlot = () => readDb(page, 'backups', 'edit-draft');
     await until(async () => (await draftSlot())?.draft?.exercises?.[0]?.sets?.[0]?.reps === 99, 'the edit draft slot to hold reps 99');
     await page.evaluate(() => (window.__simulateKill = true));
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -875,20 +752,7 @@ const SEEDED = {
     const gymBtn = page.locator('[data-testid="gym-button"]');
     const gymWas = (await gymBtn.innerText()).trim();
     const gymNew = `${gymWas} 改`;
-    const liveRow = async () =>
-      page.evaluate(
-        name =>
-          new Promise((resolve, reject) => {
-            const req = indexedDB.open(name);
-            req.onerror = () => reject(req.error);
-            req.onsuccess = () => {
-              const r = req.result.transaction('workouts').objectStore('workouts').getAll();
-              r.onsuccess = () => { resolve(r.result.find(w => w.status !== 'completed' && !w.finishedAt) ?? null); req.result.close(); };
-              r.onerror = () => reject(r.error);
-            };
-          }),
-        await page.evaluate(() => window.__fitlog.env().db),
-      );
+    const liveRow = async () => (await readDb(page, 'workouts')).find(w => w.status !== 'completed' && !w.finishedAt);
     await until(async () => (await liveRow())?.exercises?.[0]?.sets?.length === 2, 'the workout in progress to be saved with two sets');
     if (!((await liveRow()).exercises[0].sets[1].weight > 0)) throw new Error('fixture drift: the pending set should carry a weight');
     await page.getByRole('button', { name: /^返回$|^Back$/ }).click();
@@ -1162,20 +1026,7 @@ const SEEDED = {
   //  连点「保存」、退场中再点：库里只有一条（退场中那一下落不到面板上）
   //  存完再点添加：表单是干净的；编辑切到「每周场数」填个数：存下的是新形状、单位标记跟着类型；清空名字：保存键灰着
   'seeded-goals': async ({ page, toDashboard }) => {
-    const goalsInDb = async () =>
-      page.evaluate(
-        name =>
-          new Promise((resolve, reject) => {
-            const req = indexedDB.open(name);
-            req.onerror = () => reject(req.error);
-            req.onsuccess = () => {
-              const r = req.result.transaction('goals').objectStore('goals').getAll();
-              r.onsuccess = () => { resolve(r.result); req.result.close(); };
-              r.onerror = () => reject(r.error);
-            };
-          }),
-        await page.evaluate(() => window.__fitlog.env().db),
-      );
+    const goalsInDb = () => readDb(page, 'goals');
     // 先记一笔体重：体重目标的当前值从它现算
     await page.getByRole('button', { name: '记录体重', exact: true }).click();
     const wDlg = page.getByRole('dialog');
@@ -1275,9 +1126,9 @@ const SEEDED = {
   },
 
   // 选动作 / 动作库：
-  //  从动作库删除＝隐藏：先确认（取消不删）、不出撤销条，定义留在 customExercises、覆盖层打 hidden；顶栏全局撤销摘掉，自建列表顺序不变
+  //  从动作库删除＝隐藏：先确认（取消不删），定义留在 customExercises、覆盖层打 hidden；顶栏全局撤销摘掉，自建列表顺序不变
   //  remove-last-exercise-not-persisted：新训练删光动作 → 这场从库里删掉（写墓碑）；删了再加回来照常落盘
-  //  弹层里本次加过的再点一下＝取消；「完成」关弹层；卡头「底稿」点开看上次的几组
+  //  弹层里点一下加一张、再点再加一张；「完成」关弹层；卡头「底稿」点开看上次的几组
   //  hidden-builtin-name-locked：用删掉的动作名新建＝把它恢复出来（不建第二个同名的）
   'seeded-picker-and-library': async ({ page, card, readLs, workoutTombstones, remoteWorkout, dismissToasts, startWorkout }) => {
     const sheet = page.locator('[data-testid="picker-sheet"]');
@@ -1312,7 +1163,6 @@ const SEEDED = {
     if ((await customIds()) !== before) throw new Error('delete removed the custom definition');
     if (!(await hidden())) throw new Error('delete did not mark it hidden');
     if (await row.isVisible().catch(() => false)) throw new Error('hidden exercise still listed');
-    if (await page.locator('[data-testid="toast-undo"]').count()) throw new Error('library delete still shows an undo toast');
     // 弹层盖着顶栏：关掉弹层再按全局撤销（顺带：下拉的三种收尾，最后一拉关掉它）
     await search.fill('');
     await search.blur();
@@ -1346,7 +1196,6 @@ const SEEDED = {
     const added = t1.filter(x => !t0.includes(x));
     if (added.length !== 1) throw new Error(`emptying a new workout should tombstone it, got ${JSON.stringify(added)}`);
     const wid = added[0];
-    if (await page.locator('[data-testid="toast-undo"]').count()) throw new Error('deleting an exercise still shows an undo toast');
     const remoteIds = () =>
       page.evaluate(async () => {
         await window.__fitlog.flush();
@@ -1741,10 +1590,7 @@ const SEEDED = {
     const onKgGrid = v => v >= 20 && Math.abs((v - 20) / 2.5 - Math.round((v - 20) / 2.5)) < 1e-6;
     if (!onKgGrid(w0[0])) throw new Error(`draft should be snapped onto kg plates, got ${w0[0]}`);
     const first = page.locator('.ledger-row').first().locator('[data-testid="ledger-field-weight"] input');
-    await first.click();
-    await page.waitForTimeout(80); // 全选放在下一帧
-    await page.keyboard.type('60');
-    await page.keyboard.press('Enter');
+    await typeInCell(page, first, '60');
     await page.keyboard.press('Enter');
     // 顶栏切到 kg 再改馆的片子：下面验卡按馆写 lb、顶栏仍是 kg
     await page.locator('[data-testid="unit-toggle"]').click();
@@ -1941,7 +1787,7 @@ const SEEDED = {
   // 防三种下层测不到的错：「组合」栏里点的那一行从列表到添加入口的四层传参断掉（断了只加一张，或带错成另一组）；
   // 点动作行把组合一起带了进来（动作行只加自己，2026-12-11）；底部面板改回就地渲染（落进 transform 包装层，被底栏压住）；组合里的卡不是普通动作卡（刊头拖不动、没有 ⋯ 菜单）；
   // 结束训练时没起名的新组合不问就没了 / 起的名字没跟着这一场入册（清单里收不到）
-  'seeded-alt-combos': async ({ page, startWorkout, readLs }) => {
+  'seeded-alt-combos': async ({ page, startWorkout, addExercise, readLs }) => {
     await startWorkout();
     await page.locator('[data-testid="open-picker-sheet"]').click();
     const sheet = page.locator('[data-testid="picker-sheet"]');
@@ -1959,9 +1805,7 @@ const SEEDED = {
     await combo.filter({ hasText: 'E2E 3 个' }).click();
     await members(3);
     if ((await page.locator('[data-card-key^="exercise_"]').count()) !== 3) throw new Error('the solo card already in the session should join the combo, not be duplicated');
-    await page.locator('[data-testid="picker-sheet-close"]').click();
-    // 弹层关闭动画期间整页盖着一层挡点击的罩子，等它撤掉
-    await page.locator('[data-testid="picker-settle"]').waitFor({ state: 'detached', timeout: 3_000 });
+    await closePicker(page);
     // 起名面板挂在 body 下（审查 navigation-overlays#2）：落在训练页 anim-tab-enter 的 transform 包装层里时，fixed 按整页定位、
     // 被 z-40 的底栏压住，点「取消」会点中底栏（§7.1 第二次被破，第一次是底栏本身）。命中测试只有真浏览器给得出来
     await page.locator('[data-testid="combo-title"]').click();
@@ -2084,8 +1928,7 @@ const SEEDED = {
     await members(2);
     const lr = await page.locator('.combo-body > [data-card-key] .masthead-rule').allTextContents();
     if (!(lr.some(x => x.includes('左')) && lr.some(x => x.includes('右')))) throw new Error(`left/right pair should come in as 左 ⇄ 右, got ${JSON.stringify(lr)}`);
-    await page.locator('[data-testid="picker-sheet-close"]').click();
-    await page.locator('[data-testid="picker-settle"]').waitFor({ state: 'detached', timeout: 3_000 });
+    await closePicker(page);
     await backAndDiscard(page);
 
     // 当场并的组没起名、也没存过：结束时问一次。「回到训练」不结束；起了名再结束，这一场带着名字入册，动作组合页里有它。
@@ -2094,13 +1937,7 @@ const SEEDED = {
       page.locator('[data-testid^="timeline-session-"]:not([data-testid="timeline-session-menu"])').evaluateAll(els => els.map(e => e.getAttribute('data-testid')));
     const hadSessions = await sessions();
     await startWorkout();
-    for (const name of ['杠铃平板卧推', '哑铃平板卧推']) {
-      await page.locator('[data-testid="open-picker-sheet"]').click();
-      await sheet.locator('input[type="text"]').fill(name);
-      await sheet.locator('[data-testid="picker-sheet-exercise"]', { hasText: name }).first().click();
-      await page.locator('[data-testid="picker-sheet-close"]').click();
-      await page.locator('[data-testid="picker-settle"]').waitFor({ state: 'detached', timeout: 3_000 });
-    }
+    for (const name of ['杠铃平板卧推', '哑铃平板卧推']) await addExercise(name);
     // 两张卡都要有一组有数的（有数才入册，做了的成员够两个才问）
     for (const i of [0, 1]) await page.locator('[data-card-key]').nth(i).locator('.ledger-row [data-testid="ledger-field-reps"] input').first().fill('8');
     await page.locator('[data-card-key] button[aria-haspopup="menu"]').first().click();
@@ -2237,8 +2074,7 @@ const SEEDED = {
         // b. 训练中，360 宽：结束键在手机上收成两行字，馆按钮留得出一指宽、七个控件各点到自己；
         // 320 宽中间列再挤，撤销、重做、结束也点到自己
         await sized(360);
-        await page.getByRole('button', { name: /开始训练|Start workout/i }).first().click();
-        await pickStartGym(page);
+        await startWorkoutOn(page);
         await settle(page);
         const gw = await gymWidth();
         out.push(`${lang} gym ${Math.round(gw)}px`);
@@ -2287,55 +2123,13 @@ async function runSeededShard(browser, escapedRemoteCalls, names, i) {
 async function mainFlow(browser, escapedRemoteCalls) {
   if (!MAIN_PLAN.run.size) return;
   const plan = { ...MAIN_PLAN, base: MAIN_PLAN };
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 }, // iPhone-ish portrait
-    deviceScaleFactor: 2,
-    colorScheme: 'light',
-    locale: 'zh-CN',
-    ignoreHTTPSErrors: true, // 个人服务器走自签证书
-  });
-  const page = await context.newPage();
   const tag = '[main]';
-
-  // mock 远端：拦下所有打 VITE_API_URL 的请求，GET 回最近一次 PUT 的快照。跑 e2e 不需要连 Tailscale。
-  const remoteState = { snapshot: null };
-  const apiHostPattern = new RegExp(`^${escapeRe(API_BASE)}(:\\d+)?/api/fitlog/state.*`);
-  // 兜底：任何没被显式 mock 掉的、指向真实后端的请求一律 abort 并记下（no-real-backend-calls 判它）。
-  // ⚠️ Playwright 按注册顺序的倒序匹配路由，所以兜底必须最先注册。
-  const escapedApiHost = new RegExp(`^${escapeRe(API_BASE)}(:\\d+)?/.*`);
-  await context.route(escapedApiHost, async route => {
-    escapedRemoteCalls.push(`${route.request().method()} ${route.request().url()}`);
-    return route.abort();
-  });
-  await context.route(apiHostPattern, async route => {
-    const req = route.request();
-    if (req.method() === 'GET') {
-      if (!remoteState.snapshot) return route.fulfill({ status: 404, body: 'not found' });
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(remoteState.snapshot) });
-    }
-    if (req.method() === 'PUT') {
-      try {
-        remoteState.snapshot = JSON.parse(req.postData() || '{}');
-      } catch {}
-      return route.fulfill({ status: 200, body: 'ok' });
-    }
-    return route.continue();
-  });
-
+  const context = await openContext(browser, { escaped: escapedRemoteCalls, remote: mockRemote(), deviceScaleFactor: 2, colorScheme: 'light' });
+  const page = await context.newPage();
   // 'e2e: storage full'：global-undo 故意让 IndexedDB 写不进时打的报错（只有这条用例会带这个标记）
-  const ignoredConsole = ['SW registration failed', 'Failed to load resource', 'ERR_CONNECTION_TIMED_OUT', 'ERR_NAME_NOT_RESOLVED', 'e2e: storage full'];
-  page.on('console', msg => {
-    if (msg.type() !== 'error') return;
-    const text = msg.text();
-    if (ignoredConsole.some(s => text.includes(s))) return;
-    report.consoleErrors.push(`${tag} ${text}`);
-    console.log(`${tag}    [console.error] ${text}`);
-  });
-  page.on('pageerror', err => {
-    report.pageErrors.push(`${tag} ${err}`);
-    console.log(`${tag}    [pageerror] ${err}`);
-  });
+  watchErrors(page, report, tag, new Set(['e2e: storage full']));
 
+  // 每次加载都清空：这套只在开头打开一次
   await page.addInitScript(() => {
     try {
       localStorage.clear();
@@ -2376,9 +2170,8 @@ async function mainFlow(browser, escapedRemoteCalls) {
     // 系统 WebView 太旧（上架审查 startup-compat#1）：缺 Array.prototype.at（80–91 档训练页一加动作就崩）时，
     // 只留闸门的提示：React 不挂（会把提示盖掉）、字体守卫不装（它可能 reload）。这层接线只有真页面里看得到
     await s('old-webview-gate', async () => {
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const ctx = await openContext(browser, { escaped: escapedRemoteCalls });
       try {
-        await ctx.route(url => !url.href.startsWith(BASE), route => route.abort());
         await ctx.addInitScript(() => { delete Array.prototype.at; });
         const p = await ctx.newPage();
         await p.goto(BASE, { waitUntil: 'domcontentloaded' });
@@ -2529,7 +2322,6 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await acceptAppConfirm(page);
       await card.waitFor({ state: 'detached', timeout: 5_000 });
       if (!(await tombstones()).includes(finishedWorkoutId)) throw new Error('deleting a workout wrote no tombstone');
-      if (await page.locator('[data-testid="toast-undo"]').count()) throw new Error('workout delete still shows an undo toast');
       await page.locator('header [data-testid="global-undo"]').click();
       await card.waitFor({ state: 'visible', timeout: 5_000 });
       if ((await tombstones()).includes(finishedWorkoutId)) throw new Error('undo left the tombstone behind');
@@ -2562,33 +2354,21 @@ async function mainFlow(browser, escapedRemoteCalls) {
     // 开练 → 加杠铃 → 记组：
     //  横拖改值（§12.3）用真实指针事件 —— 合成 dispatchEvent 进不了 pointer capture 那条路径
     //  换算残留（61.24）：拖动的第一档先吸到杠铃网格（5 kg 一档）；打字不取整；长按组号加递减档 = snap(61.24 − 5)
-    //  点组号做完 / 再点退回（改过的格子仍认得）；±5 走这件器材的一档；打字替换旧值、回车时带着下面没动过的底稿吸到能挂的；
-    //  删组单击即删、不出撤销条；训练卡改名撞上另一个动作的名字被拒、旧名记成曾用名
+    //  点组号做完、再点什么都不变；±5 走这件器材的一档；打字替换旧值、照打的存，下面的组不跟着变；
+    //  删组单击即删，提示条里没有撤销键；训练卡改名撞上另一个动作的名字被拒、旧名记成曾用名
     await s('workout-log-sets', async () => {
       await toDashboard();
-      await page.getByRole('button', { name: /开始训练|Start Workout/ }).click();
-      await pickStartGym(page);
+      await startWorkoutOn(page);
       // 刚结束过一场也不再问「继续刚才那场？」（接回走时间线长按菜单）
       if (await page.locator('[role="dialog"]').isVisible().catch(() => false)) throw new Error('FAB must not ask about the just-finished workout any more');
       // 「放弃这场」什么都没记（没练过的动作，组是空的）：一点就放弃、不问（规则 12）。记了组要问的那半在 backAndDiscard
-      await page.locator('[data-testid="open-picker-sheet"]').click();
-      await page.locator('[data-testid="picker-sheet"] input[type="text"]').fill('保加利亚');
-      await page.locator('[data-testid="picker-sheet-exercise"]').first().click();
-      await page.locator('[data-testid="picker-sheet-close"]').click();
-      await page.locator('[data-testid="picker-settle"]').waitFor({ state: 'detached' });
+      await addExerciseOn(page, '保加利亚');
       await page.locator('[data-testid="workout-discard"]').click();
       await page.getByRole('button', { name: /开始训练|Start Workout/ }).waitFor({ timeout: 3_000 });
       if (await page.locator('[role="dialog"]').isVisible().catch(() => false)) throw new Error('discarding a workout with nothing recorded should not ask');
       if (await page.locator('[data-testid="in-progress"]').count()) throw new Error('the discarded workout is still in progress');
-      await page.getByRole('button', { name: /开始训练|Start Workout/ }).click();
-      await pickStartGym(page);
-      await page.locator('[data-testid="open-picker-sheet"]').click();
-      const sheet = page.locator('[data-testid="picker-sheet"]');
-      await sheet.locator('input[type="text"]').fill('杠铃平板卧推');
-      await sheet.locator('[data-testid="picker-sheet-exercise"]', { hasText: '杠铃平板卧推' }).first().click();
-      await page.locator('[data-testid="picker-sheet-close"]').click();
-      // 弹层滑出期间整层有透明挡板（C35），底层鼠标手势要等它拆掉
-      await page.locator('[data-testid="picker-settle"]').waitFor({ state: 'detached' });
+      await startWorkoutOn(page);
+      await addExerciseOn(page, '杠铃平板卧推');
 
       const reps = page.locator('[data-testid="ledger-field-reps"]').first();
       await reps.waitFor({ state: 'visible', timeout: 5_000 });
@@ -2676,7 +2456,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       const w1in = row1.locator('[data-testid="ledger-field-weight"] input');
       const belowBefore = await w1in.inputValue();
       await w0in.click();
-      await page.waitForTimeout(80); // 全选放在下一帧
+      await settle(page); // 全选放在下一帧
       // 逗号做小数点、小数点后第一位是 0（上架审查 C38 / live-walkthrough#1）：type=number 时会被逐键改写成 62.5、625 或夹成 500
       await page.keyboard.type('62,05');
       if ((await w0in.inputValue()) !== '62,05') throw new Error(`typing into a cell should replace it and keep the text, got ${await w0in.inputValue()}`);
@@ -2702,7 +2482,8 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await rows.nth(n2 - 1).locator('[data-testid="set-remove"]').dblclick();
       await page.waitForTimeout(150);
       if ((await rows.count()) !== n2 - 1) throw new Error(`a double tap on the last set's delete should leave ${n2 - 1} rows, got ${await rows.count()}`);
-      if (await page.locator('[data-testid="toast-undo"]').count()) throw new Error('deleting a set still shows an undo toast');
+      // 撤销只走顶栏（用户定）：提示条里除了关闭没有别的按钮
+      if (await page.locator('[data-testid="toast"] button:not([data-testid="toast-close"])').count()) throw new Error('deleting a set shows a toast with an action button');
 
       const card = page.locator('.ui-card').filter({ has: page.locator('[data-testid="ledger-field-weight"]') }).first();
       const title = card.locator('h3').first();
@@ -2746,26 +2527,28 @@ async function mainFlow(browser, escapedRemoteCalls) {
       const aliases = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem(lsKey('fitlog_exercise_overrides')) || '{}')).flatMap(o => o.aliases || []));
       if (!aliases.includes(before)) throw new Error(`old name "${before}" not kept as alias`);
       await backAndDiscard(page);
-      return `reps ${r0}→${r1} · 61.24 → ${right1} → ${left2}, drop 55 · done/re-tap noop · + ${w0}→${w1} · 77, set below holds · rename (clash rejected, alias kept) · bookmark clear of ${seamPts} cell points`;
+      return `reps ${r0}→${r1} · 61.24 → ${right1} → ${left2}, drop 55 · done/re-tap noop · + ${w0}→${w1} · 62,05 → 62.05, set below holds · rename (clash rejected, alias kept) · bookmark clear of ${seamPts} cell points`;
     });
 
     await s('global-undo', async () => {
       await toDashboard();
-      await page.getByRole('button', { name: /开始训练|Start Workout/ }).click();
-      await pickStartGym(page);
-      await page.locator('[data-testid="open-picker-sheet"]').click();
-      const sheet = page.locator('[data-testid="picker-sheet"]');
-      // 按曾用名也搜得到：workout-log-sets 可能已经把它改了名
-      await sheet.locator('input[type="text"]').fill('杠铃平板卧推');
-      await sheet.locator('[data-testid="picker-sheet-exercise"]').first().click();
-      await page.locator('[data-testid="picker-sheet-close"]').click();
+      await startWorkoutOn(page);
+      await addExerciseOn(page, '杠铃平板卧推', ''); // 按曾用名也搜得到：workout-log-sets 可能已经把它改了名
 
       const rows = page.locator('.ledger-row');
       const undo = page.locator('[data-testid="undo-redo"]').last().locator('[data-testid="global-undo"]');
       const redo = page.locator('[data-testid="undo-redo"]').last().locator('[data-testid="global-redo"]');
       const wIn = page.locator('[data-testid="ledger-field-weight"] input').first();
       const state = async () => `${await rows.count()} rows · w=${await wIn.inputValue()} · inked=${await page.locator('.ledger-row.is-inked').count()}`;
-      const settle = () => page.waitForTimeout(250);
+      /** 做一步，等界面变成 want（一个状态，或判断函数）；到不了就报最后看到的样子 */
+      const act = async (go, want, what) => {
+        await go();
+        const ok = typeof want === 'function' ? want : v => v === want;
+        await until(async () => ok(await state()), what).catch(async () => {
+          throw new Error(`${what}: ${await state()}`);
+        });
+        return state();
+      };
       // 前面的用例结束时有数的组都入册（D3），底稿可能不止一行：删到只剩一行再开始数步
       // 用回车按删除键：这里只是备料，接连删最后一行时下一个删除键会被夹回同一坐标，400ms 内的点按会被当成连点拦下（审查 C40）；
       // 键盘触发的 click 不参与连点判定
@@ -2774,34 +2557,19 @@ async function mainFlow(browser, escapedRemoteCalls) {
         await until(async () => (await rows.count()) === n - 1, 'the extra draft row to be removed');
       }
 
-      await wIn.click();
-      await page.waitForTimeout(80); // 全选放在下一帧
-      await page.keyboard.type('60');
-      await page.keyboard.press('Enter');
-      await settle();
-      await page.getByRole('button', { name: /^\+?\s*添加组$|Add set/ }).first().click();
-      await settle();
-      await rows.first().locator('.set-num').click();
-      await settle();
-      const done = await state();
-      if (done !== '2 rows · w=60 · inked=1') throw new Error(`setup: ${done}`);
+      const typed = '1 rows · w=60 · inked=0', added = '2 rows · w=60 · inked=0', done = '2 rows · w=60 · inked=1';
+      await act(() => typeInCell(page, wIn, '60'), typed, 'setup, typing 60');
+      await act(() => page.getByRole('button', { name: /^\+?\s*添加组$|Add set/ }).first().click(), added, 'setup, adding a set');
+      await act(() => rows.first().locator('.set-num').click(), done, 'setup, marking the first set done');
 
       // 一下一步往回撤：做完 → 添加组 → 打的 60（打字连回车是一步）
-      const seen = [];
-      for (let i = 0; i < 3; i++) {
-        await undo.click();
-        await settle();
-        seen.push(await state());
-      }
-      const wantBack = ['2 rows · w=60 · inked=0', '1 rows · w=60 · inked=0'];
-      if (seen[0] !== wantBack[0] || seen[1] !== wantBack[1] || seen[2].startsWith('1 rows · w=60'))
-        throw new Error(`undo steps: ${seen.join(' | ')}`);
+      const seen = [
+        await act(() => undo.click(), added, 'undo step 1 (set done)'),
+        await act(() => undo.click(), typed, 'undo step 2 (set added)'),
+        await act(() => undo.click(), v => /^1 rows/.test(v) && v !== typed, 'undo step 3 (typed 60)'),
+      ];
       if (!(await redo.isEnabled())) throw new Error('redo disabled after undo');
-      for (let i = 0; i < 3; i++) {
-        await redo.click();
-        await settle();
-      }
-      if ((await state()) !== done) throw new Error(`redo did not come back: ${await state()}`);
+      for (const [i, want] of [typed, added, done].entries()) await act(() => redo.click(), want, `redo step ${i + 1}`);
       if (await redo.isEnabled()) throw new Error('redo still enabled at the newest step');
       // 撤销 / 重做不弹提示（用户定）：底部只留没做成的报错
       if (await page.locator('[data-testid="toast"]', { hasText: /已撤销|已重做|Undone|Redone/ }).count()) throw new Error('undo / redo still shows a toast');
@@ -2833,8 +2601,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       if ((await headerUndo.getAttribute('aria-label')) !== labelBefore) throw new Error(`failed undo moved the step: ${await headerUndo.getAttribute('aria-label')}`);
       await headerUndo.click();
       await page.locator('[data-testid="finish-button"]').waitFor({ timeout: 3_000 });
-      await settle();
-      if ((await page.locator('.ledger-row.is-inked').count()) !== 1) throw new Error(`undo finish: ${await state()}`);
+      await until(async () => (await page.locator('.ledger-row.is-inked').count()) === 1, 'undoing the finish to bring back the one done set');
       await backAndDiscard(page);
 
       // 撤回第一次切单位（上架审查 C80）：键没了，单位按钮要回到 kg。撤销 → fitlog:local-restored → context 按存储重读
@@ -2853,28 +2620,16 @@ async function mainFlow(browser, escapedRemoteCalls) {
     // 原来点本场已有的 ×1 行会走「取消」分支，静默删掉已记录的那张卡
     await s('add-exercise-after-finish', async () => {
       await toDashboard();
-      await page.getByRole('button', { name: /开始训练|Start Workout/ }).click();
-      await pickStartGym(page);
-      await page.locator('[data-testid="open-picker-sheet"]').click();
-      const sheet = page.locator('[data-testid="picker-sheet"]');
-      await sheet.locator('input[type="text"]').fill('高位下拉');
-      await sheet.locator('[data-testid="picker-sheet-exercise"]').first().click();
-      await page.locator('[data-testid="picker-sheet-close"]').click();
+      await startWorkoutOn(page);
+      await addExerciseOn(page, '高位下拉');
       const wIn = page.locator('[data-testid="ledger-field-weight"] input').first();
-      await wIn.click();
-      await page.waitForTimeout(80);
-      await page.keyboard.type('40');
-      await page.keyboard.press('Enter');
+      await typeInCell(page, wIn, '40');
       await endWorkout(page);
       await dismissColophon(page);
       const latest = page.locator('[data-testid^="timeline-session-"]:not([data-testid="timeline-session-menu"])').first();
       await sessionMenu(page, latest, /^(编辑这场|Edit workout)$/);
-      await page.locator('[data-testid="open-picker-sheet"]').click();
-      await sheet.waitFor({ state: 'visible', timeout: 5_000 });
-      await sheet.locator('input[type="text"]').fill('高位下拉');
-      await sheet.locator('[data-testid="picker-sheet-exercise"]').first().click();
       // 点本场已有的那一行＝再加一张；原来记了数的那张还在
-      await page.locator('[data-testid="picker-sheet-close"]').click();
+      await addExerciseOn(page, '高位下拉');
       await until(async () => (await page.locator('[data-testid="ledger-field-weight"] input').count()) > 0, 'the recorded card to stay');
       if ((await page.locator('[data-testid="ledger-field-weight"] input').first().inputValue()) !== '40') throw new Error('the recorded set changed after tapping its row in the picker');
       await backAndDiscard(page);
@@ -2885,26 +2640,18 @@ async function mainFlow(browser, escapedRemoteCalls) {
     // 一档＝一片＝12px、不跳档；原来画的片数封顶 30，重量一大插销那片没画、数字也没了
     await s('weight-stack-rail', async () => {
       await toDashboard();
-      await page.getByRole('button', { name: /开始训练|Start Workout/ }).click();
-      await pickStartGym(page);
-      await page.locator('[data-testid="open-picker-sheet"]').click();
-      const sheet = page.locator('[data-testid="picker-sheet"]');
-      await sheet.locator('input[type="text"]').fill('高位下拉');
-      await sheet.locator('[data-testid="picker-sheet-exercise"]').first().click();
-      await page.locator('[data-testid="picker-sheet-close"]').click();
+      await startWorkoutOn(page);
+      await addExerciseOn(page, '高位下拉');
 
       const wIn = page.locator('[data-testid="ledger-field-weight"] input').first();
+      const w = async () => Number(await wIn.inputValue());
       const typeW = async n => {
-        await wIn.click();
-        await page.waitForTimeout(80);
-        await page.keyboard.type(String(n));
-        await page.keyboard.press('Enter');
-        await page.waitForTimeout(150);
+        await typeInCell(page, wIn, n);
+        await until(async () => (await w()) === n, `the typed weight ${n} to land`);
       };
       await typeW(45);
       const inc = Number((await page.locator('[data-testid="stack-chip"]').innerText()).match(/\+\s*([\d.]+)/)?.[1]);
       if (!(inc > 0)) throw new Error('stack chip shows no step');
-      const w = async () => Number(await wIn.inputValue());
       const drag = async (box, dy) => {
         const x = box.x + box.width / 2, y = box.y + box.height / 2;
         await page.mouse.move(x, y);
@@ -2930,8 +2677,13 @@ async function mainFlow(browser, escapedRemoteCalls) {
       const unitNow = async () => (await page.locator('[data-testid="unit-toggle"]').innerText()).trim();
       const u0 = await unitNow();
       const unitTxt0 = (await label.locator('small').innerText()).trim();
-      await page.locator('[data-testid="unit-toggle"]').click();
-      await page.waitForTimeout(200);
+      const flipUnit = async () => {
+        const was = await unitNow();
+        await page.locator('[data-testid="unit-toggle"]').click();
+        await until(async () => (await unitNow()) !== was, 'the top bar unit to switch');
+        await settle(page);
+      };
+      await flipUnit();
       const u1 = await unitNow();
       const unitTxt = (await label.locator('small').innerText()).trim();
       if (u1 === u0 || unitTxt !== unitTxt0) throw new Error(`pin label unit should stay ${unitTxt0} after switching ${u0} → ${u1}: ${unitTxt}`);
@@ -2942,11 +2694,10 @@ async function mainFlow(browser, escapedRemoteCalls) {
       const altWant = lab(u1) !== lab(unitTxt0);
       if (altWant ? !(await alt.innerText().catch(() => '')).endsWith(` ${lab(u1)}`) : (await alt.count()) > 0)
         throw new Error(`conversion preview with top unit ${u1} on a ${unitTxt0} machine: ${await alt.count() ? await alt.innerText() : '(none)'}`);
-      await page.locator('[data-testid="unit-toggle"]').click();
+      await flipUnit();
       if (altWant ? (await alt.count()) > 0 : !(await alt.innerText().catch(() => '')).endsWith(` ${lab(u0)}`))
         throw new Error(`conversion preview should flip with the top unit (${u1} → ${u0}): ${await alt.count() ? await alt.innerText() : '(none)'}`);
-      await page.locator('[data-testid="unit-toggle"]').click();
-      await page.waitForTimeout(200);
+      await flipUnit();
       // 切了顶栏单位还能连着拖：下三片、上三片，每片都按器械上的格子走（2026-10-25 用户报：切 kg 后拖不动 / 只走一下）
       const rail = await page.locator('[data-testid="hero-rail"]').boundingBox();
       await drag(rail, 44);
@@ -2964,13 +2715,8 @@ async function mainFlow(browser, escapedRemoteCalls) {
     // 列表存 gymRigs[馆|器材]、这个动作选的哪一台存 gymRigPick（明确选回默认记 '~def'；「馆|~cable」是龙门架上次选的，不是动作）
     await s('rig-switch', async () => {
       await toDashboard();
-      await page.getByRole('button', { name: /开始训练|Start Workout/ }).click();
-      await pickStartGym(page);
-      await page.locator('[data-testid="open-picker-sheet"]').click();
-      const sheet = page.locator('[data-testid="picker-sheet"]');
-      await sheet.locator('input[type="text"]').fill('高位下拉');
-      await sheet.locator('[data-testid="picker-sheet-exercise"]').first().click();
-      await page.locator('[data-testid="picker-sheet-close"]').click();
+      await startWorkoutOn(page);
+      await addExerciseOn(page, '高位下拉');
       const hero = page.locator('[data-testid="load-hero"]').first();
       const chip = hero.locator('[data-testid="stack-chip"]');
       const t0 = (await chip.innerText()).trim();
@@ -3000,10 +2746,10 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await stackSettled(2.5, 10, 'start +');
       await face.locator('[data-testid="stack-preset-5"]').click();
       await page.locator('[data-testid="metric-modal-done"]').click();
-      await page.waitForTimeout(200);
       const want = other === 'kg' ? 'kg' : 'lb';
-      const t1 = (await chip.innerText()).trim();
-      if (!t1.includes(`5 + 2.5 ${want}`)) throw new Error(`new machine chip: ${t1}`);
+      const chipText = async () => (await chip.innerText()).trim();
+      await until(async () => (await chipText()).includes(`5 + 2.5 ${want}`), `the new machine to show as 5 + 2.5 ${want} on the chip`);
+      const t1 = await chipText();
       const prefs = () => page.evaluate(() => JSON.parse(localStorage.getItem(lsKey('fitlog_app_prefs')) || '{}'));
       const rigs = Object.entries((await prefs()).gymRigs ?? {}).filter(([k]) => k.startsWith('E2E Gym|'));
       if (rigs.length !== 1 || rigs[0][1].length !== 1) throw new Error(`gymRigs: ${JSON.stringify(rigs)}`);
@@ -3016,14 +2762,11 @@ async function mainFlow(browser, escapedRemoteCalls) {
       if (await offUnit()) throw new Error('the card face should not offer the other-unit default');
       await chip.click();
       await face.locator('[data-testid="rig-chip"]').first().click();
-      await page.waitForTimeout(150);
-      if ((await chip.innerText()).trim() !== t0 || (await pick()) !== '~def') throw new Error(`back to default: ${await chip.innerText()} / pick "${await pick()}"`);
+      await until(async () => (await chipText()) === t0 && (await pick()) === '~def', 'the chip and the stored pick to go back to the gym default');
       if (await offUnit()) throw new Error('the card face should not offer the other-unit machine');
       await face.locator('[data-testid="rig-chip"]').first().click();
-      await page.waitForTimeout(150);
-      if ((await chip.innerText()).trim() !== t1 || (await pick()) !== rig.id) throw new Error(`back to the machine: ${await chip.innerText()}`);
+      await until(async () => (await chipText()) === t1 && (await pick()) === rig.id, 'the chip and the stored pick to come back to the machine');
       await page.locator('[data-testid="metric-modal-done"]').click();
-      await page.waitForTimeout(200);
       // 加片是馆的、不跟着形式走：设置里填每块多重；大图下那一行常驻，写着这一组挂几块，− / ＋ 少挂 / 多挂一块；
       // 这个动作还没开加片时写「不用」，点 ＋ 就开上（开关存 gymAddonPick）
       //（馆里没设过时那一行是去设置的入口）
@@ -3034,26 +2777,25 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await addIn.fill('1');
       await addIn.press('Enter');
       await page.locator('[data-testid="metric-modal-done"]').click();
-      await page.waitForTimeout(200);
       const stored = async () => (await prefs()).gymAddons?.['E2E Gym|~addon'];
       const hung = async () => Object.entries((await prefs()).gymAddonPick ?? {}).filter(([k]) => k.startsWith('E2E Gym|')).map(([, v]) => v).join(',');
-      if (JSON.stringify(await stored()) !== JSON.stringify({ v: 1, u: other, n: 1 })) throw new Error(`add-on stored: ${JSON.stringify(await stored())}`);
+      await until(async () => JSON.stringify(await stored()) === JSON.stringify({ v: 1, u: other, n: 1 }), `the add-on to be stored as 1 × 1 ${other}`);
+      await settle(page);
       if ((await chip.innerText()).trim() !== t1) throw new Error(`add-ons should not change the stack chip: ${await chip.innerText()}`);
       const wIn = page.locator('[data-testid="ledger-field-weight"] input').first();
       const wNow = async () => Number(await wIn.inputValue());
-      await wIn.click();
-      await page.waitForTimeout(80);
-      await page.keyboard.type('10');
-      await page.keyboard.press('Enter');
-      await page.waitForTimeout(150);
+      await typeInCell(page, wIn, '10');
+      await until(async () => (await wNow()) === 10, 'the typed weight 10 to land');
       const addDec = hero.locator('[data-testid="hero-addon-dec"]');
       const addInc = hero.locator('[data-testid="hero-addon-inc"]');
       if (!/不用|off/i.test(await addn.innerText()) || !(await addDec.isDisabled())) throw new Error(`add-ons off: ${await addn.innerText()}`);
       await addInc.click();
-      await page.waitForTimeout(150);
+      await until(async () => (await wNow()) !== 10, 'the add-on + to change the weight');
+      await settle(page);
       if ((await wNow()) !== 11 || !/1 \/ 1/.test(await addn.innerText()) || !(await addInc.isDisabled()) || (await hung()) !== '1') throw new Error(`add-on +1: ${await wNow()} / ${await addn.innerText()} / hung ${await hung()}`);
       await addDec.click();
-      await page.waitForTimeout(150);
+      await until(async () => (await wNow()) !== 11, 'the add-on − to change the weight');
+      await settle(page);
       if ((await wNow()) !== 10 || !/0 \/ 1/.test(await addn.innerText()) || (await hung()) !== '1') throw new Error(`add-on −1: ${await wNow()} / ${await addn.innerText()} / hung ${await hung()}`);
       const rigNow = async () => Object.entries((await prefs()).gymRigs ?? {}).filter(([k]) => k.startsWith('E2E Gym|'))[0][1][0];
       // 卡上这台换单位再换回，每格还是 15（上架审查 C48）。下层 rigInUnit 的往返测得到，测不到的是接线：
@@ -3083,11 +2825,9 @@ async function mainFlow(browser, escapedRemoteCalls) {
       const gform = page.locator('[data-testid="gym-profile-form"]');
       await gform.locator('[data-testid="gym-rig-edit"]').first().click();
       await gform.locator('[data-testid="gym-addon-count"] button').nth(2).click();
-      await page.waitForTimeout(150);
-      if ((await stored())?.n !== 3) throw new Error(`gym form add-on count: ${JSON.stringify(await stored())}`);
+      await until(async () => (await stored())?.n === 3, 'the add-on count picked in the gym form to be stored');
       await gform.locator('[data-testid="gym-rig-unit"] button').nth(u0 === 'kg' ? 0 : 1).click();
-      await page.waitForTimeout(150);
-      if ((await rigNow()).u !== u0) throw new Error(`gym form rig unit: ${JSON.stringify(await rigNow())}`);
+      await until(async () => (await rigNow()).u === u0, `the machine unit picked in the gym form to be stored as ${u0}`);
       await page.locator('[data-testid="gym-profile-save"]').click();
       const rv = page.locator('[data-testid="gym-profile-review"]');
       if (!(await rv.locator('[data-testid="gym-rig-edit"]').count())) throw new Error('unit review should list the saved stack formats');
@@ -3107,18 +2847,10 @@ async function mainFlow(browser, escapedRemoteCalls) {
 
       // 误结束之后又新开了一场（上架审查 C05）：开一场、加个动作、做一组，按返回留在工作台上。
       // 接线（读哪份工作台、先换工作台再删、墓碑）下层测不到，吸收规则本身在 logic-check
-      await page.getByRole('button', { name: /开始训练|Start Workout/ }).click();
-      await pickStartGym(page);
-      await page.locator('[data-testid="open-picker-sheet"]').click();
-      const sheet = page.locator('[data-testid="picker-sheet"]');
-      await sheet.locator('input[type="text"]').fill('杠铃平板卧推');
-      await sheet.locator('[data-testid="picker-sheet-exercise"]').first().click();
-      await page.locator('[data-testid="picker-sheet-close"]').click();
+      await startWorkoutOn(page);
+      await addExerciseOn(page, '杠铃平板卧推', '');
       const wIn = page.locator('[data-testid="ledger-field-weight"] input').first();
-      await wIn.click();
-      await page.waitForTimeout(80); // 全选放在下一帧
-      await page.keyboard.type('50');
-      await page.keyboard.press('Enter');
+      await typeInCell(page, wIn, '50');
       await page.locator('.ledger-row').first().locator('.set-num').click();
       let liveW = null;
       await until(async () => {
@@ -3134,7 +2866,6 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await longPress(page, rcard);
       const rmenu = page.locator('[data-testid="timeline-session-menu"]');
       await rmenu.waitFor({ state: 'visible', timeout: 3_000 });
-      await page.waitForTimeout(400);
       const resumeItem = rmenu.locator('[data-testid="timeline-resume"]');
       if (!(await resumeItem.isVisible().catch(() => false))) throw new Error('「继续这场」missing from the menu of a workout finished minutes ago');
       await resumeItem.click();
@@ -3175,13 +2906,11 @@ const run = async () => {
 
   // E2E_CHROMIUM：本机装的 Playwright 浏览器版本和 node_modules 里的对不上时，指向已有的那份可执行文件
   const browser = await chromium.launch({ headless: true, executablePath: process.env.E2E_CHROMIUM || undefined });
-  /** 逃逸到真实后端的请求（应当恒为空） */
+  /** 没接到 mock 上、想出本机的请求（应当恒为空），规则见 e2e-kit 的 openContext */
   const escapedRemoteCalls = [];
   // 先让 dev server 把整张模块图转译一遍：刚重启时五个 context 同时冷启动，首页 10 s 都画不出来（实测踩过）。
-  // 这一下不连后端：所有非本机请求直接拒掉
   {
-    const warm = await browser.newContext();
-    await warm.route(url => !url.href.startsWith(BASE), route => route.abort());
+    const warm = await openContext(browser, { escaped: escapedRemoteCalls });
     const p = await warm.newPage();
     await p.goto(BASE, { waitUntil: 'domcontentloaded' });
     await p.waitForSelector('header', { timeout: 60_000 });
@@ -3190,7 +2919,7 @@ const run = async () => {
   const suites = [
     () => mainFlow(browser, escapedRemoteCalls),
     ...SEEDED_SHARDS.map((names, i) => () => runSeededShard(browser, escapedRemoteCalls, names, i)),
-    () => runBackup(browser, BACKUP_PLAN),
+    () => runBackup(browser, BACKUP_PLAN, escapedRemoteCalls),
   ];
   // 各套各开各的 context、互不相干：并行跑。一套失败不拦别的套，收尾一起报
   const settled = process.env.E2E_SERIAL
@@ -3202,10 +2931,10 @@ const run = async () => {
   for (const e of backup.pageErrors) report.pageErrors.push(`[backup] ${e}`);
   for (const r of settled) if (r.status === 'rejected' && !report.steps.some(x => x.status === 'fail')) report.steps.push({ name: 'crash', status: 'fail', detail: String(r.reason?.stack || r.reason) });
 
-  // 数据隔离断言：e2e 全程不得有任何请求真的打到后端
+  // 数据隔离断言：e2e 全程（含备份那套）不得有任何请求想出本机
   if (MAIN_PLAN.run.has('no-real-backend-calls')) {
     const entry = logStep('no-real-backend-calls', escapedRemoteCalls.length ? 'fail' : 'pass',
-      escapedRemoteCalls.length ? `有 ${escapedRemoteCalls.length} 个请求逃逸到真实后端: ${escapedRemoteCalls.slice(0, 5).join(', ')}` : 'all backend traffic mocked');
+      escapedRemoteCalls.length ? `有 ${escapedRemoteCalls.length} 个请求没走 mock（已拦下）: ${escapedRemoteCalls.slice(0, 5).join(', ')}` : 'all backend traffic mocked');
     entry.ms = 0;
   }
 

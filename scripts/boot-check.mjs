@@ -7,13 +7,12 @@
  * 在 node:vm 里搭假环境跑原文，不另抄一份逻辑。用法：node scripts/boot-check.mjs
  */
 import { readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { buildSync, transformSync } from 'esbuild';
+import { ROOT, finish, t } from './check/harness.mjs';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
 const scriptOf = id => {
   const m = new RegExp(`<script id="${id}">([\\s\\S]*?)</script>`).exec(html);
@@ -22,14 +21,6 @@ const scriptOf = id => {
 };
 const gate = scriptOf('webview-gate');
 const sw = scriptOf('sw-control');
-
-let n = 0;
-const t = async (name, fn) => {
-  await fn();
-  n++;
-  console.log(`  ✓ ${name}`);
-};
-console.log('boot-check');
 
 await t('两段启动脚本只用 ES5：降到 es5 和原样输出一字不差（箭头函数、??、?.、模板串、let/const 都过不了）', () => {
   for (const [name, src] of [['webview-gate', gate], ['sw-control', sw]]) {
@@ -184,4 +175,4 @@ await t('首帧脚本画出来的和 useTheme 画出来的一样：深浅类、�
   }
 });
 
-console.log(`\nboot-check: ${n} passed`);
+await finish('boot-check');
