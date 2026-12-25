@@ -51,7 +51,7 @@ async function bundle(env, file, plugins = [stubs], entry = null) {
   stdin: {
     contents: entry ?? [
       "export * from './services/fitlogAutoBackup.ts';",
-      "export { buildWorkoutsCsv } from './services/fitlogCsvExport.ts';",
+      "export { buildWorkoutsCsv, metricHeaderText } from './services/fitlogCsvExport.ts';",
       "export { parseImportCsv, decodeImportCsv, materialize, importLookup, mergeImportSeeds, previewMatches, planImportWrite } from './services/fitlogCsvImport.ts';",
       "export { signedKg, signedLoadIn } from './src/utils/load.ts';",
       "export { effectiveResistance } from './src/utils/exerciseAttrs.ts';",
@@ -64,7 +64,7 @@ async function bundle(env, file, plugins = [stubs], entry = null) {
       "export { saveTextFile, saveTextFileAs } from './services/fitlogSaveFile.ts';",
       "export { pickFile } from './services/fitlogPickFile.ts';",
       "export { backupErrorText, needsRepick } from './src/components/data/flash.ts';",
-      "export { migrateLocalData, migrateRecordsToSoloUserId } from './services/fitlogRemote.ts';",
+      "export { migrateLocalData, migrateRecordsToSoloUserId, pinWeightOnlyCardio } from './services/fitlogRemote.ts';",
       "export { undoJournal } from './services/undoJournal.ts';",
       "export * as LC from './services/localCensus.ts';",
       "export { storage } from './services/appStorage.ts';",
@@ -2122,6 +2122,63 @@ for (const [isCn, dc] of [[true, false], [true, true], [false, false], [false, t
     assert.equal(D.planImportWrite(r.workouts, { workouts: r.workouts, tombstonedIds: [] }, 'fitlog', 'skip').write.length, 0);
   });
 }
+
+// 导出给公式符号开头的文字加了单引号，读回来不去掉：训练名、备注多一个引号，动作名对不上、另建一个自建动作
+await t('fitlog CSV 往返：以 - = + @ 开头的训练名、馆、动作、做法、备注、记录项名原样回来；自己就以单引号开头的字不动', () => {
+  const w0 = { ...rtWorkout(), title: '- 左肩不舒服', gym: '@home', notes: "=1+1", exercises: [
+    { id: 'e1', name: '+负重引体', category: 'STRENGTH', variantId: 'v', variantName: '-窄握', sets: [{ id: 's', weight: 10, reps: 5, plateUnit: 'kg', 'custom_+组间': 90 }] },
+    { id: 'e2', name: "'quoted", category: 'STRENGTH', sets: [{ id: 's2', weight: 10, reps: 5, plateUnit: 'kg' }] },
+  ] };
+  const plan = D.parseImportCsv(D.buildWorkoutsCsv([w0], rtHelpers(true, false)).text);
+  const w = plan.workouts[0];
+  assert.deepEqual([w.title, w.gym, w.notes], [w0.title, w0.gym, w0.notes]);
+  assert.deepEqual(w.exercises.map(e => [e.srcName, e.variantName]), [['+负重引体', '-窄握'], ["'quoted", undefined]]);
+  assert.deepEqual(plan.extraMetrics, [{ key: 'custom_+组间', unit: '分' }]);
+});
+
+// 「握力(左)」没单位时导回来拆成名字「握力」、单位「左」，和「握力(右)」落到同一项，后一列盖掉前一列
+await t('fitlog CSV 记录项名带括号：没单位的左右两项往返仍是两项；旧文件里撞成同一项的留第一列、后一列报进 ignoredColumns', () => {
+  const w0 = { ...rtWorkout(), exercises: [{ id: 'e1', name: '握力器', category: 'STRENGTH', sets: [{ id: 's', weight: 0, reps: 5, 'custom_握力(左)': 40, 'custom_握力(右)': 45 }] }] };
+  const csv = D.buildWorkoutsCsv([w0], { ...rtHelpers(true, false), metricHeader: k => D.metricHeaderText(k.slice(7), '', true) }).text;
+  const plan = D.parseImportCsv(csv);
+  assert.deepEqual(plan.extraMetrics, [{ key: 'custom_握力(左)', unit: '' }, { key: 'custom_握力(右)', unit: '' }]);
+  assert.deepEqual(plan.workouts[0].exercises[0].sets[0].extra, { 'custom_握力(左)': 40, 'custom_握力(右)': 45 });
+  const old = D.parseImportCsv(csv.replace('握力(左)()', '握力(左)').replace('握力(右)()', '握力(右)'));
+  assert.deepEqual(old.workouts[0].exercises[0].sets[0].extra, { custom_握力: 40 });
+  assert.deepEqual(old.ignoredColumns, ['握力(右)']);
+});
+
+// 导入用精确换算、手记用 2.20462：同一个 225 lb 存成两个 kg，导入的那组差万分之几，纪录和目标判不到
+await t('CSV 导入的磅数和手记存成同一个 kg', () => {
+  const plan = D.parseImportCsv('Date,Workout Name,Exercise Name,Set Order,Weight,Weight Unit,Reps\n2024-03-01 18:00:00,A,Squat (Barbell),1,225,lbs,5\n');
+  assert.equal(mat(plan).workouts[0].exercises[0].sets[0].weight, 225 / 2.20462);
+});
+
+// 有氧的回落值 2026-10-22 从重量 × 次数改成时长 / 距离：没配过的旧动作历史全显示成空的
+await t('只按重量 × 次数记过的有氧动作补上那组记录项（中英文名算同一个）；记过时长的、配过的、力量动作、有氧默认本来就含次数的都不动；再跑一次不写', () => {
+  const cardio = D.DEFAULT_EXERCISES.filter(d => d.category === 'CARDIO').slice(0, 3);
+  const lift = D.DEFAULT_EXERCISES.find(d => d.category === 'STRENGTH');
+  const ex = (name, set) => ({ id: name, name, category: 'CARDIO', sets: [{ id: 's', weight: 0, reps: 0, ...set }] });
+  const ws = [
+    { id: 'w1', exercises: [ex(cardio[0].name.cn, { weight: 20, reps: 10 }), ex(cardio[1].name.cn, { reps: 10 }), ex(cardio[2].name.cn, { reps: 10 }), ex(lift.name.cn, { weight: 60, reps: 5 })] },
+    { id: 'w2', exercises: [ex(cardio[0].name.en, { reps: 12 }), ex(cardio[1].name.en, { duration: 600 })] },
+    { id: 'w3', exercises: null },
+  ];
+  D.storage.setItem('fitlog_metric_configs', JSON.stringify({ [cardio[2].name.en]: ['duration'] }));
+  assert.equal(D.pinWeightOnlyCardio(ws, ['duration', 'reps']), false);
+  assert.equal(D.pinWeightOnlyCardio(ws, ['duration', 'distance']), true);
+  const p = D.readPrefsFromLocalStorage();
+  assert.deepEqual(p.exerciseMetricConfigs, { [cardio[2].name.en]: ['duration'], [cardio[0].name.cn]: ['weight', 'reps'] });
+  assert.deepEqual(p.metricAutoKeys, [cardio[0].name.cn]);
+  assert.equal(D.pinWeightOnlyCardio(ws, ['duration', 'distance']), false);
+});
+
+// 确认框写着「语言、单位和主题保留」，距离单位却变回公里
+await t('重置账户：距离单位和语言、重量单位一起留下，别的首选项清掉', async () => {
+  D.storage.setItem('fitlog_app_prefs', JSON.stringify({ unit: 'lbs', distUnit: 'mi', weekStart: 0 }));
+  await D.resetAccount();
+  assert.deepEqual(D.readPrefsFromLocalStorage().appPrefs, { unit: 'lbs', distUnit: 'mi' });
+});
 
 await t('fitlog CSV 旧版导出（固定 19 列、距离十几位小数、有氧次数写 0）照样读得进来；认不出表头的仍是 unknown-format', () => {
   const old =

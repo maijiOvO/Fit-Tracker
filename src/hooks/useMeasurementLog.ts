@@ -12,7 +12,7 @@ import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { useSave } from './useSave';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { localYmd } from '../utils/dateUtils';
-import { canonicalMetricName, latestByMetric, metricRename, moveToLocalDay } from '../utils/measurementLog';
+import { canonicalMetricName, latestByMetric, metricRename, moveToLocalDay, notAfterToday } from '../utils/measurementLog';
 
 export interface MeasurementForm {
   name: string;
@@ -76,7 +76,7 @@ export function useMeasurementLog(): UseMeasurementLogResult {
       name,
       value: parseFloat(measureForm.value),
       unit: measureForm.unit.trim(),
-      date: moveToLocalDay(existing?.date ?? now, measureForm.date),
+      date: moveToLocalDay(existing?.date ?? now, notAfterToday(measureForm.date, new Date(now))),
       updatedAt: now,
     };
     if (!(await save(() => db.save('custom_metrics', entry), settingsCtx.reloadFromIndexedDb))) return;

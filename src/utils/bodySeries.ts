@@ -6,8 +6,7 @@ import { Goal, Measurement, WeightEntry } from '../../types';
 import { KG_TO_LBS } from '../constants';
 import { parseWeight } from './format';
 import { clampBodyweightD } from './load';
-import { localYmd } from './dateUtils';
-import { moveToLocalDay, sameUnit } from './measurementLog';
+import { moveToLocalDay, notAfterToday, sameUnit } from './measurementLog';
 
 const DAY = 86400000;
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -231,8 +230,7 @@ export function buildBodyBatch(
   userId: string,
 ): BodyBatch {
   const nowIso = now.toISOString();
-  const today = localYmd(now);
-  const date = moveToLocalDay(nowIso, input.ymd > today ? today : input.ymd);
+  const date = moveToLocalDay(nowIso, notAfterToday(input.ymd, now));
   const base = now.getTime();
   return {
     weight:

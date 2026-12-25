@@ -28,14 +28,14 @@
  * 写库在 fitlogBackup.addImportedRecords。
  */
 import type { Exercise, ExerciseDefinition, ExerciseVariant, SetLog, SubSetLog, WorkoutSession } from '../types';
-import { KG_PER_LB } from '../src/utils/plates';
+import { CSV_COLUMNS } from './fitlogCsvExport';
 import { DEFAULT_EXERCISES } from '../src/constants/exercises';
 import { mergeOverride } from '../src/utils/exerciseOverride';
 import { buildNameIndex, ownValue } from '../src/utils/nameIndex';
 import { foldedIdIn } from '../src/utils/liftIdentity';
 import { mergeNamesOf } from '../src/utils/exerciseMerge';
 import { fnv1a } from '../src/utils/hash';
-import { pad2 } from '../src/utils/format';
+import { pad2, parseWeight } from '../src/utils/format';
 import { loadCapD } from '../src/utils/load';
 import type { MetricDef } from './appPrefs';
 import { normalizeGroups } from '../src/utils/workbench';
@@ -448,7 +448,7 @@ function summarize(workouts: DraftWorkout[], fileUnit: WeightUnit | null, includ
         s.sets++;
         const u = set.unit ?? fileUnit;
         if (set.weight != null) {
-          const kg = u === 'lbs' ? set.weight * KG_PER_LB : set.weight;
+          const kg = parseWeight(set.weight, u ?? 'kg');
           if (kg > (maxKg.get(e.srcName) ?? 0)) {
             maxKg.set(e.srcName, kg);
             s.maxWeight = set.weight;
@@ -527,6 +527,25 @@ function distUnitWord(s: string): DistUnit | null {
   return null;
 }
 
+/** 距离换成公里；单位文字空着按 fallback，认不出的计数、按空导 */
+function kmOf(v: number | null, unitCell: string | undefined, fallback: DistUnit, skipped: ImportSkipped): number | null {
+  if (v == null) return null;
+  const du = (unitCell ?? '').trim();
+  const u = du ? distUnitWord(du) : fallback;
+  if (u) return v * KM_PER[u];
+  skipped.numbers++;
+  return null;
+}
+
+/** 第一个有的列；都没有＝ -1 */
+const colIn = (header: string[], ...names: string[]) => names.map(n => header.indexOf(n)).find(i => i >= 0) ?? -1;
+
+/** 按这几个数字列（-1＝没这列）定小数符号，建读数的上下文 */
+const numCtx = (rows: string[][], cols: number[], delimiter: string): NumCtx => {
+  const has = cols.filter(i => i >= 0);
+  return { ...decimalOf(rows.flatMap(r => has.map(i => r[i] ?? '')), delimiter), bad: 0, ambiguous: 0 };
+};
+
 /** 看着像重量 / 距离 / 时长、但没被任何字段认领的列（表头原文） */
 function unclaimed(raw: string[], header: string[], claimed: number[]): string[] {
   return header.flatMap((h, i) => (/^(weight|distance|duration|seconds)/.test(h) && !claimed.includes(i) ? [raw[i].trim()] : []));
@@ -550,13 +569,7 @@ function exerciseIn(w: DraftWorkout, exName: string, supersetId: string | null):
 
 function parseStrong(raw: string[], rows: string[][], delimiter: string): Parsed {
   const header = raw.map(norm);
-  const col = (...names: string[]) => {
-    for (const n of names) {
-      const i = header.indexOf(n);
-      if (i >= 0) return i;
-    }
-    return -1;
-  };
+  const col = (...names: string[]) => colIn(header, ...names);
   const iDate = col('date');
   const iName = col('workout name');
   const iDur = col('duration', 'duration (sec)', 'workout duration');
@@ -580,8 +593,7 @@ function parseStrong(raw: string[], rows: string[][], delimiter: string): Parsed
   const wHeader = header[iW] ?? '';
   let fileUnit: WeightUnit | null = /\(kg\)/.test(wHeader) ? 'kg' : /\(lbs?\)/.test(wHeader) ? 'lbs' : null;
 
-  const numCols = [iW, iReps, iDist, iSec, iRpe, ...(durIsSec ? [iDur] : [])].filter(i => i >= 0);
-  const ctx: NumCtx = { ...decimalOf(rows.flatMap(r => numCols.map(i => r[i] ?? '')), delimiter), bad: 0, ambiguous: 0 };
+  const ctx = numCtx(rows, [iW, iReps, iDist, iSec, iRpe, ...(durIsSec ? [iDur] : [])], delimiter);
   const { order: dateOrder, guessed } = dateOrderOf(rows.map(r => r[iDate] ?? ''));
   const skipped = emptySkipped();
 
@@ -622,17 +634,8 @@ function parseStrong(raw: string[], rows: string[][], delimiter: string): Parsed
     }
     const ex = exerciseIn(w, exName, null);
     const type: DraftSetType = /^w$/i.test(order) ? 'warmup' : /^d$/i.test(order) ? 'drop' : 'normal';
-    let distKm = iDist >= 0 ? readNum(r[iDist], ctx) : null;
-    if (distKm != null) {
-      // 行上的 Distance Unit 优先，再看表头括号，都没有按 Strong 的默认（米）
-      const du = (r[iDistUnit] ?? '').trim();
-      const u = du ? distUnitWord(du) : (distHeaderUnit ?? 'm');
-      if (u) distKm *= KM_PER[u];
-      else {
-        skipped.numbers++;
-        distKm = null;
-      }
-    }
+    // 行上的 Distance Unit 优先，再看表头括号，都没有按 Strong 的默认（米）
+    const distKm = kmOf(readNum(r[iDist], ctx), r[iDistUnit], distHeaderUnit ?? 'm', skipped);
     ex.sets.push({
       type,
       weight: readNum(r[iW], ctx),
@@ -681,8 +684,7 @@ function parseHevy(raw: string[], rows: string[][], delimiter: string): Parsed {
   const fileUnit: WeightUnit = iLb >= 0 && iKg < 0 ? 'lbs' : 'kg';
   const iW = fileUnit === 'lbs' ? iLb : iKg;
 
-  const numCols = [iW, iReps, iKm, iMi, iSec, iRpe].filter(c => c >= 0);
-  const ctx: NumCtx = { ...decimalOf(rows.flatMap(r => numCols.map(c => r[c] ?? '')), delimiter), bad: 0, ambiguous: 0 };
+  const ctx = numCtx(rows, [iW, iReps, iKm, iMi, iSec, iRpe], delimiter);
   const { order: dateOrder, guessed } = dateOrderOf(rows.flatMap(r => [r[iStart] ?? '', r[iEnd] ?? '']));
   const skipped = emptySkipped();
 
@@ -741,40 +743,45 @@ function splitHeader(h: string): { name: string; unit: string } {
   return m ? { name: m[1].trim(), unit: m[2].trim() } : { name: h.trim(), unit: '' };
 }
 
+/** 导出时给公式符号开头的文字加的那个单引号，读回来去掉（fitlogCsvExport.cell）；别家的文件不动 */
+const unquoteText = (s: string | undefined) => (s ?? '').trim().replace(/^'(?=[=+\-@\t\r])/, '');
+
 /** fitlog 自己导出的 CSV：列的含义见文件头注释；一行一组，类型列分正式 / 热身 / 递减 */
 function parseFitlog(raw: string[], rows: string[][], delimiter: string): Parsed {
   const header = raw.map(norm);
-  const col = (cn: string, en: string) => {
-    const i = header.indexOf(cn);
-    return i >= 0 ? i : header.indexOf(en);
-  };
-  const iDate = col('日期', 'date');
-  const iStart = col('开始时间', 'start time');
-  const iDur = col('训练时长(分)', 'workout duration (min)');
-  const iTitle = col('训练', 'workout');
-  const iGym = col('场地', 'gym');
-  const iEx = col('动作', 'exercise');
-  const iVariant = col('做法', 'variant');
-  const iType = col('类型', 'type');
-  const iW = col('重量', 'weight');
-  const iWUnit = col('单位', 'unit');
-  const iReps = col('次数', 'reps');
-  const iSec = col('时长(秒)', 'duration (s)');
-  const iDist = col('距离', 'distance');
-  const iDistUnit = col('距离单位', 'distance unit');
-  const iNotes = col('训练备注', 'workout notes');
+  const col = (key: keyof typeof CSV_COLUMNS) => colIn(header, ...CSV_COLUMNS[key].map(norm));
+  const iDate = col('date');
+  const iStart = col('start');
+  const iDur = col('minutes');
+  const iTitle = col('title');
+  const iGym = col('gym');
+  const iEx = col('exercise');
+  const iVariant = col('variant');
+  const iType = col('type');
+  const iW = col('weight');
+  const iWUnit = col('unit');
+  const iReps = col('reps');
+  const iSec = col('seconds');
+  const iDist = col('distance');
+  const iDistUnit = col('distanceUnit');
+  const iNotes = col('notes');
   // 「距离单位」和「训练备注」之间的列是速度和自建记录项
   const extras: { i: number; key: string; unit: string }[] = [];
+  /** 和前面的列落到同一个记录项的（旧版导出的「握力(左)」「握力(右)」）：留第一列，其余报给用户，不互相盖 */
+  const clashed: string[] = [];
   if (iDistUnit >= 0 && iNotes > iDistUnit) {
     for (let i = iDistUnit + 1; i < iNotes; i++) {
-      const { name, unit } = splitHeader(raw[i]);
+      const title = unquoteText(raw[i]);
+      const { name, unit } = splitHeader(title);
+      if (!name) continue;
       const speed = /^(速度|speed)$/i.test(name);
-      if (name) extras.push({ i, key: speed ? 'speed' : `custom_${name}`, unit: speed ? '' : unit });
+      const key = speed ? 'speed' : `custom_${name}`;
+      if (extras.some(e => e.key === key)) clashed.push(title);
+      else extras.push({ i, key, unit: speed ? '' : unit });
     }
   }
 
-  const numCols = [iDur, iW, iReps, iSec, iDist, ...extras.map(e => e.i)].filter(i => i >= 0);
-  const ctx: NumCtx = { ...decimalOf(rows.flatMap(r => numCols.map(i => r[i] ?? '')), delimiter), bad: 0, ambiguous: 0 };
+  const ctx = numCtx(rows, [iDur, iW, iReps, iSec, iDist, ...extras.map(e => e.i)], delimiter);
   const { order: dateOrder, guessed } = dateOrderOf(rows.map(r => r[iDate] ?? ''));
   const skipped = emptySkipped();
 
@@ -786,7 +793,7 @@ function parseFitlog(raw: string[], rows: string[][], delimiter: string): Parsed
     }
     const dateRaw = (r[iDate] ?? '').trim();
     const timeRaw = (r[iStart] ?? '').trim();
-    const exName = (r[iEx] ?? '').trim();
+    const exName = unquoteText(r[iEx]);
     if (!dateRaw || !exName) {
       skipped.malformed++;
       continue;
@@ -796,26 +803,26 @@ function parseFitlog(raw: string[], rows: string[][], delimiter: string): Parsed
       skipped.date++;
       continue;
     }
-    const title = (r[iTitle] ?? '').trim();
+    const title = unquoteText(r[iTitle]);
     const key = `${dateRaw}|${timeRaw}|${title}`;
     let w = byKey.get(key);
     if (!w) {
       const dur = readNum(r[iDur], ctx);
-      const gym = (r[iGym] ?? '').trim();
+      const gym = unquoteText(r[iGym]);
       w = {
         id: '',
         wall: start.wall,
         title,
         start: start.date,
         end: dur ? new Date(start.date.getTime() + dur * 60000) : null,
-        notes: (r[iNotes] ?? '').trim(),
+        notes: unquoteText(r[iNotes]),
         ...(gym ? { gym } : {}),
         exercises: [],
       };
       byKey.set(key, w);
     }
     // 同名同做法的块并在一起；同一个动作换了做法是另一块
-    const variantName = (r[iVariant] ?? '').trim();
+    const variantName = unquoteText(r[iVariant]);
     let ex = w.exercises.find(e => e.srcName === exName && (e.variantName ?? '') === variantName);
     if (!ex) {
       ex = { srcName: exName, notes: [], sets: [], supersetId: null, ...(variantName ? { variantName } : {}) };
@@ -823,16 +830,7 @@ function parseFitlog(raw: string[], rows: string[][], delimiter: string): Parsed
     }
     const typeWord = (r[iType] ?? '').trim();
     const type: DraftSetType = /^(热身|warm)/i.test(typeWord) ? 'warmup' : /^(递减|drop)/i.test(typeWord) ? 'drop' : 'normal';
-    let distKm = readNum(r[iDist], ctx);
-    if (distKm != null) {
-      const du = (r[iDistUnit] ?? '').trim();
-      const u = du ? distUnitWord(du) : 'km';
-      if (u) distKm *= KM_PER[u];
-      else {
-        skipped.numbers++;
-        distKm = null;
-      }
-    }
+    const distKm = kmOf(readNum(r[iDist], ctx), r[iDistUnit], 'km', skipped);
     const extra: Record<string, number> = {};
     for (const e of extras) {
       const v = readNum(r[e.i], ctx);
@@ -854,7 +852,7 @@ function parseFitlog(raw: string[], rows: string[][], delimiter: string): Parsed
     workouts: [...byKey.values()],
     fileUnit: null,
     skipped: { ...skipped, numbers: skipped.numbers + ctx.bad },
-    ignoredColumns: [],
+    ignoredColumns: clashed,
     dateOrderGuessed: guessed ? dateOrder : null,
     ambiguousNumbers: ctx.ambiguous,
     extraMetrics: extras.map(e => ({ key: e.key, unit: e.unit })),
@@ -1236,7 +1234,7 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
         const into = s.type === 'warmup' ? warmSets : s.type === 'drop' && parent ? parentIn : sets;
         const unit = unitOf(e, s);
         const raw = s.weight ?? 0;
-        const kg = Math.abs(raw) * (unit === 'lbs' ? KG_PER_LB : 1);
+        const kg = parseWeight(Math.abs(raw), unit); // 和手记同一个换算：同一个磅数存成同一个 kg，纪录和目标才对得上
         const reps = Math.max(0, Math.round(s.reps ?? 0));
         const id = `${wid}_${ei}_${si}`;
         if (s.note) extraNotes.push(s.note);
@@ -1368,13 +1366,20 @@ export function planImportWrite(
     const k = startMinute(x);
     if (k !== null) byMinute.set(k, [...(byMinute.get(k) ?? []), x]);
   }
+  const byId = new Map(local.workouts.map(x => [x.id, x]));
+  // 从同一个来源导入过的，按开始时间（同一时刻可能有几场）
+  const byStart = new Map<string, WorkoutSession[]>();
+  for (const x of local.workouts) {
+    if (x.startTime && x.id.startsWith(prefix)) byStart.set(x.startTime, [...(byStart.get(x.startTime) ?? []), x]);
+  }
   const write: WorkoutSession[] = [];
   const replaceIds = new Set<string>();
   let inLocal = 0;
   let sameMinute = 0;
   let tombstoned = 0;
   for (const w of incoming) {
-    const exact = local.workouts.filter(x => x.id === w.id || (!!w.startTime && x.id.startsWith(prefix) && x.startTime === w.startTime));
+    const own = byId.get(w.id);
+    const exact = [...(own ? [own] : []), ...(byStart.get(w.startTime ?? '') ?? []).filter(x => x !== own)];
     const minute = exact.length ? [] : byMinute.get(startMinute(w) ?? NaN) ?? [];
     const same = exact.length ? exact : minute;
     const seen = same.length > 0 || dead.has(w.id);

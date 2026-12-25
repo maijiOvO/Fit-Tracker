@@ -10,6 +10,7 @@ import {
   isRemoteConfigured,
   migrateLocalData,
   migrateRecordsToSoloUserId,
+  pinWeightOnlyCardio,
   readPrefsFromLocalStorage,
   RemoteError,
 } from '../../services/fitlogRemote';
@@ -178,17 +179,23 @@ export function useFitlogSync(): UseFitlogSyncResult {
           applyStoredPrefs();
           await loadLocalData();
         }
-        // 没人用了的自建记录项定义清掉（旧版本的「恢复默认」留下的，F-05）。读库抛错就整步不做
+        // 下面两步都要看全部历史：拉取没失败才做，读库抛错就整步不做
         if (historyComplete) {
           try {
+            const history = await db.getAll<WorkoutSession>('workouts');
+            if (pinWeightOnlyCardio(history, appPrefsNow().cardioMetrics)) {
+              applyStoredPrefs();
+              scheduleDebouncedFitlogPush();
+            }
+            // 没人用了的自建记录项定义清掉（旧版本的「恢复默认」留下的，F-05）
             const drop = unusedCustomMetrics(
               Object.keys(appPrefsNow().metricDefs),
               readPrefsFromLocalStorage().exerciseMetricConfigs ?? {},
-              await db.getAll<WorkoutSession>('workouts'),
+              history,
             );
             if (drop.length) settingsCtx.changeAppPrefs(removeMetricDefsPatch(drop));
           } catch (e) {
-            console.error('[fitlog] 清理记录项定义失败:', e);
+            console.error('[fitlog] 整理记录项失败:', e);
           }
         }
       } catch (e) {

@@ -70,6 +70,18 @@ const empty = () => P.readPrefsFromLocalStorage();
 
 console.log('prefs-check');
 
+// 弹窗里点了「默认」和没碰过原来都不写：龙门架跟着馆里上次选的那台走，用的不是亮着的那台
+t('新建动作选台：点「默认」记成选过馆默认，不改刻度列表；点一台记住并带动这个馆的龙门架；现给的那台顺手存进列表', () => {
+  P.writeAppPrefs({ gymRigPick: { 'F|~cable': 'kg1', 'F|old|': 'kg1' } });
+  const rigs = { 'F|~stack': [{ id: 'kg1', v: 5, u: 'kg' }] };
+  const at = (cableKey, rig) => P.newRigPatch(rigs, { listKey: 'F|~stack', cableKey, rig }, 'F|new|');
+  assert.deepEqual(at('F|~cable', null), { gymRigPick: { 'F|~cable': '', 'F|old|': 'kg1', 'F|new|': '~def' } });
+  assert.deepEqual(at(null, null), { gymRigPick: { 'F|~cable': 'kg1', 'F|old|': 'kg1', 'F|new|': '~def' } });
+  const lb = { id: 'lb9', v: 10, u: 'lbs' };
+  assert.deepEqual(at('F|~cable', lb), { gymRigs: { 'F|~stack': [rigs['F|~stack'][0], lb] }, gymRigPick: { 'F|~cable': 'lb9', 'F|old|': 'kg1', 'F|new|': 'lb9' } });
+  assert.equal('gymRigs' in at('F|~cable', rigs['F|~stack'][0]), false);
+});
+
 t('每个 key 写进本机再读回来，原样不变', () => {
   P.writePrefsToLocalStorage(S);
   assert.deepEqual(P.readPrefsFromLocalStorage(), S);

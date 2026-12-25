@@ -11,7 +11,7 @@
 import { storage } from './appStorage';
 import { isDemo, isSolo } from './appEnv';
 import { Language } from '../types';
-import { ADDON_EACH_MAX, ADDON_MAX, foldAddons, type AddonSpec, type GymProfile, type IncSpec, type Rig } from '../src/utils/loadable';
+import { ADDON_EACH_MAX, ADDON_MAX, DEF_RIG, foldAddons, type AddonSpec, type GymProfile, type IncSpec, type Rig } from '../src/utils/loadable';
 
 export interface AppPrefs {
   unit?: 'kg' | 'lbs';
@@ -390,14 +390,26 @@ export function removeMetricDefsPatch(keys: string[]): Pick<AppPrefs, 'metricDef
 }
 
 /**
- * 新建动作时就选好在这个馆用哪一台（2026-11-10）：还没存的那台（弹窗里现给的另一种单位）顺手存进列表。
- * machineKey：馆|动作|做法。返回给 changeAppPrefs 的补丁。
+ * 这个动作选了哪一台的补丁：'' ＝馆默认，记成 DEF_RIG（算选过）；
+ * 龙门架（cableKey 非空）顺带记成这个馆上次选的（'' 照旧是墓碑，原来没有就不写）。machineKey：馆|动作|做法。
  */
-export function rigPickPatch(rigs: Record<string, Rig[]>, listKey: string, rig: Rig, machineKey: string): Pick<AppPrefs, 'gymRigs' | 'gymRigPick'> {
+export function rigChoicePatch(machineKey: string, cableKey: string | null, id: string): Pick<AppPrefs, 'gymRigPick'> {
+  const picks = { ...keyedPatch('gymRigPick', machineKey, id || DEF_RIG).gymRigPick };
+  if (cableKey && (id || cableKey in picks)) picks[cableKey] = id;
+  return { gymRigPick: picks };
+}
+
+/** 新建动作时就选好在这个馆用哪一台（2026-11-10）：同上，还没存的那台（弹窗里现给的另一种单位）顺手存进列表。rig＝null 是点了「默认」 */
+export function newRigPatch(
+  rigs: Record<string, Rig[]>,
+  choice: { listKey: string; cableKey: string | null; rig: Rig | null },
+  machineKey: string,
+): Partial<Pick<AppPrefs, 'gymRigs' | 'gymRigPick'>> {
+  const { listKey, cableKey, rig } = choice;
   const list = rigs[listKey] ?? [];
   return {
-    gymRigs: { ...rigs, [listKey]: list.some(r => r.id === rig.id) ? list : [...list, rig] },
-    ...keyedPatch('gymRigPick', machineKey, rig.id),
+    ...(rig && !list.some(r => r.id === rig.id) ? { gymRigs: { ...rigs, [listKey]: [...list, rig] } } : {}),
+    ...rigChoicePatch(machineKey, cableKey, rig?.id ?? ''),
   };
 }
 

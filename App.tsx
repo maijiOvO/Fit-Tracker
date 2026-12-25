@@ -84,7 +84,7 @@ import {
 } from './src/components/modals';
 import { LegacySignAsk } from './src/components/modals/LegacySignAsk';
 import type { NoteModalData } from './src/components/modals/NoteModal';
-import { appPrefsNow, keyedPatch, removeMetricDefsPatch, rigPickPatch } from './services/appPrefs';
+import { appPrefsNow, keyedPatch, newRigPatch, removeMetricDefsPatch } from './services/appPrefs';
 import { fallbackMetricsOf, initialMetricsOf, unusedCustomMetrics } from './src/utils/metricDefaults';
 import type { NewExerciseRig } from './src/components/modals/AddCustomExerciseModal';
 
@@ -124,7 +124,7 @@ import { useResetAccount } from './src/hooks/useResetAccount';
 import { useGymSwitch } from './src/hooks/useGymSwitch';
 import { useGymAdmin, type GymRun } from './src/hooks/useGymAdmin';
 import { remoteConfigErrorText } from './src/utils/remoteErrorText';
-import { useGymScopedPR } from './src/hooks/useLoadKind';
+import { gymMachineKey, useGymScopedPR } from './src/hooks/useLoadKind';
 import { WorkoutColophon } from './src/components/WorkoutColophon';
 import { createPortal } from 'react-dom';
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
@@ -1214,8 +1214,8 @@ const AppWithAuthShell: React.FC = () => {
 
           // 建的时候就选了在这个馆用哪一台：先记下，加进训练时取整器已经按它算（换器材时弹窗已经把选的清掉）
           const gym = createdExerciseTargetRef.current ? undefined : currentWorkout.gym;
-          if (gym && newExerciseRig)
-            settingsCtx.changeAppPrefs(rigPickPatch(settingsCtx.appPrefs.gymRigs, newExerciseRig.listKey, newExerciseRig.rig, `${gym}|${ex.id}|`));
+          const machineKey = gymMachineKey(gym, { defId: ex.id });
+          if (machineKey && newExerciseRig) settingsCtx.changeAppPrefs(newRigPatch(settingsCtx.appPrefs.gymRigs, newExerciseRig, machineKey));
           setNewExerciseRig(null);
 
           deliverCreatedExercise(ex);

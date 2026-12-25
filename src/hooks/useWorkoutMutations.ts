@@ -1009,7 +1009,7 @@ export function useWorkoutMutations({
         const n = removed.reduce((k, ex) => k + ex.sets.length, 0);
         const day = dayLabel(workout.date);
         const ok = await confirmDelete({
-          name: removed[0].name,
+          name: liftKey(removed[0]),
           impact: isCn ? `删掉 ${day} 那场里的这条记录，共 ${n} 组。` : `Removes this entry (${n} ${plural(n, 'set')}) from the ${day} workout.`,
         });
         if (!ok) return;
@@ -1021,7 +1021,7 @@ export function useWorkoutMutations({
         notSaved(error);
       }
     },
-    [confirmDelete, dayLabel, handleDeleteWorkout, isCn, notSaved, refreshFromDb, toast],
+    [confirmDelete, dayLabel, handleDeleteWorkout, isCn, liftKey, notSaved, refreshFromDb, toast],
   );
 
   /**

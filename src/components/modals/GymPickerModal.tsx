@@ -24,13 +24,13 @@ import { Language } from '../../../types';
 import { translations } from '../../../translations';
 import { Modal } from '../Modal';
 import { gymNameIssue, normalizeGym } from '../../utils/gyms';
-import { ADDON_EACH_MAX, ADDON_MAX, addonKey, DEFAULT_FIXED_BAR_INC, DEFAULT_KETTLEBELL_INC, defaultProfile, distinctRigs, INC_CHOICES, otherRigGroups, RIG_STEPS, rigInUnit, rigDeleteImpact, rigsOf, rigsPatch, rigUsers, sameSpec, withPlateUnit, type GymProfile, type IncSpec, type Rig } from '../../utils/loadable';
+import { addonKey, DEFAULT_FIXED_BAR_INC, DEFAULT_KETTLEBELL_INC, defaultProfile, distinctRigs, INC_CHOICES, otherRigGroups, RIG_STEPS, rigInUnit, rigDeleteImpact, rigsOf, rigsPatch, rigUsers, sameSpec, withPlateUnit, type GymProfile, type IncSpec, type Rig } from '../../utils/loadable';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { useUiOverlay } from '../../contexts/UiOverlayContext';
-import { keyedPatch } from '../../../services/appPrefs';
 import { rigLabel, RigName } from '../PlateGlyph';
 import { ScrubNumber, listStepFn } from '../ScrubNumber';
+import { AddonCount, AddonEach, useAddonWrite } from '../AddonFields';
 
 import { isStandardPlate, KG_PER_LB, plateSpec, PLATE_SPECS, type PlateUnit } from '../../utils/plates';
 import { GYM_INC_MAX, PLATE_MAX, RIG_NUM_MAX } from '../../utils/load';
@@ -274,26 +274,18 @@ const KIND_NAME: Record<string, { cn: string; en: string }> = {
  * 每个动作挂几块在动作卡上拨。和存的形式一样立刻生效（不跟着表单的「保存」）；单位没设过时跟片子的单位。
  */
 const GymAddon: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> = ({ gym, isCn, plateUnit }) => {
-  const { appPrefs, changeAppPrefs } = useUserSettingsContext();
+  const { appPrefs } = useUserSettingsContext();
   const spec = appPrefs.gymAddons[addonKey(gym)];
   const u = spec?.u ?? plateUnit;
-  const { confirmDelete } = useUiOverlay();
-  const write = async (v: number, n: number) => {
-    if (!(v > 0 && n > 0) && spec) {
-      const impact = isCn
-        ? '这个馆所有配重片动作都不再带加片。立即删除，不跟着表单保存。'
-        : "No stack exercise at this gym will have add-on plates. Removed right away, not on Save.";
-      if (!(await confirmDelete({ name: isCn ? '加片' : 'Add-on plates', impact }))) return;
-    }
-    changeAppPrefs(keyedPatch('gymAddons', addonKey(gym), v > 0 && n > 0 ? { v: Math.round(v * 100) / 100, u, n } : ''));
-  };
+  const write = useAddonWrite(gym, isCn, true);
+  const setEach = (each: number | null) => void write({ each, u });
   const label = isCn ? '加片每块' : 'Add-on plate';
   return (
     <div className="gym-field" data-testid="gym-addon">
       <span className="flex items-center justify-between gap-2 text-label text-secondary">
         {isCn ? '配重片的加片' : 'Add-on plates for stacks'}
         {spec && (
-          <button type="button" className="min-h-[44px] px-2 font-semibold text-secondary" onClick={() => write(0, 0)} data-testid="gym-addon-remove">
+          <button type="button" className="min-h-[44px] px-2 font-semibold text-secondary" onClick={() => setEach(null)} data-testid="gym-addon-remove">
             {isCn ? '删除' : 'Delete'}
           </button>
         )}
@@ -301,30 +293,14 @@ const GymAddon: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> =
       <div className="gym-row">
         <span className="text-label text-secondary">{label}</span>
         <div className="gym-inc-stepper">
-          <ScrubNumber
-            value={spec?.v ?? null}
-            onCommit={n => n !== (spec?.v ?? null) && write(n ?? 0, spec?.n ?? 1)}
-            min={0.1}
-            max={ADDON_EACH_MAX[u]}
-            stepFn={listStepFn(RIG_STEPS)}
-            allowEmpty
-            placeholder="—"
-            testId="gym-addon-each"
-            ariaLabel={label}
-          />
+          <AddonEach value={spec?.v ?? null} u={u} onEach={setEach} isCn={isCn} testId="gym-addon-each" />
           <small className="text-label text-tertiary">{u === 'kg' ? 'kg' : 'lb'}</small>
         </div>
       </div>
       {spec && (
         <div className="gym-row">
           <span className="text-label text-secondary">{isCn ? '加片有几块' : 'How many'}</span>
-          <span className="gym-seg" role="group" data-testid="gym-addon-count">
-            {Array.from({ length: ADDON_MAX }, (_, i) => i + 1).map(c => (
-              <button key={c} type="button" className={`min-h-[34px] min-w-[40px] px-3 text-label font-semibold ${spec.n === c ? 'seg-on' : 'text-secondary'}`} aria-pressed={spec.n === c} aria-label={isCn ? `${c} 块` : `${c} plates`} onClick={() => spec.n !== c && write(spec.v, c)}>
-                {c}
-              </button>
-            ))}
-          </span>
+          <AddonCount count={spec.n} onCount={n => void write({ n })} isCn={isCn} testId="gym-addon-count" />
         </div>
       )}
     </div>

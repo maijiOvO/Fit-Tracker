@@ -38,6 +38,21 @@ import { loadWord, signedLoadText } from '../../utils/setWrite';
 const SOURCE_NAME = { strong: 'Strong', hevy: 'Hevy', fitlog: 'fitlog' } as const;
 const BAD_ENCODING: [string, string] = ['文件编码不是 UTF-8，请另存为 CSV UTF-8 再导入', "This file isn't UTF-8. Save it as CSV UTF-8, then import again"];
 
+const UnitToggle: React.FC<{ value: WeightUnit; onPick: (u: WeightUnit) => void; testId?: string }> = ({ value, onPick, testId }) => (
+  <span className="inline-flex rounded-control border border-divider overflow-hidden flex-shrink-0" data-testid={testId}>
+    {(['kg', 'lbs'] as WeightUnit[]).map(u => (
+      <button
+        key={u}
+        type="button"
+        onClick={() => onPick(u)}
+        className={`px-3 py-1.5 text-xs font-semibold ${value === u ? 'bg-accent text-on-accent' : 'text-secondary'}`}
+      >
+        {unitText(u)}
+      </button>
+    ))}
+  </span>
+);
+
 export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
   const { lang, unit } = useUserSettingsContext();
   const { toast } = useUiOverlay();
@@ -123,10 +138,11 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
     [plan, units, withWarmups, keepOverCap, isCn, defs, lookup],
   );
   const tombstonedIds = useMemo(() => (plan ? (readTombstones().workouts ?? []) : []), [plan]);
-  const local = { workouts, tombstonedIds };
-  const { inLocal, sameMinute, tombstoned } = res ? planImportWrite(res.workouts, local, res.source, 'skip') : { inLocal: 0, sameMinute: 0, tombstoned: 0 };
+  const { write, inLocal, sameMinute, tombstoned } = useMemo(
+    () => (res ? planImportWrite(res.workouts, { workouts, tombstonedIds }, res.source, mode) : { write: [], inLocal: 0, sameMinute: 0, tombstoned: 0 }),
+    [res, workouts, tombstonedIds, mode],
+  );
   const overlap = inLocal + sameMinute + tombstoned;
-  const write = res ? planImportWrite(res.workouts, local, res.source, mode).write : [];
   const first = res?.workouts[0];
   const last = res?.workouts[res.workouts.length - 1];
 
@@ -188,21 +204,6 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
       setBusy(false);
     }
   };
-
-  const UnitToggle: React.FC<{ value: WeightUnit; onPick: (u: WeightUnit) => void; testId?: string }> = ({ value, onPick, testId }) => (
-    <span className="inline-flex rounded-control border border-divider overflow-hidden flex-shrink-0" data-testid={testId}>
-      {(['kg', 'lbs'] as WeightUnit[]).map(u => (
-        <button
-          key={u}
-          type="button"
-          onClick={() => onPick(u)}
-          className={`px-3 py-1.5 text-xs font-semibold ${value === u ? 'bg-accent text-on-accent' : 'text-secondary'}`}
-        >
-          {uLabel(u)}
-        </button>
-      ))}
-    </span>
-  );
 
   return (
     <Modal

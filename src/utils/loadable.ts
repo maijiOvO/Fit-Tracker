@@ -326,6 +326,15 @@ export const ADDON_MAX = 4;
 export const ADDON_EACH_MAX: Record<'kg' | 'lbs', number> = { kg: 50, lbs: 110 };
 export const addonKey = (gym: string) => `${gym}|~addon`;
 
+/**
+ * 改加片要写下的那一份。只改块数时每块多重原样沿用：按眼下这台的单位重存会漂（10 lb 在 kg 卡上成了 4.55 kg）。
+ * 改每块才用传进来的单位；每块是空的＝去掉，写墓碑 ''。
+ */
+export function nextAddon(cur: AddonSpec | undefined, patch: { n: number } | { each: number | null; u: PlateUnit }): AddonSpec | '' {
+  if ('n' in patch) return cur ? { ...cur, n: patch.n } : '';
+  return patch.each && patch.each > 0 ? { v: Math.round(patch.each * 100) / 100, u: patch.u, n: cur?.n ?? 1 } : '';
+}
+
 /** 取整器里的加片（当前单位）：每块多重按实重换算，口径同 startIn；on＝这个动作开了加片 */
 export function addonIn(spec: AddonSpec | undefined, pick: number | undefined, unit: PlateUnit): LoadCtx['addon'] {
   if (!spec) return undefined;

@@ -665,7 +665,7 @@ function absorbVariants(win: ExerciseDefinition, lose: ExerciseDefinition): Exer
 }
 
 /**
- * 重置账户：清空全部数据，只留语言和单位。和覆盖恢复一样，回滚槽和清空同一个事务（存不进去就不重置），
+ * 重置账户：清空全部数据，只留语言和单位（重量、距离）。和覆盖恢复一样，回滚槽和清空同一个事务（存不进去就不重置），
  * 「撤销上次恢复、导入或重置」7 天内能撤回（2026-11-14 用户定，为了数据安全）。
  * 走 overwriteLocal：有服务器的构建给删掉的每一条记墓碑、以本机为准推上去（原来清空墓碑，下次启动拉取会把服务器上的合并回来，审查 A24）；
  * 断网构建不记，写之前挂着的墓碑也一起清（见 asAuthoritative）—— 重置之后从备份合并、再导入同一份文件，删过、并过的训练照样回来。
@@ -700,7 +700,7 @@ export async function resetAccount(): Promise<'pushed' | 'not-configured' | 'fai
       // '' 是删掉头像的墓碑，null 才是「从没设过」（合并时本机 null 取备份那张，见 mergeFitlogPrefs）
       avatarDataUrl: '',
       // 训练计划、馆档案等首选项一起清掉，只留语言和单位
-      appPrefs: { ...(keepApp?.lang ? { lang: keepApp.lang } : {}), ...(keepApp?.unit ? { unit: keepApp.unit } : {}) },
+      appPrefs: { ...(keepApp?.lang ? { lang: keepApp.lang } : {}), ...(keepApp?.unit ? { unit: keepApp.unit } : {}), ...(keepApp?.distUnit ? { distUnit: keepApp.distUnit } : {}) },
     },
   };
   return overwriteLocal(empty, before, 'save', true);

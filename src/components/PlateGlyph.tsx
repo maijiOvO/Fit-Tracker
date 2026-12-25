@@ -26,9 +26,10 @@ import {
 } from '../utils/plates';
 import type { LoadKind } from '../hooks/useLoadKind';
 import type { ExRounder } from '../hooks/useLoadRounder';
-import { ADDON_EACH_MAX, ADDON_MAX, RIG_STEPS, faceRigs, plateSide, r2, sidePlates, splitStack, type Rig } from '../utils/loadable';
+import { RIG_STEPS, faceRigs, plateSide, r2, sidePlates, splitStack, type Rig } from '../utils/loadable';
 import { TARE_MAX } from '../../services/appPrefs';
 import { ScrubNumber, listStepFn } from './ScrubNumber';
+import { AddonCount, AddonEach } from './AddonFields';
 import { STACK_PITCH } from '../utils/scrubFeel';
 import { RIG_NUM_MAX, SHORT_BAR_MAX, loadCapD } from '../utils/load';
 import { NameEdit } from './NameEdit';
@@ -169,8 +170,9 @@ export interface MachineCtl {
   onStack?: (step: number, start: number) => void;
   /** 配重片的最重一格（null＝不设限） */
   onStackEnd?: (end: number | null) => void;
-  /** 这个馆的加片（全馆的配重片动作共用）：每块多重、一共几块（0 块＝没有） */
-  onAddons?: (each: number, count: number) => void;
+  /** 这个馆的加片（全馆的配重片动作共用）：每块多重（null＝没有）、一共几块 */
+  onAddonEach?: (each: number | null) => void;
+  onAddonCount?: (n: number) => void;
   /** 这个动作在这个馆用不用加片 */
   onAddonOn?: (on: boolean) => void;
   /** 一档（哑铃 / 壶铃 / 固定杠铃 / 辅助）。onReset：按动作单独设过（辅助）才有，恢复馆默认 */
@@ -703,7 +705,7 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
           </span>
         </div>
       )}
-      {kind === 'pin' && machine.onAddons && (
+      {kind === 'pin' && machine.onAddonEach && (
         <>
           <div className="stack-stp" data-testid="stack-addon-row">
             <span>
@@ -711,18 +713,7 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
               <small className="block text-label text-tertiary">{isCn ? '挂在摞子上的小片 · 全馆共用' : 'Hung on the stack · whole gym'}</small>
             </span>
             <span className="stack-seg">
-              <ScrubNumber
-                value={addEach || null}
-                onCommit={n => (n === null ? addEach && machine.onAddons!(0, 0) : Math.abs(n - addEach) > 1e-9 && machine.onAddons!(n, Math.max(1, addCount)))}
-                allowEmpty
-                min={0.25}
-                max={Math.min(ctx.inc, ADDON_EACH_MAX[gu])}
-                stepFn={(v, d) => Math.max(0.25, Math.round((v + d * (gu === 'kg' ? 0.25 : 0.5)) * 100) / 100)}
-                steps={[1]}
-                placeholder="—"
-                testId="stack-addon"
-                ariaLabel={isCn ? '每块加片多重' : 'Add-on plate weight'}
-              />
+              <AddonEach value={addEach || null} u={gu} onEach={machine.onAddonEach} isCn={isCn} testId="stack-addon" />
               <small>{gl}</small>
             </span>
           </div>
@@ -750,27 +741,14 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
           {addEach > 0 && (
             <div className="stack-stp">
               <span>{isCn ? '加片有几块' : 'How many'}</span>
-              <span className="gym-seg" role="group" data-testid="stack-addon-count">
-                {Array.from({ length: ADDON_MAX }, (_, i) => i + 1).map(n => (
-                  <button
-                    key={n}
-                    type="button"
-                    className={`min-h-[36px] min-w-[40px] px-3 text-small font-semibold ${addCount === n ? 'seg-on' : 'text-secondary'}`}
-                    aria-pressed={addCount === n}
-                    aria-label={isCn ? `${n} 块` : `${n} plates`}
-                    onClick={() => addCount !== n && machine.onAddons!(addEach, n)}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </span>
+              <AddonCount count={addCount} onCount={n => machine.onAddonCount?.(n)} isCn={isCn} testId="stack-addon-count" />
             </div>
           )}
           {/* 清空「加片每块」也是删；这里给一颗看得见的（§6.6：清空即删不能是唯一入口） */}
           {addEach > 0 && (
             <div className="stack-foot">
               <span />
-              <button type="button" className="is-remove" onClick={() => machine.onAddons!(0, 0)} data-testid="stack-addon-remove">
+              <button type="button" className="is-remove" onClick={() => machine.onAddonEach!(null)} data-testid="stack-addon-remove">
                 {isCn ? '这个馆没有加片' : 'No add-on plates here'}
               </button>
             </div>

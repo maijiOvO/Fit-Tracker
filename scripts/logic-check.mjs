@@ -1650,6 +1650,29 @@ const goalLift = (rows, over = {}) => {
 const goalOf = over => ({ id: 'g', userId: 'u', type: 'strength', title: 'x', targetValue: 100, unit: 'kg', startDate: ago(10), createdAt: ago(10), updatedAt: ago(10), lift: 'S|', metric: 'weight', ...over });
 const viewOf = (g, data = {}) => L.G.goalView(g, { lifts: [], workouts: [], weightEntries: [], measurements: [], canonical: k => k, inLibrary: () => false, signedUnlogged: () => false, metricsOf: () => ['weight', 'reps'], now: new Date(NOW), ...data });
 
+// 同一个 225 lb 手记、旧版导入两种换算差 1e-4 kg：旧判据 1e-6 把练到的目标判成没到
+t('目标达成：重量差在换算误差里（不到 1 克）算到了，差 0.01 kg 不算', () => {
+  const at = v => viewOf({ id: 'g', type: 'weight', title: 'x', targetValue: 225 / 2.20462, unit: 'kg', startDate: ago(10) }, { weightEntries: [{ id: 'a', date: ago(20), weight: 90 }, { id: 'b', date: ago(1), weight: v }] }).done;
+  assert.equal(at(225 * 0.45359237), true);
+  assert.equal(at(225 / 2.20462 - 0.01), false);
+});
+
+// 目标表单的「现在」原来取这一项最新一条、单位不同就空着，目标卡取同单位的最新一条
+t('目标表单的「现在」和目标卡一致：最近一条换了单位时，取绑着的那个单位的最新一条', () => {
+  const m = (id, d, value, unit, name = '腰围') => ({ id, name, value, unit, date: ago(d) });
+  const measurements = [m('b', 5, 80, 'CM'), m('a', 9, 82, 'cm'), m('c', 1, 31, 'in')];
+  const measure = { name: '腰围', unit: 'cm' };
+  const card = viewOf({ id: 'g', type: 'measure', title: 'x', targetValue: 75, unit: 'cm', startDate: ago(10), measure }, { measurements });
+  assert.equal(card.current, 80);
+  assert.equal(L.G.latestMeasure(measurements, measure), 80);
+  assert.equal(L.G.latestMeasure(measurements, { name: '臀围', unit: 'cm' }), undefined);
+});
+
+t('身体记录不能记到将来：晚于今天的按今天，今天和以前的原样', () => {
+  const now = new Date(2026, 10, 20, 9);
+  assert.deepEqual(['2026-11-21', '2026-11-20', '2026-11-02'].map(d => L.ML.notAfterToday(d, now)), ['2026-11-20', '2026-11-20', '2026-11-02']);
+});
+
 t('力量目标：最重一组 / 估算 1RM / 最多次数各取各的；起点是建目标那一刻之前的最好', () => {
   const lifts = [goalLift([[20, 80, 5], [5, 90, 3], [2, 85, 8]])];
   const w = viewOf(goalOf({}), { lifts });
@@ -2585,6 +2608,16 @@ t('一级入口的药丸排只留和眼下这台同单位的：另一种单位�
   assert.deepEqual(ids(L.LB.faceRigs([def, lb, kg], '', true)), ['', 'a', 'b']);
   assert.deepEqual(ids(L.LB.faceRigs([def, lb, kg], 'b', true)), ['', 'a', 'b']);
   assert.deepEqual(ids(L.LB.faceRigs([def, alt], '', true)), ['']);
+});
+
+// 10 lb 的加片在 kg 卡上改块数，按 kg 重存成 4.55 kg
+t('改加片：只改块数时每块的重量和单位原样；改每块按给的单位存、块数留着；清空写墓碑；没有加片时改块数不凭空建一份', () => {
+  const cur = { v: 10, u: 'lbs', n: 2 };
+  assert.deepEqual(L.LB.nextAddon(cur, { n: 3 }), { v: 10, u: 'lbs', n: 3 });
+  assert.deepEqual(L.LB.nextAddon(cur, { each: 1.25, u: 'kg' }), { v: 1.25, u: 'kg', n: 2 });
+  assert.deepEqual(L.LB.nextAddon(undefined, { each: 2.5, u: 'kg' }), { v: 2.5, u: 'kg', n: 1 });
+  assert.equal(L.LB.nextAddon(cur, { each: null, u: 'kg' }), '');
+  assert.equal(L.LB.nextAddon(undefined, { n: 3 }), '');
 });
 
 t('龙门架动作在这个馆没选过台：跟这个馆龙门架上次选的那台；自己选过的（含明确选馆默认）、旧的按动作设置、固定器械都不跟', () => {

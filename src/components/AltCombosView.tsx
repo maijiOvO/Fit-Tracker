@@ -197,8 +197,10 @@ export const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan
       await addSchedule(tpl);
     } catch (err) {
       notSaved(err);
-      saving.current.delete(item.key);
       return null;
+    } finally {
+      // 存完就撤掉：留着的话撤销这次编辑之后，再点还是拿到那份已经没了的
+      saving.current.delete(item.key);
     }
     changeAppPrefs({ altCombos: dropAltCombo(appPrefsNow().altCombos, item.key, Date.now()) });
     return tpl;
@@ -213,6 +215,13 @@ export const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan
   }, [onStart, starting, templates]);
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  // 正编辑的那份没了（撤销、别处删掉）就算关了：不清的话一重做面板自己弹出来。刚存下还没进列表的不算没了
+  const listedRef = useRef(templates);
+  useEffect(() => {
+    const was = listedRef.current;
+    listedRef.current = templates;
+    setEditingId(id => (id !== null && was.some(t => t.id === id) && !templates.some(t => t.id === id) ? null : id));
+  }, [templates]);
   const editing = editingId !== null ? templates.find(t => t.id === editingId) : undefined;
   const write = (t: ScheduledWorkout, patch: Partial<ScheduledWorkout>) => void updateSchedule({ ...t, ...patch }).catch(notSaved);
 

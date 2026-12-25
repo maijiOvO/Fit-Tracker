@@ -124,6 +124,8 @@ export function ScrubNumber({
 
   const commitText = () => {
     editing.current = false;
+    // 点进去又离开、一个字没改：不提交。显示的是取舍过的数（4.55 kg 的 10 lb 加片、超出范围的旧值），提交就把存着的改了
+    if (text === shown) return;
     // 不夹、不提交、留原文：确定键已经因为 live 提交的 null 灰着，用户看得到自己打了什么（上架审查 gap-3#4）
     if (rejectInvalid && text.trim() !== '' && validTyped(text) === null) return;
     if (text.trim() === '') {

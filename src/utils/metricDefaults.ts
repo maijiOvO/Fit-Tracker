@@ -56,6 +56,27 @@ export function recordedNames(workouts: WorkoutSession[], resolveName: (n: strin
   return out;
 }
 
+/**
+ * 没配置过、只按重量 × 次数记过的有氧动作（2026-10-22 前有氧的回落值是重量 × 次数）：现在按时长 / 距离读，那些组全显示成空的。
+ * 返回要写成重量 × 次数的原名，一个动作一个。记过时长或距离的不算；首选项里有氧默认就含重量或次数的不用管。
+ * idOf：名字 → 动作 id，不是有氧（或不认识）返回 null。
+ */
+export function weightOnlyCardio(workouts: WorkoutSession[], configs: Record<string, string[]>, cardio: string[], idOf: (name: string) => string | null): string[] {
+  if (cardio.includes('weight') || cardio.includes('reps')) return [];
+  const configured = new Set(Object.keys(configs).map(idOf));
+  const found = new Map<string, string>();
+  const timed = new Set<string>();
+  for (const w of workouts) {
+    for (const e of Array.isArray(w.exercises) ? w.exercises : []) {
+      const id = idOf(e.name);
+      if (!id || configured.has(id)) continue;
+      if (recorded(e, 'duration') || recorded(e, 'distance')) timed.add(id);
+      else if (!found.has(id) && (recorded(e, 'weight') || recorded(e, 'reps'))) found.set(id, e.name);
+    }
+  }
+  return [...found].filter(([id]) => !timed.has(id)).map(([, name]) => name);
+}
+
 /** 这张卡的组上记过这一项的数 */
 const recorded = (e: Exercise, key: string): boolean =>
   (e.sets ?? []).some(s => {

@@ -12,6 +12,12 @@ export function moveToLocalDay(baseIso: string, ymd: string): string {
   return new Date(y, m - 1, d, base.getHours(), base.getMinutes(), base.getSeconds(), base.getMilliseconds()).toISOString();
 }
 
+/** 不能记到将来：晚于今天的按今天 */
+export function notAfterToday(ymd: string, now: Date): string {
+  const today = localYmd(now);
+  return ymd > today ? today : ymd;
+}
+
 export interface MetricGlance {
   name: string;
   value: number;

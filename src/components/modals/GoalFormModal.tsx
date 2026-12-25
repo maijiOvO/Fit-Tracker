@@ -19,6 +19,8 @@ import {
   isLangAutoTitle,
   targetFromShown,
   type GoalDraft,
+  latestMeasure,
+  latestOf,
 } from '../../utils/goalProgress';
 import { H, haptic } from '../../utils/haptics';
 import { E1RM, latestGymView, type LiftSummary } from '../../utils/liftHistory';
@@ -138,15 +140,18 @@ export function GoalFormModal({
     onClose();
   };
 
-  const measures = latestByMetric(measurements);
+  const isBound = (m: { name: string; unit: string }) => draft.measure?.name.toLowerCase() === m.name.toLowerCase() && sameUnit(draft.measure.unit, m.unit);
+  const latest: { name: string; unit: string }[] = latestByMetric(measurements);
+  // 绑着的那一项最近换了单位：照旧列出绑着的那个，不然「现在」有数、一个选项都不亮
+  const measures = draft.measure && !latest.some(isBound) && latestMeasure(measurements, draft.measure) !== undefined ? [...latest, draft.measure] : latest;
   /** 「现在」：力量是这个动作眼下的最好，体重和身体指标是最近记的那一条 */
   const current =
     draft.type === 'strength'
       ? view?.best[metric]?.value
       : draft.type === 'weight'
-        ? weightEntries.reduce<(typeof weightEntries)[number] | null>((a, e) => (!a || new Date(e.date).getTime() > new Date(a.date).getTime() ? e : a), null)?.weight
-        : draft.type === 'measure'
-          ? measures.find(m => m.name.toLowerCase() === draft.measure?.name.toLowerCase() && sameUnit(m.unit, draft.measure.unit))?.value
+        ? latestOf(weightEntries)?.weight
+        : draft.type === 'measure' && draft.measure
+          ? latestMeasure(measurements, draft.measure)
           : undefined;
   return (
     <Modal
@@ -207,10 +212,10 @@ export function GoalFormModal({
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {measures.map(m => {
-                  const on = draft.measure?.name.toLowerCase() === m.name.toLowerCase() && sameUnit(draft.measure.unit, m.unit);
+                  const on = isBound(m);
                   return (
                     <button
-                      key={m.name}
+                      key={`${m.name}|${m.unit}`}
                       type="button"
                       onClick={() => rebind({ ...draft, measure: { name: m.name, unit: m.unit } })}
                       aria-pressed={on}

@@ -10,12 +10,13 @@ import { RigChips } from '../PlateGlyph';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { loadKindOf } from '../../hooks/useLoadKind';
-import { defaultProfile, distinctRigs, gymSpecOf, newRigId, rigKind, rigListKey, rigsOf, type Rig } from '../../utils/loadable';
+import { cablePickKey, defaultProfile, distinctRigs, gymSpecOf, newRigId, rigKind, rigListKey, rigPickOf, rigsOf, type Rig } from '../../utils/loadable';
 
-/** 新建时选的那一台：listKey＝馆|器材（换了器材弹窗会清掉） */
+/** 新建时点过的那一台：rig＝null 是点了「默认」；没碰过整个是 null，建的时候什么都不记（换了器材回到没碰过）。listKey＝馆|器材，cableKey 见 cablePickKey */
 export interface NewExerciseRig {
   listKey: string;
-  rig: Rig;
+  cableKey: string | null;
+  rig: Rig | null;
 }
 
 interface AddCustomExerciseModalProps {
@@ -80,7 +81,12 @@ export const AddCustomExerciseModal: React.FC<AddCustomExerciseModalProps> = ({
   const gymSpec = rigKind(kind) ? gymSpecOf(profile, kind, stack) : null;
   // 这件器材在这个馆一台都没存过：现给一台另一种单位的（lb 馆里的 kg 龙门架），选了才存
   const otherId = useMemo(newRigId, [listKey]);
-  const saved = distinctRigs(rigsOf(appPrefs.gymRigs, gym, { kind, equipment }, undefined), newExerciseRig?.rig.id ?? '');
+  const cableKey = cablePickKey(gym, { kind, stack });
+  const stored = rigsOf(appPrefs.gymRigs, gym, { kind, equipment }, undefined);
+  // 没碰过时亮实际会用的那台：龙门架跟这个馆上次选的，其余馆默认
+  const follow = rigPickOf(appPrefs.gymRigPick, '', cableKey, false).id;
+  const rigSel = newExerciseRig ? newExerciseRig.rig?.id ?? '' : stored.some(r => r.id === follow) ? follow : '';
+  const saved = distinctRigs(stored, rigSel);
   const rigList: Rig[] =
     gymSpec && rigKind(kind)
       ? [
@@ -89,7 +95,6 @@ export const AddCustomExerciseModal: React.FC<AddCustomExerciseModalProps> = ({
           ...(saved.length ? [] : [{ ...gymSpecOf(defaultProfile(gymSpec.u === 'kg' ? 'lbs' : 'kg'), kind, stack), id: otherId }]),
         ]
       : [];
-  const rigSel = newExerciseRig?.rig.id ?? '';
   return (
     <Modal
       isOpen={open}
@@ -170,8 +175,7 @@ export const AddCustomExerciseModal: React.FC<AddCustomExerciseModalProps> = ({
             list={rigList}
             sel={rigSel}
             onPick={id => {
-              const rig = rigList.find(r => r.id === id);
-              setNewExerciseRig(id && rig ? { listKey, rig } : null);
+              setNewExerciseRig({ listKey, cableKey, rig: (id && rigList.find(r => r.id === id)) || null });
             }}
           />
         </div>

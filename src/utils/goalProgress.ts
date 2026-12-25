@@ -146,7 +146,8 @@ export interface GoalView {
 const NO_RECORD: GoalView = { current: null, start: null, achievedAt: null, done: false };
 const MISSING: GoalView = { ...NO_RECORD, missing: true };
 /** 比到没到目标值时让的一点：kg ↔ lb 来回换算的尾数 */
-const EPS = 1e-6;
+/** 重量按 kg 存：换算、导入各取舍一次就差出万分之几，差这么点算到了 */
+const EPS = 1e-3;
 
 interface Point {
   ts: number;
@@ -194,6 +195,19 @@ function strengthView(g: Goal, { lifts, canonical, inLibrary, signedUnlogged, me
   };
 }
 
+/** 日期最新的一条 */
+export const latestOf = <T extends { date: string }>(rows: T[]): T | undefined =>
+  rows.reduce<T | undefined>((a, e) => (!a || new Date(e.date).getTime() > new Date(a.date).getTime() ? e : a), undefined);
+
+/** 这项指标、这个单位的记录：名字和单位都不分大小写 */
+const measureRows = (measurements: Measurement[], of: { name: string; unit: string }): Measurement[] =>
+  measurements.filter(m => m.name.toLowerCase() === of.name.toLowerCase() && sameUnit(m.unit, of.unit));
+
+/** 最近记的那一条的数：目标表单的「现在」，和目标卡取同一批记录 */
+export function latestMeasure(measurements: Measurement[], of: { name: string; unit: string }): number | undefined {
+  return latestOf(measureRows(measurements, of))?.value;
+}
+
 /** 目标卡上的数：当前值、起点、达没达成 */
 export function goalView(g: Goal, data: GoalData): GoalView {
   const startTs = new Date(g.startDate).getTime();
@@ -203,11 +217,10 @@ export function goalView(g: Goal, data: GoalData): GoalView {
   }
   if (g.type === 'measure' && g.measure) {
     const name = g.measure.name.toLowerCase();
-    const unit = g.measure.unit;
     const named = data.measurements.filter(m => m.name.toLowerCase() === name);
     // 这一项整个没了（删掉了）：让人重选，写「还没有记录」会以为再记一条就好
     if (!named.length) return MISSING;
-    const rows = named.filter(m => sameUnit(m.unit, unit));
+    const rows = measureRows(named, g.measure);
     return seriesView(rows.map(m => ({ ts: new Date(m.date).getTime(), v: m.value })), startTs, g.targetValue);
   }
   if (g.type === 'frequency') {

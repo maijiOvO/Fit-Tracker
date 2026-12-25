@@ -25,6 +25,10 @@ import { defaultProfile } from '../src/utils/loadable';
 import { getDataEnv, isOffline, statePath } from './appEnv';
 import { migrateCableTags } from '../src/utils/cableTagMigration';
 import { migrateWarmRegions } from '../src/utils/warmRegionMigration';
+import { DEFAULT_EXERCISES } from '../src/constants/exercises';
+import { mergeOverride } from '../src/utils/exerciseOverride';
+import { buildNameIndex } from '../src/utils/nameIndex';
+import { weightOnlyCardio } from '../src/utils/metricDefaults';
 import { migrateGoal } from '../src/utils/goalProgress';
 import { dropFailureMark } from '../src/utils/setValues';
 import { GYM_RENAME_ROW_ID } from './gymRename';
@@ -621,6 +625,27 @@ export async function migrateLocalData(): Promise<boolean> {
     wrote = true;
   }
   return wrote;
+}
+
+/**
+ * 只按重量 × 次数记过的有氧动作，把那组记录项写下来（metricDefaults.weightOnlyCardio），历史才显示得出。
+ * 写过一次就算配置过，之后启动不再碰。要看全部历史才判得准，由调用方保证拉取没失败。返回写过没有
+ */
+export function pinWeightOnlyCardio(workouts: WorkoutSession[], cardio: string[]): boolean {
+  const p = readPrefsFromLocalStorage();
+  const overrides = p.exerciseOverrides ?? {};
+  const configs = p.exerciseMetricConfigs ?? {};
+  const index = buildNameIndex(DEFAULT_EXERCISES, p.customExercises ?? [], overrides);
+  const names = weightOnlyCardio(workouts, configs, cardio, name => {
+    const def = index.get(name.trim());
+    return def && mergeOverride(def, overrides[def.id]).category === 'CARDIO' ? def.id : null;
+  });
+  if (!names.length) return false;
+  storage.setItem('fitlog_metric_configs', JSON.stringify({ ...configs, ...Object.fromEntries(names.map(n => [n, ['weight', 'reps']])) }));
+  // 自动写的：从备份合并时让位给备份里配过的
+  storage.setItem('fitlog_metric_auto', JSON.stringify([...new Set([...(p.metricAutoKeys ?? []), ...names])]));
+  storage.setItem('fitlog_metrics_last_update', String(Date.now()));
+  return true;
 }
 
 /** 返回写过库没有（同 migrateLocalData） */

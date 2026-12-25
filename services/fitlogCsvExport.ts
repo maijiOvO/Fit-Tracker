@@ -81,16 +81,40 @@ function extraKeys(workouts: WorkoutSession[]): string[] {
   return [...seen].sort((a, b) => Number(b === 'speed') - Number(a === 'speed'));
 }
 
-const CSV_HEADERS = {
-  cn: ['日期', '开始时间', '训练时长(分)', '训练', '场地', '动作', '做法', '部位', '细分', '组序', '类型', '重量', '单位', '重量(kg)', '次数', '时长(秒)', '距离', '距离单位', '训练备注'],
-  en: ['Date', 'Start Time', 'Workout Duration (min)', 'Workout', 'Gym', 'Exercise', 'Variant', 'Body Part', 'Region', 'Set', 'Type', 'Weight', 'Unit', 'Weight (kg)', 'Reps', 'Duration (s)', 'Distance', 'Distance Unit', 'Workout Notes'],
-};
+/** 固定列的表头 [中文, 英文]，按导出的先后排；导入（fitlogCsvImport）按同一张表认列 */
+export const CSV_COLUMNS = {
+  date: ['日期', 'Date'],
+  start: ['开始时间', 'Start Time'],
+  minutes: ['训练时长(分)', 'Workout Duration (min)'],
+  title: ['训练', 'Workout'],
+  gym: ['场地', 'Gym'],
+  exercise: ['动作', 'Exercise'],
+  variant: ['做法', 'Variant'],
+  part: ['部位', 'Body Part'],
+  regions: ['细分', 'Region'],
+  order: ['组序', 'Set'],
+  type: ['类型', 'Type'],
+  weight: ['重量', 'Weight'],
+  unit: ['单位', 'Unit'],
+  kg: ['重量(kg)', 'Weight (kg)'],
+  reps: ['次数', 'Reps'],
+  seconds: ['时长(秒)', 'Duration (s)'],
+  distance: ['距离', 'Distance'],
+  distanceUnit: ['距离单位', 'Distance Unit'],
+  notes: ['训练备注', 'Workout Notes'],
+} as const;
+
+/** 记录项的表头「名字(单位)」。没单位、名字又以括号结尾的补一对空括号：不补的话导回来「握力(左)」拆成名字「握力」、单位「左」 */
+export function metricHeaderText(name: string, unit: string, isCn: boolean): string {
+  if (!unit && !/[)）]\s*$/.test(name)) return name;
+  return isCn ? `${name}(${unit})` : `${name} (${unit})`;
+}
 
 /** 返回整份 CSV 文本（含 BOM）和行数（不含表头） */
 export function buildWorkoutsCsv(workouts: WorkoutSession[], h: CsvExportHelpers): { text: string; rows: number } {
   const sep = h.decimalComma ? ';' : ',';
   const extra = extraKeys(workouts);
-  const head = h.isCn ? CSV_HEADERS.cn : CSV_HEADERS.en;
+  const head = Object.values(CSV_COLUMNS).map(([cn, en]) => (h.isCn ? cn : en));
   // 额外的列插在「距离单位」之后、「训练备注」之前
   const lines: string[] = [[...head.slice(0, -1), ...extra.map(k => h.metricHeader(k)), head[head.length - 1]].map(v => cell(v, h.decimalComma)).join(sep)];
   // 日期、排序都按 date：那是 App 里看到、用户改过的那个时刻；startTime 只用来算时长（审查 C23：

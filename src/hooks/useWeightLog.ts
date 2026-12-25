@@ -9,7 +9,7 @@ import { bodyWeightKg } from '../utils/bodySeries';
 import { clampBodyweightD } from '../utils/load';
 import { localYmd } from '../utils/dateUtils';
 import { formatBodyWeight, unitText } from '../utils/format';
-import { moveToLocalDay } from '../utils/measurementLog';
+import { moveToLocalDay, notAfterToday } from '../utils/measurementLog';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
@@ -82,8 +82,7 @@ export function useWeightLog(): UseWeightLogResult {
     if (!Number.isFinite(w)) return;
     const now = new Date().toISOString();
     // 不能记到将来：日期框 max 是今天，手打的更晚的日子也按今天算
-    const today = localYmd(new Date());
-    const day = weightInputDate > today ? today : weightInputDate;
+    const day = notAfterToday(weightInputDate, new Date(now));
     // 改某一条：日期没动就保留原来的时刻；新记：今天＝现在，补记＝那天的这个钟点（同一天两条分得出先后）
     const old = editingWeightId ? weightEntries.find(we => we.id === editingWeightId) : undefined;
 

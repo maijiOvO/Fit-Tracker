@@ -23,7 +23,7 @@ import {
   type BackupStatus,
 } from '../../services/fitlogAutoBackup';
 import { FolderError, folderSupported, pickFolder, readText, writeText, type FolderRef } from '../../services/fitlogFolder';
-import { buildWorkoutsCsv, csvFileName } from '../../services/fitlogCsvExport';
+import { buildWorkoutsCsv, csvFileName, metricHeaderText } from '../../services/fitlogCsvExport';
 import { saveBy, type SaveHow } from '../../services/fitlogSaveFile';
 import { backupErrorText, saveOutcomeText } from '../components/data/flash';
 import { plural } from '../utils/format';
@@ -158,7 +158,7 @@ export function useExportCsv(): { exportCsv: (target: SaveHow | 'folder') => Pro
         // 速度固定存 km/h；自建项写用户定的单位文字
         metricHeader: key => {
           const u = key === 'speed' ? 'km/h' : metricUnitLabel(key, unit, isCn);
-          return metricLabel(key, lang) + (u ? (isCn ? `(${u})` : ` (${u})`) : '');
+          return metricHeaderText(metricLabel(key, lang), u, isCn);
         },
         resolveName,
         variantOf: variantLabel,
