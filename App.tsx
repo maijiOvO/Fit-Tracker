@@ -371,7 +371,7 @@ const AppWithAuthShell: React.FC = () => {
     },
     [],
   );
-  const switchGymRef = useRef<((w: WorkoutSession, gym: string | undefined, gyms?: Record<string, GymProfile>) => WorkoutSession) | null>(null);
+  const switchGymRef = useRef<ReturnType<typeof useGymSwitch>['switchGym'] | null>(null);
   const startAtGym = useCallback(
     async (
       make: (gym: string | undefined, gyms?: Record<string, GymProfile>) => WorkoutSession,
@@ -404,7 +404,7 @@ const AppWithAuthShell: React.FC = () => {
             return;
           }
           // 记上这个馆（空白开练的 make 不带馆）；底稿已经按这个馆铺好的，同一个馆不会重挑
-          const w = gym && switchGymRef.current ? switchGymRef.current(base, gym, gyms) : base;
+          const w = gym && switchGymRef.current ? switchGymRef.current(base, 'live', gym, gyms) : base;
           workoutCtx.replaceWorkbench(w);
           setEditingWorkoutId(null);
           setActiveTab('new');

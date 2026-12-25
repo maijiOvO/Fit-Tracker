@@ -13,18 +13,22 @@ export function sessionsBefore(workouts: WorkoutSession[], session: Pick<Workout
 
 const shiftIso = (iso: string, delta: number): string => new Date(Date.parse(iso) + delta).toISOString();
 
-const shiftExerciseTimes = (w: WorkoutSession, delta: number): WorkoutSession['exercises'] =>
-  w.exercises.map(e => (e.exerciseTime ? { ...e, exerciseTime: shiftIso(e.exerciseTime, delta) } : e));
-
 /**
  * 训练中把这场挪到另一个时刻（补录）：动作时间跟着平移，startTime 去掉 ——
  * 结束时 finishedAt 写的是现在，和开练时刻相减只是录入花的时间，不是练了多久；
  * 没有 startTime，sessionDurationMin 就不显示时长。
+ * date 就是选的那一刻；动作时间平移后晚于 now 的夹到 now（往后挪、挪到今天时会碰到）。「继续这场」接回来的带着兜底标题，跟着换日期。
  */
-export function redateLiveSession(w: WorkoutSession, date: Date): WorkoutSession {
+export function redateLiveSession(w: WorkoutSession, date: Date, now: Date): WorkoutSession {
   const delta = date.getTime() - Date.parse(w.date);
   const { startTime: _start, ...rest } = w;
-  return { ...rest, date: date.toISOString(), exercises: shiftExerciseTimes(w, delta) };
+  const at = (iso: string) => new Date(Math.min(Date.parse(iso) + delta, now.getTime())).toISOString();
+  return {
+    ...rest,
+    date: date.toISOString(),
+    title: retitleForDate(w.title, date),
+    exercises: w.exercises.map(e => (e.exerciseTime ? { ...e, exerciseTime: at(e.exerciseTime) } : e)),
+  };
 }
 
 /**

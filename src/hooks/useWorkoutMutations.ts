@@ -457,7 +457,7 @@ export function useWorkoutMutations({
 
   const changeWorkoutDate = useCallback(
     (date: Date) => {
-      setCurrentWorkout(p => (mode === 'live' ? redateLiveSession(p, date) : redateEdited(p, date, new Date())));
+      setCurrentWorkout(p => (mode === 'live' ? redateLiveSession(p, date, new Date()) : redateEdited(p, date, new Date())));
     },
     [mode, setCurrentWorkout],
   );

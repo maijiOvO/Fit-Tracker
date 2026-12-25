@@ -70,7 +70,7 @@ await build({
       "export { rowLastSession, browseRank, liveEquips } from './src/hooks/useExercisePickerData.ts';",
       "export { translations } from './translations.ts';",
       "export { sessionDurationMin } from './src/utils/sessionDuration.ts';",
-      "export { sessionsBefore, redateLiveSession, redateEdited, isBackdated, undoLogExpired, canResumeFinished, resumeSource, restampStaleStart, settleStart, STALE_START_MS } from './src/utils/sessionDate.ts';",
+      "export { benchModeOf } from './src/utils/benchMode.ts'; export { historyCutoff, sessionsBefore, redateLiveSession, redateEdited, isBackdated, undoLogExpired, canResumeFinished, resumeSource, restampStaleStart, settleStart, STALE_START_MS } from './src/utils/sessionDate.ts';",
       "export { resolvePickedDate, stepMinute, msToNextLocalMidnight, monthDay } from './src/utils/dateUtils.ts';",
       "export { nextKeyboardGuess } from './src/utils/keyboardGuess.ts';",
       "export { isDefaultTitle, retitleForDate, recordedTitle } from './src/utils/workbench.ts';",
@@ -2391,21 +2391,47 @@ t('分钟吸格：0..59 往上 / 往下都落在 5 分钟的格子上；3↓0、
   assert.equal(L.stepMinute(55, 1), 0);
 });
 
+t('接回来的场改日期：兜底标题换成新日期、自己起的不动；动作时间不跑到将来，开练时刻就是选的那一刻（67）', () => {
+  const now = new Date(2026, 10, 13, 15, 5);
+  const w = {
+    id: 'r', title: L.recordedTitle('', true, new Date(2026, 10, 12, 14, 0).toISOString()), date: new Date(2026, 10, 12, 14, 0).toISOString(),
+    exercises: [{ id: 'e1', exerciseTime: new Date(2026, 10, 12, 14, 10).toISOString(), sets: [] }, { id: 'e2', exerciseTime: new Date(2026, 10, 12, 15, 0).toISOString(), sets: [] }],
+  };
+  const picked = new Date(2026, 10, 13, 14, 30);
+  const r = L.redateLiveSession(w, picked, now);
+  assert.equal(r.title, L.recordedTitle('', true, picked.toISOString()));
+  assert.equal(r.date, picked.toISOString());
+  assert.deepEqual(r.exercises.map(e => e.exerciseTime), [new Date(2026, 10, 13, 14, 40).toISOString(), now.toISOString()]);
+  assert.equal(L.redateLiveSession({ ...w, title: '推日' }, picked, now).title, '推日');
+});
+
+t('底稿和「上次」看到哪天为止：旧训练、补录的场只看它之前；排计划、编辑组合、正常在练看全部（5）', () => {
+  const day = '2026-11-01T10:00:00.000Z';
+  const live = { id: 'a', date: day, startTime: day, exercises: [] };
+  const backdated = { id: 'a', date: day, exercises: [] };
+  const cut = (w, benchId) => L.historyCutoff(w, L.benchModeOf(benchId));
+  assert.equal(cut(live, null), undefined);
+  assert.equal(cut(backdated, null), day);
+  assert.equal(cut(live, 'a'), day, '旧训练带着 startTime 也算');
+  assert.equal(cut(backdated, L.PB.planBenchId(null)), undefined);
+});
+
 // ── 补录（训练中把这场改到过去）──────────────────────────
 t('补录：挪到过去后不显示时长（结束时刻减录入时刻不是练了多久）、动作时间跟着平移；判纪录 / 期号 / 上次只看这场日期之前的', () => {
   const live = {
-    id: 'now', date: '2026-11-13T10:00:00.000Z', startTime: '2026-11-13T10:00:00.000Z',
+    id: 'now', title: '', date: '2026-11-13T10:00:00.000Z', startTime: '2026-11-13T10:00:00.000Z',
     exercises: [{ id: 'e1', exerciseTime: '2026-11-13T10:05:00.000Z', sets: [] }, { id: 'e2', sets: [] }],
   };
   assert.equal(L.isBackdated(live), false);
-  const moved = L.redateLiveSession(live, new Date('2026-11-12T18:00:00.000Z'));
+  const NOW_LIVE = new Date('2026-11-13T10:30:00.000Z');
+  const moved = L.redateLiveSession(live, new Date('2026-11-12T18:00:00.000Z'), NOW_LIVE);
   assert.equal(moved.date, '2026-11-12T18:00:00.000Z');
   assert.equal(moved.exercises[0].exerciseTime, '2026-11-12T18:05:00.000Z');
   assert.equal(moved.exercises[1].exerciseTime, undefined);
   assert.equal(L.isBackdated(moved), true);
   assert.equal(L.sessionDurationMin({ ...moved, finishedAt: '2026-11-13T10:12:00.000Z' }), null);
   // 再挪一次：从挪过的时刻接着平移
-  assert.equal(L.redateLiveSession(moved, new Date('2026-11-11T18:00:00.000Z')).exercises[0].exerciseTime, '2026-11-11T18:05:00.000Z');
+  assert.equal(L.redateLiveSession(moved, new Date('2026-11-11T18:00:00.000Z'), NOW_LIVE).exercises[0].exerciseTime, '2026-11-11T18:05:00.000Z');
   // 没分到 id 的空工作台不算补录
   assert.equal(L.isBackdated({ id: '', date: live.date, exercises: [] }), false);
   const ws = [
@@ -2445,7 +2471,7 @@ t('开练时刻重打：选馆后隔夜 / 隔几小时才第一次做组或改�
   same(touched, withSet(touched, { ghost: false }), now, '之前已经改过数');
   same(prev, touched, Date.parse(prev.startTime) + 20 * 60_000, '开练 20 分钟内');
   same(prev, touched, Date.parse(prev.startTime) + L.STALE_START_MS - 1, '差 1 毫秒不到阈值');
-  const backfilled = L.redateLiveSession(prev, L0(11, 20, 18));
+  const backfilled = L.redateLiveSession(prev, L0(11, 20, 18), L0(12, 31, 0));
   same(backfilled, withSet(backfilled, { reps: 10, touched: { reps: true } }), now, '补录的场（没有 startTime）');
   same(prev, { ...touched, id: 'other' }, now, '换了一场');
   same({ ...prev, id: '' }, { ...touched, id: '' }, now, '没分到 id 的空工作台');

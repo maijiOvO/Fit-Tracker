@@ -24,7 +24,8 @@ import { usesSignedLoad } from '../utils/load';
 import { findLastIn, isPristineDraftCard, sourceCards } from '../utils/prefillSource';
 import type { GymProfile } from '../utils/loadable';
 import { useGymScopedPR } from './useLoadKind';
-import { isBackdated } from '../utils/sessionDate';
+import type { BenchMode } from '../utils/benchMode';
+import { historyCutoff } from '../utils/sessionDate';
 import type { PlateUnit } from '../utils/plates';
 
 export function useGymSwitch() {
@@ -40,14 +41,15 @@ export function useGymSwitch() {
       gym: string | undefined,
       gyms: Record<string, GymProfile> | undefined,
       repick: boolean,
+      mode: BenchMode,
     ): WorkoutSession => ({
       ...w,
       exercises: (w.exercises ?? []).map((e, i) => {
         const r = rounderFor(e, gym, gyms);
         if (repick && isPristineDraftCard(e.sets)) {
-          // 本馆优先只给器械类（审查 A11）；别的器材不按馆重挑，最近一次就是最近一次。补录的场只找那天之前的
+          // 本馆优先只给器械类（审查 A11）；别的器材不按馆重挑，最近一次就是最近一次。旧训练、补录的场只找那天之前的
           const hit = gymScoped(e)
-            ? findLastIn(workouts, resolveName, variantIdOf, e.name, variantIdOf(e) ?? '', w.id, gym, isBackdated(w) ? w.date : undefined, e.warm)
+            ? findLastIn(workouts, resolveName, variantIdOf, e.name, variantIdOf(e) ?? '', w.id, gym, historyCutoff(w, mode), e.warm)
             : null;
           if (hit && hit.workout.date !== e.prefillFrom) {
             const { prefillGym: _pg, ...rest } = e;
@@ -82,17 +84,17 @@ export function useGymSwitch() {
 
   /**
    * 手动换馆：按新馆的片子 / 档位把没做完的组重新取整。顶栏单位不动——它只管读，卡按馆写（useLoadRounder.cardUnitOf）。
-   * gyms：刚存的档案（编辑完今天这个馆时传，context 还没刷新）。
+   * mode 说的是 w 这一场（放在一边的那场一直是 live）。gyms：刚存的档案（编辑完今天这个馆时传，context 还没刷新）。
    */
   const switchGym = useCallback(
-    (w: WorkoutSession, gym: string | undefined, gyms?: Record<string, GymProfile>): WorkoutSession => {
+    (w: WorkoutSession, mode: BenchMode, gym: string | undefined, gyms?: Record<string, GymProfile>): WorkoutSession => {
       // 点了已经选着的馆（又没改档案）：什么都不动，免得误触把手打的数重新取整
       if (!gyms && gym === w.gym) return w;
       const next = { ...w };
       if (gym) next.gym = gym;
       else delete next.gym;
       // 换了馆才重新挑底稿来源；只是改了今天这个馆的档案（同一个馆）就只重新取整
-      return reRound(next, gym, gyms, gym !== w.gym);
+      return reRound(next, gym, gyms, gym !== w.gym, mode);
     },
     [reRound],
   );

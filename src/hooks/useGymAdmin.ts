@@ -27,6 +27,8 @@ import type { UseWorkoutMutationsResult } from './useWorkoutMutations';
 export type GymRun = (gym: string | undefined, gyms?: Record<string, GymProfile>) => void;
 
 type SwitchGym = ReturnType<typeof useGymSwitch>['switchGym'];
+/** 一场去一个馆 */
+type Mover = (w: WorkoutSession, gym: string | undefined, gyms?: Record<string, GymProfile>) => WorkoutSession;
 
 interface GymAdminParams {
   mode: BenchMode;
@@ -53,9 +55,12 @@ export function useGymAdmin({ mode, replanAtGym, mapStashedBench, mapEditOrigina
     workoutCtx.persistCurrentWorkout();
   };
 
+  /** 放在一边的那场怎么去：它是在练的，不跟着编辑态 */
+  const moveStash: Mover = (w, gym, gyms) => switchGymRef.current(w, 'live', gym, gyms);
+
   /** 工作台这场怎么去一个馆：排计划按计划行重铺，训练里没做完的组重新取整。动首选项之前就要取（见 replanAtGym） */
-  const benchMover = (bench: WorkoutSession): SwitchGym => {
-    if (!isPlanning(mode)) return (w, gym, gyms) => switchGymRef.current(w, gym, gyms);
+  const benchMover = (bench: WorkoutSession): Mover => {
+    if (!isPlanning(mode)) return (w, gym, gyms) => switchGymRef.current(w, mode, gym, gyms);
     const relay = replanAtGym(bench);
     return (_w, gym, gyms) => relay(gym, gyms);
   };
@@ -93,11 +98,11 @@ export function useGymAdmin({ mode, replanAtGym, mapStashedBench, mapEditOrigina
       if (into) workoutCtx.renameGymInList(name, into);
     });
     // 馆名留给 to 去换：先换了它会当成「还是这个馆」，没做完的组不按目标馆重新取整
-    const leave = (w: WorkoutSession, to: SwitchGym) => {
+    const leave = (w: WorkoutSession, to: Mover) => {
       const next = movePrefillGym(w, name, into);
       return w.gym === name ? to(next, into) : next;
     };
-    const stashId = mapStashedBench(w => leave(w, switchGymRef.current));
+    const stashId = mapStashedBench(w => leave(w, moveStash));
     setBench(leave(bench, move));
     if (into) moveRows(name, into, mode === 'live' ? bench.id : stashId, isCn ? `「${name}」已并入「${into}」` : `"${name}" merged into "${into}"`);
     else toast(isCn ? `已删除「${name}」` : `Deleted "${name}"`, 'success');
@@ -126,11 +131,11 @@ export function useGymAdmin({ mode, replanAtGym, mapStashedBench, mapEditOrigina
     });
     // 只改了名字：刻度没变，卡上的数一个不动
     const onlyRenamed = !!renamedFrom && JSON.stringify(old) === JSON.stringify(profile);
-    const adopt = (w: WorkoutSession, to: SwitchGym) => {
+    const adopt = (w: WorkoutSession, to: Mover) => {
       const next = renamedFrom ? renameGymOn(w, renamedFrom, name) : w;
       return next.gym === name && !onlyRenamed ? to(next, name, gyms) : next;
     };
-    const stashId = mapStashedBench(w => adopt(w, switchGymRef.current));
+    const stashId = mapStashedBench(w => adopt(w, moveStash));
     // 训练页上新建的馆＝这场就用它；开练前新建的由 at.start 去用，首选项里新建的只存档案
     const useHere = isNew && !at.manage && !at.start;
     const here = bench.gym === (renamedFrom ?? name);
