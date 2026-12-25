@@ -12,6 +12,7 @@ import { translations } from '../../translations';
 import { Language } from '../../types';
 import { FAN_PARTS, type BodyPartKey } from './BodyPartPicker';
 import { haptic, H } from '../utils/haptics';
+import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
 import { useBackClose } from '../hooks/useBackClose';
 import type { ActiveTab } from '../hooks/useWorkoutMutations';
 
@@ -89,12 +90,8 @@ export const TabNavigation: React.FC<TabNavigationProps> = ({
   const downTRef = useRef(0);
   const openTimerRef = useRef<number | null>(null);
   const staggerTimersRef = useRef<number[]>([]);
-  /**
-   * 吞掉手势后的原生 click。时间戳而不是布尔（§12.3 粘滞布尔的教训）。
-   * 「没武装」必须是 -Infinity 不能是 0：performance.now() 从页面加载起算，初值 0 会把加载后
-   * 前 400ms 内的点击全当成手势残余吞掉（e2e 重开后立刻点「＋」稳定中招）。
-   */
-  const suppressClickAtRef = useRef(-Infinity);
+  /** 长按、滑选之后松手带出的那次 click 不算点按（utils/tap） */
+  const swallow = useRef(newClickSwallow());
 
   const clearStagger = () => {
     for (const t of staggerTimersRef.current) window.clearTimeout(t);
@@ -172,7 +169,7 @@ export const TabNavigation: React.FC<TabNavigationProps> = ({
     (idx: number, list: FanSeal[]) => {
       const s = list[idx];
       if (!s) return;
-      suppressClickAtRef.current = performance.now();
+      armSwallow(swallow.current, performance.now());
       hoveredValRef.current = null;
       setHovered(null);
       setCommitting(idx);
@@ -233,7 +230,7 @@ export const TabNavigation: React.FC<TabNavigationProps> = ({
       return;
     }
     // 按住又原地松手 → 宽容：留在点选模式（点印可选、点空白收回）
-    suppressClickAtRef.current = performance.now();
+    armSwallow(swallow.current, performance.now());
     setFanState('tapmode');
   };
 
@@ -244,8 +241,7 @@ export const TabNavigation: React.FC<TabNavigationProps> = ({
   };
 
   const onFabClickCapture = (e: React.MouseEvent) => {
-    if (performance.now() - suppressClickAtRef.current < 400) {
-      suppressClickAtRef.current = -Infinity;
+    if (takeSwallow(swallow.current, performance.now(), 400)) {
       e.preventDefault();
       e.stopPropagation();
     }
@@ -373,6 +369,7 @@ export const TabNavigation: React.FC<TabNavigationProps> = ({
           ref={fabRef}
           onClick={onStartWorkout}
           onClickCapture={onFabClickCapture}
+          onPointerDownCapture={() => disarmSwallow(swallow.current)}
           onPointerDown={resume ? undefined : onFabPointerDown}
           onPointerMove={onFabPointerMove}
           onPointerUp={onFabPointerUp}

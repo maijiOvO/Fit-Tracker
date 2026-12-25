@@ -37,6 +37,8 @@ export function useDismissAnimation(open: boolean): DismissState {
       setLeaving(false);
       return;
     }
+    // 从没打开过：没有退场可播
+    if (!mounted) return;
     setLeaving(true);
     const t = window.setTimeout(() => {
       setMounted(false);

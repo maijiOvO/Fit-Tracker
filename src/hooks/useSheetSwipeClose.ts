@@ -4,10 +4,11 @@
  * - 手指走原生 touchmove { passive: false }，4px 内下结论、要接管就立刻 preventDefault；
  *   pointer 事件会被浏览器的滚动判定 pointercancel 掉，React 的 onTouchMove 是被动的拦不住。
  * - 不给面板加 touch-action:none，否则内容区滚不动。
- * - 往下拉且内容区已在顶上才接管；滚到一半往下拉＝往回滚，交给浏览器；往上推、横划不管。
+ * - 往下拉才接管，往上推、横划不管。起手在滚动区里、那块又滚过一点时＝往回滚，交给浏览器；
+ *   起手在它外面（横条、标题、底部按钮排）不看它滚到哪。
  * - 拖过之后松手补发的 click 吞一次，并且 400ms 作废，免得吃掉下一次正常点击。
  * - pointer 那一路只收鼠标（桌面调试从抓手拖），包括 pointerup：它比 touchend 先到，会抢掉收尾。
- * - 拖动中落下第二指＝这一手被打断：原地回弹，不按拉了多远去关（§12.5 通则 4）。拖动没收尾就被关掉 / 停用时，
+ * - 拖动中落下第二指、被系统打断（touchcancel）＝这一手不算数：原地回弹，不按拉了多远去关（§12.5 通则 4）。拖动没收尾就被关掉 / 停用时，
  *   兜底把内联样式交还给 class，免得留下看得见、点不动的半截弹层（审查 navigation-overlays#3）。
  *
  * Modal 的 sheet 入场动画是 fill-mode both，动画值压过内联 transform——接管时把内联 animation 关掉，
@@ -63,14 +64,15 @@ export function useSheetSwipeClose(
   useEffect(() => {
     const el = sheetRef.current;
     if (!enabled || !el) return;
-    let t: { x0: number; y0: number; mode: 'undecided' | 'drag' | 'pass' } | null = null;
+    let t: { x0: number; y0: number; scroller: HTMLElement | null; mode: 'undecided' | 'drag' | 'pass' } | null = null;
     let swallowClick = false;
     let swallowTimer: number | undefined;
 
     const onStart = (e: TouchEvent) => {
       swallowClick = false;
       if (t?.mode === 'drag' && e.touches.length !== 1) endRef.current(false);
-      t = e.touches.length === 1 ? { x0: e.touches[0].clientX, y0: e.touches[0].clientY, mode: 'undecided' } : null;
+      const scroller = scrollRef.current?.contains(e.target as Node) ? scrollRef.current : null;
+      t = e.touches.length === 1 ? { x0: e.touches[0].clientX, y0: e.touches[0].clientY, scroller, mode: 'undecided' } : null;
     };
     const onMove = (e: TouchEvent) => {
       if (!t || t.mode === 'pass') return;
@@ -83,7 +85,7 @@ export function useSheetSwipeClose(
       const dy = e.touches[0].clientY - t.y0;
       if (t.mode === 'undecided') {
         if (Math.abs(dx) < DECIDE_PX && Math.abs(dy) < DECIDE_PX) return;
-        const atTop = (scrollRef.current?.scrollTop ?? 0) <= 0;
+        const atTop = (t.scroller?.scrollTop ?? 0) <= 0;
         if (dy > 0 && Math.abs(dy) > Math.abs(dx) && atTop) {
           t.mode = 'drag';
           // 从这一刻起的位移才算，免得一接管就跳 4px
@@ -109,6 +111,10 @@ export function useSheetSwipeClose(
       }
       t = null;
     };
+    const onCancel = () => {
+      if (t?.mode === 'drag') endRef.current(false);
+      t = null;
+    };
     const onClickCapture = (e: MouseEvent) => {
       if (!swallowClick) return;
       swallowClick = false;
@@ -119,13 +125,13 @@ export function useSheetSwipeClose(
     el.addEventListener('touchstart', onStart, { passive: true });
     el.addEventListener('touchmove', onMove, { passive: false });
     el.addEventListener('touchend', onEnd);
-    el.addEventListener('touchcancel', onEnd);
+    el.addEventListener('touchcancel', onCancel);
     el.addEventListener('click', onClickCapture, true);
     return () => {
       el.removeEventListener('touchstart', onStart);
       el.removeEventListener('touchmove', onMove);
       el.removeEventListener('touchend', onEnd);
-      el.removeEventListener('touchcancel', onEnd);
+      el.removeEventListener('touchcancel', onCancel);
       el.removeEventListener('click', onClickCapture, true);
       window.clearTimeout(swallowTimer);
       // 拖到一半弹层就停用 / 卸下：正常划出关闭时 end 已经清掉 dragRef，故意留着的退场样式不碰

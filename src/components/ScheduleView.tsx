@@ -229,6 +229,13 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartS
     if (!commit || !dir) snapBack(ms);
     else flip(dir, ms);
   };
+  /** 被系统打断（来电、返回手势）：弹回去，不按拖了多远翻月 */
+  const onSwipeCancel = (e: React.PointerEvent) => {
+    const d = swipeRef.current;
+    if (!d || e.pointerId !== d.pid) return;
+    swipeRef.current = null;
+    if (d.engaged) snapBack(180);
+  };
   const onSwipeClickCapture = (e: React.MouseEvent) => {
     if (takeSwallow(swallowRef.current, performance.now(), 300)) {
       e.preventDefault();
@@ -302,7 +309,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartS
           onPointerDown={onSwipeDown}
           onPointerMove={onSwipeMove}
           onPointerUp={onSwipeEnd}
-          onPointerCancel={onSwipeEnd}
+          onPointerCancel={onSwipeCancel}
           onClickCapture={onSwipeClickCapture}
         >
           <div

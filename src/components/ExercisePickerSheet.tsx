@@ -42,6 +42,7 @@ import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useLongPress } from '../hooks/useLongPress';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { haptic, H } from '../utils/haptics';
+import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
 import { bestSetIn, type LastHit } from '../utils/prefillSource';
 import { LongPressAffordance } from './LongPressAffordance';
 import { ExerciseActionPanel } from './ExerciseActionPanel';
@@ -480,12 +481,8 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   const partScrollRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef<Map<string, HTMLElement>>(new Map());
   const lastPickRef = useRef<{ id: string; t: number }>({ id: '', t: 0 });
-  /**
-   * 长按出面板之后，吞掉松手带出的那次 click（不算「添加」）。
-   * 用时间戳不用布尔：面板一弹出就盖在手指下面，那次 click 往往根本落不到行上，
-   * 布尔立起来就没人清 —— 用完长按之后的下一次正常点选会被吃掉（§12.5 粘滞布尔）。
-   */
-  const suppressClickRef = useRef(-Infinity);
+  /** 长按出面板之后，松手带出的那次 click 不算「添加」；面板盖在手指下，它常常落不到行上（utils/tap） */
+  const longPressSwallow = useRef(newClickSwallow());
   const sheetRef = useRef<HTMLElement | null>(null);
   const dragRef = useRef<{ startY: number; y: number } | null>(null);
 
@@ -621,6 +618,10 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
       }
       t = null;
     };
+    const onCancel = () => {
+      if (t?.mode === 'drag') cancelDrag();
+      t = null;
+    };
     const onClickCapture = (e: MouseEvent) => {
       if (!swallowClick) return;
       swallowClick = false;
@@ -631,13 +632,13 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     el.addEventListener('touchstart', onStart, { passive: true });
     el.addEventListener('touchmove', onMove, { passive: false });
     el.addEventListener('touchend', onEnd);
-    el.addEventListener('touchcancel', onEnd);
+    el.addEventListener('touchcancel', onCancel);
     el.addEventListener('click', onClickCapture, true);
     return () => {
       el.removeEventListener('touchstart', onStart);
       el.removeEventListener('touchmove', onMove);
       el.removeEventListener('touchend', onEnd);
-      el.removeEventListener('touchcancel', onEnd);
+      el.removeEventListener('touchcancel', onCancel);
       el.removeEventListener('click', onClickCapture, true);
       window.clearTimeout(swallowTimer);
     };
@@ -943,13 +944,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     dismissToasts();
     setMenuFor(id);
   };
-  const swallowed = () => {
-    if (performance.now() - suppressClickRef.current < 450) {
-      suppressClickRef.current = -Infinity;
-      return true;
-    }
-    return false;
-  };
+  const swallowed = () => takeSwallow(longPressSwallow.current, performance.now(), 450);
 
   const toggleArranging = () => {
     if (arranging && libraryOnly) {
@@ -1063,7 +1058,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
             arranging || g.deleted || pickOne
               ? undefined
               : () => {
-                  suppressClickRef.current = performance.now(); // 松手后的 click 不再当作「添加」
+                  armSwallow(longPressSwallow.current, performance.now());
                   openActionPanel(ex.id);
                 }
           }
@@ -1478,6 +1473,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
         style={{ transitionDuration: `${SLIDE_MS}ms`, bottom: inset, height: '90dvh', maxHeight: `max(300px, calc(100dvh - ${inset + 44}px))` }}
         aria-label={pickOne ? pickOne.title : isCn ? '添加动作' : 'Add exercise'}
         data-testid="picker-sheet"
+        onPointerDownCapture={() => disarmSwallow(longPressSwallow.current)}
       >
         <div
           className="flex-shrink-0 pt-2.5 pb-1.5 cursor-grab active:cursor-grabbing select-none"

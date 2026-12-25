@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { haptic, H } from '../utils/haptics';
+import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
 import { boundDetent, nextScrubValue, scrubAccel, scrubFeel, scrubGate, scrubTier, trackScrub, SCRUB_FEEL_PX } from '../utils/scrubFeel';
 
 /** 每跨这么多像素落一档（首选项「滑动手感」，读的是模块缓存，每次移动取一下不费事） */
@@ -68,6 +69,7 @@ interface Options {
 
 interface Result {
   handlers: {
+    onPointerDownCapture: () => void;
     onPointerDown: (e: React.PointerEvent) => void;
     onPointerMove: (e: React.PointerEvent) => void;
     onPointerUp: (e: React.PointerEvent) => void;
@@ -125,15 +127,8 @@ export function useValueScrub({
     /** 接管后记下这一格：量规的 CSS 变量写在它上面，松手时清掉 */
     el?: HTMLElement;
   } | null>(null);
-  /**
-   * 拖过之后要吞掉紧跟着的那次 click，否则松手会顺手聚焦输入框、弹出键盘。
-   *
-   * 用【时间戳】而不是布尔开关：布尔开关是粘滞的 —— 手势若以 pointercancel
-   * 结束（来电、系统手势打断），后面根本不会有 click 来把它清掉，
-   * 这个 true 就会一直挂着，把用户【下一次】正常点击吃掉，
-   * 表现为「点重量没反应」，而且极难复现。时间戳会自己过期。
-   */
-  const scrubEndedAt = useRef(-Infinity);
+  /** 拖过之后松手带出的那次 click 吞掉，否则会顺手聚焦输入框、弹出键盘。限时、下一次按下就作废（utils/tap） */
+  const swallow = useRef(newClickSwallow());
   const SWALLOW_MS = 300;
   /** 拖动期间 value 会连续变化，用 ref 拿最新值，避免闭包读到旧的 */
   const valueRef = useRef(value);
@@ -255,7 +250,7 @@ export function useValueScrub({
   );
 
   const end = useCallback(() => {
-    if (drag.current?.engaged) scrubEndedAt.current = performance.now();
+    if (drag.current?.engaged) armSwallow(swallow.current, performance.now());
     drag.current?.el?.style.removeProperty('--scrub-acc');
     drag.current = null;
     setScrubbing(false);
@@ -273,6 +268,7 @@ export function useValueScrub({
 
   return {
     handlers: {
+      onPointerDownCapture: () => disarmSwallow(swallow.current),
       onPointerDown,
       onPointerMove,
       onPointerUp: endFor,
@@ -284,8 +280,7 @@ export function useValueScrub({
        */
       onDragStart: (e: React.DragEvent) => e.preventDefault(),
       onClickCapture: (e: React.MouseEvent) => {
-        if (performance.now() - scrubEndedAt.current > SWALLOW_MS) return;
-        scrubEndedAt.current = -Infinity;
+        if (!takeSwallow(swallow.current, performance.now(), SWALLOW_MS)) return;
         e.preventDefault();
         e.stopPropagation();
       },

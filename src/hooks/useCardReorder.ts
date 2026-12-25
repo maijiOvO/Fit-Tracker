@@ -28,6 +28,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { LONGPRESS_DELAY_MS } from './useLongPress';
 import { haptic, H } from '../utils/haptics';
+import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
 
 /** 长按总时长。与全站默认一致（120 + 380）。 */
 const HOLD_MS = 500;
@@ -89,8 +90,8 @@ export function useCardReorder({ count, onReorder }: Options): Result {
     /** 按在可起拖的按钮上：短按是点按钮，不闪提示 */
     onButton: boolean;
   } | null>(null);
-  /** 拖完之后这一刻之前的 click 吞掉（按在按钮上起的拖，松手会带出一次 click） */
-  const swallowUntilRef = useRef(0);
+  /** 按在按钮上起的拖，松手会带出一次 click：吞掉它（utils/tap） */
+  const swallow = useRef(newClickSwallow());
   const dragRef = useRef<{
     pid: number;
     from: number;
@@ -113,13 +114,17 @@ export function useCardReorder({ count, onReorder }: Options): Result {
 
   useEffect(() => {
     const eat = (e: MouseEvent) => {
-      if (performance.now() >= swallowUntilRef.current) return;
-      swallowUntilRef.current = 0;
+      if (!takeSwallow(swallow.current, performance.now(), 400)) return;
       e.preventDefault();
       e.stopPropagation();
     };
+    const press = () => disarmSwallow(swallow.current);
     window.addEventListener('click', eat, true);
-    return () => window.removeEventListener('click', eat, true);
+    window.addEventListener('pointerdown', press, true);
+    return () => {
+      window.removeEventListener('click', eat, true);
+      window.removeEventListener('pointerdown', press, true);
+    };
   }, []);
 
   /** 抬起之后才拦页面滚动 —— 长按满之前绝不碰滚动 */
@@ -203,7 +208,7 @@ export function useCardReorder({ count, onReorder }: Options): Result {
     dragRef.current = null;
     setStrip(null);
     // 只吞按钮上起的拖带出的那次 click：从刊头空白处起的拖松手不带 click，别把之后的点按吞掉
-    if (d.onButton) swallowUntilRef.current = performance.now() + 400;
+    if (d.onButton) armSwallow(swallow.current, performance.now());
     const { from, to } = d;
     if (to !== from) {
       onReorderRef.current(from, to);
@@ -221,7 +226,7 @@ export function useCardReorder({ count, onReorder }: Options): Result {
     cancelAnimationFrame(d.raf);
     dragRef.current = null;
     setStrip(null);
-    if (d.onButton) swallowUntilRef.current = performance.now() + 400;
+    if (d.onButton) armSwallow(swallow.current, performance.now());
   }, []);
 
   // 长按还没按满时落下第二根手指：这一下不是长按（多半是在捏合收起，usePinch），计时作废。

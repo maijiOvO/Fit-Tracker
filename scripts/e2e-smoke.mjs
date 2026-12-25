@@ -262,11 +262,11 @@ async function seamCover(page, sel) {
 }
 
 /**
- * 弹层拖到一半落下第二指（审查 navigation-overlays#3）：一指在弹层头部按下、下拉 60px，第二指落下，两指抬起。
- * 弹层得回弹归位、不留内联 transform；再点 × 能完整划出屏外，不留看得见、点不动的半截弹层。
- * 要防的是原生 touch 监听在第二指落下时不收尾，只有真实 TouchEvent 序列走得到，下层测不到。
+ * 弹层下拉的三种收尾，只有真实 TouchEvent 序列走得到，下层测不到。都从弹层顶上的横条起手：
+ * 拖到一半落下第二指、拖过了关闭线却被系统打断（touchcancel）：回弹归位、不留内联 transform；
+ * 内容滚下去以后再拉：照样关得掉，并且完整划出屏外，不留看得见、点不动的半截弹层。
  */
-async function twoFingerPull(page, sel, closeSel) {
+async function sheetPulls(page, sel, scrollSel) {
   const sheet = page.locator(sel);
   const top = () => sheet.evaluate(el => el.getBoundingClientRect().top);
   const top0 = await top();
@@ -282,14 +282,28 @@ async function twoFingerPull(page, sel, closeSel) {
     await touch('touchStart', [[x, y + 60], [x + 60, y + 240]]);
     await touch('touchMove', [[x, y + 70], [x + 60, y + 250]]);
     await touch('touchEnd', []);
+    const back = async why => {
+      await until(async () => Math.abs((await top()) - top0) < 1, `${sel} to spring back after ${why}`);
+      const inline = await sheet.evaluate(el => el.style.transform);
+      if (inline) throw new Error(`${sel} kept an inline transform after ${why}: ${inline}`);
+    };
+    await back('a second finger landed');
+    const pull = async () => {
+      await touch('touchStart', [[x, y]]);
+      for (let dy = 20; dy <= 160; dy += 20) await touch('touchMove', [[x, y + dy]]);
+    };
+    await pull();
+    await touch('touchCancel', []);
+    await back('the system cancelled the pull');
+    // 内容滚下去以后，抓着横条照样拉得关
+    const scrolled = await sheet.locator(scrollSel).evaluate(el => ((el.scrollTop = 200), el.scrollTop));
+    if (!(scrolled > 0)) throw new Error(`${sel} content did not scroll`);
+    await pull();
+    await touch('touchEnd', []);
   } finally {
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await cdp.detach();
   }
-  await until(async () => Math.abs((await top()) - top0) < 1, `${sel} to spring back after a second finger landed`);
-  const inline = await sheet.evaluate(el => el.style.transform);
-  if (inline) throw new Error(`${sel} kept an inline transform after the interrupted pull: ${inline}`);
-  await page.locator(closeSel).click();
   await until(async () => (await top()) >= (await page.evaluate(() => innerHeight)) - 1, `${sel} to slide fully off screen after closing`);
 }
 
@@ -1059,11 +1073,11 @@ const SEEDED = {
     await acceptAppConfirm(page);
     await until(async () => (await avatarState()).len === 0, 'the avatar tombstone');
     if (await page.locator('img[alt="Avatar"]').count()) throw new Error('avatar still shown after removing');
-    // 首选项弹层（useSheetSwipeClose，Modal 底部弹层同一份）：拖到一半落下第二指
+    // 首选项弹层（useSheetSwipeClose，Modal 底部弹层同一份）：下拉的三种收尾，最后一拉关掉它
     await page.locator('[data-testid="prefs-entry"]').click();
     const prefsSheet = page.locator('[data-testid="prefs-sheet"]');
     await until(async () => Math.abs(await prefsSheet.evaluate(el => el.getBoundingClientRect().bottom - innerHeight)) < 1, 'the prefs sheet to finish sliding in');
-    await twoFingerPull(page, '[data-testid="prefs-sheet"]', '[data-testid="prefs-sheet-close"]');
+    await sheetPulls(page, '[data-testid="prefs-sheet"]', '.overflow-y-auto');
     return `avatar legacy ${bigDataUrl.length} → ${legacy.len}, upload → ${up.len}; weight logged ${logged[0].weight.toFixed(2)} kg`;
   },
 
@@ -1222,10 +1236,10 @@ const SEEDED = {
     if (!(await hidden())) throw new Error('delete did not mark it hidden');
     if (await row.isVisible().catch(() => false)) throw new Error('hidden exercise still listed');
     if (await page.locator('[data-testid="toast-undo"]').count()) throw new Error('library delete still shows an undo toast');
-    // 弹层盖着顶栏：关掉弹层再按全局撤销（顺带：拖到一半落下第二指，弹层回弹、关得干净）
+    // 弹层盖着顶栏：关掉弹层再按全局撤销（顺带：下拉的三种收尾，最后一拉关掉它）
     await search.fill('');
     await search.blur();
-    await twoFingerPull(page, '[data-testid="picker-sheet"]', '[data-testid="picker-sheet-close"]');
+    await sheetPulls(page, '[data-testid="picker-sheet"]', 'div.overflow-y-auto.pb-6');
     await page.locator('[data-testid="global-undo"]').last().click();
     await until(async () => !(await hidden()), 'global undo to unhide the deleted exercise');
     if ((await customIds()) !== before) throw new Error('undo changed the custom list order');
