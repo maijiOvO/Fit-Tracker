@@ -20,6 +20,21 @@ export function bindDefs(builtins: ExerciseDefinition[], customs: ExerciseDefini
   const mergedSources = mergedSourcesByName(all, overrides);
 
   const findDef = (name: string) => nameIndex.get((name || '').trim());
+  /** 盖上覆盖层之后的定义：一份动作库里每个动作只合一次 */
+  const mergedDefs = new Map<ExerciseDefinition, ExerciseDefinition>();
+  const merge = (def: ExerciseDefinition): ExerciseDefinition => {
+    const m = mergedDefs.get(def) ?? mergeOverride(def, overrides[def.id]);
+    mergedDefs.set(def, m);
+    return m;
+  };
+  const mergedDefOf = (name: string) => {
+    const def = findDef(name);
+    return def && merge(def);
+  };
+  const mergedDefById = (id: string) => {
+    const def = all.find(d => d.id === id);
+    return def && merge(def);
+  };
   /** 写回用的原始做法表（内置做法的 name 保持空，别把补出来的器材名写死） */
   const rawVariantsOf = (exerciseName: string): ExerciseVariant[] => {
     const def = findDef(exerciseName);
@@ -43,6 +58,9 @@ export function bindDefs(builtins: ExerciseDefinition[], customs: ExerciseDefini
     overrides,
     nameIndex,
     findDef,
+    merge,
+    mergedDefOf,
+    mergedDefById,
     rawVariantsOf,
     variantAliasesOf,
     mergeAliasOf,
@@ -54,7 +72,7 @@ export function bindDefs(builtins: ExerciseDefinition[], customs: ExerciseDefini
 }
 
 /** 加上语言 */
-export function bindNames({ findDef, overrides }: ReturnType<typeof bindDefs>, lang: Language) {
+export function bindNames({ findDef, mergedDefOf, overrides }: ReturnType<typeof bindDefs>, lang: Language) {
   return {
     /** 存的名字（原名 / 曾用名 / 另一语言名）→ 当前语言下的现名。库里没有的名字原样返回。 */
     resolveName: (storedName: string): string => {
@@ -65,10 +83,7 @@ export function bindNames({ findDef, overrides }: ReturnType<typeof bindDefs>, l
       return storedName;
     },
     /** 默认做法的名字：用户起的，没起就是「默认」 */
-    standardNameOf: (exerciseName: string) => {
-      const def = findDef(exerciseName);
-      return (def && mergeOverride(def, overrides[def.id]).standardName) || (lang === Language.CN ? '默认' : 'Default');
-    },
+    standardNameOf: (exerciseName: string) => mergedDefOf(exerciseName)?.standardName || (lang === Language.CN ? '默认' : 'Default'),
   };
 }
 
@@ -80,7 +95,7 @@ export const variantNamer =
 
 /** 再加上补名（withVariantNames＝variantNamer）：做法叫什么、身份键 */
 export function bindLabels(
-  { all, overrides, findDef, rawVariantsOf, isMergeAlias, sourceChainOf, variantIdOf }: ReturnType<typeof bindDefs>,
+  { overrides, findDef, mergedDefOf, mergedDefById, rawVariantsOf, isMergeAlias, sourceChainOf, variantIdOf }: ReturnType<typeof bindDefs>,
   { resolveName, standardNameOf }: ReturnType<typeof bindNames>,
   withVariantNames: ReturnType<typeof variantNamer>,
   lang: Language,
@@ -89,10 +104,9 @@ export function bindLabels(
 
   /** 做法墓碑不用补名字：墓碑里只有用户自己的做法，名字都是写死的 */
   const variantLabel = (ex: LiftRef) => {
-    const def = findDef(ex.name);
+    const def = mergedDefOf(ex.name);
     const sourceVariants = sourceChainOf(ex.name).flatMap(s => [...withVariantNames(s.variants), ...(s.deletedVariants ?? [])]);
-    const deleted = def ? mergeOverride(def, overrides[def.id]).deletedVariants ?? [] : undefined;
-    return variantLabelIn(ex, variantIdOf(ex), variantsOf(ex.name), deleted, sourceVariants);
+    return variantLabelIn(ex, variantIdOf(ex), variantsOf(ex.name), def && (def.deletedVariants ?? []), sourceVariants);
   };
 
   /**
@@ -102,9 +116,9 @@ export function bindLabels(
   const variantTag = (ex: LiftRef) => {
     const v = variantLabel(ex);
     if (v) return v;
-    const def = findDef(ex.name);
+    const def = mergedDefOf(ex.name);
     if (!def) return '';
-    return variantsOf(ex.name).length || mergeOverride(def, overrides[def.id]).standardName ? standardNameOf(ex.name) : '';
+    return variantsOf(ex.name).length || def.standardName ? standardNameOf(ex.name) : '';
   };
 
   const liftKey = (ex: LiftRef) => {
@@ -124,13 +138,12 @@ export function bindLabels(
       known: n => !!findDef(n),
       mergedNamesOf: id => {
         if (!overrides[id]?.mergedInto) return undefined;
-        const d = all.find(x => x.id === id);
-        return d ? mergeNamesOf(mergeOverride(d, overrides[id])) : undefined;
+        const d = mergedDefById(id);
+        return d && mergeNamesOf(d);
       },
       isAlias: isMergeAlias,
       foldedOf: id => {
-        const d = all.find(x => x.id === id);
-        const m = d && mergeOverride(d, overrides[id]);
+        const m = mergedDefById(id);
         return m && { folded: m.foldedVariants, redirects: m.variantRedirects };
       },
     });

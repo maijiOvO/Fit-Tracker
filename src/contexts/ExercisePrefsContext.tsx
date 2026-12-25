@@ -21,7 +21,7 @@ import { nextTagOverrides, systemTagName, systemTagNames } from '../utils/tagRen
 import { BODY_PARTS, BODY_REGIONS, DEFAULT_EXERCISES } from '../constants/exercises';
 import { signedLoadIn } from '../utils/load';
 import { bindDefs, bindLabels, bindNames, variantNamer } from '../utils/bindLibrary';
-import { mergeOverride, mergedName } from '../utils/exerciseOverride';
+import { mergedName } from '../utils/exerciseOverride';
 import { plural } from '../utils/format';
 import {
   BUILTIN_EQUIPMENT,
@@ -405,7 +405,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 
   // 读取口径（utils/bindLibrary）：defs 只跟动作库走，names 加语言，下面的 bindLabels 再加标签名
   const defs = useMemo(() => bindDefs(DEFAULT_EXERCISES, customExercises, exerciseOverrides), [customExercises, exerciseOverrides]);
-  const { nameIndex, findDef: findExerciseDef, rawVariantsOf, mergeAliasOf, isMergeAlias, variantIdOf } = defs;
+  const { nameIndex, findDef: findExerciseDef, merge, mergedDefOf, mergedDefById, rawVariantsOf, mergeAliasOf, isMergeAlias, variantIdOf } = defs;
   const names = useMemo(() => bindNames(defs, lang), [defs, lang]);
   const { resolveName, standardNameOf } = names;
 
@@ -586,19 +586,18 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
    */
   const defaultMetricsFor = useCallback(
     (exerciseName: string): string[] => {
-      const def = findExerciseDef(exerciseName);
-      return fallbackMetricsOf(def && mergeOverride(def, exerciseOverrides[def.id]).category, appPrefsNow().cardioMetrics);
+      return fallbackMetricsOf(mergedDefOf(exerciseName)?.category, appPrefsNow().cardioMetrics);
     },
-    [exerciseOverrides, findExerciseDef],
+    [mergedDefOf],
   );
 
   /** 第一次添加时的那组（utils/metricDefaults.initialMetricsOf），按覆盖层之后的类型；null＝跟回落值走 */
   const initialMetricsFor = useCallback(
     (exerciseName: string): string[] | null => {
-      const def = findExerciseDef(exerciseName);
-      return def ? initialMetricsOf(mergeOverride(def, exerciseOverrides[def.id]), appPrefsNow().cardioMetrics) : null;
+      const def = mergedDefOf(exerciseName);
+      return def ? initialMetricsOf(def, appPrefsNow().cardioMetrics) : null;
     },
-    [exerciseOverrides, findExerciseDef],
+    [mergedDefOf],
   );
 
   const getActiveMetrics = useCallback(
@@ -646,11 +645,10 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   /** 这个名字的动作是不是删掉了（并进别的动作的不算：叫法已经跟到目标上） */
   const isDeletedName = useCallback(
     (name: string) => {
-      const def = findExerciseDef(resolveName(name));
-      const m = def && mergeOverride(def, exerciseOverrides[def.id]);
+      const m = mergedDefOf(resolveName(name));
       return !!m?.hidden && !m.mergedInto;
     },
-    [exerciseOverrides, findExerciseDef, resolveName],
+    [mergedDefOf, resolveName],
   );
 
   /** 「记录哪些数」和首选项里列的自建项：定义过的和哪个动作开着的（只被已删除动作开着的不列） */
@@ -664,8 +662,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
    * 有氧仍只删、跟首选项走（审查 A17）
    */
   const resetMetricsToDefault = useCallback((exerciseName: string) => {
-    const def = findExerciseDef(exerciseName);
-    const initial = def && mergeOverride(def, exerciseOverrides[def.id]).category !== 'CARDIO' ? initialMetricsFor(exerciseName) : null;
+    const def = mergedDefOf(exerciseName);
+    const initial = def && def.category !== 'CARDIO' ? initialMetricsFor(exerciseName) : null;
     setExerciseMetricConfigs(prev => {
       const keys = rawKeysFor(prev, exerciseName);
       let updated = { ...prev };
@@ -679,7 +677,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       return updated;
     });
     return initial ?? defaultMetricsFor(exerciseName);
-  }, [defaultMetricsFor, exerciseOverrides, findExerciseDef, initialMetricsFor, rawKeysFor, resolveName]);
+  }, [defaultMetricsFor, initialMetricsFor, mergedDefOf, rawKeysFor, resolveName]);
 
   /**
    * 没有任何原键的动作写上给定的那组（落定 / 种子共用）；一个都没写就原样返回。
@@ -714,12 +712,11 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     (names: Iterable<string>) => {
       const entries: Array<[string, string[]]> = [];
       for (const n of names) {
-        const def = findExerciseDef(n);
-        if (def && mergeOverride(def, exerciseOverrides[def.id]).category === 'CARDIO') entries.push([n, getActiveMetrics(n)]);
+        if (mergedDefOf(n)?.category === 'CARDIO') entries.push([n, getActiveMetrics(n)]);
       }
       if (entries.length) setExerciseMetricConfigs(prev => pinUnset(prev, entries));
     },
-    [exerciseOverrides, findExerciseDef, getActiveMetrics, pinUnset],
+    [getActiveMetrics, mergedDefOf, pinUnset],
   );
 
   const toggleStarExercise = useCallback((exerciseName: string) => {
@@ -767,7 +764,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const isCustom = customExercises.some(c => c.id === exerciseId);
       // 有记录又没配过记录项的动作，改类型之前先按旧类型落定：没配置时记录项跟类型现算，不落定历史就按新类型重读（审查 C105）
       const def = [...DEFAULT_EXERCISES, ...customExercises].find(d => d.id === exerciseId);
-      if (def && recorded && (mergeOverride(def, exerciseOverrides[def.id]).category || 'STRENGTH') !== (a.category || 'STRENGTH')) {
+      const before = def && merge(def);
+      if (before && recorded && (before.category || 'STRENGTH') !== (a.category || 'STRENGTH')) {
         const name = def.name.cn || def.name.en;
         seedMetricsIfUnset(name, getActiveMetrics(name));
       }
@@ -781,7 +779,6 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       // 写进 JSON 前去掉 undefined 的 resistance（覆盖层上「写过 equipment」本身就表示整组以这一层为准）
       if (patch.resistance === undefined) delete (patch as Partial<typeof patch>).resistance;
       // 改了器材 / 阻力：旧的「负荷记法」开关作废，以后跟着阻力走。和属性同一次写入（分两次写，后一次会盖掉前一次）
-      const before = def && mergeOverride(def, exerciseOverrides[def.id]);
       const rearmed = !!before && (a.equipment !== (before.equipment ?? '') || a.resistance !== before.resistance);
       if (isCustom) {
         setCustomExercises(prev => {
@@ -809,7 +806,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       markPrefsUpdated();
       scheduleDebouncedFitlogPush();
     },
-    [customExercises, exerciseOverrides, getActiveMetrics, seedMetricsIfUnset],
+    [customExercises, getActiveMetrics, merge, seedMetricsIfUnset],
   );
 
   /** 同一类标签的全部 id（部位 / 器材：系统 + 自建），查重用 */
@@ -994,8 +991,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   /** 已成孤儿的并入（做法被删了、来源还挂着 mergedInto）：「已删除」托盘列出它们，恢复走拆回（审查 C29） */
   const orphanMerges = useMemo(() => {
     const ids = new Set(orphanMergesIn(DEFAULT_EXERCISES, libState));
-    return [...DEFAULT_EXERCISES, ...customExercises].filter(d => ids.has(d.id)).map(d => mergeOverride(d, exerciseOverrides[d.id]));
-  }, [customExercises, exerciseOverrides, libState]);
+    return [...DEFAULT_EXERCISES, ...customExercises].filter(d => ids.has(d.id)).map(merge);
+  }, [customExercises, libState, merge]);
 
   const restoreLibraryExercise = useCallback(
     (exId: string) => {
@@ -1068,7 +1065,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const clash = nameClashOf(next, exerciseId);
       if (clash) {
         // 撞上的是已删除的动作：当成同一个动作接回来（B44），不提示；其余照旧拒绝
-        const gone = clash.kind === 'current' ? mergeOverride(clash.def, exerciseOverrides[clash.def.id]) : null;
+        const gone = clash.kind === 'current' ? merge(clash.def) : null;
         const plan = gone?.hidden && !gone.mergedInto ? planAbsorb(DEFAULT_EXERCISES, libState, exerciseId, clash.def.id) : null;
         if (!plan) {
           toast(nameClashText(clash, next, lang), 'error');
@@ -1172,8 +1169,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 
   /** 不在表上、记录还按名字认的做法（原样，name 可能是空的） */
   const goneRawOf = useCallback(
-    (def: ExerciseDefinition) => goneVariantsOf(DEFAULT_EXERCISES, mergeOverride(def, exerciseOverrides[def.id])),
-    [exerciseOverrides],
+    (def: ExerciseDefinition) => goneVariantsOf(DEFAULT_EXERCISES, merge(def)),
+    [merge],
   );
   /** 「动作名（做法名）」撞了别的动作：给出那个标签 */
   const variantLabelTaken = useCallback(
@@ -1191,12 +1188,12 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         name,
         variants: variantsOf(exerciseName),
         deleted: withVariantNames(goneRawOf(def)),
-        standardName: mergeOverride(def, exerciseOverrides[def.id]).standardName,
+        standardName: merge(def).standardName,
         exceptId,
         labelTaken: n => variantLabelTaken(def, n),
       });
     },
-    [exerciseOverrides, findExerciseDef, goneRawOf, variantLabelTaken, variantsOf, withVariantNames],
+    [findExerciseDef, goneRawOf, merge, variantLabelTaken, variantsOf, withVariantNames],
   );
   /** 这个名字已经被占着：提示并返回 true。删掉的做法不算占着（新建同名就是接回它） */
   const refuseTaken = useCallback(
@@ -1232,8 +1229,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     () =>
       [...DEFAULT_EXERCISES, ...customExercises]
         .filter(d => !exerciseOverrides[d.id]?.hidden && !exerciseOverrides[d.id]?.mergedInto)
-        .map(d => mergeOverride(d, exerciseOverrides[d.id])),
-    [customExercises, exerciseOverrides],
+        .map(merge),
+    [customExercises, exerciseOverrides, merge],
   );
 
   const deleteTag = useCallback(
@@ -1383,10 +1380,10 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   /** 动作自己现在的阻力：配件（直杆、V 把）不改变重量从哪来，按它建的做法、就地新建的器材都沿用这个 */
   const ownResistance = useCallback(
     (exerciseName: string) => {
-      const def = findExerciseDef(exerciseName);
-      return def ? attrsOf(mergeOverride(def, exerciseOverrides[def.id])).resistance : undefined;
+      const def = mergedDefOf(exerciseName);
+      return def ? attrsOf(def).resistance : undefined;
     },
-    [attrsOf, exerciseOverrides, findExerciseDef],
+    [attrsOf, mergedDefOf],
   );
   const addVariantByEquipment = useCallback(
     (exerciseName: string, equipment: string): string | null => {
@@ -1505,10 +1502,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         danger: true,
       });
       if (!ok) return false;
-      const all = [...DEFAULT_EXERCISES, ...customExercises];
       const exerciseOf = (defId: string) => {
-        const d = all.find(x => x.id === defId);
-        const merged = d && mergeOverride(d, exerciseOverrides[defId]);
+        const merged = mergedDefById(defId);
         return { equipment: merged?.equipment ?? '', resistance: merged?.resistance };
       };
       commitLib(planEquipmentToAttachment(libState, id, host, exerciseOf, customTags));
@@ -1523,7 +1518,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       toast(cn ? `「${name}」已转成挂在「${hostName}」上的配件` : `"${name}" is now an attachment on "${hostName}"`, 'info');
       return true;
     },
-    [changeAppPrefs, commitLib, confirm, customExercises, customTags, exerciseOverrides, gearImpact, getTagName, lang, libState, toast],
+    [changeAppPrefs, commitLib, confirm, customTags, gearImpact, getTagName, lang, libState, mergedDefById, toast],
   );
 
   const renameVariantName = useCallback(
@@ -1719,24 +1714,17 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   const signedLoadOf = useCallback(
     (ex: string | { name: string; variantId?: string }): boolean => {
       const name = typeof ex === 'string' ? ex : ex.name;
-      const def = findExerciseDef(name);
-      if (!def) return false;
-      const merged = mergeOverride(def, exerciseOverrides[def.id]);
+      const merged = mergedDefOf(name);
+      if (!merged) return false;
       const vid = typeof ex === 'string' ? undefined : variantIdOf(ex);
       const v = variantEntryIn(vid, merged.variants, merged.deletedVariants);
       return signedLoadIn(merged, variantAttrs(v), attrsOf(merged, vid).resistance);
     },
-    [attrsOf, exerciseOverrides, findExerciseDef, variantIdOf],
+    [attrsOf, mergedDefOf, variantIdOf],
   );
   signedLoadRef.current = signedLoadOf;
 
-  const barOf = useCallback(
-    (exerciseName: string) => {
-      const def = findExerciseDef(exerciseName);
-      return def ? mergeOverride(def, exerciseOverrides[def.id]).bar : undefined;
-    },
-    [findExerciseDef, exerciseOverrides],
-  );
+  const barOf = useCallback((exerciseName: string) => mergedDefOf(exerciseName)?.bar, [mergedDefOf]);
   const setBar = useCallback(
     (exerciseName: string, bar: import('../utils/plates').BarChoice) => {
       const def = findExerciseDef(exerciseName);
