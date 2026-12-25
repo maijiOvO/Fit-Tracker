@@ -130,7 +130,7 @@ await t('首帧脚本画出来的和 useTheme 画出来的一样：深浅类、�
       const out = buildSync({
         stdin: { contents: "import { useTheme } from './src/hooks/useTheme.ts'; useTheme();", resolveDir: ROOT, loader: 'ts' },
         bundle: true, write: false, format: 'iife', define: { 'import.meta.env': key },
-        alias: { react: join(ROOT, 'scripts/lib/react-stub.mjs') },
+        alias: { react: join(ROOT, 'scripts/lib/react-stub.mjs'), '@capacitor/core': join(ROOT, 'scripts/lib/capacitor-stub.mjs') },
       });
       bundles.set(key, out.outputFiles[0].text);
     }
@@ -150,7 +150,7 @@ await t('首帧脚本画出来的和 useTheme 画出来的一样：深浅类、�
     ctx.window = ctx;
     vm.createContext(ctx);
     vm.runInContext(code, ctx);
-    return { dark: cls.has('dark'), accent: attrs['data-accent'], bar: meta.content };
+    return { dark: cls.has('dark'), accent: attrs['data-accent'], bar: meta.content, statusBar: ctx.statusBar };
   };
   const ENVS = [
     { env: {}, prefix: 'dev:' },
@@ -174,7 +174,9 @@ await t('首帧脚本画出来的和 useTheme 画出来的一样：深浅类、�
         const how = { ls, systemDark, native };
         const first = paint(html1, how);
         const real = paint(themeCode(env), how);
-        assert.deepEqual(first, real, JSON.stringify({ env, native, pref, systemDark, accent }));
+        // 状态栏图标的深浅跟 App 走（不是跟系统），只在原生里设；首帧脚本不管它
+        assert.equal(real.statusBar, native ? (real.dark ? 'DARK' : 'LIGHT') : undefined, '状态栏样式');
+        assert.deepEqual({ ...first, statusBar: 0 }, { ...real, statusBar: 0 }, JSON.stringify({ env, native, pref, systemDark, accent }));
         // 底色还得是 index.css 里那个 --bg-base
         assert.ok(css.includes(`--bg-base: ${first.bar};`), `index.css 里没有 --bg-base: ${first.bar}`);
       }

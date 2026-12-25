@@ -22,6 +22,7 @@
             android:name=".MainActivity"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTop"
+            android:screenOrientation="portrait"
             android:exported="true">
 
             <intent-filter>

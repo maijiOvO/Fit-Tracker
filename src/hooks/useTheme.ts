@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { storage } from '../../services/appStorage';
 import { isDemo } from '../../services/appEnv';
 
@@ -11,7 +12,7 @@ const ACCENTS: readonly AccentPreference[] = ['teal', 'rose', 'violet', 'orange'
 const STORAGE_KEY = 'theme-pref';
 const ACCENT_KEY = 'accent-pref';
 
-/** 状态栏 / 闪屏底色 = 各组合的 --bg-base，和 index.css 保持一致 */
+/** 浏览器地址栏的颜色 = 各组合的 --bg-base，和 index.css 保持一致 */
 const BASE_COLOR: Record<ResolvedTheme, Record<AccentPreference, string>> = {
   light: { teal: '#FFFFFF', rose: '#FFFFFF', violet: '#FFFFFF', orange: '#FFFFFF', sky: '#FFFFFF' },
   dark: { teal: '#0D1216', rose: '#0A0A0C', violet: '#0A0A0C', orange: '#0A0A0C', sky: '#0D1216' },
@@ -41,14 +42,11 @@ function applyThemeClass(resolved: ResolvedTheme, accent: AccentPreference) {
   root.classList.toggle('dark', resolved === 'dark');
   root.setAttribute('data-accent', accent);
   const color = BASE_COLOR[resolved][accent];
-  let meta = document.querySelector('meta[name="theme-color"][data-dynamic]') as HTMLMetaElement | null;
-  if (!meta) {
-    meta = document.createElement('meta');
-    meta.name = 'theme-color';
-    meta.setAttribute('data-dynamic', 'true');
-    document.head.appendChild(meta);
+  document.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-dynamic]')!.content = color;
+  // 状态栏的时间、电量跟 App 的深浅走：插件默认跟系统，手动选了相反的就看不清；开着 App 时系统切了深浅它也不重算
+  if (Capacitor.isNativePlatform()) {
+    SystemBars.setStyle({ style: resolved === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(e => console.warn('[fitlog] 状态栏样式没设上:', e));
   }
-  meta.content = color;
 }
 
 interface ThemeState {
