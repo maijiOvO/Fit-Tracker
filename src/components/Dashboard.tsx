@@ -94,14 +94,15 @@ const Dashboard: React.FC<DashboardProps> = ({
   const lifts = useLiftSummaries(workouts, view === 'pr' || !!selectedPRProject);
   // 「按动作」列表按部位分组：动作定义叠上覆盖层（改过的部位按改后的算），从库里删掉的动作历史还在、照样归组
   const { customExercises, exerciseOverrides, customTags } = prefs;
-  const liftGroup = useMemo(() => {
+  const defOf = useMemo(() => {
     const defs = new Map([...DEFAULT_EXERCISES, ...customExercises].map(d => [d.id, d]));
-    return (l: LiftSummary) =>
-      liftGroupOf(l.stableId, id => {
-        const d = defs.get(id);
-        return d && mergeOverride(d, exerciseOverrides[id]);
-      }, customTags);
-  }, [customExercises, exerciseOverrides, customTags]);
+    return (id: string) => {
+      const d = defs.get(id);
+      return d && mergeOverride(d, exerciseOverrides[id]);
+    };
+  }, [customExercises, exerciseOverrides]);
+  const liftGroup = useCallback((l: LiftSummary) => liftGroupOf(l.stableId, defOf, customTags), [defOf, customTags]);
+  const liftNames = useCallback((l: LiftSummary) => defOf(l.stableId.split('|')[0])?.name ?? null, [defOf]);
   const openLift = selectedPRProject ? lifts.find(l => l.key === selectedPRProject) ?? null : null;
   // 选中的动作已经没有记录了（删光、那一场被接回工作台）：选中值当场清掉。详情开不开只由 lifts.find 推导，
   // 不清的话这个动作以后再有记录（撤销、再练一次），详情会自己弹出来。
@@ -439,6 +440,7 @@ const Dashboard: React.FC<DashboardProps> = ({
           getActiveMetrics={prefs.getActiveMetrics}
           groupOf={liftGroup}
           groupName={g => (g ? prefs.getTagName(g) : isCn ? '其他' : 'Other')}
+          namesOf={liftNames}
         />
       )}
 

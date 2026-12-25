@@ -7,7 +7,7 @@
  * 浏览轴 = 部位（系统 + 自定义部位标签，单选）∪ 有氧(CARDIO) ∪ 自由(FREE)。
  * 「分类」不再作为独立筛选 UI，但 category 字段照旧存在（决定记录维度）。
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { DEFAULT_EXERCISES } from '../constants/exercises';
@@ -21,11 +21,10 @@ import { translations } from '../../translations';
 import {
   ExerciseSearchEntry,
   buildSearchEntry,
-  loadPinyin,
-  pinyinLoaded,
   scoreEntry,
   tokenize,
 } from '../utils/exerciseSearch';
+import { usePinyinReady } from './usePinyinReady';
 
 export type PickerAxis = { kind: 'part' | 'cat'; v: string } | null;
 
@@ -183,11 +182,7 @@ export function useExercisePickerData({
     [merged, effectivePart],
   );
 
-  // 拼音字典随弹层第一次挂上才去拿，到了重建一次索引（exerciseSearch 头注）
-  const [pyReady, setPyReady] = useState(pinyinLoaded);
-  useEffect(() => {
-    if (!pyReady) loadPinyin().then(() => setPyReady(pinyinLoaded()));
-  }, [pyReady]);
+  const pyReady = usePinyinReady();
 
   /** 搜索索引（名字/拼音/标签名），随库或标签名变化重建 */
   const index = useMemo(() => {

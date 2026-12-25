@@ -12,6 +12,8 @@ import { Search, Star, X } from 'lucide-react';
 import { Language } from '../../types';
 import { type LiftSummary, chartMetricsFor, gymChoices, latestGymView, metricBest, sessionMetric } from '../utils/liftHistory';
 import { metricDirOf } from '../utils/exerciseConfig';
+import { buildSearchEntry, scoreEntry, tokenize } from '../utils/exerciseSearch';
+import { usePinyinReady } from '../hooks/usePinyinReady';
 import { agoHead, agoLabel, formatMetric, formatSet, gymLabel, metricUnit } from '../utils/liftDisplay';
 
 /** 搜索词和选中的部位：换页 / 切到「按时间」再回来，列表是重挂的，回到走之前筛的那一栏 */
@@ -31,6 +33,8 @@ interface LiftListProps {
   /** 归哪组（LIFT_GROUP_ORDER 里的一个，'' ＝ 其他） */
   groupOf: (lift: LiftSummary) => string;
   groupName: (group: string) => string;
+  /** 动作现在的中英两个名字；库里已经没有这个动作时为 null */
+  namesOf: (lift: LiftSummary) => { cn?: string; en?: string } | null;
 }
 
 /** 顶栏（AppHeader 吸顶）的高度：组标题吸在它下面 */
@@ -56,6 +60,7 @@ export const LiftList: React.FC<LiftListProps> = ({
   getActiveMetrics,
   groupOf,
   groupName,
+  namesOf,
 }) => {
   const isCn = lang === Language.CN;
   const [query, setQueryState] = useState(kept.query);
@@ -77,8 +82,22 @@ export const LiftList: React.FC<LiftListProps> = ({
     [lifts, starred],
   );
 
-  const q = query.trim().toLowerCase();
-  const shown = q ? sorted.filter(l => l.key.toLowerCase().includes(q)) : sorted;
+  // 词还在时框不收：删记录把动作数压到门槛下，收了框就没处清词，列表一直是筛过的
+  const boxOn = lifts.length > SEARCH_THRESHOLD || !!query;
+  const pyReady = usePinyinReady(boxOn);
+  // 和选动作弹层同一套匹配（拼音、两种语言的名字、全角、缩写）。列表上写的名字（带做法、手填的旧名）也算进候选
+  const entries = useMemo(
+    () => new Map(lifts.map(l => {
+      const n = namesOf(l);
+      return [l.key, buildSearchEntry(n?.cn ?? '', n?.en ?? '', [l.key])];
+    })),
+    // pyReady 不在函数体里读：字典到了要重建
+    [lifts, namesOf, pyReady],
+  );
+  const tokens = tokenize(query);
+  const q = tokens.length > 0;
+  // 只拿打分筛，顺序照旧（收藏在前、再按最近练过）
+  const shown = q ? sorted.filter(l => scoreEntry(entries.get(l.key)!, tokens) > 0) : sorted;
   // 空组不列；组内沿用 sorted 的顺序
   const groups = useMemo(() => {
     const by = new Map<string, LiftSummary[]>();
@@ -104,8 +123,7 @@ export const LiftList: React.FC<LiftListProps> = ({
 
   return (
     <div className="ui-card px-4 py-1" data-testid="lift-list">
-      {/* 词还在时框不收：删记录把动作数压到门槛下，收了框就没处清词，列表一直是筛过的 */}
-      {(lifts.length > SEARCH_THRESHOLD || query) && (
+      {boxOn && (
         <div className="relative pt-3 pb-1">
           <Search size={15} strokeWidth={1.75} className="absolute left-3 top-1/2 mt-1 -translate-y-1/2 text-tertiary pointer-events-none" />
           <input

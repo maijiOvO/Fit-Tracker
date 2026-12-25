@@ -1903,6 +1903,14 @@ const SEEDED = {
     await page.getByRole('button', { name: /^(按动作|By exercise)$/ }).click();
     const row = page.locator('[data-testid="lift-list"] [data-testid="lift-row"]', { hasText: X });
     const detail = page.locator('[data-testid="lift-detail"]');
+    // 列表搜索和选动作弹层同一套：拼音、另一种语言的名字、全角都要中（下层只测得到匹配函数，测不到列表喂没喂对名字、字典到了有没有重建）
+    const search = page.locator('[data-testid="lift-search"]');
+    const found = () => page.locator('[data-testid="lift-list"] [data-testid="lift-row"]').allInnerTexts();
+    for (const [q, name] of [['gudan', X], ['ｂｅｎｃｈ', '杠铃平板卧推']]) {
+      await search.fill(q);
+      await until(async () => { const r = await found(); return r.some(x => x.includes(name)) && !r.some(x => x.includes(name === X ? '杠铃平板卧推' : X)); }, `searching "${q}" to list only what matches`);
+    }
+    await search.fill('');
     try {
       await row.locator('button').last().click();
       await detail.waitFor({ state: 'visible', timeout: 3_000 });
