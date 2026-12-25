@@ -24,12 +24,12 @@ import { scrubAccel, scrubFeel, setScrubAccel, setScrubFeel, ScrubFeel } from '.
 import { clearTapLog, isLostTap, readTapLog, type TapRec } from '../utils/tap';
 import { LONGPRESS_TOTAL_MS } from '../hooks/useLongPress';
 import { WEIGHT_STEP_OPTIONS, DROP_STEP_OPTIONS } from '../../services/appPrefs';
-import { useRollbackImport } from '../hooks/useImportData';
+import { useImportData, useRollbackImport } from '../hooks/useImportData';
+import { useExportData } from '../hooks/useExportData';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { recordedNames } from '../utils/metricDefaults';
 import { readRollback, type RollbackInfo } from '../../services/fitlogBackup';
-import type { SaveHow } from '../../services/fitlogSaveFile';
 import { localYmd } from '../utils/dateUtils';
 import type { SyncStatus } from '../hooks/useFitlogSync';
 import type { SyncState } from '../../services/fitlogRemoteSync';
@@ -51,17 +51,16 @@ interface PrefsSheetProps {
   onClose: () => void;
   syncStatus: SyncStatus;
   pushState: SyncState;
-  dataBusy?: boolean;
+  /** 导出 / 导入在忙：状态在 App（这一页切走会卸载） */
+  dataBusy: boolean;
+  setDataBusy: (busy: boolean) => void;
   /** 本次启动里上一次完整同步成功的时刻 */
   lastSyncedAt: number | null;
   /** 没配远端 / 正在同步时为 undefined */
   onSync?: () => void;
-  onExportData: (how: SaveHow) => void;
-  onImportData: () => void;
   onOpenLibrary: () => void;
   /** 首选项「馆 ›」：打开馆档案的管理态（不选馆、不开练） */
   onOpenGyms: () => void;
-  onToggleLanguage: () => void;
   onResetAccount: () => void;
   devMode?: boolean;
   /** 仅未锁定的构建传（手机 APK / release 包永远不渲染数据环境一行） */
@@ -123,25 +122,25 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
   onClose,
   syncStatus,
   pushState = 'synced',
-  dataBusy = false,
+  dataBusy,
+  setDataBusy,
   lastSyncedAt,
   onSync,
-  onExportData,
-  onImportData,
   onOpenLibrary,
   onOpenGyms,
-  onToggleLanguage,
   onResetAccount,
   devMode,
   onToggleDevMode,
 }) => {
-  const { lang, unit, changeUnit, appPrefs, changeAppPrefs } = useUserSettingsContext();
+  const { lang, changeLang, unit, changeUnit, appPrefs, changeAppPrefs } = useUserSettingsContext();
   const [view, setView] = useState<View>('main');
   // 在二级页时返回键先回主页（关首选项那一层由 SheetShell 登记，比它早）
   useBackClose(open && view !== 'main', () => setView('main'));
   const isCn = lang === Language.CN;
   const t = (cn: string, en: string) => (isCn ? cn : en);
   const { toast } = useUiOverlay();
+  const exportData = useExportData(setDataBusy);
+  const importData = useImportData(setDataBusy);
   const titles: Record<View, string> = {
     main: t('首选项', 'Preferences'),
     backup: t('自动备份', 'Auto backup'),
@@ -491,7 +490,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
                     // 语言名用它自己的文字写；标上 lang，读屏按中文念，e2e 的英文模式扫雷也认这个标记
                     opts={[{ v: Language.CN, label: <span lang="zh-CN">中文</span> }, { v: Language.EN, label: 'English' }]}
                     value={lang}
-                    onPick={v => v !== lang && onToggleLanguage()}
+                    onPick={v => v !== lang && changeLang(v)}
                     testId="language-toggle"
                   />
                 </Line>
@@ -568,8 +567,8 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
           )}
           {view === 'licenses' && <LicensesPage isCn={isCn} />}
           {view === 'backup' && <BackupPage />}
-          {view === 'export' && <ExportPage onExportJson={onExportData} busy={dataBusy} />}
-          {view === 'import' && <ImportPage onImportJson={onImportData} busy={dataBusy} />}
+          {view === 'export' && <ExportPage onExportJson={exportData} busy={dataBusy} />}
+          {view === 'import' && <ImportPage onImportJson={importData} busy={dataBusy} />}
           {!isSolo() && view === 'taps' && <TapLogPage isCn={lang === Language.CN} />}
         </div>
     </SheetShell>,

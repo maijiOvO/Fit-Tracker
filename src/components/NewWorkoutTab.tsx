@@ -22,7 +22,6 @@ import {
   Language,
   SetLog,
   SubSetLog,
-  WorkoutSession,
 } from '../../types';
 import { translations } from '../../translations';
 import { ExerciseCard, MemberChip, type PRPool } from './ExerciseCard';
@@ -78,6 +77,8 @@ import { ReorderStrip, type StripRow } from './ReorderStrip';
 import { isPlanning, type BenchMode } from '../utils/benchMode';
 import { NAME_MAX, plural } from '../utils/format';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
+import { useUserSettingsContext } from '../contexts/UserSettingsContext';
+import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { UndoRedoButtons } from './UndoRedoButtons';
 import { LocalDataAlert } from './LocalDataAlert';
 import { nextSetFrom } from '../utils/setValues';
@@ -93,18 +94,10 @@ import { scrollBehavior } from '../utils/motion';
 let keptPick: { workoutId: string; setId: string } | null = null;
 
 interface NewWorkoutTabProps {
-  lang: Language;
-  unit: 'kg' | 'lbs';
-  currentWorkout: WorkoutSession;
-  /** 要支持函数式更新：异步回来的改动必须按那一刻的最新状态改 */
-  setCurrentWorkout: React.Dispatch<React.SetStateAction<WorkoutSession>>;
   mode: BenchMode;
   hasUnsavedChanges: boolean;
   /** 正在写库：结束键不能再点 */
   saving: boolean;
-  exerciseNotes: Record<string, string>;
-  getActiveMetrics: (name: string) => string[];
-  resolveName: (name: string) => string;
   onBack: () => void;
   onSave: () => void;
   /** kg ⇄ lbs 显示切换（训练页隐藏了全局 AppHeader，入口在本页头部） */
@@ -171,16 +164,9 @@ interface NewWorkoutTabProps {
 }
 
 export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
-  lang,
-  unit,
-  currentWorkout,
-  setCurrentWorkout,
   mode,
   hasUnsavedChanges,
   saving,
-  exerciseNotes,
-  getActiveMetrics,
-  resolveName,
   onBack,
   onSave,
   onOpenTimePicker,
@@ -213,13 +199,16 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   onVariantRemoved,
   onDiscardWorkout,
 }) => {
+  const { lang, unit } = useUserSettingsContext();
+  const { currentWorkout, setCurrentWorkout } = useWorkoutContext();
   const live = mode === 'live';
   const planMode = isPlanning(mode);
   /** 编辑动作组合：不属于哪一天，日期那一格不给 */
   const template = mode === 'combo';
   /** 编辑旧训练：补的组、并进组合的卡都是做过的 */
   const editing = mode === 'edit';
-  const isCn = lang === Language.CN;  const { signedLoadOf, variantIdOf, variantTag, isDeletedName } = useExercisePrefs();
+  const isCn = lang === Language.CN;
+  const { signedLoadOf, variantIdOf, variantTag, isDeletedName, exerciseNotes, getActiveMetrics, resolveName } = useExercisePrefs();
   // 补加旧训练 / 补录：选动作列表只看那一场之前的（交替搭配、行上的「上次」和点行铺的底稿同一个范围，审查 C102）
   const historyBefore = historyCutoff(currentWorkout, mode);
   // 选动作列表「组合」栏：计划页「动作组合」那一份列表（comboItems）

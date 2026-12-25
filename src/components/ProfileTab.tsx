@@ -5,7 +5,8 @@ import { Camera, ChevronRight } from 'lucide-react';
 import { PrefsSheet } from './PrefsSheet';
 import { BackupGlance } from './data/DataSafetySection';
 import type { SyncStatus } from '../hooks/useFitlogSync';
-import type { SaveHow } from '../../services/fitlogSaveFile';
+import { useAvatar } from '../contexts/AvatarContext';
+import { useAvatarUpload } from '../hooks/useAvatarUpload';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { Language } from '../../types';
 import { hasWorkSets } from '../utils/workbench';
@@ -18,33 +19,25 @@ import type { BodyDetailKey } from './body/BodyDetailSheet';
 import type { SyncState } from '../../services/fitlogRemoteSync';
 
 interface ProfileTabProps {
-  avatarUrl: string | undefined;
-  lang: Language;
   /** 活跃度点读行的「看这天 / 周 / 月」：回首页按时间定位到那一天 */
   onPickDay: (ymd: string, scale: HeatScale) => void;
-  onAvatarUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  /** 移除头像（带确认）；只在有头像时出现 */
-  onAvatarRemove: () => void;
   /** 身体数据：点开一项的详情 / 记第一条体重 / 一次记几项（add＝新建指标） */
   onOpenBody: (detail: BodyDetailKey) => void;
   onLogWeight: () => void;
   onLogBody: (mode: 'log' | 'add') => void;
   setShowResetAccountModal: (show: boolean) => void;
-  fileInputRef: React.RefObject<HTMLInputElement | null>;
   /** 开发模式隔离开关，仅开发机可见 */
   devMode?: boolean;
   onToggleDevMode?: () => void;
-  onToggleLanguage: () => void;
   /** 首选项「数据」组 */
   syncStatus: SyncStatus;
   lastSyncedAt: number | null;
   /** 推送这一头：有改动没推 / 推送失败 / 都推上去了 */
   pushState: SyncState;
   /** 导出 / 导入在忙（自己的状态，不借同步的） */
-  dataBusy?: boolean;
+  dataBusy: boolean;
   onSync?: () => void;
-  onExportData: (how: SaveHow) => void;
-  onImportData: () => void;
+  setDataBusy: (busy: boolean) => void;
   /** 首选项「动作库与标签 ›」：打开只管动作库的弹层（整理态） */
   onOpenLibrary: () => void;
   /** 首选项「馆 ›」：App 打开馆档案的管理态 */
@@ -52,33 +45,28 @@ interface ProfileTabProps {
 }
 
 const ProfileTab: React.FC<ProfileTabProps> = ({
-  avatarUrl,
-  lang,
   onPickDay,
-  onAvatarUpload,
-  onAvatarRemove,
   onOpenBody,
   onLogWeight,
   onLogBody,
   setShowResetAccountModal,
-  fileInputRef,
   devMode,
   onToggleDevMode,
-  onToggleLanguage,
   syncStatus,
   lastSyncedAt,
   pushState,
   dataBusy,
   onSync,
-  onExportData,
-  onImportData,
+  setDataBusy,
   onOpenLibrary,
   onOpenGyms,
 }) => {
+  const { lang, unit, appPrefs } = useUserSettingsContext();
   const isCn = lang === Language.CN;
   // 单机只有一个人：名字随语言（存的 username 只是占位）
   const myName = isCn ? '我' : 'Me';
-  const { unit, appPrefs } = useUserSettingsContext();
+  const { avatarUrl } = useAvatar();
+  const { fileInputRef, handleAvatarUpload, handleAvatarRemove } = useAvatarUpload();
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [avatarMenu, setAvatarMenu] = useState(false);
 
@@ -97,7 +85,7 @@ const ProfileTab: React.FC<ProfileTabProps> = ({
       {/* 身份只是页头，一行就够；累计训练跟它同行，不再单占一张卡 */}
       <div className="flex items-center gap-4">
         {/* 没头像：点了直接选图；有头像：先问换一张还是移除 */}
-        <input type="file" ref={fileInputRef} onChange={onAvatarUpload} className="hidden" accept="image/*" />
+        <input type="file" ref={fileInputRef} onChange={handleAvatarUpload} className="hidden" accept="image/*" />
         <button
           type="button"
           className="relative flex-shrink-0"
@@ -154,7 +142,7 @@ const ProfileTab: React.FC<ProfileTabProps> = ({
             data-testid="avatar-remove"
             onClick={() => {
               setAvatarMenu(false);
-              onAvatarRemove();
+              void handleAvatarRemove();
             }}
           >
             {lang === Language.CN ? '移除头像' : 'Remove avatar'}
@@ -191,14 +179,12 @@ const ProfileTab: React.FC<ProfileTabProps> = ({
         pushState={pushState}
         dataBusy={dataBusy}
         onSync={onSync}
-        onExportData={onExportData}
-        onImportData={onImportData}
+        setDataBusy={setDataBusy}
         onOpenLibrary={() => {
           setPrefsOpen(false);
           onOpenLibrary();
         }}
         onOpenGyms={onOpenGyms}
-        onToggleLanguage={onToggleLanguage}
         onResetAccount={() => setShowResetAccountModal(true)}
         devMode={devMode}
         onToggleDevMode={onToggleDevMode}

@@ -81,7 +81,6 @@ import {
   UiOverlayProvider,
   UserSettingsProvider,
   WorkoutProvider,
-  useAvatar,
   useExercisePrefs,
   useScheduleContext,
   useUiOverlay,
@@ -99,9 +98,6 @@ import { useMeasurementLog } from './src/hooks/useMeasurementLog';
 import { BodyEntryModal, type BodyEntryTarget } from './src/components/body/BodyEntryModal';
 import { BodyDetailSheet, type BodyDetailKey } from './src/components/body/BodyDetailSheet';
 import { BodyLogModal } from './src/components/body/BodyLogModal';
-import { useAvatarUpload } from './src/hooks/useAvatarUpload';
-import { useExportData } from './src/hooks/useExportData';
-import { useImportData } from './src/hooks/useImportData';
 import { FirstRunNotice } from './src/components/FirstRunNotice';
 import { DataSafetyHost } from './src/components/data/DataSafetyHost';
 import { useResetAccount } from './src/hooks/useResetAccount';
@@ -146,7 +142,6 @@ const AppWithAuthShell: React.FC = () => {
   const { toast, confirm } = useUiOverlay();
   const notSaved = useNotSaved();
 
-  const { avatarUrl, setAvatarUrl } = useAvatar();
   const workoutCtx = useWorkoutContext();
   const scheduleCtx = useScheduleContext();
   const settingsCtx = useUserSettingsContext();
@@ -263,7 +258,8 @@ const AppWithAuthShell: React.FC = () => {
   const { syncStatus, setSyncStatus, lastSyncedAt, pushState, performFullSync, loadLocalData, applyStoredPrefs, whenBooted } =
     useFitlogSync();
   useAltComboCollector();
-  /** 导出 / 导入在忙：自己一个状态，不再借同步的（原来导出时首选项那一行会显示「同步中」，审查 B12） */
+  /** 导出 / 导入在忙：自己一个状态，不再借同步的（原来导出时首选项那一行会显示「同步中」，审查 B12）。
+   *  放在这里而不是首选项里：「我的」页切走就卸载，跟着它走的话切回来按钮又能点 */
   const [dataBusy, setDataBusy] = useState(false);
 
   const {
@@ -452,9 +448,6 @@ const AppWithAuthShell: React.FC = () => {
   const [bodyLog, setBodyLog] = useState<false | 'log' | 'add'>(false);
   const closeBodyDetail = useCallback(() => setBodyDetail(null), []);
 
-  const { fileInputRef, handleAvatarUpload, handleAvatarRemove } = useAvatarUpload();
-  const handleExportData = useExportData(setDataBusy);
-  const handleImportData = useImportData(setDataBusy);
 
   // ============== 数据环境切换（dev ⇄ prod，运行时，无需重启）==============
   // 本地存储已按环境分区（IndexedDB 分库 + localStorage 前缀），
@@ -492,7 +485,7 @@ const AppWithAuthShell: React.FC = () => {
     } finally {
       setSyncStatus('idle');
     }
-  }, [devMode, isCn, toast, loadLocalData, prefs, settingsCtx, setAvatarUrl, setSyncStatus]);
+  }, [devMode, isCn, toast, loadLocalData, prefs, settingsCtx, setSyncStatus]);
 
   const {
     showResetAccountModal,
@@ -689,11 +682,6 @@ const AppWithAuthShell: React.FC = () => {
       handleFinish,
       handleDiscardWorkout,
     ],
-  );
-
-  const handleToggleLanguage = useCallback(
-    () => settingsCtx.changeLang(lang === Language.CN ? Language.EN : Language.CN),
-    [lang, settingsCtx],
   );
 
   // 手动切单位 / 换馆：工作台上没做完的组按新单位 / 新馆的片子重新取整（同步回来的单位不走这里）
@@ -1009,16 +997,9 @@ const AppWithAuthShell: React.FC = () => {
 
         {activeTab === 'new' && (
           <NewWorkoutTab
-            lang={lang}
-            unit={unit}
-            currentWorkout={currentWorkout}
-            setCurrentWorkout={setCurrentWorkout}
             mode={mode}
             hasUnsavedChanges={hasUnsavedChanges}
             saving={saving}
-            exerciseNotes={prefs.exerciseNotes}
-            resolveName={prefs.resolveName}
-            getActiveMetrics={prefs.getActiveMetrics}
             onBack={handleNewWorkoutBack}
             onSave={() => void handleFinish()}
             onDiscardWorkout={() => void handleDiscardWorkout()}
@@ -1084,16 +1065,10 @@ const AppWithAuthShell: React.FC = () => {
         {activeTab === 'profile' && (
           <Suspense fallback={<TabSuspenseFallback />}>
             <ProfileTab
-              avatarUrl={avatarUrl}
-              lang={lang}
               onPickDay={(ymd, scale) => {
                 wantTimelineDay(ymd, scale);
                 setActiveTab('dashboard');
               }}
-              fileInputRef={fileInputRef}
-              onAvatarUpload={handleAvatarUpload}
-              onAvatarRemove={handleAvatarRemove}
-              onToggleLanguage={handleToggleLanguage}
               onOpenBody={setBodyDetail}
               onLogWeight={openNewWeight}
               onLogBody={setBodyLog}
@@ -1105,8 +1080,7 @@ const AppWithAuthShell: React.FC = () => {
               pushState={pushState}
               dataBusy={dataBusy}
               onSync={syncStatus === 'syncing' || !isRemoteConfigured() ? undefined : () => void performFullSync()}
-              onExportData={handleExportData}
-              onImportData={handleImportData}
+              setDataBusy={setDataBusy}
               onOpenLibrary={() => setLibrarySheetOpen(true)}
               onOpenGyms={() => setGymManageOpen(true)}
             />
