@@ -1,4 +1,4 @@
-# Fit Tracker
+# fitlog
 
 > A strength-training logbook that knows your gym: it records with the plates and machines that gym actually has.
 > Offline, no account, and your data leaves with you whenever you want.
@@ -174,4 +174,4 @@ The server is not part of this repository. What the client relies on it to do (s
 
 ## Project status
 
-This is a personal project, used daily by the author. Bug reports and PRs welcome. No license file has been added yet.
+This is a personal project, used daily by the author. Bug reports and PRs welcome. No license file has been added yet. Licenses of the bundled libraries and fonts are listed in the app under Profile → Preferences → About.

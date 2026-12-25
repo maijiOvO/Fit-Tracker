@@ -151,10 +151,10 @@ cordova_plugins.js  <=
 验它要用 `soloDebug`（release 包 `debuggable=false`，CDP 连不上、驱动不了界面）：
 
 ```powershell
-npm run build:solo; if ($?) { npx cap sync android }; if ($?) { cd android; .\gradlew.bat :app:assembleSoloDebug --console=plain; cd .. }
+$env:FITLOG_TEST_PKG = '1'; npm run build:solo; if ($?) { npx cap sync android }; if ($?) { cd android; .\gradlew.bat :app:assembleSoloDebug --console=plain; cd .. }; Remove-Item Env:FITLOG_TEST_PKG
 ```
 
-装它会顶掉正式签名的 personal 包（签名不一致，先 `adb uninstall com.myron.fittracker`）。
+第一条先设 `FITLOG_TEST_PKG=1`，打出来的是独立测试包 `com.myron.fittracker.backuptest`：和手机上的正式包并存、数据分开，不用先卸载谁。
 判据必须落在 `FitLogDB-solo` 的 **id** 上，不是 toast、也不是条数 ——
 导入前要把数据**双向**改脏（删几条 + 加几条），否则「恢复成功」和「什么都没发生」长得一样。
 完整做法见知识库 `patterns\每一段都验过不等于整条验过.md`。
@@ -164,26 +164,26 @@ npm run build:solo; if ($?) { npx cap sync android }; if ($?) { cd android; .\gr
 ### 5. 传到 GitHub Release 草稿
 
 ⚠️ **`gh release upload` 里 `文件#名字` 的 `#` 后面只是显示用的 label，不改文件名。**
-写成 `app-solo-release.apk#FitTracker-1.0.1.apk`，传上去的资产名仍是 `app-solo-release.apk`
+写成 `app-solo-release.apk#fitlog-1.0.1.apk`，传上去的资产名仍是 `app-solo-release.apk`
 （2026-09-20 发 v1.0.1 时撞到）。发行用的文件名只能靠**先复制成那个名字再传**。
 
 下面几条开头都从 `android/app/build.gradle` 读出本次的 versionName 放进 `$v`（第 1 步改过的那个值），不用手填，也就不会忘了改：
 
 ```powershell
-$v = (Select-String -Path android\app\build.gradle -Pattern 'versionName "(.+)"').Matches[0].Groups[1].Value; Copy-Item "android\app\build\outputs\apk\solo\release\app-solo-release.apk" "$env:TEMP\FitTracker-$v.apk" -Force
+$v = (Select-String -Path android\app\build.gradle -Pattern 'versionName "(.+)"').Matches[0].Groups[1].Value; Copy-Item "android\app\build\outputs\apk\solo\release\app-solo-release.apk" "$env:TEMP\fitlog-$v.apk" -Force
 ```
 
 还没有这个版本的草稿就新建（`--target` 要**完整** 40 位 SHA，短 SHA 会报
 `Release.target_commitish is invalid`；草稿不建 tag，点发布时才建）：
 
 ```powershell
-$v = (Select-String -Path android\app\build.gradle -Pattern 'versionName "(.+)"').Matches[0].Groups[1].Value; gh release create "v$v" --repo maijiOvO/Fit-Tracker --draft --title "v$v" --target (git rev-parse HEAD) --notes-file <发行说明.md> "$env:TEMP\FitTracker-$v.apk"
+$v = (Select-String -Path android\app\build.gradle -Pattern 'versionName "(.+)"').Matches[0].Groups[1].Value; gh release create "v$v" --repo maijiOvO/Fit-Tracker --draft --title "v$v" --target (git rev-parse HEAD) --notes-file <发行说明.md> "$env:TEMP\fitlog-$v.apk"
 ```
 
-草稿已经在、只是换包：先删旧资产，再传新的：
+草稿已经在、只是换包：先删旧资产，再传新的（草稿里还是旧名 `FitTracker-版本.apk` 的，删的那一段换成旧名）：
 
 ```powershell
-$v = (Select-String -Path android\app\build.gradle -Pattern 'versionName "(.+)"').Matches[0].Groups[1].Value; gh release delete-asset "v$v" "FitTracker-$v.apk" --repo maijiOvO/Fit-Tracker --yes; gh release upload "v$v" "$env:TEMP\FitTracker-$v.apk" --repo maijiOvO/Fit-Tracker
+$v = (Select-String -Path android\app\build.gradle -Pattern 'versionName "(.+)"').Matches[0].Groups[1].Value; gh release delete-asset "v$v" "fitlog-$v.apk" --repo maijiOvO/Fit-Tracker --yes; gh release upload "v$v" "$env:TEMP\fitlog-$v.apk" --repo maijiOvO/Fit-Tracker
 ```
 
 传完核一眼资产名和 sha256，应与本地 `Get-FileHash` 一致：
@@ -199,29 +199,20 @@ $v = (Select-String -Path android\app\build.gradle -Pattern 'versionName "(.+)"'
 
 ### 7. 收尾：把工作区和手机恢复成日常状态
 
-上面第 2/4 步把原生工程的 `assets/public` 换成了 solo 的，手机上可能还装着 soloDebug。
-两边都要还原：
+上面第 2/4 步把原生工程的 `assets/public` 换成了 solo 的，还原它，再重打 personal 包：
 
 ```powershell
 npm run build:release; if ($?) { npx cap sync android }; if ($?) { npm run apk:personal }
 ```
 
+第 4 步装的独立测试包用完卸掉：
+
 ```powershell
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" uninstall com.myron.fittracker; & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "android\app\build\outputs\apk\personal\release\app-personal-release.apk"
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" uninstall com.myron.fittracker.backuptest
 ```
 
-`uninstall` 是必要的：debug 与 release 签名不一致，覆盖装会报
-`INSTALL_FAILED_UPDATE_INCOMPATIBLE`。训练记录在 NAS 上会自己同步回来，
-只存在本机的东西会丢，自动备份的文件夹要重新选（清单见下面「第一次装 personal 包会报签名不一致」）。
-
-### 已知的产品缺口（发行说明里最好提一句）
-
-分享面板里**没有「保存到文件」**：`Share.share()` 发的是 `ACTION_SEND`（交给另一个 app），
-而 Android 的系统文件管理器不接 SEND ——「存到本地」要用 SAF 的 `ACTION_CREATE_DOCUMENT`，
-是另一个 intent。所以手动「导出」能不能存到本机，取决于用户装没装会接 SEND 的文件管理器。
-分享也只能告诉 App「交给了哪个应用」，那个应用存没存下来不知道，所以手动导出最多报「已交给所选应用」；面板没报接收应用（OEM 面板、面板被系统收掉）时报「没能确认文件已交出」。
-要把备份稳妥留在本机，走自动备份：它用自写的 `FitlogFolder` 插件直接写进用户选定的文件夹，不经分享面板（`docs/design-backup.md`）。
-详见知识库 `troubleshooting\Android 分享面板里没有「保存到文件」…md`。
+手机上装的是正式的 personal 包，没动过。只有没设 `FITLOG_TEST_PKG`、直接把 soloDebug 装上去过，才要先卸载 `com.myron.fittracker` 再装 personal
+（debug 与 release 签名不一致，覆盖装会报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`；会丢什么见下面一节）。
 
 ---
 
