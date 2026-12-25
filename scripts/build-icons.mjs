@@ -83,12 +83,12 @@ const masked = async (buf, px, shape) =>
 /** 圆形裁切 —— legacy 的 ic_launcher_round 用。 */
 const circle = (buf, px) => masked(buf, px, `<circle cx="${px / 2}" cy="${px / 2}" r="${px / 2}" fill="#fff"/>`);
 
-// ── 2. 源图与 PWA ──────────────────────────────────────────────────────────
-console.log('\n源图与 PWA:');
-await write('assets/icon.png', FULL);
-await write('android/icon.png', FULL);
+// ── 2. PWA 与商店图 ──────────────────────────────────────────────────────────
+console.log('\nPWA 与商店图:');
 for (const px of [96, 192, 512]) await write(`public/icons/icon-${px}.png`, await resize(FULL, px));
 await write('public/icons/icon-512-maskable.png', await resize(FULL, 512));
+// 上架商店时手工上传的 512 图，不进安装包
+await write('android/app/src/main/ic_launcher-playstore.png', await resize(FULL, 512));
 
 // ── 3. Android mipmap ─────────────────────────────────────────────────────
 /** [目录, legacy 边长, 自适应层边长(=108dp)] */
@@ -137,14 +137,6 @@ for (const [dir, w, h] of SPLASHES) {
 
 // ── 5. 跟着图标走的配置 ────────────────────────────────────────────────────
 console.log('\n配置:');
-
-await write(
-  'android/app/src/main/res/values/ic_launcher_background.xml',
-  Buffer.from(
-    `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n` +
-      `    <color name="ic_launcher_background">${BG}</color>\n</resources>\n`
-  )
-);
 
 const manifest = JSON.parse(readFileSync('public/manifest.json', 'utf8'));
 manifest.icons = [

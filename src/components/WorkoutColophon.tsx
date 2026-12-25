@@ -153,7 +153,7 @@ export const WorkoutColophon: React.FC<Props> = ({
       )}
 
       <h1
-        className="anim-stagger font-display text-headline text-primary text-center mt-2 break-words"
+        className="anim-stagger text-headline text-primary text-center mt-2 break-words"
         style={{ ['--i' as string]: 1 }}
       >
         {title}

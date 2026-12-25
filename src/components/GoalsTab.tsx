@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Pencil, Plus } from 'lucide-react';
 import { ExerciseDefinition, Goal, Language } from '../../types';
@@ -15,10 +15,9 @@ import { formatLoad, gymLabel, metricLabel, shortDate, toDisplay, trimNum } from
 import { LongPressAffordance } from './LongPressAffordance';
 import { GoalFormModal, goalMetricLabel, goalTypeLabel } from './modals/GoalFormModal';
 import { ReorderStrip } from './ReorderStrip';
+import { ExercisePickerSheet } from './ExercisePickerSheet';
 import { unitText } from '../utils/format';
 
-// 「添加动作」那张弹层，这里只用它选一个动作；开过目标表单才挂
-const LiftPickerSheet = lazy(() => import('./ExercisePickerSheet').then(m => ({ default: m.ExercisePickerSheet })));
 const NO_ADDED: Record<string, number> = {};
 const noop = () => {};
 
@@ -203,24 +202,23 @@ export function GoalsTab({ lang }: { lang: Language }) {
           onClose={() => setForm(f => ({ ...f, open: false }))}
         />
       </Fragment>
-      {/* 挂到 body：弹层是 fixed 的，不能落在带 transform 的祖先里；modal-2 压过目标表单 */}
+      {/* 「添加动作」那张弹层，这里只用它选一个动作；开过目标表单才挂。
+          挂到 body：弹层是 fixed 的，不能落在带 transform 的祖先里；modal-2 压过目标表单 */}
       {form.n > 0 &&
         createPortal(
-          <Suspense fallback={null}>
-            <LiftPickerSheet
-              open={picker.open}
-              layer="modal-2"
-              pickOne={pickOne}
-              onClose={() => setPicker(p => ({ ...p, open: false }))}
-              onPickExercise={(ex, variantId) => picked(liftKeyForPick(ex.id, variantId, lifts))}
-              addedCounts={NO_ADDED}
-              sessionAdded={0}
-              onCreateCustomExercise={noop}
-              onDeleteExercise={noop}
-              onOpenNote={noop}
-              onOpenMetrics={noop}
-            />
-          </Suspense>,
+          <ExercisePickerSheet
+            open={picker.open}
+            layer="modal-2"
+            pickOne={pickOne}
+            onClose={() => setPicker(p => ({ ...p, open: false }))}
+            onPickExercise={(ex, variantId) => picked(liftKeyForPick(ex.id, variantId, lifts))}
+            addedCounts={NO_ADDED}
+            sessionAdded={0}
+            onCreateCustomExercise={noop}
+            onDeleteExercise={noop}
+            onOpenNote={noop}
+            onOpenMetrics={noop}
+          />,
           document.body,
         )}
     </div>

@@ -58,7 +58,7 @@ export const ResetAccountModal: React.FC<ResetAccountModalProps> = ({
     >
       <div className="text-center mb-6">
         <Trash2 size={28} strokeWidth={1.75} className="text-danger mx-auto mb-4" />
-        <h2 className="font-display text-h2 text-primary mb-3">
+        <h2 className="text-h2 text-primary mb-3">
           {translations.resetAccountWarning[lang]}
         </h2>
         <p className="text-body text-secondary whitespace-pre-line">

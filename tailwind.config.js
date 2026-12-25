@@ -67,7 +67,7 @@ export default {
           soft: tok('--accent-soft'),
           ink: tok('--accent-ink'),
         },
-        // → `text-on-accent`，用来替代 72 处硬编码 text-white
+        // → `text-on-accent`：强调色底上的字
         'on-accent': tok('--text-on-accent'),
 
         // 荧光笔黄。⚠️ 只作底色，作文字对 card 仅 2.00:1
@@ -99,14 +99,9 @@ export default {
       fontFamily: {
         // 「杠铃片」§2：正文 Noto Sans SC；数字 Barlow Condensed。得意黑只用于训练页动作名（plates.css 的 .title-face）
         sans: ['"Noto Sans SC"', '"CJK Fallback"', 'system-ui', 'sans-serif'],
-        // font-display 沿用旧类名（23 处在用），宋体退役后指向正文族，靠字重出层级
-        display: ['"Noto Sans SC"', '"CJK Fallback"', 'system-ui', 'sans-serif'],
-        // font-mono 沿用旧类名（40 处在用），指向窄体数字族。比例字体 + tabular-nums，不再用等宽
+        // font-mono 沿用旧类名，指向窄体数字族。比例字体 + tabular-nums，不再用等宽
         mono: ['"Barlow Condensed"', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
-
       },
-      // 只改令牌值指向，不动 className —— 存量 100 处 rounded-card/control/chip
-      // 自动跟随；169 处裸 rounded-xl/2xl/lg/full 留给第二步分批清理。
       borderRadius: {
         card: 'var(--radius-card)',
         control: 'var(--radius-control)',
@@ -116,9 +111,7 @@ export default {
       },
       boxShadow: {
         overlay: 'var(--shadow-overlay)',
-        // 兼容别名：25 处存量 shadow-elevated 先跟随接触阴影，
-        // 「阴影兼做选中态」的语义解耦留给 P2/P3。
-        elevated: 'var(--shadow-elevated)',
+        page: 'var(--shadow-page)',
       },
       // 时长 / 缓动只给 className 里真在用的几档开类；其余令牌（--dur-exit、--ease-ink 等）
       // 由 index.css 直接 var() 读。§5.1：组件里不写数字时长，搜到的每个时长都是令牌之一。
@@ -174,7 +167,6 @@ export default {
       small: ['var(--fs-small)', { lineHeight: '20px' }],
       label: ['var(--fs-label)', { lineHeight: '1.4', fontWeight: '500' }],
       micro: ['var(--fs-micro)', { lineHeight: '1.4', fontWeight: '500' }],
-      'display-sm': ['var(--fs-data-md)', { lineHeight: '1.1', fontWeight: '600' }],
       // Tailwind 的旧名只保留名字，值落到阶梯上；不带字重，和原来一样。
       // 和令牌完全等价的已合并（text-sm → text-small，2026-10-22）；下面这些行高 / 字重和对应令牌不同，换名会改样式，先留着。
       xs: ['var(--fs-label)', { lineHeight: '16px' }],      // 12

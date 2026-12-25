@@ -95,7 +95,7 @@ $name = "fitlog-$time.apk"
 Copy-Item $apk.FullName (Join-Path $drop $name) -Force
 
 # 下载页上只放这一个包：旧的删掉，免得装错
-Get-ChildItem $drop -File | Where-Object { $_.Name -match '^(fit-tracker|fitlog)-.*\.apk$' -and $_.Name -ne $name } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
+Get-ChildItem $drop -File | Where-Object { $_.Name -match '^fitlog-.*\.apk$' -and $_.Name -ne $name } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $noteHtml = (($note -split "`n") | ForEach-Object { '<li>' + [System.Net.WebUtility]::HtmlEncode($_.Trim()) + '</li>' }) -join "`n"

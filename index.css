@@ -153,12 +153,6 @@
   /* 红底 / 绿底按钮上的字。不能借 --text-on-accent：青、浅蓝、橙三套是深色字，压在深红上只有 2.3:1 */
   --text-on-semantic: #FFFFFF;
 
-  /* 图表：主序列直接用 --accent，其余灰阶 */
-  --chart-2: #5C626B;
-  --chart-3: #A3A8B0;
-  --chart-4: #1E5BC6;
-  --chart-5: #C9CDD3;
-
   /* 杠铃片（§1）：只给器材图形用。kg 25/20/15/10/5/2.5/1.25 → 红蓝黄绿白红铬 */
   --plate-red: #D9262B;
   --plate-blue: #1E5BC6;
@@ -206,7 +200,6 @@
 
   --shadow-page: 0 1px 1px rgba(22, 24, 27, .06);
   --shadow-overlay: 0 2px 6px rgba(22, 24, 27, .10), 0 18px 40px -24px rgba(22, 24, 27, .30);
-  --shadow-elevated: var(--shadow-page);
 }
 
 /* 浅色 · 其余几套强调色（青是默认，写在上面 :root 里） */
@@ -323,11 +316,6 @@
   --danger: #EF7A70;
   --danger-soft: #331714;
   --text-on-semantic: #121315; /* 深色的红 / 绿是浅色块，配深字 */
-
-  --chart-2: #ABAFB6;
-  --chart-3: #6E737B;
-  --chart-4: #3D7BE6;
-  --chart-5: #3A3E44;
 
   --plate-red: #E8443F;
   --plate-blue: #3D7BE6;
@@ -507,11 +495,9 @@ body {
 }
 
 /* 输入类元素必须选得动：否则移动端连「点进去把光标挪到中间」都做不到，
-   长按全选替换一个已填的重量也会失效。contenteditable 一并放行。 */
+   长按全选替换一个已填的重量也会失效。 */
 input,
-textarea,
-[contenteditable='true'],
-[contenteditable='']:not([contenteditable='false']) {
+textarea {
   -webkit-user-select: text;
   user-select: text;
   -webkit-touch-callout: default;
@@ -802,7 +788,7 @@ button {
    ⚠️ §5.6 的唯一例外：reduced-motion 下这条线【仍然要画】。
    它是功能性进度指示不是装饰，去掉等于让用户回到「盲等 500ms」。
    所以这里的 transform 刻意不乘 var(--move)。 */
-@keyframes longpress-draw {
+@keyframes draw-line {
   from {
     transform: scaleX(0);
   }
@@ -818,19 +804,11 @@ button {
   height: 1.5px;
   background: var(--accent);
   transform-origin: left center;
-  animation: longpress-draw linear both;
+  animation: draw-line linear both;
   pointer-events: none;
 }
 
 /* 自解释标签：按住即说明会发生什么。半路松手那一闪正好把手势教给用户。 */
-@keyframes longpress-label-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
 .longpress-label {
   position: absolute;
   left: 50%;
@@ -845,7 +823,7 @@ button {
   line-height: 1.4;
   white-space: nowrap;
   pointer-events: none;
-  animation: longpress-label-in var(--dur-tap) var(--ease-ink) both;
+  animation: ink-fade var(--dur-tap) var(--ease-ink) both;
 }
 .longpress-label.is-up {
   bottom: calc(100% + 4px);
@@ -1222,17 +1200,9 @@ button {
 }
 
 /* 付印：底部朱砂线从中心向两端展开 */
-@keyframes press-line {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
 .anim-press-line {
   transform-origin: center;
-  animation: press-line var(--dur-reveal) var(--ease-paper) 400ms both;
+  animation: draw-line var(--dur-reveal) var(--ease-paper) 400ms both;
 }
 
 /* ── §5.5 三个旧动画的去留 ────────────────────────────────────
@@ -1286,10 +1256,6 @@ button {
 .ledger-row.is-ghost .ledger-field.is-edited .ledger-input,
 .ledger-subrow.is-ghost .ledger-field.is-edited .ledger-input {
   color: var(--text-primary);
-}
-.ledger-row.is-ghost .ledger-field.is-edited .ledger-unit,
-.ledger-subrow.is-ghost .ledger-field.is-edited .ledger-unit {
-  opacity: 1;
 }
 
 /* ── 添加动作：分类页（2026-10-27，照 docs/demos/picker-layout-a.html）──
@@ -1523,25 +1489,18 @@ button {
 /* 配重片：一摞 */
 .eq-stack { width: 9px; margin: 0 6px 0 3px; background: repeating-linear-gradient(currentColor 0 2px, transparent 2px 3px); border-radius: 1px; }
 
-/* −5 / +5（第 2 条）：只在休息书签正下方那一组的整块之后出现，整行两颗宽键 */
-.ledger-step {
-  display: flex;
-  gap: 8px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--divider);
-}
 /* 固定在底栏上方的选中组操作条（2026-10-27）：键的位置不跟着选中的组跳；
    上一行小字写在改哪一组。底栏自己有顶边线，这里只在和「添加动作」之间划一条。 */
 .set-strip {
   padding: 8px 16px 0;
   border-bottom: 1px solid var(--divider);
 }
-.set-strip .ledger-step {
+.ledger-step {
+  display: flex;
   /* 放不下（大字号、英文、带正负多一颗）就换行，不把键挤扁 */
   flex-wrap: wrap;
   gap: 6px;
   padding: 2px 0 8px;
-  border-bottom: 0;
 }
 .ledger-step button {
   flex: 1;
@@ -2027,8 +1986,6 @@ button {
 .scrub-num.is-fill input { width: 100%; }
 .scrub-num input:focus { cursor: text; border-bottom-style: solid; }
 .scrub-num.is-scrubbing input { border-bottom-style: solid; color: var(--accent-text); }
-.scrub-num.is-disabled { cursor: default; }
-.scrub-num.is-disabled input { border-bottom-color: transparent; }
 
 /* 动作组合的成员标记：元素上写 data-member-slot（1..5），字母块和组区左缘的竖带取同一种成员色。
    颜色只说重量（design-plates §0）的唯一例外，只用这两处。 */

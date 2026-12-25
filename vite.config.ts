@@ -44,19 +44,6 @@ export default defineConfig(({ mode }) => {
           env.VITE_FITLOG_SOLO === 'true',
         ),
       ],
-      build: {
-        rollupOptions: {
-          output: {
-            manualChunks: {
-              // React 核心 - 同步加载
-              'vendor-react': ['react', 'react-dom'],
-              // Lucide 图标 - 同步加载（UI必需）
-              'vendor-icons': ['lucide-react'],
-            }
-          }
-        },
-        // recharts 不在 manualChunks 中：它会被懒加载的 Dashboard 组件自动分离到异步 chunk
-        chunkSizeWarningLimit: 400,
-      }
+      // 不手动分包：图表靠 LazyCharts 的懒加载自己成一块，其余都是首屏要的，手机包里资源又都在本地
     };
 });

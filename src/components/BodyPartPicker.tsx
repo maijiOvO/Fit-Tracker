@@ -126,7 +126,7 @@ export const BodyPartPicker: React.FC<BodyPartPickerProps> = ({ lang, onPick, on
 
   return (
     <section className="bg-card border border-divider rounded-card p-5">
-      <h2 className="mb-5 font-display font-semibold text-lg text-primary text-center">
+      <h2 className="mb-5 font-semibold text-lg text-primary text-center">
         {translations.pickBodyPartTitle[lang]}
       </h2>
 

@@ -140,7 +140,7 @@ function BarbellGlyph({
   return (
     <div className="bar-frame" aria-hidden>
       <div
-        className={`plate-bar${machine ? ' is-machine' : ''}`}
+        className="plate-bar"
         style={{
           ['--L' as string]: g.length,
           ['--S' as string]: g.shaft,
@@ -1011,7 +1011,7 @@ export function LoadHero({
       {hasMachine && machine && machine.slot &&
         createPortal(
           // 段标题（在 X 的这一台）和单位开关在弹窗那边（2026-10-23 三层）
-          <div className="stack-face is-sheet" role="group" aria-label={isCn ? '这台器械' : 'This machine'} data-testid="stack-menu">
+          <div className="stack-face" role="group" aria-label={isCn ? '这台器械' : 'This machine'} data-testid="stack-menu">
             <MachineFace kind={kind} unit={unit} isCn={isCn} rounder={rounder} machine={machine} />
           </div>,
           machine.slot,
@@ -1124,7 +1124,6 @@ export function LoadHero({
                 max={SHORT_BAR_MAX[shortU]}
                 steps={shortU === 'kg' ? [0.5, 1] : [1, 2]}
                 ariaLabel={isCn ? '短杠多重' : 'Short bar weight'}
-                inputClassName="bar-short-num"
               />
               <button
                 type="button"

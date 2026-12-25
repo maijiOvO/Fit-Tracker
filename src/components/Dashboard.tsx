@@ -203,7 +203,7 @@ const Dashboard: React.FC<DashboardProps> = ({
         <div className="bg-accent-soft p-8 rounded-control mb-8">
           <Trophy size={64} className="text-accent" strokeWidth={1.75} />
         </div>
-        <h2 className="font-display text-display-sm text-primary mb-3">
+        <h2 className="text-data-md text-primary mb-3">
           {translations.dashboardEmptyTitle[lang]}
         </h2>
         <button onClick={actions.onStartNewWorkout} className="ui-btn-secondary flex items-center gap-2 px-6 py-3">

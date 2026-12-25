@@ -244,7 +244,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
         </button>
       }
     >
-      <div className="metric-modal">
+      <div>
         {/* 顶栏：改哪个做法，随内容滚时钉在上面。原来还有全局显示单位开关，和「这台的片子」挤在一张表里像是在给动作设单位，删了（2026-11-03 用户定），顶栏的 KG 按钮本来就在 */}
         {variants.length > 0 && (
           <div className="metric-topbar">

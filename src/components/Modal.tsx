@@ -175,7 +175,7 @@ export const Modal: React.FC<ModalProps> = ({
           >
             <div className="min-w-0">
               {title && (
-                <h2 className="font-display text-h2 text-primary leading-snug break-words">{title}</h2>
+                <h2 className="text-h2 text-primary leading-snug break-words">{title}</h2>
               )}
               {subtitle && <p className="text-label text-secondary mt-1">{subtitle}</p>}
             </div>

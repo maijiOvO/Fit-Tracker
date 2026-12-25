@@ -121,7 +121,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
     return (
       <div role="alert" data-testid="error-fallback" className="bg-base text-primary px-6 pt-14 pb-10 max-w-2xl mx-auto">
-        <h2 className="font-display text-lg font-semibold">{cn ? '这一页出错了' : 'This page hit an error'}</h2>
+        <h2 className="text-lg font-semibold">{cn ? '这一页出错了' : 'This page hit an error'}</h2>
         {/* 只读 textarea：全局关了选区（index.css），这里要能长按全选复制 */}
         <textarea
           readOnly

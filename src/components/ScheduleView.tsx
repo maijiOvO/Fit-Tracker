@@ -263,7 +263,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartS
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </button>
-        <div className="font-display text-lg text-primary tabular-nums">
+        <div className="text-lg text-primary tabular-nums">
           {formatMonthLabel(viewMonth, lang)}
         </div>
         <div className="flex items-center gap-1">

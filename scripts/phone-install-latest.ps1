@@ -2,7 +2,7 @@
 #
 # 下载页上的包已经是当前代码就直接装；不是就先跑 gym-ship.ps1 打包发布（下载页一起更新），再装同一个包。
 # 「是当前代码」的判据：下载页记的代码指纹（codeTree.ps1，docs 除外、含没提交的改动）和现在的一样。
-# 只比内容：打完包原样提交不算新代码。旧下载页没有指纹时退回老判据：构建戳里的 commit 等于 HEAD、且没有未提交改动比包新。
+# 只比内容：打完包原样提交不算新代码。
 #
 # 插着线就走 USB；没插线就走 phone-connect.ps1 的 tailscale 无线 adb。
 # 签名不符（INSTALL_FAILED_UPDATE_INCOMPATIBLE）时只报错，不卸载：卸载会清掉手机上的本地数据。
@@ -17,7 +17,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 function Fail($msg) { Write-Host "[X] $msg" -ForegroundColor Red; exit 1 }
 
 function Get-Latest {
-    $apk = Get-ChildItem $drop -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(fit-tracker|fitlog)-.*\.apk$' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $apk = Get-ChildItem $drop -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^fitlog-.*\.apk$' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     # 下载页上写着构建戳，格式「MMdd-HHmm <commit>[+]」
     $stamp = ''
     $tree = ''
@@ -40,14 +40,7 @@ $why = ''
 if (-not $latest.Apk -or -not $latest.Stamp) { $why = '下载页上还没有包' }
 else {
     $builtCommit = ($latest.Stamp -split ' ')[1].TrimEnd('+')
-    if ($latest.Tree) {
-        if ($latest.Tree -ne (Get-CodeTree $repo)) { $why = if ($builtCommit -ne $head) { "下载页的包是 $builtCommit，代码已到 $head" } else { '打包之后代码又改过' } }
-    }
-    elseif ($builtCommit -ne $head) { $why = "下载页的包是 $builtCommit，代码已到 $head" }
-    else {
-        $newer = $changed | Where-Object { (Test-Path (Join-Path $repo $_)) -and (Get-Item (Join-Path $repo $_)).LastWriteTime -gt $latest.Apk.LastWriteTime }
-        if ($newer) { $why = "打包之后又改了 $(@($newer).Count) 个文件（$(@($newer)[0]) 等）" }
-    }
+    if ($latest.Tree -ne (Get-CodeTree $repo)) { $why = if ($builtCommit -ne $head) { "下载页的包是 $builtCommit，代码已到 $head" } else { '打包之后代码又改过' } }
 }
 
 if ($why) {

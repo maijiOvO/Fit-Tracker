@@ -17,12 +17,12 @@ export function nextKeyboardGuess(
   return { next: { tallest, width: vv.width }, up: tallest - vv.height > 150 };
 }
 
-/** 焦点在能打字的元素上：非只读的文本类 input / textarea，或 contentEditable */
+/** 焦点在能打字的元素上：非只读的文本类 input / textarea */
 export function isTypingTarget(el: Element | null): boolean {
   if (!el) return false;
   if (el instanceof HTMLTextAreaElement) return !el.readOnly;
   if (el instanceof HTMLInputElement) {
     return !el.readOnly && !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'file', 'color', 'image'].includes(el.type);
   }
-  return el instanceof HTMLElement && el.isContentEditable;
+  return false;
 }

@@ -103,7 +103,7 @@ const ProfileTab: React.FC<ProfileTabProps> = ({
             {avatarUrl ? (
               <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
             ) : (
-              <span className="text-data-md font-display text-on-accent">
+              <span className="text-data-md text-on-accent">
                 {myName.charAt(0).toUpperCase()}
               </span>
             )}
@@ -113,7 +113,7 @@ const ProfileTab: React.FC<ProfileTabProps> = ({
           </div>
         </div>
         <div className="flex-1 min-w-0">
-          <h2 className="font-display text-display-sm text-primary truncate">{myName}</h2>
+          <h2 className="text-data-md text-primary truncate">{myName}</h2>
         </div>
         <div className="flex-shrink-0 text-right">
           {/* 空场和只做了热身的场不算一次训练（规则 13） */}

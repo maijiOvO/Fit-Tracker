@@ -42,7 +42,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onToggleUnit,
 }) => (
   <header data-chrome="top" className="sticky top-0 z-bar bg-base border-b border-divider px-6 pb-4 pt-14 md:pt-[calc(env(safe-area-inset-top)+1.5rem)] flex justify-between items-center">
-    <h1 className="font-display text-lg font-semibold tracking-tight text-primary">
+    <h1 className="text-lg font-semibold tracking-tight text-primary">
       {translations.appTitle[lang]}
     </h1>
 
@@ -79,7 +79,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       <button
         onClick={onToggleUnit}
         data-testid="header-unit-toggle"
-        className="bg-card border border-divider px-3 py-1.5 rounded-control text-xs font-semibold uppercase tracking-wider text-accent hover:bg-card-hover hover:text-primary transition-ui active:scale-press-sm shadow-elevated"
+        className="bg-card border border-divider px-3 py-1.5 rounded-control text-xs font-semibold uppercase tracking-wider text-accent hover:bg-card-hover hover:text-primary transition-ui active:scale-press-sm shadow-page"
       >
         {unitText(unit)}
       </button>

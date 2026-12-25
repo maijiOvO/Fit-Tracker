@@ -1097,7 +1097,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     const openKey = `${axis?.v ?? ''}|${g.key}`;
     const alsoShown = alsoOpen.has(openKey);
     return (
-      <section key={g.key} data-sec={i} className="picker-sec">
+      <section key={g.key} data-sec={i}>
         <h3 className="picker-lbl">
           {g.title}
           <i>{g.combos?.length ?? main.length}</i>
@@ -1462,7 +1462,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
       {/* 弹层 */}
       <section
         ref={sheetRef}
-        className={`absolute inset-x-0 mx-auto max-w-2xl bg-base border-t border-divider rounded-t-sheet shadow-elevated flex flex-col overflow-hidden transition-transform ease-out ${
+        className={`absolute inset-x-0 mx-auto max-w-2xl bg-base border-t border-divider rounded-t-sheet shadow-page flex flex-col overflow-hidden transition-transform ease-out ${
           open ? 'translate-y-0' : 'translate-y-[103%]'
         }`}
         style={{ transitionDuration: `${SLIDE_MS}ms`, bottom: inset, height: '90dvh', maxHeight: `max(300px, calc(100dvh - ${inset + 44}px))` }}
@@ -1493,7 +1493,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           onPointerCancel={handlePointerEnd}
         >
           {/* 375 宽下放不下时截标题，× 永远留在屏内（C100：英文、放大字号） */}
-          <h2 className="min-w-0 truncate font-display text-lg font-semibold text-primary whitespace-nowrap">
+          <h2 className="min-w-0 truncate text-lg font-semibold text-primary whitespace-nowrap">
             {pickOne ? pickOne.title : arranging ? (isCn ? '整理' : 'Arrange') : targetLabel ? `${isCn ? '加到' : 'Add to'} ${targetLabel}` : isCn ? '添加动作' : 'Add exercise'}
           </h2>
           {/* 只写「✓ N」：完整的「已加 N」在底部「完成」上 */}
@@ -1679,7 +1679,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           >
             {visible.map((g, i) => renderGroup(g, i))}
             {loose.length > 0 && (
-              <section className="picker-sec" data-testid="picker-loose">
+              <section data-testid="picker-loose">
                 <h3 className="picker-lbl">
                   {isCn ? '不在动作库里' : 'Not in library'}
                   <i>{loose.length}</i>

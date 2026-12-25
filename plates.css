@@ -70,7 +70,6 @@
 /* 行高由行自己定，不靠里面的键撑：只放一个数字框的行（最轻一格、加片每块）原来塌成 22px、和上下行挤在一起（2026-11-30 审查） */
 /* 放不下（大字号、英文标签长）时步进器和 kg / lb 换到标签下一行，不推出弹层；放得下时和以前一样 */
 .gym-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-height: 40px; }
-.gym-row .gym-inc-stepper { margin: 0; }
 /* 馆档案里就地改一种存下来的刻度（2026-11-24）：缩进一条竖线；数字会有两位小数（换单位换出来的 2.25），ScrubNumber 默认只留一位的宽度 */
 .gym-rig-editor { padding-left: 12px; border-left: 1px solid var(--divider); }
 .gym-rig-editor .scrub-num input { width: 5ch !important; text-align: right; }
@@ -102,12 +101,11 @@
 .gym-chips button[aria-pressed="true"] { border-color: var(--text-primary); }
 .gym-chips button[aria-pressed="false"] { opacity: .4; text-decoration: line-through; }
 
-/* ⋯ 菜单里「这台器械一档多重」的 − 数 ＋ */
+/* 馆档案表单里的 − 数 ＋ */
 .gym-inc-stepper {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 6px 0 2px;
 }
 .gym-inc-stepper > button {
   width: 36px;
@@ -118,31 +116,12 @@
   font: 700 var(--fs-h2)/1 'Barlow Condensed', system-ui, sans-serif;
   color: var(--text-primary);
 }
-.gym-inc-stepper b {
-  min-width: 40px;
-  text-align: center;
-  font: 700 var(--fs-h2)/1 'Barlow Condensed', system-ui, sans-serif;
-  color: var(--text-primary);
-}
 .gym-inc-stepper span { font-size: var(--fs-label); color: var(--text-secondary); }
 .load-caption {
   margin: 0;
   font-size: var(--fs-label);
   line-height: 1.4;
   color: var(--text-secondary);
-}
-.load-caption.is-warn {
-  color: var(--text-primary);
-  font-weight: 700;
-}
-.load-caption.is-warn::before {
-  content: '';
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 6px;
-  background: var(--text-primary);
-  transform: rotate(45deg) translateY(-1px);
 }
 
 /* 杠名：可点的批注（虚线下划线），点开选标准 / 女子 / 短杠 */
@@ -190,7 +169,6 @@
   border-radius: var(--radius-control);
 }
 .bar-short-w button { width: 40px; min-height: 40px; font-size: var(--fs-h2); color: var(--text-secondary); }
-.bar-short-w b { font: 700 var(--fs-h2)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif; min-width: 34px; text-align: center; }
 
 /* 配重片刻度（docs/demos/stack-scale.html）：图上方一枚小药丸，点开是「动作设置」弹窗里「在 X」那一段 */
 .stack-tagrow { display: flex; min-width: 0; padding: 8px 12px 6px; }
@@ -234,7 +212,6 @@
   font-size: var(--fs-small); color: var(--text-primary); outline: none;
 }
 .stack-name:focus { border-color: var(--accent); }
-.stack-face { padding: 2px 14px 10px; min-height: 176px; }
 .stack-stp {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 8px 0; border-top: 1px solid var(--divider); font-size: var(--fs-small); color: var(--text-secondary);
@@ -252,7 +229,7 @@
 .stack-seg > small:last-child { width: auto; padding-right: 12px; }
 .stack-seg button { width: 42px; min-height: 40px; font-size: var(--fs-h2); color: var(--text-secondary); }
 .stack-seg button:active { background: var(--bg-inset); }
-.stack-seg b, .stack-seg input {
+.stack-seg input {
   width: 56px; text-align: right; background: transparent; border: 0; outline: none; padding: 0;
   font: 700 var(--fs-h2)/1 'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif; color: var(--text-primary);
 }
@@ -297,7 +274,6 @@
 .attr-table.is-flat .attr-row > button { padding-left: 0; padding-right: 0; }
 .attr-table.is-flat .attr-row > button > span:first-child { width: 56px; }
 .attr-table.is-flat .attr-row > div { padding-left: 0; padding-right: 0; }
-.stack-face.is-sheet { padding: 0; min-height: 0; }
 
 /* ── 杠铃：真实比例 ─────────────────────────────────────────────
    --mm = 1 毫米在屏幕上的宽度 = 容器宽 ÷ 杠长（--L，mm）。杠长、握把段、套筒、直径、

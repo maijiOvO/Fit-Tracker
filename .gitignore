@@ -39,17 +39,11 @@ android/app/build/
 # e2e artifacts
 test-artifacts/
 
-# assets/icon.png 是 build-icons.mjs 的产物，与 android/icon.png 字节相同，仓库里只留一份。
-assets/icon.png
-
 # 字体源文件（252MB 第三方 TTF，构建输入而非产物）
 # 现用：Noto Sans SC（可变）、Smiley Sans（得意黑）、Barlow Condensed，清单见 scripts/build-fonts.mjs
 # 开头的 / 是关键：裸 `fonts/` 会连 public/fonts/ 一起忽略掉，
 # 而那里的子集 woff2 产物必须提交（新克隆没有源文件，构建脚本会跳过子集化）。
 /fonts/
-
-# 场地回填前的云端快照备份（含个人训练数据，不入库）
-scripts/.gym-backup.json
 
 # ✅ 安卓正式签名 —— 泄漏不可逆
 # keystore 一旦进过 git 历史就等于作废：别人能签出冒充你的更新包，
@@ -60,8 +54,6 @@ scripts/.gym-backup.json
 *.keystore
 *.jks
 android/key.properties
-android/app/*.keystore
-android/app/*.jks
 
 # 签名产物
 android/app/release/

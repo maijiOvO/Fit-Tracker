@@ -294,7 +294,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
       />
       <section
         ref={sheetRef}
-        className={`absolute inset-x-0 bottom-0 mx-auto max-w-2xl bg-base border-t border-divider rounded-t-sheet shadow-elevated flex flex-col transition-transform duration-page ease-paper ${
+        className={`absolute inset-x-0 bottom-0 mx-auto max-w-2xl bg-base border-t border-divider rounded-t-sheet shadow-page flex flex-col transition-transform duration-page ease-paper ${
           open ? 'translate-y-0' : 'translate-y-[103%]'
         }`}
         style={{ height: '92dvh' }}
@@ -325,7 +325,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
               <ChevronLeft size={22} strokeWidth={2} />
             </button>
           )}
-          <h2 className="font-display text-lg font-semibold text-primary whitespace-nowrap">{titles[view]}</h2>
+          <h2 className="text-lg font-semibold text-primary whitespace-nowrap">{titles[view]}</h2>
           <button
             type="button"
             onClick={onClose}
