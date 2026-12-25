@@ -64,13 +64,13 @@ export function usePlanBench(edit: EditSession, setSaving: (saving: boolean) => 
    *   - 有逐组目标（sets）：照它铺，不叠历史（planCardSets）；
    *   - 计划编辑页存的、没写目标的：做法、动作组合、热身照行上的，组按当时最近一次的记录；
    *   - 旧客户端存的（没有 variantId）：做法和动作组合从历史里推，target* 写了的盖在底稿上。
-   * 铺出来的组一律待做（第 4 条）：有数的结束时照样入册（willRecord），不做的删掉。
+   * 铺出来的组一律待做：有数的结束时照样入册（willRecord），不做的删掉。
    * round：逐组目标要不要按这个馆取整 —— 开练要；进计划编辑页不要（排的是多少就显示多少，存回去不漂）。
    */
   const layPlan = useCallback(
     (plan: ScheduledExercise[], g: string | undefined, gyms: Record<string, GymProfile> | undefined, round: boolean): Exercise[] => {
       const now = new Date().toISOString();
-      // 旧行的做法和动作组合：同名两行对上次的左 / 右，「卧推、深蹲、卧推」不并成一组（审查 gap-4#3）；上次交替做的几个动作这次计划里都有
+      // 旧行的做法和动作组合：同名两行对上次的左 / 右，「卧推、深蹲、卧推」不并成一组；上次交替做的几个动作这次计划里都有
       // 就照样排成动作组合（planRowPicks 只给对到至少两张旧卡的行）。
       // 这里不看「起没起名」：只把计划里本来就列着的几行框起来，不多带动作进来
       // 做法已经删了就不指定，按上一次（cardSourceFor 退回标准）
@@ -98,7 +98,7 @@ export function usePlanBench(edit: EditSession, setSaving: (saving: boolean) => 
         const category = pe.category || def?.category || 'STRENGTH';
         const pick = picks[i];
         const src = pickSource({ name: pe.name, variantId: pick.variantId, warm: pe.warm }, { gym: g });
-        // 「第一次加」按不分做法判（审查 cardio-default-metrics）：指定了做法、那个做法没记过，不等于这个动作没记过
+        // 「第一次加」按不分做法判：指定了做法、那个做法没记过，不等于这个动作没记过
         const initial = seedMetricsOf({ id: def?.id ?? '', category }, pe.name, workouts, resolveName, exerciseMetricConfigs, appPrefsNow().cardioMetrics);
         if (initial) seedMetricsIfUnset(pe.name, initial);
         // 和上面 seed 的是同一份：没练过的按第一次的默认（seed 写进状态要等下一次渲染）；配置过的 initial 是 null，按配置
@@ -130,7 +130,7 @@ export function usePlanBench(edit: EditSession, setSaving: (saving: boolean) => 
             ghost: true,
             ...(src.subSets?.length ? { subSets: src.subSets.map((sub, k) => ({ ...sub, id: `${id}_sub${k}` })) } : {}),
           };
-          // 只写这个动作记着的项：有氧 / 计时动作不记次数，计划里的「次数 10」原来藏进组里入册，出「0 → 10 次」的假 PB（上架审查 gap-5#1）
+          // 只写这个动作记着的项：有氧 / 计时动作不记次数，计划里的「次数 10」原来藏进组里入册，出「0 → 10 次」的假 PB
           if (pe.targetReps && pe.targetReps > 0 && metrics.includes('reps')) row = { ...row, reps: pe.targetReps };
           if (pe.targetWeight && pe.targetWeight > 0 && metrics.includes('weight')) row = { ...row, ...targetWeight(pe.targetWeight) };
           return row;
@@ -367,12 +367,12 @@ export function usePlanBench(edit: EditSession, setSaving: (saving: boolean) => 
       // 模板练完还是模板：这场不记计划关联，结束时没有哪一份要标完成
       const tpl = target.status === 'template';
       // 工作台上还有没结束的一场：新的一场会替它结束、记进时间线（replaces），不问。
-      // 先等启动接回落定、读工作台此刻的样子：渲染闭包里可能还是接回之前的空场（上架审查 C06）
+      // 先等启动接回落定、读工作台此刻的样子：渲染闭包里可能还是接回之前的空场
       await workoutCtx.whenHydrated();
       const live = workoutCtx.getLiveWorkbench();
 
       /**
-       * 和 FAB 一样先选馆（App 的 startAtGym），选好再铺（planCards，审查 A12）。
+       * 和 FAB 一样先选馆（App 的 startAtGym），选好再铺（planCards）。
        * 按哪条计划练的只记在这场的 fromSchedule 上：跟着这场落盘、接回、撤销，别在内存里另存一份。
        */
       const make: StartMaker = (gym, gyms) => {

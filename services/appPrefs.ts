@@ -158,7 +158,7 @@ export type ResolvedAppPrefs = {
 const isUnit = (u: unknown): u is 'kg' | 'lbs' => u === 'kg' || u === 'lbs';
 
 /**
- * 单位 / 语言只认这几种写法（上架审查 i18n-settings#1）：手改或别家的备份里写成 'lb'、'EN' 原样套用，
+ * 单位 / 语言只认这几种写法：手改或别家的备份里写成 'lb'、'EN' 原样套用，
  * 单位不是 kg/lbs 时每次启动都进错误页。恢复的入口、读存储、写存储都过这一对，认不出就当没有（沿用当前值）。
  */
 export function unitOf(u: unknown): 'kg' | 'lbs' | undefined {
@@ -172,7 +172,7 @@ export function langOf(l: unknown): Language | undefined {
 
 /**
  * 界面语言：存过合法值就用它；演示版英文；单机发行版第一次打开按系统语言（中文系统中文，其余英文）；自用版中文。
- * 首帧（UserSettingsContext）和崩溃兜底页共用，英文系统的用户崩了也看英文（上架审查 i18n-settings#3）。推断的不写回存储，改系统语言能跟着变。
+ * 首帧（UserSettingsContext）和崩溃兜底页共用，英文系统的用户崩了也看英文。推断的不写回存储，改系统语言能跟着变。
  */
 export function resolveLang(): Language {
   const saved = langOf(storage.getItem(PREF_KEYS.lang));
@@ -203,7 +203,7 @@ function inRegion(kind: keyof typeof REGIONS): boolean {
 
 /** 顶栏单位：存过合法值就用它，没有就按地区。新建第一个馆的片子默认跟它 */
 export function resolveUnit(): 'kg' | 'lbs' {
-  // 认不出的值（手改的备份恢复进来的怪东西）当没存过：原样套用每次启动都进错误页（上架审查 i18n-settings#1）
+  // 认不出的值（手改的备份恢复进来的怪东西）当没存过：原样套用每次启动都进错误页
   const saved = unitOf(storage.getItem(PREF_KEYS.unit));
   if (saved) return saved;
   return inRegion('lbs') ? 'lbs' : 'kg';
@@ -276,7 +276,7 @@ function cleanKeyed<T>(raw: unknown, ok: (v: unknown) => v is T): Record<string,
 const isStamp = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 const isGymKind = (v: unknown): v is GymKind => v === 'pin' || v === 'loaded';
 const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
-/** 加片：每块的上限按它自己的单位（设置的框用同一个数，框里填得进的这里都留得住，上架审查 gap-3#5） */
+/** 加片：每块的上限按它自己的单位（设置的框用同一个数，框里填得进的这里都留得住） */
 const isAddon = (v: unknown): v is AddonSpec => {
   const a = v as AddonSpec;
   return !!a && typeof a === 'object' && isUnit(a.u) && typeof a.v === 'number' && a.v > 0 && a.v <= ADDON_EACH_MAX[a.u] && Number.isInteger(a.n) && a.n >= 1 && a.n <= ADDON_MAX;
@@ -298,7 +298,7 @@ export const isAltCombo = (v: unknown): v is AltComboEntry => {
 interface TareSpec extends IncSpec {
   counted?: boolean;
 }
-/** 器械自重的上限（按这一项自己的单位）：PlateGlyph 的自重框用同一个数，框里填得进的这里都留得住（上架审查 gap-3#5） */
+/** 器械自重的上限（按这一项自己的单位）：PlateGlyph 的自重框用同一个数，框里填得进的这里都留得住 */
 export const TARE_MAX = 500;
 const isTare = (c: unknown): c is TareSpec =>
   !!c && typeof c === 'object' && Number.isFinite((c as IncSpec).v) && Math.abs((c as IncSpec).v) <= TARE_MAX && isUnit((c as IncSpec).u);
@@ -502,7 +502,7 @@ export function splitMachineKey(k: string): { gym: string; defId: string; varian
 }
 
 /**
- * 并入动作时把源动作的馆设置复制到目标上（审查 C31）：键「馆|定义 id|做法 id」（gymOverrides 还有「…|one」）里的
+ * 并入动作时把源动作的馆设置复制到目标上：键「馆|定义 id|做法 id」（gymOverrides 还有「…|one」）里的
  * 「|源 id|做法」换成 moves 给的「|目标 id|做法」，其余原样。只复制不移动：源键留着，拆回时自然恢复，不写反向迁移；
  * 墓碑 '' 不复制；目标键已有值不覆盖。gymRigs 按全馆或器材存，跟动作无关，不用动。
  * 纯函数，同 renameGymIn；用户点并入的那次手势里调一次（不在启动时迁移，「读时合并，不写迁移」的既定做法）。

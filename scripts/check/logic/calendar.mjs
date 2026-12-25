@@ -48,7 +48,7 @@ t('时间线定位：要展开到包含那天最老一场的位置；那天没�
   assert.equal(L.timelineLimitFor([dates[0], new Date(new Date(dates[0]).getTime() - 3600_000).toISOString(), dates[1]], day(new Date(dates[0]))), 2);
 });
 
-// ── 日期 / 时刻（上架审查 C23–C27 / C78 / C95）──────────────────────────
+// ── 日期 / 时刻 ──────────────────────────
 const withTZ = (tz, fn) => {
   const was = process.env.TZ;
   process.env.TZ = tz;

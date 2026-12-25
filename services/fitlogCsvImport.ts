@@ -21,7 +21,7 @@
  *   类型写着热身 / 递减的按热身组 / 递减档还原；「距离单位」和「训练备注」之间的列都是记录项，表头「名字(单位)」。
  *   部位、细分、组序、重量(kg) 不读（部位由动作定、组序按行序、kg 由重量和单位定）。
  *
- * 解析从严（审查 csv#6 / csv#7 / csv#8）：日期只认白名单格式、数字只认纯数字和千分位，读不懂的行和数不兜底成别的值，
+ * 解析从严：日期只认白名单格式、数字只认纯数字和千分位，读不懂的行和数不兜底成别的值，
  * 计数进 ImportPlan.skipped 给确认页报账。
  *
  * 这里全是纯函数：解析 → ImportPlan（给确认页看）→ materialize（按用户选的单位生成记录）→ planImportWrite（和本机比重叠）。
@@ -53,7 +53,7 @@ export class CsvImportError extends Error {
 // ============ CSV ============
 
 /**
- * RFC 4180（引号里可以有分隔符、换行、"" 转义），对别的软件另存过的文件放宽两处（审查 csv#6）：
+ * RFC 4180（引号里可以有分隔符、换行、"" 转义），对别的软件另存过的文件放宽两处：
  * - 引号只在字段开头才开始引用；引用里的 " 后面（跳过空格）紧跟分隔符、换行或文件尾才算收尾，否则当字面字符。
  *   原来字段中间一个没转义的 " 就开始引用、一路吞到下一个引号，后面几场全并进一个格子。
  * - 读到文件尾仍在引用里：那个开引号不是引用，回到它当字面字符重读。
@@ -180,7 +180,7 @@ const zoneOf = (z: string | undefined): number | undefined => {
 };
 
 /**
- * 只认白名单格式，认不出返回 null（不交给 new Date(string) 兜底：它把 "0" 读成 2000 年、日 / 月读成月 / 日，审查 csv#6）。
+ * 只认白名单格式，认不出返回 null（不交给 new Date(string) 兜底：它把 "0" 读成 2000 年、日 / 月读成月 / 日）。
  * order = null：这份文件里日在前、月在前两种都出现了，纯数字日期一律认不出。
  */
 function parseDateCell(raw: string, order: DateOrder | null): ParsedDate | null {
@@ -280,7 +280,7 @@ function decimalOf(cells: string[], delimiter: string): Pick<NumCtx, 'dec' | 'gu
 }
 
 /**
- * 只认 -12、22.5 / 22,5 和千分位形态（审查 csv#7）。0x10、1e3、「100 kg」、Infinity 原来经 Number 读成 16、1000、丢掉单位，
+ * 只认 -12、22.5 / 22,5 和千分位形态。0x10、1e3、「100 kg」、Infinity 原来经 Number 读成 16、1000、丢掉单位，
  * 现在一律 null 并计入 ctx.bad。「1,000」只有一个分隔符、正好三位，按整份文件的小数符号读。
  */
 function readNum(v: string | undefined, ctx: NumCtx): number | null {
@@ -471,7 +471,7 @@ function summarize(workouts: DraftWorkout[], fileUnit: WeightUnit | null, includ
 function finish(source: ImportSource, d: Parsed): ImportPlan {
   const workouts = d.workouts.filter(w => w.exercises.some(e => e.sets.length)).sort((a, b) => a.start.getTime() - b.start.getTime());
   if (!workouts.length) throw new CsvImportError(d.skipped.date ? 'bad-dates' : 'no-rows');
-  // id 只看文件里写的开始时间（到分钟），不带标题、不经哈希（审查 csv#3 / csv#4）：原来「日期原文 + 标题」的 32 位哈希会撞号，
+  // id 只看文件里写的开始时间（到分钟），不带标题、不经哈希：原来「日期原文 + 标题」的 32 位哈希会撞号，
   // 来源里改了标题、Excel 另存换了日期写法就变成另一场
   const seen = new Map<string, number>();
   for (const w of workouts) {
@@ -579,7 +579,7 @@ function parseStrong(raw: string[], rows: string[][], delimiter: string): Parsed
   const iW = col('weight', 'weight (kg)', 'weight (lbs)', 'weight (lb)');
   const iWUnit = col('weight unit');
   const iReps = col('reps');
-  // 距离列认第一个 distance 开头的（Distance、Distance (m)、Distance (meters)…）；括号里的单位认不出就整列不导（审查 csv#8）
+  // 距离列认第一个 distance 开头的（Distance、Distance (m)、Distance (meters)…）；括号里的单位认不出就整列不导
   const iDistAny = header.findIndex(h => h.startsWith('distance') && h !== 'distance unit');
   const distParen = /\(([^)]*)\)/.exec(header[iDistAny] ?? '')?.[1];
   const distHeaderUnit = distParen == null ? null : distUnitWord(distParen);
@@ -648,7 +648,7 @@ function parseStrong(raw: string[], rows: string[][], delimiter: string): Parsed
     });
   }
   const workouts = [...byKey.values()];
-  // Weight Unit 列：每个带重量的行都写了同一个单位，就是整份文件的单位（审查 csv#5）；有一行没写或混着写，仍按行 / 按动作问
+  // Weight Unit 列：每个带重量的行都写了同一个单位，就是整份文件的单位；有一行没写或混着写，仍按行 / 按动作问
   if (!fileUnit && iWUnit >= 0) {
     const units = workouts.flatMap(w => w.exercises.flatMap(e => e.sets.filter(s => s.weight).map(s => s.unit)));
     if (units.length && units[0] && units.every(u => u === units[0])) fileUnit = units[0];
@@ -1042,7 +1042,7 @@ function matchExercise(
 }
 
 /**
- * 导入时比对用的动作表和名字查找（审查 C33#6）。内置 + 自建，合上覆盖层（改过的器材、用户删 / 加的做法都按现状认），
+ * 导入时比对用的动作表和名字查找。内置 + 自建，合上覆盖层（改过的器材、用户删 / 加的做法都按现状认），
  * 内置在前，和 ExercisePrefsContext 的名字索引一致。
  *
  * 已并入别处的动作照样在表里，只去掉「删掉且没并入」的：命中已并入的定义时写它自己的原名，
@@ -1083,7 +1083,7 @@ export interface MaterializeOptions {
   includeWarmups: boolean;
   /**
    * 超过手记上限（loadCapD：普通 500 kg / 1100 lb、带正负 ±300 kg）的组：'skip' 不导（确认页默认），'keep' 照导。
-   * 和手记上限同一个理由：多一个 0 就是一条假纪录（2026-11-13 用户定的上限，审查 csv#7）
+   * 和手记上限同一个理由：多一个 0 就是一条假纪录（2026-11-13 用户定的上限）
    */
   overCap: 'skip' | 'keep';
   isCn: boolean;
@@ -1099,7 +1099,7 @@ export interface MaterializeResult {
   newDefs: ExerciseDefinition[];
   /**
    * 记录项种子（键是记录上的动作名）：新动作按整份文件出现过的字段；对上内置动作的，带了重量 × 次数以外的字段、
-   * 或者对上的是有氧（回落值跟首选项走，不写就会在改首选项时被重读）也写（审查 csv#2 / gap-5#7）。
+   * 或者对上的是有氧（回落值跟首选项走，不写就会在改首选项时被重读）也写。
    * 写进本机之前要过 mergeImportSeeds：已配置的不动，本机有记录的保留当前那组
    */
   metricSeeds: Record<string, string[]>;
@@ -1110,18 +1110,18 @@ export interface MaterializeResult {
   metricDefs: Record<string, MetricDef>;
 }
 
-/** 确认页用：每个外来动作会落到哪（内置名 / 新建）；按热身开关只数能导入的组，0 组的动作不列（审查 C69） */
+/** 确认页用：每个外来动作会落到哪（内置名 / 新建）；按热身开关只数能导入的组，0 组的动作不列 */
 export function previewMatches(plan: ImportPlan, defs: ExerciseDefinition[], findByName: MaterializeOptions['findByName'], includeWarmups: boolean) {
   return summarize(plan.workouts, plan.fileUnit, includeWarmups).map(e => ({ ...e, ...matchExercise(e.srcName, defs, findByName) }));
 }
 
-/** 64 位：两遍 FNV-1a（第二遍前面垫一个字符，等于换了种子）拼起来，自建动作多了不撞号（审查 csv#4） */
+/** 64 位：两遍 FNV-1a（第二遍前面垫一个字符，等于换了种子）拼起来，自建动作多了不撞号 */
 const hash64 = (s: string) => fnv1a(s) + fnv1a(`\u0001${s}`);
 
 export function materialize(plan: ImportPlan, o: MaterializeOptions): MaterializeResult {
   const now = new Date().toISOString();
   const newDefs = new Map<string, ExerciseDefinition>();
-  // 没有原型：外来动作名是 constructor / __proto__ 也只是普通的键（上架审查 C09）
+  // 没有原型：外来动作名是 constructor / __proto__ 也只是普通的键
   const metricSeeds: Record<string, string[]> = Object.create(null);
   type Resolved = { name: string; category: string; variantId?: string; variantName?: string; variants?: ExerciseVariant[] };
   const usedExtra = new Set<string>();
@@ -1263,7 +1263,7 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
         setCount++;
       });
       if (!sets.length && !warmSets.length) return;
-      // 只给真正有组入库的动作建定义、种记录项（审查 C69：原来只有热身组的动作也新建了一个空动作）
+      // 只给真正有组入库的动作建定义、种记录项（原来只有热身组的动作也新建了一个空动作）
       const res = resolve(e.srcName);
       const { name, category } = res;
       let { variantId, variantName } = res;
@@ -1287,7 +1287,7 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
           ...card,
           id: `${wid}_${ei}`,
           sets,
-          // Hevy 的超级组 → 动作组合；组 id 带上训练 id，各场的 superset_id 0 不会串成一组（审查 gap-4#6）
+          // Hevy 的超级组 → 动作组合；组 id 带上训练 id，各场的 superset_id 0 不会串成一组
           ...(ss ? { altGroup: `${wid}_ss${ss}` } : {}),
         });
       // fitlog 没有 RPE 和单组备注字段：原文并进这一场的备注，不丢
@@ -1340,7 +1340,7 @@ const startMinute = (w: WorkoutSession): number | null => {
 };
 
 /**
- * 导入的训练和本机比重叠（审查 csv#3）。分三种，确认页分开数，按这个顺序认：
+ * 导入的训练和本机比重叠。分三种，确认页分开数，按这个顺序认：
  * - inLocal 还在本机：本机有同 id 的，或有 imp_来源_ 开头、startTime 完全相同的（认旧版的 32 位哈希 id，也认来源里改过标题的）；
  * - sameMinute 同一分钟开始：本机有别的场（不论来源，手记的也算）和它开始在同一分钟（规则 15：先后从 Strong、Hevy 导入同一批训练不翻倍）；
  * - tombstoned 以前删过或并掉：不在本机、id 在墓碑里（用户删过的导入训练）。

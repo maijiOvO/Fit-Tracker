@@ -1,5 +1,5 @@
 /**
- * 计划编辑页（训练页的计划模式）没保存的草稿（审查 D5 / 上架审查 C28）：按返回键离开、或者 App 被系统回收 / 划掉，再打开同一份接着排。
+ * 计划编辑页（训练页的计划模式）没保存的草稿：按返回键离开、或者 App 被系统回收 / 划掉，再打开同一份接着排。
  * 存的是工作台上那几张卡的原样。存 localStorage 而不是 IndexedDB：进编辑页那一下要同步读；计划草稿丢最后几秒可以接受
  * （训练编辑草稿不行，见 workbenchPersist 的 EDIT_DRAFT_ID）。
  * 不进撤销日志（JOURNALED_KEYS 没有它）；覆盖恢复 / 重置时跟着丢（WorkoutContext.discardWorkbenchWith）。

@@ -73,15 +73,15 @@ interface WorkoutContextType {
   renameGymInList: (from: string, to: string) => void;
   /**
    * 工作台上此刻正在练的那场（有 id、有动作、不是编辑草稿、不在整份改写或结束写库中），没有就 null。
-   * 换掉或改写工作台之前读它，不读渲染闭包里的 currentWorkout：接回、撤销可能在点按之后才落定（上架审查 C05 / C06）
+   * 换掉或改写工作台之前读它，不读渲染闭包里的 currentWorkout：接回、撤销可能在点按之后才落定
    */
   getLiveWorkbench: () => WorkoutSession | null;
   /**
    * 换工作台：先同步写 ref 再 setState，紧接着的 getLiveWorkbench / 自动落盘读到的就是新的这场。
-   * bySystem：系统替用户换的（启动接回进行中的那场、接回编辑草稿），开着的那一步还没动过工作台就挪撤销基线，不记成一步（上架审查 C07）
+   * bySystem：系统替用户换的（启动接回进行中的那场、接回编辑草稿），开着的那一步还没动过工作台就挪撤销基线，不记成一步
    */
   replaceWorkbench: (next: WorkoutSession, bySystem?: boolean) => void;
-  /** 启动读库、收尾、接回都落定了（读不出也算落定）。开练入口先等它，免得在接回之前把进行中的那场顶掉（C06） */
+  /** 启动读库、收尾、接回都落定了（读不出也算落定）。开练入口先等它，免得在接回之前把进行中的那场顶掉 */
   whenHydrated: () => Promise<void>;
   /**
    * 整份改写本机（覆盖恢复 / 重置）时工作台这场跟着丢（2026-11-14 用户定，编辑旧训练的草稿、草稿槽、排计划的草稿也一样）：
@@ -89,7 +89,7 @@ interface WorkoutContextType {
    */
   discardWorkbenchWith: <T,>(overwrite: () => Promise<T>) => Promise<T>;
   /**
-   * 撤销恢复 / 导入 / 重置时工作台这场留着（上架审查 C62，和 discardWorkbenchWith 对称）：停掉自动落盘，
+   * 撤销恢复 / 导入 / 重置时工作台这场留着（和 discardWorkbenchWith 对称）：停掉自动落盘，
    * 把工作台上能落盘的那场（有 id、有动作、不是编辑草稿）交给 overwrite 一起写进去；重载后照常接回来。
    * 改写失败照常放开。
    */
@@ -101,14 +101,14 @@ interface WorkoutContextType {
    */
   settleWorkbench: () => Promise<string | null>;
   /**
-   * 收掉过期的未结束场（上架审查 C01–C03）：工作台那场闲置满 12 小时就收尾并清空工作台，库里其余过期的一起收。
+   * 收掉过期的未结束场：工作台那场闲置满 12 小时就收尾并清空工作台，库里其余过期的一起收。
    * 工作台这场被收掉了返回它的标题（整场没有可记的、删掉了的 title 是 null），没收是 null（FAB「回到训练」据此改成开新的一场）。
    */
   settleStale: () => Promise<{ title: string | null } | null>;
   /** 读库失败过、现在又读得出来，四类数据都重读完了（useFitlogSync）：补上启动时没做成的接回，首页撤掉「读不出」 */
   recoverHydration: () => Promise<void>;
   /**
-   * 启动时从本机库读训练：loading 读着、ready 读到了、error 读不出（上架审查 C14）。
+   * 启动时从本机库读训练：loading 读着、ready 读到了、error 读不出。
    * 读不出时首页不能显示成全新用户的空状态（数据其实还在库里）；读着的时候也不闪「还没有训练记录」。
    */
   hydration: 'loading' | 'ready' | 'error';
@@ -155,7 +155,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   }, []);
   const liveId = aside ? aside.id : currentWorkout.id && currentWorkout.exercises.length && !isFinished(currentWorkout) ? currentWorkout.id : undefined;
   /**
-   * 对外的 setCurrentWorkout：训练中的改动过一遍 restampStaleStart（选馆后隔久了才第一次做组 / 改数，开练时刻改记成那一刻，审查 C87）。
+   * 对外的 setCurrentWorkout：训练中的改动过一遍 restampStaleStart（选馆后隔久了才第一次做组 / 改数，开练时刻改记成那一刻）。
    * 编辑草稿原样写。撤销源、接回、换环境、整份改写这些内部的整份替换用原始 setter，不重打：撤销第一次动手时 startTime 跟着回去
    */
   const startSettledRef = useRef<string | null>(null);
@@ -171,14 +171,14 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   }, []);
   /**
    * 工作台这一份是从哪个数据环境接来的。切换环境（dev ⇄ prod，只在未锁定的构建里）时 setDataEnv 一翻转，
-   * db 就改开另一个库，这时再落盘会把开发环境那场测试训练写进真实库（审查 Em0）—— 环境对不上就不写，
+   * db 就改开另一个库，这时再落盘会把开发环境那场测试训练写进真实库—— 环境对不上就不写，
    * 等 ENV_SWITCHED_EVENT 把工作台换成新环境那边的。
    */
   const envRef = useRef(getDataEnv());
   /** 整份改写进行中（见 discardWorkbenchWith）：这时落一次盘，会把被改写掉的那场写回新库、还不挂墓碑 */
   const frozenRef = useRef(false);
   /**
-   * 正在结束写库的那场（上架审查 C94）：写库期间工作台照样能改，这时落一次盘会把刚写成的已结束记录整行盖回未结束。
+   * 正在结束写库的那场：写库期间工作台照样能改，这时落一次盘会把刚写成的已结束记录整行盖回未结束。
    * 结束写库失败时放开；成功后等 replaceWorkbench 换上别的 id 才放开（继续这场 / 撤销把同一 id 放回工作台时照常落盘）
    */
   const finishingIdRef = useRef<string | null>(null);
@@ -337,7 +337,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
     if (loss && workouts.length >= loss.expected) clearLocalLoss();
   }, [hydration, workouts]);
 
-  // 回前台：进程活着时工作台那场也要会过期（C03），收掉之后工作台空了，库里若还有在练的照常接回
+  // 回前台：进程活着时工作台那场也要会过期，收掉之后工作台空了，库里若还有在练的照常接回
   useEffect(() => {
     const onVisible = async () => {
       if (document.hidden) return;
@@ -361,7 +361,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   }, [restoreInProgress]);
 
   // ==================== visibilitychange：后台保活 ====================
-  // 写失败期间回到前台也补写一次：腾出空间后不用等下一次改动（saver 照原 updatedAt 重写没写成的那份，上架审查 C13）
+  // 写失败期间回到前台也补写一次：腾出空间后不用等下一次改动（saver 照原 updatedAt 重写没写成的那份）
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.hidden || dbWriteFailing()) autoPersist();
@@ -483,7 +483,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
     };
   }, []);
 
-  // 父级重渲染（设置变了）时消费方不跟着全量重渲染（审查 F4）；currentWorkout 一变照样换新的，这是本意
+  // 父级重渲染（设置变了）时消费方不跟着全量重渲染；currentWorkout 一变照样换新的，这是本意
   const value = useMemo<WorkoutContextType>(
     () => ({
       workouts,

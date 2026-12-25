@@ -8,7 +8,7 @@
  *   - 安卓返回键不经过这几种事件，在 useBackClose.handleHardwareBack 里自己开步。
  * 撤销 / 重做按钮本身挂 data-undo-ignore，不开步。
  *
- * 步的寿命：切到后台超过 10 分钟或跨了天再回来，整本撤销历史清空（undoLogExpired，上架审查 C97）。
+ * 步的寿命：切到后台超过 10 分钟或跨了天再回来，整本撤销历史清空（undoLogExpired）。
  */
 import { useEffect } from 'react';
 import { undoJournal } from '../../services/undoJournal';

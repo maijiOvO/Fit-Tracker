@@ -24,7 +24,7 @@ export function weightPoints(entries: readonly WeightEntry[], unit: 'kg' | 'lbs'
 }
 
 /**
- * 一项指标的点：按日期从早到晚，只留和最新一条同单位的（cm 和 in 的点画在一根线上会连成锯齿，审查 C76）。
+ * 一项指标的点：按日期从早到晚，只留和最新一条同单位的（cm 和 in 的点画在一根线上会连成锯齿）。
  * 和卡面 latestByMetric 的 delta 规则一致：单位不同的没法比。
  */
 export function metricPoints(measurements: Measurement[], name: string): { unit: string; points: BodyPoint[] } {

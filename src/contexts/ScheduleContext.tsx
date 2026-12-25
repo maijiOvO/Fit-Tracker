@@ -30,7 +30,7 @@ export const ScheduleProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   const readRows = useCallback(async () => {
     const rows = await db.getAll<ScheduledWorkout>('scheduledWorkouts');
-    // 从库里读进来这一层规整目标值（上架审查 C77）：存量计划、恢复进来的计划都兜住，开练和计划卡不用再各自防
+    // 从库里读进来这一层规整目标值：存量计划、恢复进来的计划都兜住，开练和计划卡不用再各自防
     const clean = rows.map(r => cleanPlanRow(r) as ScheduledWorkout);
     setSchedules(clean.sort(byDay));
     return clean;

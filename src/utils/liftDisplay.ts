@@ -46,7 +46,7 @@ export function recordLabel(kind: RecordKind, lang: Language): string {
 }
 
 /**
- * 指标的单位后缀：重量类跟重量单位；距离 / 速度跟首选项的距离单位（审查 B9：原来有氧的历史不写单位）；
+ * 指标的单位后缀：重量类跟重量单位；距离 / 速度跟首选项的距离单位（原来有氧的历史不写单位）；
  * 时长写成时:分:秒，不带后缀；自建项写用户定的单位；次数不写
  */
 export function metricUnit(metric: string, unit: 'kg' | 'lbs'): string {
@@ -95,7 +95,7 @@ export function formatSet(set: SetRef, unit: 'kg' | 'lbs', signed: boolean, isCn
 }
 
 /**
- * 一组里重量、次数以外的记录项：时长、距离、速度、自定义项（带名字），没值的不写（审查 gap-5#6：有氧的「上次」原来写成 0×0）。
+ * 一组里重量、次数以外的记录项：时长、距离、速度、自定义项（带名字），没值的不写（有氧的「上次」原来写成 0×0）。
  * 「30:00 5 km」
  */
 export function metricsTail(set: Pick<SetLog, 'duration' | 'distance' | 'speed'>, metrics: string[], unit: 'kg' | 'lbs', lang: Language): string {
@@ -115,7 +115,7 @@ export function metricsTail(set: Pick<SetLog, 'duration' | 'distance' | 'speed'>
 
 /**
  * 一场里挑出来的那一组（prefillSource.bestSetIn / vsLastSession）：记重量或次数的写「100×5」，有氧接时长、距离（「30:00 5 km」），
- * 负重平板写「30 1:00」，只记时长的平板写「1:30」（审查 C85），只记次数的写「16 次」。刊末页「比上次」和选动作弹层每行的「上次」共用
+ * 负重平板写「30 1:00」，只记时长的平板写「1:30」，只记次数的写「16 次」。刊末页「比上次」和选动作弹层每行的「上次」共用
  */
 export function bestSetText(
   s: SetRef & Pick<SetLog, 'duration' | 'distance' | 'speed'>,

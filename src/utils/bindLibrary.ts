@@ -43,12 +43,12 @@ export function bindDefs(builtins: ExerciseDefinition[], customs: ExerciseDefini
   };
   /** 并进来的旧名 → 做法 id（内置写覆盖层、自建写定义本身） */
   const variantAliasesOf = (def: ExerciseDefinition): Record<string, string> => overrides[def.id]?.variantAliases ?? def.variantAliases ?? {};
-  /** 这个名字是并进来的旧动作的名字：返回它在目标上的做法 id（只认自有键，名字是 constructor 时不读到继承来的函数，C09） */
+  /** 这个名字是并进来的旧动作的名字：返回它在目标上的做法 id（只认自有键，名字是 constructor 时不读到继承来的函数） */
   const mergeAliasOf = (name: string): string | undefined => {
     const def = findDef(name);
     return (def && ownValue(variantAliasesOf(def), (name || '').trim())) || undefined;
   };
-  // 口径在 utils/liftIdentity：并入别名又自带源自己的做法 → 命名空间 id（审查 C33#5）
+  // 口径在 utils/liftIdentity：并入别名又自带源自己的做法 → 命名空间 id
   const variantIdOf = (ex: LiftRef) => {
     const def = findDef(ex.name);
     return def ? variantIdOfDef(ex, def, overrides[def.id], mergedSources.get((ex.name || '').trim())) : ex.variantId || undefined;

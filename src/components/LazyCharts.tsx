@@ -21,7 +21,7 @@ import { useTimeAxisGestures } from '../hooks/useTimeAxisGestures';
 
 /**
  * 线尾常驻读数（6px 实心方块 + 右侧 mono 13px）：以前读任何数值都必须点 tooltip，出汗手滑场景下那是最差的读数路径。
- * fmt 按指标写（时长 1:30:00、距离两位小数，审查 C82：原来一律 trimNum，时长写成 5400）
+ * fmt 按指标写（时长 1:30:00、距离两位小数：原来一律 trimNum，时长写成 5400）
  */
 function makeEndLabel(lastIndex: number, color: string, textColor: string, fmt: (v: number) => string) {
   return function EndLabel(props: any) {
@@ -70,7 +70,7 @@ function chartPalette() {
 /**
  * Y 轴：取 1/2/2.5/5×10ⁿ 的整齐步长，上下各留一点空，刻度落在整数上。
  * 以前 domain='auto' 给出 111.9、121.5 这种刻度，读不出数。
- * minStep＝这个指标写出来的精度：步长再小，刻度按显示精度写出来就是一排一样的数（220.5、220.5…，审查 C83 / gap-5#9）
+ * minStep＝这个指标写出来的精度：步长再小，刻度按显示精度写出来就是一排一样的数（220.5、220.5…）
  */
 function niceAxis(values: number[], minStep: number): { domain: [number, number]; ticks: number[] } {
   let min = Math.min(...values);

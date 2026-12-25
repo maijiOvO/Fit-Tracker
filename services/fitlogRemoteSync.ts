@@ -17,7 +17,7 @@ import { cancelPendingFitlogPush } from './fitlogSyncScheduler';
 import { storage } from './appStorage';
 import { undoJournal } from './undoJournal';
 
-/* ── 推送的稳妥性（2026-10-22，审查 A26；单设备用，不做按条目的时间戳） ──
+/* ── 推送的稳妥性（2026-10-22；单设备用，不做按条目的时间戳） ──
  *
  * 1. 「有改动还没推上去」记在本机（DIRTY_KEY，值是最后一次改动的时刻）：App 被杀、推送失败，
  *    下次启动 / 回到前台照样补推，不靠内存里那个防抖定时器。
@@ -104,7 +104,7 @@ export async function pullAndMergeFitlogRemoteDetailed(): Promise<PullOutcome> {
       const local = await collectLocalSnapshot();
       const merged = mergeLocalWithRemote(local, remote.snapshot);
       // 远端没有本机不知道的东西（单设备的常态）：不整库重写，撤销历史也留着 —— 它仍然对得上本机，
-      // 撤销不会盖掉任何别处的改动。原先无条件清，手动点一下同步撤销就没了（审查 D9 / E7）
+      // 撤销不会盖掉任何别处的改动。原先无条件清，手动点一下同步撤销就没了
       if (!mergeChangesLocal(local, merged)) return { kind: 'merged', prefs: merged.prefs, changed: false };
       if (db.writesStarted !== started || JSON.stringify(readPrefsFromLocalStorage()) !== JSON.stringify(local.prefs)) continue;
       // 拉进来的是别处的改动：不进撤销日志，而且之前的撤销历史作废（撤销会把它们盖掉）
@@ -173,7 +173,7 @@ export const ENV_SWITCHED_EVENT = 'fitlog:env-switched';
  *
  * 任一步失败都回滚到原环境，绝不停在「标记已翻转但数据没跟上」的错配状态。
  *
- * 翻转之前先等还在路上的写入落下：它们的 getStore 发现库名对不上会改开新环境的库，旧环境的数据就写到新环境里了（审查 Em0）。
+ * 翻转之前先等还在路上的写入落下：它们的 getStore 发现库名对不上会改开新环境的库，旧环境的数据就写到新环境里了。
  */
 export async function switchDataEnv(next: DataEnv): Promise<void> {
   const previous = getDataEnv();

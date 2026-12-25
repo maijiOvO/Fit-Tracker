@@ -156,7 +156,7 @@ t('改回上次：重量改离默认值才给目标；默认值＝上次的数�
   assert.equal(W.SW.restoreKgOf(set(22.5, { kg: 22, unit: 'kg' }), 1, 'kg', snap), undefined);
   assert.equal(W.SW.restoreKgOf(set(22, { kg: 22, unit: 'kg' }), 1, 'kg', snap), undefined);
   assert.equal(W.SW.restoreKgOf(set(25, { kg: 22, unit: 'kg' }), 1, 'kg', snap), 22.5);
-  // 防 C45：同馆同片原样抄的（keep）改回原数 14，不是取整后的 15；换过台的（keep:false）照旧回到格子上
+  // 防：同馆同片原样抄的（keep）改回原数 14，不是取整后的 15；换过台的（keep:false）照旧回到格子上
   assert.equal(W.SW.restoreKgOf(set(16, { kg: 14, unit: 'kg', keep: true }), 1, 'kg', snap), 14);
   assert.equal(W.SW.restoreKgOf(set(14, { kg: 14, unit: 'kg', keep: true }), 1, 'kg', snap), undefined);
   assert.equal(W.SW.restoreKgOf(set(25, { kg: 22, unit: 'kg', keep: false }), 1, 'kg', snap), 22.5);

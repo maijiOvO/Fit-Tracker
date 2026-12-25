@@ -60,8 +60,8 @@ export function useImportData(
 }
 
 /**
- * newer：恢复 / 导入 / 重置之后新记、改过的训练数（撤销会一起丢掉，确认框里要说，审查 A25）。
- * 工作台上进行中的那场不算、也不丢：交给 rollbackImport 一起写进去（keepWorkbenchWith，C62）。
+ * newer：恢复 / 导入 / 重置之后新记、改过的训练数（撤销会一起丢掉，确认框里要说）。
+ * 工作台上进行中的那场不算、也不丢：交给 rollbackImport 一起写进去（keepWorkbenchWith）。
  */
 export function useRollbackImport(): (newer?: number) => Promise<void> {
   const settingsCtx = useUserSettingsContext();

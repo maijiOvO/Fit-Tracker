@@ -365,7 +365,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
                       const cur = appPrefs.cardioMetrics;
                       const has = cur.includes(v);
                       if (has && cur.length === 1) return; // 至少留一项
-                      // 有记录、没配过记录项的有氧动作先钉在旧默认上：不然它们的历史按新默认重读，距离之类的列就藏起来了（审查 gap-5#7）
+                      // 有记录、没配过记录项的有氧动作先钉在旧默认上：不然它们的历史按新默认重读，距离之类的列就藏起来了
                       pinCardioMetrics(recordedNames([...workouts, currentWorkout], resolveName));
                       changeAppPrefs({ cardioMetrics: has ? cur.filter(x => x !== v) : cardioOpts.map(o => o.v).filter(x => x === v || cur.includes(x)) });
                     }}
@@ -420,7 +420,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
                 <Line name={t('动效', 'Motion')}>
                   <Seg inline opts={motionOpts} value={motion.preference} onPick={motion.setPreference} />
                 </Line>
-                {/* 点按记录是自用版查丢点击的诊断，单机版不装也不出（审查 solo-isolation#6） */}
+                {/* 点按记录是自用版查丢点击的诊断，单机版不装也不出 */}
                 {!isSolo() && <Go name={t('点按记录', 'Tap log')} onClick={() => setView('taps')} testId="prefs-open-taps" />}
                 {/* 锁屏回来灰屏的取证日志（原生 DiagLog）；同样只在自用版出 */}
                 {!isSolo() && hasDiagLog() && (
@@ -506,7 +506,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
               </Group>
 
               <Group title={t('数据', 'Data')}>
-                {/* 没有服务器（单机版 / 演示版）就没有同步这回事：整行不出（审查 B12） */}
+                {/* 没有服务器（单机版 / 演示版）就没有同步这回事：整行不出 */}
                 {isRemoteConfigured() && (
                   <Go name={t('同步', 'Sync')} value={syncValue} chevron={false} onClick={onSync} testId="prefs-sync" />
                 )}

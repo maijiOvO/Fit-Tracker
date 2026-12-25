@@ -26,7 +26,7 @@ export interface NewExerciseRig {
   rig: Rig | null;
 }
 
-/** 照什么预填：带过来的名字，和弹层眼下停的部位 / 细分 / 有氧栏、只筛了一样的器材（审查 A16 / C5：原来一律清空成力量、无部位） */
+/** 照什么预填：带过来的名字，和弹层眼下停的部位 / 细分 / 有氧栏、只筛了一样的器材（原来一律清空成力量、无部位） */
 export interface NewExerciseStart {
   name?: string;
   preset?: NewExercisePreset;
@@ -134,7 +134,7 @@ export const AddCustomExerciseModal: React.FC<AddCustomExerciseModalProps> = ({ 
     const { name, bodyPart, regions, equip, rig, warm } = draft;
     if (!name.trim()) return;
     // 撞名就拒绝（口径见 utils/nameIndex.findNameClash），弹窗留着改
-    // 撞上已成孤儿的并入动作（它的做法在目标上被删了）：拆回成独立动作交出去，历史还挂在它身上（审查 C29）
+    // 撞上已成孤儿的并入动作（它的做法在目标上被删了）：拆回成独立动作交出去，历史还挂在它身上
     const typedKey = normalizeName(name);
     const orphan = prefs.orphanMerges.find(d => [d.name.cn, d.name.en, ...(d.aliases ?? [])].some(n => normalizeName(n) === typedKey));
     if (orphan) {

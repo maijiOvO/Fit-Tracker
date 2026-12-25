@@ -42,7 +42,7 @@ export const DataSafetyHost: React.FC = () => {
   const [flow, setFlow] = useState<DataFlow | null>(null);
   /**
    * 每打开一次加一，当两个弹窗的 key：同一个流程再点一次也重新挂载、重新弹选择器
-   * （万一系统选择器关了却没派发 cancel，原来那次一直等着，再点入口照样能用，上架审查 C63）。关掉时不变，不打断关的动画
+   * （万一系统选择器关了却没派发 cancel，原来那次一直等着，再点入口照样能用）。关掉时不变，不打断关的动画
    */
   const [seq, setSeq] = useState(0);
   /** 进程被回收后补回来的恢复用文件夹：恢复弹窗拿它直接列，不再弹选择器 */

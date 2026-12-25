@@ -76,12 +76,12 @@ export function useCardPrefill() {
         category: category || 'STRENGTH',
         // 做法沿用上次：底稿就是从那次抄的，两者必须是同一种做法
         ...(vid ? { variantId: vid, ...(vname ? { variantName: vname } : {}) } : {}),
-        // 没练过的新动作：第一行空着、从待做开始（第 4 条），点组号才算做完
+        // 没练过的新动作：第一行空着、从待做开始，点组号才算做完
         sets: [{ id: `${stamp}_0`, weight: 0, reps: 0, ghost: true }],
         exerciseTime,
       } as Exercise;
       if (!last) return card;
-      // 上一场这个项目有几张卡（并入、计划排两行）：合起来按卡序铺（gap-4#1：原来只抄第一张，热身卡顶掉了正式组）。
+      // 上一场这个项目有几张卡（并入、计划排两行）：合起来按卡序铺（原来只抄第一张，热身卡顶掉了正式组）。
       // 要一一对应的（计划开练）由调用方用 sourceCards 先挑好 exs 传进来
       const { sets, source } = draftFrom(last, card, { idPrefix: stamp, metrics: getActiveMetrics(name), signed: signedLoadOf(card), round: roundAt(gym, gyms) });
       return sets.length ? { ...withSource(card, source), sets } : card;

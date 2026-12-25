@@ -68,7 +68,7 @@ const isOpen = (w: WorkoutSession) => !isFinished(w) && (w.exercises?.length ?? 
  * 练到一半按返回 / App 被系统回收 / 刷新之后，靠它把这场接回工作台（workbench-not-restored）。
  *
  * 只认工作台上落过盘的那一场（activeId；「继续这场」接回来的旧训练也走这条）。只看 updatedAt 不够：
- * 被计划 / 复制顶下工作台的那场、编辑过的旧行，updatedAt 一新就会被当成进行中接回来（2026-10-21 审查、上架审查 C02）。
+ * 被计划 / 复制顶下工作台的那场、编辑过的旧行，updatedAt 一新就会被当成进行中接回来（2026-10-21 审查）。
  * 还没记过 activeId（旧版本升级上来）时才退一步，认开练时间在 12 小时内的。
  */
 export function findInProgress(list: WorkoutSession[], activeId: string | null): WorkoutSession | null {
@@ -83,7 +83,7 @@ export function findInProgress(list: WorkoutSession[], activeId: string | null):
 }
 
 /**
- * 该自动收尾的行（上架审查 C01 / C02）：没结束、有动作、不是工作台上那一场、闲置满 12 小时。
+ * 该自动收尾的行：没结束、有动作、不是工作台上那一场、闲置满 12 小时。
  * 未结束的场只该有一场，就是工作台那场；别的过期了没人会再接回，留着就是读历史的各处都看不见的组。
  */
 export function staleRows(list: WorkoutSession[], workbenchId: string, now = Date.now()): WorkoutSession[] {
@@ -94,7 +94,7 @@ export function staleRows(list: WorkoutSession[], workbenchId: string, now = Dat
  * 工作台的自动落盘：同一个对象（内容没变过）写成功一次就不再写，也不刷新 updatedAt。
  * updatedAt 是「最后一次改内容」的时刻 —— 上面的过期判定和同步合并都按它取新。
  * 原先切后台、列表刷新（App 的落盘 effect 跟着 context 重跑）都写一次「现在」，
- * 忘了结束的那场只要 12 小时内打开过 App 就永远算进行中（审查 Fm0）。
+ * 忘了结束的那场只要 12 小时内打开过 App 就永远算进行中。
  * 写失败的那一份下次照原 updatedAt 重写（切后台 / 下一次 effect 都会再来）。
  */
 export function createWorkbenchSaver(write: (w: WorkoutSession) => Promise<void>) {

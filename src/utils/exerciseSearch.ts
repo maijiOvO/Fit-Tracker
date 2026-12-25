@@ -9,11 +9,11 @@
  *   > 中文子序列 42（如「杠铃卧推」命中「杠铃平板卧推」）
  *   > 标签/部位名包含 30（如「胸」带出所有胸部动作）
  *
- * 英文不计空格 / 连字符 / 间隔号（2026-10-22，审查 C）：pushup 找得到 Push-ups、pull up 找得到 Pull-up；
+ * 英文不计空格 / 连字符 / 间隔号（2026-10-22）：pushup 找得到 Push-ups、pull up 找得到 Pull-up；
  * 复数 s 可有可无（dips → Chest Dip）；词首字母也认（bss → Bulgarian Split Squat），
  * 再加几条健身房里的通用缩写（rdl、ohp…，ABBR）。归一化后的命中排在英文名包含之后（60 / 58）。
  *
- * 拼音字典（pinyin-pro，三百多 KB）不进首屏（审查 F11）：loadPinyin 第一次被调到才去拿，
+ * 拼音字典（pinyin-pro，三百多 KB）不进首屏：loadPinyin 第一次被调到才去拿，
  * 拿到之前中文名的拼音字段留空（中文 / 英文 / 子序列照样命中），调用方拿到后重建一次索引。
  */
 type PinyinFn = typeof import('pinyin-pro').pinyin;
@@ -53,7 +53,7 @@ export interface ExerciseSearchEntry {
 }
 
 /**
- * 查询和索引两侧都先过这一道（上架审查 C104）：NFKC（全角字母数字 → 半角）、小写、去掉撇号。
+ * 查询和索引两侧都先过这一道：NFKC（全角字母数字 → 半角）、小写、去掉撇号。
  * 原来全角输入（全角模式、粘贴）一律「没有匹配的动作」；输入法组字途中把「wo'tui」写进输入框也搜不到；Farmer's 要打撇号才中。
  */
 export const normalizeSearch = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/['’‘＇`]/g, '');

@@ -4,7 +4,7 @@ import { t } from '../harness.mjs';
 import { L } from './_env.mjs';
 import { NOW, ago } from './_fixtures.mjs';
 
-// ── 动作身份（上架审查第 17 批）：并入、删做法、同名重建之后，读时别名之外的地方也认得出同一个动作 ──────────
+// ── 动作身份：并入、删做法、同名重建之后，读时别名之外的地方也认得出同一个动作 ──────────
 /** 把一份动作库状态绑成读取口径：和 ExercisePrefsContext 用同一份接线（utils/bindLibrary） */
 function identity(st, builtins = [], { lang = 'cn', tagName = () => '' } = {}) {
   const defs = L.BL.bindDefs(builtins, st.customs, st.overrides);
@@ -100,7 +100,7 @@ t('并入：做法带走源动作生效的器材和阻力，跟目标一样才�
   assert.equal(variantOf({ tags: ['tagMachine'] }, { equipment: 'tagMachine' }).equipment, undefined);
 });
 
-// 防 C33#5：源动作自带的做法和目标的同名做法拼出同一个项目键，纪录混算（宽握两场、最好 90）
+// 防：源动作自带的做法和目标的同名做法拼出同一个项目键，纪录混算（宽握两场、最好 90）
 t('并入后：源自带的「宽握」和目标自己的「宽握」分开算纪录，源的标准落在并入做法上', () => {
   const I = identity(benchMerged());
   const lifts = summariesOf(I, benchWs);
@@ -113,7 +113,7 @@ t('并入后：源自带的「宽握」和目标自己的「宽握」分开算�
   assert.equal(by['T|v_m/v_a'].key, '杠铃平板卧推（史密斯卧推 · 宽握）');
 });
 
-// 防 C30：目标 / 特别关注存的旧稳定键在并入、补建自建动作之后找不到，目标卡静默变成 0 / 目标
+// 防：目标 / 特别关注存的旧稳定键在并入、补建自建动作之后找不到，目标卡静默变成 0 / 目标
 t('旧稳定键规范化：并入源「S|」「S|v_a」、连环并入、手填名补建成自建动作；目标绑的动作找不到时明说 missing', () => {
   const st = benchMerged();
   const I = identity(st);
@@ -141,7 +141,7 @@ t('旧稳定键规范化：并入源「S|」「S|v_a」、连环并入、手填�
   assert.equal(gone.missing, true);
 });
 
-// 防 C32：被并动作按名字存的记录项 / 备注 / 收藏被 byDisplayName 用源的键顶到目标上，拆回后也搬不回去
+// 防：被并动作按名字存的记录项 / 备注 / 收藏被 byDisplayName 用源的键顶到目标上，拆回后也搬不回去
 t('并入后：源的记录项 / 备注 / 收藏不顶到目标上，读写都不认源的键；目标有自己的键时以它为准', () => {
   const st = mergeIn({ customs: [idDef('PW', '加重引体向上'), idDef('PU', 'Pull Up')], overrides: {} }, 'PU', 'PW', 'v_m1');
   const I = identity(st);
@@ -246,7 +246,7 @@ t('按做法名跨动作改名：没撞名的改名；撞名的在那个动作�
   assert.deepEqual(st2.customs.find(d => d.id === 'D').variants.map(v => [v.id, v.name]), [['d2', '90°曲杆']]);
   assert.deepEqual(st2.customs.find(d => d.id === 'D').variantRedirects, { d1: 'd2' });
 });
-// 防 C29：删掉并入生成的做法只滤 variants，别名指向死 id、来源还挂着 mergedInto，旧记录整批落进目标的「标准」
+// 防：删掉并入生成的做法只滤 variants，别名指向死 id、来源还挂着 mergedInto，旧记录整批落进目标的「标准」
 t('删并入生成的做法：一次拆回全部来源（别名、mergedInto、hidden 都清掉），做法进墓碑；名字各自解析回自己', () => {
   let st = { customs: [idDef('T', '高位下拉'), idDef('S1', '窄距高位下拉'), idDef('S2', '高位下拉（窄距）')], overrides: {} };
   st = mergeIn(st, 'S1', 'T', 'v_m');
@@ -271,7 +271,7 @@ t('删并入生成的做法：一次拆回全部来源（别名、mergedInto、h
   assert.deepEqual(L.EM.orphanMergesIn([], st), []);
 });
 
-// 防 gap-6#7：删做法后同名重建得到新 id，liftKey / PR 按名字算、底稿 / 馆设置 / 稳定键按 id 算，两套口径分叉
+// 防：删做法后同名重建得到新 id，liftKey / PR 按名字算、底稿 / 馆设置 / 稳定键按 id 算，两套口径分叉
 t('同名新建做法：接回墓碑里最后删的那条（带回器材）；改名改成墓碑里的名字被拒；删掉的内置做法同名新建就放回去', () => {
   const tomb = [{ id: 'v_older', name: '宽握' }, { id: 'v_old', name: '宽握', equipment: 'tagDumbbell' }];
   const r = L.EM.planAddVariant([], tomb, l => l, '宽握', 'v_new');
@@ -294,7 +294,7 @@ t('同名新建做法：接回墓碑里最后删的那条（带回器材）；�
   assert.equal(after.overrides.romanian_deadlift.removedVariants, undefined);
 });
 
-// 防 gap-2#4、gap-2#1②：新卡沿用上一次已删的做法（下一场又带回来）；旧计划存的并入别名配上标准的底稿
+// 防：新卡沿用上一次已删的做法（下一场又带回来）；旧计划存的并入别名配上标准的底稿
 t('新卡的来源（cardSourceFor）：上次的做法已删 → 按标准、抄标准的上一次；名字是并入别名 → 换成目标名、写明做法、按它找底稿', () => {
   const rdlWs = [
     oneSet('r1', 1, { name: '罗马尼亚硬拉', variantId: 'eq_db', variantName: '哑铃' }, 22.5),
@@ -561,7 +561,7 @@ t('新卡的来源（cardSourceFor）：指定的做法没练过 → 借这个�
   assert.equal(never.last, null, '哪种做法都没练过：没有底稿');
 });
 
-// 防 gap-2#1①③：卡名是并入别名时选「标准」被别名认回并入做法；改名改成并进自己的旧动作的名字，拆回后两个同名
+// 防：卡名是并入别名时选「标准」被别名认回并入做法；改名改成并进自己的旧动作的名字，拆回后两个同名
 t('换做法与改名：并入别名的卡切到标准后名字换成目标名、读出来是标准；改名成并入源的名字被拒', () => {
   const st = mergeIn({ customs: [idDef('T', '高位下拉'), idDef('S', '窄距高位下拉')], overrides: {} }, 'S', 'T', 'v_m');
   const I = identity(st);
@@ -703,7 +703,7 @@ t('器材并入 / 转成配件：动作上旧的负荷记法开关一起摘掉�
   assert.deepEqual(flags(L.EQ.planEquipmentToAttachment(st, 'ct_b', 'tagCable', id => ({ equipment: id === 'X' ? 'ct_b' : 'tagCable' }), defs)), [undefined, true]);
 });
 
-// ── 改名撞上已删除的动作（B44）：当成同一个动作接回来 ─────────────────────────────
+// ── 改名撞上已删除的动作：当成同一个动作接回来 ─────────────────────────────
 const absorbSt = () => ({
   customs: [
     { ...idDef('A', '史密斯卧推', [{ id: 'va', name: '窄握' }]), equipment: 'tagSmith', aliases: ['旧史密斯'] },

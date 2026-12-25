@@ -6,7 +6,7 @@ import { DAY, K, NOW, ago } from './_fixtures.mjs';
 
 // ── PB 牌换单位（pr-stamp-kg-labeled-lbs）──────────────────────────
 t('印章换单位：lbs 下重量 / 容量换算，次数、距离、速度、时长不换；kg 下原样返回', () => {
-  // 防的错（后三种）：C85 有氧的牌按重量乘 2.2，5 km 写成 11
+  // 防的错（后三种）：有氧的牌按重量乘 2.2，5 km 写成 11
   const stamps = [
     { kind: 'weight', exercise: '卧推', prev: 185 / K, next: 200 / K, delta: 15 / K, unitLabel: '' },
     { kind: 'volume', exercise: '卧推', prev: 1000, next: 1200, delta: 200, unitLabel: '' },
@@ -47,8 +47,8 @@ t('刊末页「比上次」：每个动作这场与上一场的最好一组（�
 });
 
 t('刊末页「比上次」：一个项目一行，同场同项目的几张卡合起来比；标签带做法；器械退回别的馆比时带出馆名', () => {
-  // 防的错：gap-4#1 / gap-6#5 只拿第一张卡比（并入后的热身卡 60×8 当成上次、退阶卡单列一行去比上次的正式组）；
-  // gap-6#6 器械本馆没练过退回 A馆 比，却不写是哪个馆
+  // 防的错：只拿第一张卡比（并入后的热身卡 60×8 当成上次、退阶卡单列一行去比上次的正式组）；
+  // 器械本馆没练过退回 A馆 比，却不写是哪个馆
   const S = (w, r) => ({ id: `${w}x${r}`, weight: w, reps: r });
   const C = (id, name, sets, variantId) => ({ id, name, category: 'STRENGTH', sets, ...(variantId ? { variantId } : {}) });
   const W = (id, d, gym, exs) => ({ id, date: ago(d), gym, exercises: exs });
@@ -200,7 +200,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
     assert.deepEqual(pts.map(p => [p.gym, p.pr]), [['A', false], ['B', false], ['B', true]]);
   });
 
-  // 防 gap-2#5：改器材后不带正负了，组上还记着辅助号 —— 辅助 40 被当成 40 kg 比，出假 PB、1RM 和趋势反着走
+  // 防：改器材后不带正负了，组上还记着辅助号 —— 辅助 40 被当成 40 kg 比，出假 PB、1RM 和趋势反着走
   t('PR：不带正负的动作里，组上记着辅助的按 0 kg 比；负重照算', () => {
     const asst = kg => st(kg, 8, { bodyweightMode: 'assisted' });
     const ws = [
@@ -228,7 +228,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
     assert.deepEqual([hit?.kind, hit?.prev, hit?.next], ['weight', 5, 10]);
   });
 
-  // 审查 G4：判定按馆，展示也得按馆 —— 否则 B 馆破的纪录点落在 A 馆 200 的纪录线下面
+  // 判定按馆，展示也得按馆 —— 否则 B 馆破的纪录点落在 A 馆 200 的纪录线下面
   t('按馆比的器械：A 馆 200、B 馆 120 → 130 —— B 馆视图的最好是 130、阶梯线不含 A 馆；列表取最近的馆；牌上带馆', () => {
     const ws = [
       W('a1', ago(40), 'A', [exOf('腿举', [st(200, 8)])]),
@@ -263,7 +263,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
     assert.equal(pr(ws.slice(0, 3), ws[3]).stamps.length, 0, '跨馆比：130 没过 200');
   });
 
-  // 审查 Gm0：逐场「最好一组」和纪录判定同一份组（递减 / 递增档也算）
+  // 逐场「最好一组」和纪录判定同一份组（递减 / 递增档也算）
   t('逐场最好一组含递增档；次数图只在全场最多次数真涨了才标 PR', () => {
     const build = workouts => L.buildLiftSummaries({
       workouts,
@@ -313,7 +313,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
     assert.equal(top.at, 1);
   });
 
-  // 同一场里同一项目有几张卡（计划排两行、并入上一场、复制为今天）：按场合起来，不按卡（审查 C84 / gap-4#1）
+  // 同一场里同一项目有几张卡（计划排两行、并入上一场、复制为今天）：按场合起来，不按卡
   const C = (id, name, sets, extra = {}) => ({ id, name, category: 'STRENGTH', sets, ...extra });
   const multi = () => {
     const h = W('h', ago(9), '', [C('h1', '卧推', [st(100, 5)])]);
@@ -330,7 +330,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
   });
 
   t('按动作历史：同场同项目两张卡合成一场（场数、纪录点、PR 标按场）；别的做法不并进来；首场就排两行没有纪录', () => {
-    // 防的错：C84 / gap-4#1 按卡算场 —— 「N 场」多算、同一天两个点、同场两行都标 PR、首场第二张卡拿第一张当历史「破纪录」
+    // 防的错：按卡算场 —— 「N 场」多算、同一天两个点、同场两行都标 PR、首场第二张卡拿第一张当历史「破纪录」
     const { h, w1 } = multi();
     const lifts = buildMulti([w1, h]);
     const bench = lifts.find(l => l.key === '卧推');
@@ -347,7 +347,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
   });
 
   t('刊末页：同一项目两张卡只出一枚牌，和按动作历史那场的纪录同一种', () => {
-    // 防的错：C84 刊末页同一动作出两枚牌（105 一枚、102.5×5 的 1RM 又一枚）
+    // 防的错：刊末页同一动作出两枚牌（105 一枚、102.5×5 的 1RM 又一枚）
     const { h, w1 } = multi();
     const r = pr([h], w1, { keyOf: e => (e.variantId ? `${e.name}（${e.variantId}）` : e.name) });
     assert.deepEqual(r.stamps.map(s => [s.exercise, s.kind, s.prev, s.next]), [['卧推', 'weight', 100, 105]]);
@@ -356,7 +356,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
   });
 
   t('训练中 PB 标：同一项目几张卡合起来只标一行（纪录在别的卡上就不标这张；并列标卡序在前的）', () => {
-    // 防的错：C84 训练中两张卡各自和历史比，两张都亮 PB
+    // 防的错：训练中两张卡各自和历史比，两张都亮 PB
     const pool = { rule: L.R.prRuleFor(['weight', 'reps'], false, false, []), history: [{ kg: 100, reps: 5, gym: '' }], gym: '' };
     const strip = c => L.R.prSetsOf(c, '', false).map(({ at: _a, ...x }) => x);
     const at = (own, before, after) => L.R.recordAtAmong(pool.rule, pool.history, L.R.prSetsOf(own, '', false), { before: before.flatMap(strip), after: after.flatMap(strip) }, '');
@@ -371,7 +371,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
   });
 
   t('PR：记次数的动作里次数为 0 的组不算举起来了（120×0 不落牌、不当「最重」、不压住之后的 105×5）；不记次数的负重平板照按重量比', () => {
-    // 防的错：C81 有数就入册的 120×0 被判成最大重量纪录，列表 / 目标的「最重」写 120，之后真正的 105×5 反而不算；
+    // 防的错：有数就入册的 120×0 被判成最大重量纪录，列表 / 目标的「最重」写 120，之后真正的 105×5 反而不算；
     // 修过头：一律要求次数 > 0，「重量 + 时长」的负重平板（次数本来就是 0）从此不出纪录
     const h = [W('h', ago(9), '', [exOf('卧推', [st(100, 5)])])];
     const zero = W('z', ago(5), '', [exOf('卧推', [st(120, 0)])]);
@@ -389,7 +389,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
   });
 
   t('刊末页「比上次」：记次数的动作不拿次数为 0 的组当这场最好的一组', () => {
-    // 防的错：C81 在「比上次」里重现 —— 本场 [120×0, 100×6] 写成「120×0 比上次 100×5」
+    // 防的错：没次数的 120×0 又混进「比上次」 —— 本场 [120×0, 100×6] 写成「120×0 比上次 100×5」
     const last = exOf('卧推', [st(100, 5)]);
     const got = L.vsLastSession([exOf('卧推', [st(120, 0), st(100, 6)])], {
       keyOf: e => e.name, findLast: () => ({ ex: last, workout: { id: 'w0', date: '', exercises: [] } }),
@@ -399,7 +399,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
   });
 
   t('PR：kg、lb 各打一位小数，跨单位手打同一个重量不算纪录；单边加一片 0.25 lb 小片照算', () => {
-    // 防的错：C83 容差 0.01 kg 比一位小数的换算差小 —— 换个单位把上次的重量原样打一遍，就落最大重量 / 单组容量的牌；
+    // 防的错：容差 0.01 kg 比一位小数的换算差小 —— 换个单位把上次的重量原样打一遍，就落最大重量 / 单组容量的牌；
     // 修过头：容差放到挡掉真实的最小加重
     const rule = L.R.prRuleFor(['weight', 'reps'], false, false, []);
     const P = (kg, reps) => ({ kg, reps, gym: '' });
@@ -416,7 +416,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
     L.buildLiftSummaries({ workouts, stableIdOf: e => e.name, liftKey: e => e.name, resolveName: id, signedLoadOf: () => false, getActiveMetrics: () => metrics })[0];
 
   t('PR：平板支撑（只记时长）60 → 90 秒落「最长」牌、历史点同一结论；以前没记过时长不算', () => {
-    // 防的错：C85 只记时长的动作刊末页永远不落牌、训练中不标 PB，历史图上却标着 PR
+    // 防的错：只记时长的动作刊末页永远不落牌、训练中不标 PB，历史图上却标着 PR
     const plank = { getActiveMetrics: () => ['duration'] };
     const h = [W('h', ago(9), '', [exOf('平板支撑', [st(0, 0, { duration: 60 })])])];
     const n = W('n', ago(0), '', [exOf('平板支撑', [st(0, 0, { duration: 90 })])]);
@@ -526,7 +526,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
   });
 
   t('PR：跑步机定 5 km 越跑越快落「最快」、定 30 分钟跑更远落「最远」；跑慢了、跑短了不算，时长变长不再标纪录', () => {
-    // 防的错：gap-5#4 有氧只按「越大越好」比 —— 定距离越跑越快永远不算进步，跑慢了（时长变长）反倒在历史图上标 PR；
+    // 防的错：有氧只按「越大越好」比 —— 定距离越跑越快永远不算进步，跑慢了（时长变长）反倒在历史图上标 PR；
     // 详情图默认看时长 / 距离，进步看不出来
     const M = ['duration', 'distance'];
     const cardio = { getActiveMetrics: () => M };
@@ -547,7 +547,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
   });
 
   t('PR：椭圆机（有氧默认记时长 + 距离）从没填过距离：按时长比，图、纪录卡、特别关注照常有；填过距离才改看均速', () => {
-    // 防的错：D5 审查 —— 只看记录项配置就派生均速、把时长踢出纪录，只记时长的有氧（椭圆机、划船机）
+    // 防的错：只看记录项配置就派生均速、把时长踢出纪录，只记时长的有氧（椭圆机、划船机）
     // 详情图空白、纪录卡一张没有、列表大数「—」、特别关注卡被滤掉，从此不会有任何纪录
     const M = ['duration', 'distance'];
     const ell = (wid, d, min, km = 0) => W(wid, ago(d), '', [exOf('椭圆机', [st(0, 0, { duration: min * 60, distance: km })], { category: 'CARDIO' })]);
@@ -567,7 +567,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
   });
 
   t('刊末页「比上次」：有氧按距离挑这场最好的一组，带上时长、距离，写成「30:00 5 km」', () => {
-    // 防的错：C85 跑步机的组重量、次数都是 0，「比上次」挑不出组，整行不列
+    // 防的错：跑步机的组重量、次数都是 0，「比上次」挑不出组，整行不列
     const M = ['duration', 'distance'];
     const last = exOf('跑步机', [st(0, 0, { distance: 5, duration: 1800 })]);
     const got = L.vsLastSession([exOf('跑步机', [st(0, 0, { distance: 3, duration: 1200 }), st(0, 0, { distance: 5, duration: 1680 })])], {
@@ -579,7 +579,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
   });
 }
 
-// ── 逐场纪录改累计式、汇总全 App 共用一份（审查 C36 / scale-perf#2）────────────
+// ── 逐场纪录改累计式、汇总全 App 共用一份 ────────────
 {
   // 神谕：改累计式之前那份朴素的 findRecords，原样冻结在这里（每场把此前全部组从头扫一遍）
   const TOL = 0.1;
@@ -701,7 +701,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
   };
 
   t('逐场纪录：累计判定和逐场重判一模一样', () => {
-    // 防的错：C36 把逐场重扫改成累计摘要时把口径改错（前沿查询漏了容差、辅助组进了全局分区、并列时先到先得变成后到）——
+    // 防的错：把逐场重扫改成累计摘要时把口径改错（前沿查询漏了容差、辅助组进了全局分区、并列时先到先得变成后到）——
     // 历史纪录点、特别关注「刚破纪录」、热力图、刊末页 PB 牌会一起错
     const lifts = L.buildLiftSummaries({ workouts: randomWorkouts(600), ...params });
     const kinds = new Map();
@@ -727,7 +727,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
   });
 
   t('单个动作 8000 场的汇总耗时随场次线性涨', () => {
-    // 防的错：C36 的根因退回来 —— 每场把此前全部组从头扫，单个动作 O(场次²)，2000 场切一次页要一秒。
+    // 防的错：累计摘要退回逐场重扫 —— 每场把此前全部组从头扫，单个动作 O(场次²)，2000 场切一次页要一秒。
     // 两边差 16 倍：累计式的比值在 16 上下，从头扫的过百，上限 40 离两头都远。
     // 500 场那边一次采样连跑 16 遍、两边交替取样，机器忙时受的干扰才对等
     const one = count =>
@@ -756,7 +756,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
   });
 
   t('做完的训练：进行中那场开 / 关、换了新数组但内容没变，都返回同一个数组（汇总不重算）', () => {
-    // 防的错：C36 加第一个动作、冷启动接回进行中那场时 inProgress 翻转，过滤结果没变却换了新数组，全部历史整份重判
+    // 防的错：加第一个动作、冷启动接回进行中那场时 inProgress 翻转，过滤结果没变却换了新数组，全部历史整份重判
     const done = id => ({ id, date: ago(3), exercises: [{ id: `${id}e`, name: '卧推', sets: [{ id: 's', weight: 60, reps: 5 }] }] });
     const a = done('a'), b = done('b'), c = done('c');
     const fresh = { id: '新场id', date: ago(0), exercises: [{ id: 'x', name: '卧推', sets: [{ id: 's', weight: 60, reps: 5, ghost: true }] }] };
@@ -798,7 +798,7 @@ t('刊末页「比上次」：一个项目一行，同场同项目的几张卡�
     assert.notEqual(L.liftSummariesFor(ws, { ...prefs, liftKey: e => e.name }), out);
     const again = L.liftSummariesFor(ws, prefs);
     assert.notEqual(L.liftSummariesFor(ws, { ...prefs, exerciseOverrides: {} }), again);
-    // 防的错：有氧的记录项读首选项、getActiveMetrics 身份不变 —— 改了有氧记哪几项，比哪几种有氧纪录（prRuleFor）却还是旧的（审查 C85）
+    // 防的错：有氧的记录项读首选项、getActiveMetrics 身份不变 —— 改了有氧记哪几项，比哪几种有氧纪录（prRuleFor）却还是旧的
     const cached = L.liftSummariesFor(ws, prefs);
     assert.equal(L.liftSummariesFor(ws, prefs), cached);
     L.AP.writeAppPrefs({ cardioMetrics: ['duration'] }, 1);

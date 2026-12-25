@@ -93,7 +93,7 @@ t('写回一组：显示值 ⇄ 存储 kg（两位小数去尾零；lb 换回 kg
   assert.equal(L.SW.formatLoad(20, 'kg'), '20');
   assert.equal(L.SW.formatLoad(100 * LB, 'lbs'), '100');
   assert.equal(L.SW.shownWeight(10, -1, 'kg'), -10);
-  // 不带正负写的是普通重量：bodyweightMode 写成 undefined，清掉底稿抄来的旧号（gap-2#5）
+  // 不带正负写的是普通重量：bodyweightMode 写成 undefined，清掉底稿抄来的旧号
   assert.deepEqual(L.SW.weightFromShown(62.5, 'kg', null, false), { weight: 62.5, plateUnit: 'kg', bodyweightMode: undefined });
   const lb = L.SW.weightFromShown(100, 'lbs', null, false);
   assert.equal(lb.plateUnit, 'lbs');
@@ -106,7 +106,7 @@ t('写回一组：显示值 ⇄ 存储 kg（两位小数去尾零；lb 换回 kg
   const w = L.SW.weightFromShown(30, 'lbs', r, false);
   assert.deepEqual([w.weight, w.plateUnit], [r.kgOfD(30), r.unit]);
 });
-// 防 gap-2#5 修法自带的回退：改器材后不带正负的卡上打 / 改回的重量还挂着旧辅助号，新记的组一直按 0 比，再也不出纪录
+// 防「不带正负时清旧号」那次修法自带的回退：改器材后不带正负的卡上打 / 改回的重量还挂着旧辅助号，新记的组一直按 0 比，再也不出纪录
 t('写回一组：不带正负的卡写重量（打字、改回上次）时清掉组上旧的辅助号', () => {
   const old = { id: 's', weight: 30, reps: 8, bodyweightMode: 'assisted' };
   const typed = { ...old, ...L.SW.weightFromShown(45, 'kg', null, false) };
@@ -142,7 +142,7 @@ t('递减档保持方向：递增档（比上一档重）吸到同一格时往�
   const s = { id: 's', weight: 18 * LB, reps: 9, ghost: true, subSets: [{ weight: 23.4 * LB, reps: 6 }] };
   assert.deepEqual(lbsOf(L.reRoundPending([s], ex1, r)[0]), [20, 30]);
 });
-// 防 C50：两档吸到同一格时不挪、方向丢了；写回照显示值换成近似 kg
+// 防：两档吸到同一格时不挪、方向丢了；写回照显示值换成近似 kg
 t('递减档保持方向：吸到同一格时挪到下一格 —— kg 杠铃 62.5 / 60 → 60 / 55，lb 插销 22 / 16.6 → 20 / 10；存格子的精确 kg（上架审查 C50）', () => {
   const kgPlates = L.LB.platesIn(L.LB.defaultProfile('kg'), 'kg');
   const bar = L.makeRounder({ kind: 'plates' }, 'kg', { unit: 'kg', plates: kgPlates, bar: 20, inc: 5 }, false);
@@ -154,7 +154,7 @@ t('递减档保持方向：吸到同一格时挪到下一格 —— kg 杠铃 62
   assert.equal(p.subSets[0].weight, 10 / K, '10 lb 那一格的精确 kg');
 });
 
-// 防 C45：同馆同片的底稿被吸到格子上（手打的 14 变 15 入册、出假纪录）；以及原样抄漏到别的馆 / 别的片子 / 没标馆
+// 防：同馆同片的底稿被吸到格子上（手打的 14 变 15 入册、出假纪录）；以及原样抄漏到别的馆 / 别的片子 / 没标馆
 const kgProf = () => L.LB.defaultProfile('kg');
 const kgRounders = () => {
   const prof = kgProf();
@@ -219,7 +219,7 @@ t('配重片：一路往轻拖不会轻过最轻一格；最轻一格和每格�
   }
 });
 
-// ── 按馆的片子单位取整（审查 A9）、换馆不重新取整手打的数（A10）、单边挂片 ─────────
+// ── 按馆的片子单位取整、换馆不重新取整手打的数、单边挂片 ─────────
 t('取整：按这个馆的公斤片走格子；手打过的组换馆时不动', () => {
   const ctx = { unit: 'kg', plates: [20, 15, 10, 5, 2.5], bar: 20, inc: 5 };
   const r = L.makeRounder({ kind: 'plates' }, 'kg', ctx, false);
@@ -310,7 +310,7 @@ t('卡面单位（规则 8）：器械自己的 → 这个馆的片子 → 没�
   assert.equal(L.cardUnitOf({ kind: 'signed' }, kgGym, undefined, { sets: [] }, 'lbs'), 'kg');
   assert.equal(L.cardUnitOf({ kind: 'plates' }, undefined, undefined, { sets: lbSet }, 'kg'), 'lbs', '没馆按组上记的片子');
   assert.equal(L.cardUnitOf(cable, undefined, undefined, { sets: [] }, 'lbs'), 'lbs', '没馆没组跟顶栏');
-  // 换成 kg 显示时键上在 2.26 / 2.27 之间跳（审查 B9 核实）；按器械单位就是整数
+  // 换成 kg 显示时键上在 2.26 / 2.27 之间跳；按器械单位就是整数
   const r = L.makeRounder(cable, L.cardUnitOf(cable, kgGym, { v: 5, u: 'lbs' }, { sets: [] }, 'kg'), lbCtx(5, 10), false);
   let d = 110;
   for (let i = 0; i < 4; i++) {
@@ -575,8 +575,8 @@ t('配重片加片：开了就是更细的格子「插销格子 + 0…一共几�
   assert.equal(L.LB.addonIn(undefined, 1, 'lbs'), undefined);
 });
 
-// ── 一台器械换单位 / 关设置时收掉白加的台（审查 B4、B5）──────────────────
-/** 去掉换单位前那份（IncSpec.was）：换算值照旧比，记没记 was 由 C48 那条管 */
+// ── 一台器械换单位 / 关设置时收掉白加的台 ──────────────────
+/** 去掉换单位前那份（IncSpec.was）：换算值照旧比，记没记 was 由往返那条管 */
 const noWas = ({ was: _w, ...rest }) => rest;
 t('换这一台的单位：最轻一格没单独设过（＝一档）跟新的一档走，不出现「11 + 10 lb」；设过的按实重换算；最重一格照换', () => {
   assert.deepEqual(noWas(L.LB.rigInUnit({ v: 5, u: 'kg', s: 5 }, 'lbs')), { v: 10, u: 'lbs', s: undefined, e: undefined });
@@ -584,7 +584,7 @@ t('换这一台的单位：最轻一格没单独设过（＝一档）跟新的�
   assert.deepEqual(noWas(L.LB.rigInUnit({ v: 2.5, u: 'kg', s: 5, e: 50 }, 'lbs')), { v: 5, u: 'lbs', s: 11, e: 110.25 });
   assert.deepEqual(noWas(L.LB.rigInUnit({ v: 5, u: 'lbs', s: 12.5 }, 'kg')), { v: 2.5, u: 'kg', s: 5.65, e: undefined });
 });
-// 防 C48：换单位只做单向换算（吸到最近的档位），换过去再换回来回不到原值
+// 防：换单位只做单向换算（吸到最近的档位），换过去再换回来回不到原值
 t('换这一台的单位再换回：中间没改过就原样还原（12.5 起每格 5、每格 15、最重 200……）；改过的按改过的换算（上架审查 C48）', () => {
   const clean = x => Object.fromEntries(Object.entries(noWas(x)).filter(([, v]) => v !== undefined));
   const specs = [

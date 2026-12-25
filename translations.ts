@@ -30,7 +30,7 @@ export const translations = {
   weight: { en: 'Weight', cn: '重量' },
   reps: { en: 'Reps', cn: '次数' },
   subChest: { en: 'Chest', cn: '胸部' },
-  // 部位细分（第 3 条，见 constants/exercises.ts BODY_REGIONS）
+  // 部位细分（见 constants/exercises.ts BODY_REGIONS）
   chestUpper: { en: 'Upper', cn: '上胸' },
   chestMid: { en: 'Mid', cn: '中胸' },
   chestLower: { en: 'Lower', cn: '下胸' },
@@ -72,7 +72,7 @@ export const translations = {
   goalStrength: { en: 'Strength', cn: '力量' },
   goalFrequency: { en: 'Per week', cn: '每周场数' },
   target: { en: 'Target', cn: '目标值' },
-  // 名称占位按类型给例子：原来一律是卧推，体重目标也被引着写成力量的样子（审查 C71）
+  // 名称占位按类型给例子：原来一律是卧推，体重目标也被引着写成力量的样子
   goalLabelPlaceholderWeight: { en: 'e.g. Get down to 75 kg', cn: '如：减到 75 kg' },
   goalLabelPlaceholderStrength: { en: 'e.g. Bench press 100 kg', cn: '如：卧推 100 kg' },
   goalLabelPlaceholderFrequency: { en: 'e.g. Train 3 times a week', cn: '如：每周练 3 次' },
@@ -151,7 +151,7 @@ export const translations = {
   tagFullBody: { en: 'Full Body', cn: '全身' },
   subFullBody: { cn: '全身', en: 'Full Body' },
 
-  // 一键重置全部数据。叫「重置」不叫「清空」，和要手打的确认词「重置 / RESET」一致（审查 solo-isolation#6）
+  // 一键重置全部数据。叫「重置」不叫「清空」，和要手打的确认词「重置 / RESET」一致
   resetAccount: { en: 'Reset all data', cn: '重置全部数据' },
   resetAccountDesc: {
     en: 'Deletes everything on this phone:\n\n• Workouts, plans, goals and progress\n• Weight and body measurements\n• Custom exercises, combos, tags and notes\n• Gym profiles and settings\n• Profile picture\n\nLanguage, units and theme are kept.',

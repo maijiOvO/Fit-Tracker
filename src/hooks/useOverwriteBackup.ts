@@ -36,12 +36,12 @@ export function useOverwriteBackup() {
   /** 写入并重载，工作台上那场跟着丢。messageOf 在写成之后调，要顺带设备份文件夹就在里面做。写不成就抛，由调用方报 */
   const overwriteWith = useCallback(
     async (parsed: ParsedBackup, messageOf: () => string | Promise<string>) => {
-      // 写数据的这段时间返回键不理（审查 B11）：写到一半把页面关了只会更糟
+      // 写数据的这段时间返回键不理：写到一半把页面关了只会更糟
       blockBack(true);
       try {
         const pushed = await discardWorkbenchWith(() => applyBackup(parsed));
         const message = await messageOf();
-        // 覆盖成的可能是较旧的一份：备份文件夹里比它新的钉住，不被之后的清理删掉（gap-1）
+        // 覆盖成的可能是较旧的一份：备份文件夹里比它新的钉住，不被之后的清理删掉
         await pinNewerBackups(parsed.exportedAt);
         reloadWithFlash(message, overwriteNote(pushed, isCn));
       } finally {

@@ -106,7 +106,7 @@ interface NewWorkoutTabProps {
   onOpenTimePicker: (exIdx: number, setIdx: number) => void;
   /** 改动作的时间（卡头那个「12:13」）；排计划时没有。以前它误开的是第 1 组的时长 */
   onOpenExerciseTime: ((exId: string) => void) | undefined;
-  /** 底稿抄自哪一场（C2）：给卡头「参考 · 10/4」用 */
+  /** 底稿抄自哪一场：给卡头「参考 · 10/4」用 */
   lastSessionFor: (ex: Exercise) => { date: string; sets: SetLog[] } | null;
   /** 训练中标 PB 用：这个动作以前做完的组 + 比法（utils/prRecords） */
   prPoolFor: (ex: Exercise) => PRPool;
@@ -145,7 +145,7 @@ interface NewWorkoutTabProps {
   /** 拖动排序落定（位置条行号）：byRow＝按动作排的那条（workbench.moveRow），否则按卡排（workbench.moveCard） */
   onMoveCard: (from: number, to: number, byRow: boolean) => void;
   onCreateCustomExercise: (prefilled?: string, preset?: NewExercisePreset) => void;
-  /** 换做法（第 8 条） */
+  /** 换做法 */
   onSwitchVariant: (exerciseId: string, variantId: string | undefined, name?: string) => void;
   /** 弹层关闭后需要滚动定位并高亮的动作卡 id */
   flashExerciseId: string | null;
@@ -211,7 +211,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   const editing = mode === 'edit';
   const isCn = lang === Language.CN;
   const { signedLoadOf, variantIdOf, variantTag, isDeletedName, exerciseNotes, getActiveMetrics, resolveName } = useExercisePrefs();
-  // 补加旧训练 / 补录：选动作列表只看那一场之前的（交替搭配、行上的「上次」和点行铺的底稿同一个范围，审查 C102）
+  // 补加旧训练 / 补录：选动作列表只看那一场之前的（交替搭配、行上的「上次」和点行铺的底稿同一个范围）
   const historyBefore = historyCutoff(currentWorkout, mode);
   // 选动作列表「组合」栏：计划页「动作组合」那一份列表（comboItems）
   const comboList = useComboItems();
@@ -254,7 +254,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
    */
   const [noteOpen, setNoteOpen] = useState(false);
   useEffect(() => setNoteOpen(false), [currentWorkout.id]);
-  /** 吸顶页头里的备注入口（审查 A8）：练到后半场不用滚回页顶找眉批 */
+  /** 吸顶页头里的备注入口：练到后半场不用滚回页顶找眉批 */
   const openNoteFromHeader = () => {
     window.scrollTo({ top: 0, behavior: scrollBehavior() });
     setNoteOpen(true);
@@ -268,7 +268,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
    * 指针以上算练过的，位置记在组上（workbench.pointerSeam），所以重开工作台、接回训练、删组之后它自己就落在对的地方；
    * 没点过任何组时在第一组上方。
    *
-   * 选中：组号实心 = 我点过的那一组（审查 A5：没手动选中时任何组号都不实心，「实心」只有一种来历）。
+   * 选中：组号实心 = 我点过的那一组（没手动选中时任何组号都不实心，「实心」只有一种来历）。
    * 点哪一组的组号，哪一组就选中，指针落到它正下方，往回点也一样（2026-11-23 用户定：没有单独的「做完」）。
    * 删掉 / 拖书签之后清空选中。没选中时底栏操作条改的是指针下面那一组，小字写明第几组。
    */
@@ -315,9 +315,9 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     ? exs.flatMap(e => (e.id === stripRef.exId ? e.sets.filter(s => String(s.id) === stripRef.setId).map(s => ({ ex: e, set: s })) : [])).at(0)
     : undefined;
   /**
-   * 键盘在不在（审查 A9）：键盘本身不看输入框焦点 —— 用系统的收起键盘收掉键盘后，输入框还拿着焦点，操作条会一直不回来。
+   * 键盘在不在：键盘本身不看输入框焦点 —— 用系统的收起键盘收掉键盘后，输入框还拿着焦点，操作条会一直不回来。
    * 看可见视口比见过的最高矮了多少：Capacitor adjustResize 下 innerHeight 跟着缩，和它比不出来。
-   * 焦点只决定「这次变矮算不算键盘」：没人在打字时变矮是分屏 / 拉矮窗口，重新记（navigation-overlays#4，规则在 keyboardGuess）。
+   * 焦点只决定「这次变矮算不算键盘」：没人在打字时变矮是分屏 / 拉矮窗口，重新记（规则在 keyboardGuess）。
    * focusout 推迟一拍再判：焦点在两格之间切换的那一瞬 activeElement 是 body，马上判会当成键盘已收。
    */
   const [keyboardUp, setKeyboardUp] = useState(false);
@@ -367,7 +367,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   }, [currentWorkout.exercises, isSigned]);
 
   /**
-   * 两种卡都包了 memo（审查 F4：录一组 / 拖一档原来整页每张卡都重渲染）。传给卡的回调每次渲染都是新闭包，memo 就白包了：
+   * 两种卡都包了 memo（录一组 / 拖一档原来整页每张卡都重渲染）。传给卡的回调每次渲染都是新闭包，memo 就白包了：
    * cardFn 按名字给一个身份不变的转发，调用时转给这一次渲染的闭包。在渲染里就写进去 —— 子组件的 effect 先于这里的 effect 跑，
    * 放进 effect 会让卡在 effect 里调到上一次的闭包。只用于事件 / effect 里才调的回调；渲染时就调的（isSigned、lastSessionFor、
    * prPoolFor）传本身，否则它们变了卡不跟着重画。传 undefined 回 undefined：卡上靠有没有来决定出不出那个菜单项。
@@ -420,7 +420,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   };
 
   /**
-   * 「杠铃片」：这一下落到指针上面的组，记下当时挂的是哪种片 —— 这个馆的片子单位（审查 A8：原来记显示单位，
+   * 「杠铃片」：这一下落到指针上面的组，记下当时挂的是哪种片 —— 这个馆的片子单位（原来记显示单位，
    * 顶栏 lb 的 kg 馆会被记成磅片）。纯数字的动作没有片子：已经记过的照留，没记过的按这张卡的单位。
    * 之后换馆、换片子单位，做完的组不动，行下标「做完时挂的是磅片」靠它；下一次抄底稿时「上次 x」的单位也靠它。
    */
@@ -465,7 +465,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   const addSetTo = (exId: string) =>
     setCurrentWorkout(w => ({
       ...w,
-      // 编辑旧训练时加的组是补记做过的（审查 B3）：直接按做完，不用再点一下组号；新训练、排计划照旧从待做开始
+      // 编辑旧训练时加的组是补记做过的：直接按做完，不用再点一下组号；新训练、排计划照旧从待做开始
       exercises: addSet(w.exercises, exId, (e, last) => nextSetFrom(last, `${Date.now()}`, getActiveMetrics(e.name), cardUnit(e, w.gym), !editing)),
     }));
 
@@ -662,7 +662,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   };
 
   /**
-   * 一次加完几个动作（审查 G7）：弹层打开时记下已有的动作，关掉时落在这批里排在最前、还在的那张卡 ——
+   * 一次加完几个动作：弹层打开时记下已有的动作，关掉时落在这批里排在最前、还在的那张卡 ——
    * 开场一次点 5 个，要做的是第 1 张，不是最后点的那张。中途补加一个时和原来一样。换一场就作废。
    */
   const pickSnapRef = useRef<Set<string> | null>(null);
@@ -771,7 +771,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
             // 点一下就结束，不问、不用再点一次（2026-11-29 用户定）：结束后 10 分钟内能从时间线「继续这场」。
             // 只有一种情况先问：有没起名、也没存过的动作组合（UnsavedCombosPanel，2026-12-08）
             onClick={onSave}
-            // 编辑旧训练只看改没改：动作删光也能点，点了说去哪删整场（上架审查 C90）
+            // 编辑旧训练只看改没改：动作删光也能点，点了说去哪删整场
             disabled={saving || (live ? !currentWorkout.exercises.length : !hasUnsavedChanges)}
             data-testid="finish-button"
             aria-label={finishText}
@@ -799,7 +799,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
         </div>
 
         <div className={`grid ${headCols} items-center gap-2.5 text-small text-secondary`}>
-          {/* 训练中也能改：忘了记、回头补录就把这场挪到那天（补录不新开首页入口，D2）。今天只给图标 */}
+          {/* 训练中也能改：忘了记、回头补录就把这场挪到那天（补录不新开首页入口）。今天只给图标 */}
           {template ? (
             <span className="px-1 whitespace-nowrap text-tertiary">{isCn ? '不排日期' : 'No date'}</span>
           ) : planMode ? (
@@ -863,7 +863,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
               {isCn ? '已修改' : 'Edited'}
             </span>
           )}
-          {/* 存不进本机时常驻（上架审查 C13）：训练页没有顶栏，这里是唯一看得到的地方 */}
+          {/* 存不进本机时常驻：训练页没有顶栏，这里是唯一看得到的地方 */}
           <LocalDataAlert isCn={isCn} />
         </div>
       </div>
@@ -1041,7 +1041,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                   plan={planMode}
                   signed={isSigned(ex)}
                   gym={currentWorkout.gym}
-                  // 能组合的只有同一个区的卡（pairableCards）。两张及以上：先问和哪一张（不相邻的也能直接组，审查 A8）；只有一张就直接和它；没有就不给这一项
+                  // 能组合的只有同一个区的卡（pairableCards）。两张及以上：先问和哪一张（不相邻的也能直接组）；只有一张就直接和它；没有就不给这一项
                   onAlternateWithNext={cardFn(
                     at('altNext'),
                     mates.length > 1
@@ -1270,8 +1270,8 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
           combos: pickerCombos,
           before: historyBefore,
           onPartChange: bodyPart => {
-            // B3：开场点错部位没退路 —— 训练名还是「练胸」这种自动填的，就跟着弹层里换的部位改。
-            // 只在还一个动作都没加的时候（审查 A14）：加了胸的动作再去背那一栏找一个，是在找动作，不是改主意；
+            // 开场点错部位没退路 —— 训练名还是「练胸」这种自动填的，就跟着弹层里换的部位改。
+            // 只在还一个动作都没加的时候：加了胸的动作再去背那一栏找一个，是在找动作，不是改主意；
             // 标题和「添加动作默认停的那一栏」（focusPart）一起改，两者不打架
             const label = partTitleFor(bodyPart, lang);
             if (!label) return;

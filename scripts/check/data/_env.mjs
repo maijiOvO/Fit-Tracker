@@ -71,7 +71,7 @@ const SERVICES = [
 ];
 /** 照 personal 构建打（有服务器的那套：整份改写记墓碑、刷时间戳） */
 export const D = await bundle(SERVICES, { plugins: [stubs] });
-/** 照单机构建打：单机版的恢复语义（上架审查 C10 那批） */
+/** 照单机构建打：单机版的恢复语义 */
 export const S = await bundle(SERVICES, { env: { VITE_FITLOG_SOLO: 'true' }, plugins: [stubs] });
 /** 配了服务器的自用版：拉取合并 */
 export const N = await bundle(

@@ -87,7 +87,7 @@ export const VariantModal: React.FC<VariantModalProps> = ({
   // id ''＝正在给默认做法改名
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
-  // 弹窗常驻挂着：换一个动作 / 重新打开时清掉上一回没提交的输入、展开、改名（审查 C：原来会串到下一个动作上）
+  // 弹窗常驻挂着：换一个动作 / 重新打开时清掉上一回没提交的输入、展开、改名（原来会串到下一个动作上）
   const [shownFor, setShownFor] = useState<string | null>(null);
   const openKey = open ? exerciseName : null;
   if (openKey !== shownFor) {

@@ -23,7 +23,7 @@ async function donePlans(w: WorkoutSession, bySystem: boolean): Promise<Schedule
 }
 
 /**
- * 指着这场的计划：删掉时退回「计划中」（审查 A21：原来计划还标着完成、指着一场不存在的训练）；
+ * 指着这场的计划：删掉时退回「计划中」（原来计划还标着完成、指着一场不存在的训练）；
  * 给了 relinkTo 是并进了那一场，改指过去、照旧算完成。
  */
 async function linkedPlans(workoutId: string, relinkTo?: string): Promise<ScheduledWorkout[]> {

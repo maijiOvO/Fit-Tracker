@@ -4,7 +4,7 @@ import { isRemoteConfigured, RemoteError, type RemoteFailureKind } from './fitlo
 let t: ReturnType<typeof setTimeout> | undefined;
 
 /**
- * 没网 / 服务器不通这类失败，在下一次推成功之前只报一次（审查 E1）：
+ * 没网 / 服务器不通这类失败，在下一次推成功之前只报一次：
  * 回到前台就补推，离线时每次亮屏都弹一条红条，又没有能做的事，只会让人学会无视它。
  * 改动在本机是安全的，顶栏图标和首选项「同步」一行一直如实显示「待同步」。配置错误（403 / 409 / 环境守卫）每次都报。
  */

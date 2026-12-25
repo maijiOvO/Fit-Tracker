@@ -4,7 +4,7 @@ import { mem, t } from '../harness.mjs';
 import { D, N, R, idb } from './_env.mjs';
 import { SEED, iso, seedWorkout } from './_fixtures.mjs';
 
-// ── 启动迁移碰到坏行不抛（上架审查 gap-r3-2#2）──────────────────────
+// ── 启动迁移碰到坏行不抛 ──────────────────────
 await t('启动迁移：缺 exerciseTime 的照补，坏行（日期解析不了、exercises 缺失或不是数组）原样跳过，不抛', async () => {
   const ok = { ...SEED[0], exercises: SEED[0].exercises.map(({ exerciseTime: _t, ...e }) => e) };
   const bad = [
@@ -40,7 +40,7 @@ await t('读训练：缺的动作 / 组补成空的、行一条不少，能接�
   for (const b of bad) assert.deepEqual(rows.get(b.id), b);
 });
 
-// 防 scale-perf#1：单机版启动只在迁移写过库时才重读，迁移把「写过」报成没写，界面就停在迁移前的数据直到下次启动
+// 防：单机版启动只在迁移写过库时才重读，迁移把「写过」报成没写，界面就停在迁移前的数据直到下次启动
 await t('启动迁移：写过库返回 true、库里已改好；再跑一次没东西可改返回 false、库不变', async () => {
   const noTime = { ...SEED[0], id: 'w_notime', exercises: SEED[0].exercises.map(({ exerciseTime: _t, ...e }) => e) };
   const other = { ...SEED[1], id: 'w_other', userId: 'u_someone_else' };
@@ -165,7 +165,7 @@ await t('启动迁移 userId：读整表的时候不压住撤销日志，这段�
   }
 });
 
-// ── 馆改名一次写完、被杀了能续（services/gymRename.ts，上架审查 C49）──────────
+// ── 馆改名一次写完、被杀了能续（services/gymRename.ts）──────────
 // 原来首选项和每场训练各写各的、中间没有「进行中」标记：被杀就停在「档案叫新名字、一部分训练还叫旧名字」
 const RENAME_KEY = 'fitlog_gym_renames';
 const gymRow = (id, gym) => ({ id, userId: 'u_solo', date: iso(1), title: id, gym, exercises: [] });
@@ -293,7 +293,7 @@ await t('馆改名：事务提交后 localStorage 整批没落盘 —— 下次�
   assert.deepEqual(await D.db.getAll('backups'), []);
 });
 
-// ── 墓碑跟它保护的行同一个事务落盘（B14：K-18 / K-05）。localStorage 晚落盘，「被杀」＝把它退回某一刻、库照旧 ──────
+// ── 墓碑跟它保护的行同一个事务落盘（K-18 / K-05）。localStorage 晚落盘，「被杀」＝把它退回某一刻、库照旧 ──────
 const disk = () => new Map(mem);
 const killTo = snapshot => {
   mem.clear();
@@ -373,7 +373,7 @@ await t('并入 / 吸收：合并后那行和被并那行的删除是一个事�
   assert.deepEqual(tombs(), []);
 });
 
-// ── 工作台指针、计划状态和训练行同一个事务（B16：K-19 / K-11） ──────────────────────
+// ── 工作台指针、计划状态和训练行同一个事务（K-19 / K-11） ──────────────────────
 const openSession = (id, extra = {}) => ({
   id, userId: 'u_solo', date: iso(0), startTime: iso(0), updatedAt: new Date().toISOString(),
   exercises: [{ id: `${id}_ex`, name: '杠铃深蹲', sets: [{ id: `${id}_s`, weight: 60, reps: 5 }] }], ...extra,

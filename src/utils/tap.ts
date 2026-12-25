@@ -131,7 +131,7 @@ export function installTapLog(labelOf: (el: Element | null) => string): () => vo
 }
 
 /**
- * 连点的第二下（审查 C40）：删组 / 删档是单击即删，删完下一行立刻补到指下（滚到底时是上面的行被夹回来），
+ * 连点的第二下：删组 / 删档是单击即删，删完下一行立刻补到指下（滚到底时是上面的行被夹回来），
  * 手抖连点的第二下就会多删一行。离上一次真正执行的删除不到 400ms、落点相距不到 22px（44px 删除键的一半；
  * 相邻两行的删除键至少隔 44px）就判为连点。故意快速删相邻几行时手指会挪开 ≥44px，不受影响。
  */
@@ -160,7 +160,7 @@ export const afterRemoveTap = (e: TapEvent): boolean =>
   e.detail > 0 && isRepeatTap(lastRemoveTap, { t: performance.now(), x: e.clientX, y: e.clientY });
 
 /**
- * 吞手势补发的那次 click（审查 navigation-overlays#5）：限时、吞一次就作废，**下一次按下也作废**。
+ * 吞手势补发的那次 click：限时、吞一次就作废，**下一次按下也作废**。
  * 真点击一定先有 pointerdown，补发的 click 没有；安卓上不补发时，第一下真点按带着 pointerdown 当场把窗口作废，
  * 不会被误吞（DevNotes patterns「吞掉手势补发的 click」）。状态放在调用方的 ref 里。
  */

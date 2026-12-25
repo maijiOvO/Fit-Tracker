@@ -4,7 +4,7 @@ import { mock } from 'node:test';
 import { t } from '../harness.mjs';
 import { L } from './_env.mjs';
 
-// ── 撤销日志的寿命（上架审查 C97）：切后台再回来，离开超过 10 分钟或跨了本地日期就清空 ────────
+// ── 撤销日志的寿命：切后台再回来，离开超过 10 分钟或跨了本地日期就清空 ────────
 t('撤销寿命：离开 9:59 不清、10:01 清；多伦多 23:55 → 次日 00:02 跨了本地日期要清；18:58 → 19:03 跨 UTC 零点但本地同一天不清', () => {
   const tz = process.env.TZ;
   process.env.TZ = 'America/Toronto';
@@ -21,7 +21,7 @@ t('撤销寿命：离开 9:59 不清、10:01 清；多伦多 23:55 → 次日 00
   }
 });
 
-// ── 全局撤销的读写失败（上架审查 C17 / C18 / C19）：services/undoJournal.ts 的前像标记、写回失败留步、写回期间 busy ──────
+// ── 全局撤销的读写失败：services/undoJournal.ts 的前像标记、写回失败留步、写回期间 busy ──────
 const J = L.undoJournal;
 const tickMs = (ms = 0) => new Promise(r => setTimeout(r, ms));
 /** 内存版底层：行 / 键，故障可注入。db.ts 导入时注册的是真 IndexedDB，这里把 RawIo 全部覆盖 */
@@ -234,7 +234,7 @@ await tj('撤销 C19：写回期间 busy=true（界面据此挡输入），结�
   }
 });
 
-// ── 撤销的步界（上架审查 C07 / C96 / C16）：系统接回不算用户的一步、开着的步一有改动重做就灰、返回键自己开步 ──────
+// ── 撤销的步界：系统接回不算用户的一步、开着的步一有改动重做就灰、返回键自己开步 ──────
 const EMPTY_BENCH = { id: '', exercises: [] };
 const LIVE = { id: 'live', exercises: [{ id: 'e1' }, { id: 'e2' }] };
 const DRAFT = { id: 'old', exercises: [{ id: 'd1', v: 80 }], finishedAt: '2026-11-14T10:00:00Z' };

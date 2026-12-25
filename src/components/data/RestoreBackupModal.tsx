@@ -4,15 +4,15 @@
  * 重装后的典型路径：系统选择器打开在「文档/fitlog」→ 点「使用此文件夹」→ 这里列出能用的备份，
  * 先给摘要（几次训练、最后一次哪天、哪天备份的）→ 确认才写。
  * 第二条路：取消选文件夹、文件夹里没有、读不了时，都给「选一个备份文件」—— 换手机时备份常在「下载」根目录，
- * 安卓 11+ 选不了那里当文件夹，但能选里面的文件（上架审查 solo-isolation#4）。单个文件走同一套摘要和合并 / 覆盖，
+ * 安卓 11+ 选不了那里当文件夹，但能选里面的文件。单个文件走同一套摘要和合并 / 覆盖，
  * 不设备份文件夹：重载后「开启自动备份？」会问。
  * 打开时读最新 40 份，内存里只留摘要（大文件全留着太占），恢复时按 uri 重新读选中的那份。
- * 默认项见 pickDefaultBackup：优先带着本机没有的记录的，跳过空的、时间在未来的、读不出的（上架审查 C53 / C66 / C67）。
- * 恢复后只在还没有能用的备份文件夹时，才把这个文件夹设成备份目的地（adoptRestoreFolder，C56）。
+ * 默认项见 pickDefaultBackup：优先带着本机没有的记录的，跳过空的、时间在未来的、读不出的。
+ * 恢复后只在还没有能用的备份文件夹时，才把这个文件夹设成备份目的地（adoptRestoreFolder）。
  *
  * 本地没数据：直接覆盖。本地有数据：新格式给「合并 / 覆盖」，旧格式只能覆盖
  * （旧格式没有墓碑，按 id 合并会把删掉的训练捞回来）。两条路都先存回滚槽。
- * 「本地有没有数据」打开时读库按各表数（localDataSummary，上架审查 C68）：只看训练条数时，
+ * 「本地有没有数据」打开时读库按各表数（localDataSummary）：只看训练条数时，
  * 只记过体重 / 只建过馆的手机会被直接覆盖，不给合并也不确认。
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -271,7 +271,7 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
       // 合并不动工作台上那场（它在库里，照样留着）。返回键同样不理
       blockBack(true);
       try {
-        // 如实报新增几场、几场因为本机删过没带回（原来报备份里的总场数，没带回来的也算进去，C10）
+        // 如实报新增几场、几场因为本机删过没带回（原来报备份里的总场数，没带回来的也算进去）
         const { pushed, added, blocked } = await mergeBackup(backup);
         const message =
           t(`已合并：新增 ${added} 场训练`, `Merged: ${added} new workout${added === 1 ? '' : 's'}`) +
@@ -436,7 +436,7 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
                 </p>
                 {!cur.legacy && (
                   <button type="button" className="ui-btn-primary w-full" onClick={() => void apply('merge')} data-testid="restore-merge">
-                    {/* 训练按条合并、首选项按 id / 键取并集（mergeBackup 的 unionPrefs），同一条两边都改过时较新的为准；不标「推荐」（审查 E8） */}
+                    {/* 训练按条合并、首选项按 id / 键取并集（mergeBackup 的 unionPrefs），同一条两边都改过时较新的为准；不标「推荐」 */}
                     {t('合并：训练和设置两边都留', 'Merge: keep workouts and settings from both')}
                   </button>
                 )}

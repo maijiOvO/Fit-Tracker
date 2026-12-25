@@ -1,5 +1,5 @@
 /**
- * 底部弹层整张下拉关闭（审查 F5 / D17）。约束见 _memory/fitlog/sheet-swipe-close-touch.md：
+ * 底部弹层整张下拉关闭。约束见 _memory/fitlog/sheet-swipe-close-touch.md：
  *
  * - 手指走原生 touchmove { passive: false }，4px 内下结论、要接管就立刻 preventDefault；
  *   pointer 事件会被浏览器的滚动判定 pointercancel 掉，React 的 onTouchMove 是被动的拦不住。
@@ -9,7 +9,7 @@
  * - 拖过之后松手补发的 click 吞一次，400ms 或下一次按下就作废（utils/tap），免得吃掉下一次正常点击。
  * - pointer 那一路只收鼠标（桌面调试从抓手拖），包括 pointerup：它比 touchend 先到，会抢掉收尾。
  * - 拖动中落下第二指、被系统打断（touchcancel）＝这一手不算数：原地回弹，不按拉了多远去关（§12.5 通则 4）。拖动没收尾就被关掉 / 停用时，
- *   兜底把内联样式交还给 class，免得留下看得见、点不动的半截弹层（审查 navigation-overlays#3）。
+ *   兜底把内联样式交还给 class，免得留下看得见、点不动的半截弹层。
  *
  * Modal 的 sheet 入场动画是 fill-mode both，动画值压过内联 transform——接管时把内联 animation 关掉，
  * 关闭时自己划出去（不再交给 anim-panel-out，那会先跳回原位再淡出）。

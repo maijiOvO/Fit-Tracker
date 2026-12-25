@@ -35,7 +35,7 @@ t('横划：走够 20px 才接管、接管那一下不算档；之后每 10px �
   assert.equal(run([[110, 75]]).released, true);
 });
 
-// 防的是：拖动状态又只有一份、不分手指（审查 C41）。按 useValueScrub 的顺序驱动 scrubGate + trackScrub
+// 防的是：拖动状态又只有一份、不分手指。按 useValueScrub 的顺序驱动 scrubGate + trackScrub
 t('横划多指：两指同压 / 捏合不走档；起拖后第二指乱动、先抬起不接管也不收尾；丢了 up 下一次主指针照样接上', () => {
   const px = 10;
   const run = (events, d = null) => {
@@ -84,7 +84,7 @@ t('横划多指：两指同压 / 捏合不走档；起拖后第二指乱动、�
 // ── 软键盘 ──────────────────────────────
 t('软键盘判定：分屏 / 拉矮窗口不算键盘，系统收起键盘后焦点还在也能判收起（navigation-overlays#4 / A9）', () => {
   // 防的错：只看「比见过的最高矮了 150」，分屏把窗口变矮也当成键盘弹起，训练页操作条一直藏着；
-  // 反过来若改成「有焦点才算键盘在」，系统收起键盘后焦点不走，操作条又回不来（A9）
+  // 反过来若改成「有焦点才算键盘在」，系统收起键盘后焦点不走，操作条又回不来
   const run = (steps, w0, h0) => {
     let base = { tallest: h0, width: w0 };
     return steps.map(([w, h, typing]) => {
@@ -136,7 +136,7 @@ t('自判点击：随手点带出的几像素滑动仍算点击；滑远了、�
   assert.equal(isLostTap(rec({ ms: 800 }), 500), false);
 });
 
-// 防的是：删除键连点的阈值被改松（误拦故意删相邻行），或改回按 setId / 按组件判（审查 C40）
+// 防的是：删除键连点的阈值被改松（误拦故意删相邻行），或改回按 setId / 按组件判
 t('连点删除：同一点 400ms 内的第二下算连点；相邻一行（隔 44px+）、超时、没有上一下都不算', () => {
   const { isRepeatTap } = L.TAP;
   const prev = { t: 0, x: 100, y: 200 };
@@ -147,7 +147,7 @@ t('连点删除：同一点 400ms 内的第二下算连点；相邻一行（隔 
   assert.equal(isRepeatTap(null, { t: 120, x: 100, y: 200 }), false);
 });
 
-// 防的是：吞补发 click 的闸又变回只看时限（安卓不补发时吃掉第一下真点按）或吞过不作废（审查 navigation-overlays#5）
+// 防的是：吞补发 click 的闸又变回只看时限（安卓不补发时吃掉第一下真点按）或吞过不作废
 t('吞补发 click：只吞一次；下一次按下作废；过了时限不吞', () => {
   const { newClickSwallow, armSwallow, disarmSwallow, takeSwallow } = L.TAP;
   const s = newClickSwallow();
@@ -174,7 +174,7 @@ t('横拖加速：正常手速永远一格；甩过门槛才两格；关掉后�
   assert.equal(L.scrubTier(L.ACCEL_VELOCITY, [1, 2], L.SCRUB_FEEL_PX.fine, true), 1);
 });
 
-// ── 组行打字（上架审查 C37 / C38 / live-walkthrough#1）────────────────
+// ── 组行打字 ────────────────
 t('打字解析：全角、逗号做小数点、全角负号都认；打到一半不是完整的数给 null（这一键不写）', () => {
   const ok = { '5.05': 5.05, '0.05': 0.05, '5,05': 5.05, '62，5': 62.5, '５．０５': 5.05, '－5': -5, '22.': 22, '.5': 0.5, ' 12 ': 12 };
   for (const [k, v] of Object.entries(ok)) assert.equal(L.parseTypedNum(k), v, k);

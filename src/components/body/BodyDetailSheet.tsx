@@ -27,7 +27,7 @@ export type BodyDetailKey = 'weight' | { metric: string };
 
 /** 体重和指标的图共用一个档位（键名沿用体重卡原来那个，已选过的不丢）；在图上拖出来的窗口不记，下次打开回到档位 */
 const RANGE_KEY = 'fitlog_weight_chart_range';
-/** 记录先挂这么多条，滚到底再续一段（审查 scale-perf#3：五年每天一条是一千八百行，展开就全挂） */
+/** 记录先挂这么多条，滚到底再续一段（五年每天一条是一千八百行，展开就全挂） */
 const PAGE = 30;
 
 interface Row {

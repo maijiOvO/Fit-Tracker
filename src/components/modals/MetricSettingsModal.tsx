@@ -10,7 +10,7 @@
  *       卡片把这台器械的设置 portal 进来；条件不够时卡片放一句缺什么
  *
  * 做法切换只换编辑对象，不换卡片上的做法。「这一台」只给卡片上正用的做法设（状态在卡片上）。
- * 每项都是点了就存（名称失焦 / 回车存），底栏只有「完成」。和添加动作里的动作面板同一种提交方式（审查 C4）。
+ * 每项都是点了就存（名称失焦 / 回车存），底栏只有「完成」。和添加动作里的动作面板同一种提交方式。
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Plus } from 'lucide-react';
@@ -38,7 +38,7 @@ interface MetricSettingsModalProps {
   lang: Language;
   /** 记录项恢复默认（外面先弹确认） */
   onResetMetrics: () => Promise<void> | void;
-  /** 关掉了一个记录项（还剩 keep）：外面把工作台上这个动作指针以下、没改过的那一格清掉（上架审查 gap-2#2） */
+  /** 关掉了一个记录项（还剩 keep）：外面把工作台上这个动作指针以下、没改过的那一格清掉 */
   onMetricsNarrowed: (name: string, keep: string[]) => void;
   onClose: () => void;
   /** 在这里改了名：外面把打开的名字换成新名（标题、按名字取的记录项跟着对上） */
@@ -129,7 +129,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
   const activeMetrics = name ? getActiveMetrics(name) : [];
   const { workouts, currentWorkout } = useWorkoutContext();
   const allWorkouts = useMemo(() => [...workouts, currentWorkout], [workouts, currentWorkout]);
-  // 历史里记过数的自定义项：关掉以后照样列着，能点回来（审查 gap-5#8）；没记过数的错字项关掉就消失
+  // 历史里记过数的自定义项：关掉以后照样列着，能点回来；没记过数的错字项关掉就消失
   const historyCustoms = useMemo(() => (name ? customKeysIn(allWorkouts, resolveName, name) : []), [allWorkouts, resolveName, name]);
   const customKeys = Array.from(new Set([...activeMetrics, ...historyCustoms])).filter(m => m.startsWith('custom_'));
   /** 自定义项还有没有别处在用（别的动作开着、哪一场记过数）：没有的话关掉时定义一起删 */
@@ -203,7 +203,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
   );
 
   /* ── 这一台 ── */
-  // 卡上的做法先按做法表认：编辑旧训练时记录上本来就带着已删的做法，认不出就当标准（不然提示里括号是空的，审查 gap-2#4）
+  // 卡上的做法先按做法表认：编辑旧训练时记录上本来就带着已删的做法，认不出就当标准（不然提示里括号是空的）
   const cardVid = card?.variantId && variants.some(x => x.id === card.variantId) ? card.variantId : undefined;
   const onCardVariant = cardVid === editingId;
   const gymNote =

@@ -554,7 +554,7 @@ function GymProfileForm({
   const customPlates = p.plates.filter(w => !isStandardPlate(p.plateUnit, w));
   const stepInc = (key: IncKey, d: 1 | -1) => {
     const c = p[key];
-    // 打过表外的数（3）：按大小走到表里紧挨着的那一格（审查 C：原来从表头算起，3 点 ＋ 跳成 1）
+    // 打过表外的数（3）：按大小走到表里紧挨着的那一格（原来从表头算起，3 点 ＋ 跳成 1）
     setP({ ...p, [key]: { ...c, v: listStepFn(INC_CHOICES[c.u])(c.v, d, 1) } });
   };
   // 换这一档的单位＝换成那种单位的默认，最轻一格一起清掉（器械上印的是新单位，旧的那格换算过来不是整数）
@@ -565,7 +565,7 @@ function GymProfileForm({
     setP({ ...p, [key]: { u, v: def.v } as IncSpec });
   };
   /**
-   * 龙门架 / 固定器械的最轻一格（审查 B6：12.5 lb 起、每格 5 的龙门架设在馆默认上，就不用每个动作各存一台）。
+   * 龙门架 / 固定器械的最轻一格（12.5 lb 起、每格 5 的龙门架设在馆默认上，就不用每个动作各存一台）。
    * 空着＝从一档起。取整和换单位都已认 s（startIn / withPlateUnit）。
    */
   const setStart = (key: 'cable' | 'machine', n: number | null) => {

@@ -47,7 +47,7 @@ export const UserSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
 
   const [unit, setUnitState] = useState<'kg' | 'lbs'>(resolveUnit);
 
-  // 撤回第一次切语言 / 单位时键已经不在了：同步拉取「缺字段不覆盖本机」的规则在这里不对，要回到首帧的值（上架审查 C80）
+  // 撤回第一次切语言 / 单位时键已经不在了：同步拉取「缺字段不覆盖本机」的规则在这里不对，要回到首帧的值
   const reloadLangUnit = useCallback(() => {
     setLangState(resolveLang());
     setUnitState(resolveUnit());

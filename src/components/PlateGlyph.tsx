@@ -196,7 +196,7 @@ export interface MachineCtl {
   tare?: { value: number | null; onSet: (n: number | null) => void; counted: boolean; onCounted: (on: boolean) => void };
   /** 挂片式器械只有一边能挂（T 杠、地雷架）：总重＝一边的片 */
   oneSide?: { onSet: (on: boolean) => void };
-  /** 这一台的片子单位（配重片 / 哑铃 / 壶铃 / 固定杠铃）：格子按它算，整张卡也按它写（D1，见 useLoadRounder.cardUnitOf） */
+  /** 这一台的片子单位（配重片 / 哑铃 / 壶铃 / 固定杠铃）：格子按它算，整张卡也按它写（见 useLoadRounder.cardUnitOf） */
   onUnit?: (u: PlateUnit) => void;
   /** 动作库里的形式（所有馆的默认）：「加重方式」行写明这一台是跟着它，还是改过 */
   libKind?: 'pin' | 'loaded';

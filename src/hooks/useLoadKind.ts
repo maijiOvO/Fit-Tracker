@@ -119,7 +119,7 @@ export function gymScopedIn(ex: Exercise, lib: LibLookup & Pick<ReturnType<typeo
 
 /**
  * (动作) => gymScopedIn。只依赖动作库那几样，不经 useLoadInfoOf：它跟着 gymKinds，gymKinds 每次改首选项都换新，
- * 点星、特别关注、改馆名都会让「按动作」的汇总整份重算（审查 scale-perf#2）
+ * 点星、特别关注、改馆名都会让「按动作」的汇总整份重算
  */
 export function useGymScopedPR(): (ex: Exercise) => boolean {
   const { findExerciseDef, exerciseOverrides, variantIdOf, attrsOf, signedLoadOf } = useExercisePrefs();

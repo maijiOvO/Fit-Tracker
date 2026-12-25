@@ -94,7 +94,7 @@ export const FeaturedLifts: React.FC<FeaturedLiftsProps> = ({
   const { canonicalLiftId } = useExercisePrefs();
   const ids = useMemo(() => featuredIds(lifts, canonicalLiftId, chosen ?? BIG_THREE), [chosen, lifts, canonicalLiftId]);
 
-  // 按馆比的器械只看最近练的那个馆（跨馆的重量不可比，审查 G4）；三大项是杠铃，原样
+  // 按馆比的器械只看最近练的那个馆（跨馆的重量不可比）；三大项是杠铃，原样
   const views = useMemo(() => lifts.map(latestGymView), [lifts]);
   const byId = useMemo(() => new Map(views.map(l => [l.stableId, l])), [views]);
   /** 在不止一个馆练过的器械：卡上写是哪个馆的成绩 */
@@ -202,14 +202,14 @@ export const FeaturedLifts: React.FC<FeaturedLiftsProps> = ({
       {cards.map(({ lift, stats }) => {
         const isE1rm = stats.metric === E1RM;
         const isLoad = stats.metric === 'weight' || isE1rm;
-        // 按写出来的精度取整再相减：100.0172 和 100 都写成 100，不能出「+0 lbs」（审查 C83）
+        // 按写出来的精度取整再相减：100.0172 和 100 都写成 100，不能出「+0 lbs」
         // 越小越好的项，最好成绩比起步小：进步量取差的绝对值，写「−」
         const gain = Math.abs(roundShown(stats.metric, toDisplay(stats.metric, stats.best, unit)) - roundShown(stats.metric, toDisplay(stats.metric, stats.first, unit)));
         const hot = stats.lastPrTs != null && Date.now() - stats.lastPrTs <= HOT_DAYS * DAY;
         const big = isLoad
           ? formatLoad(stats.best, unit, lift.signed, isCn)
           : formatMetric(stats.metric, stats.best, unit);
-        // 大数后面的小字：重量写「kg ×5」，次数写「次」，距离 / 速度写单位，其余写指标名（审查 gap-5#5：原来写成「1800 时长」「3.1 距离」）
+        // 大数后面的小字：重量写「kg ×5」，次数写「次」，距离 / 速度写单位，其余写指标名（原来写成「1800 时长」「3.1 距离」）
         // 估算 1RM 后面带上它是从哪一组推出来的（「kg · 85×8」），知道这个数的来历
         const bigSuffix = isE1rm
           ? `${unitText(unit)}${stats.bestSet ? ` · ${formatSet(stats.bestSet, unit, false, isCn)}` : ''}`
@@ -316,7 +316,7 @@ function FeaturedEditor({ open, onClose, lifts, ids, onSave, lang, unit }: Featu
   const { canonicalLiftId } = useExercisePrefs();
   const [draft, setDraft] = useState<string[]>(ids);
   const [lastOpen, setLastOpen] = useState(false);
-  // 每次打开都从当前值起草。只留还在的项目（审查 A19）：删掉 / 没练过的动作 id 占着名额，界面上看不见、又勾不掉，「满了」加不进新的
+  // 每次打开都从当前值起草。只留还在的项目：删掉 / 没练过的动作 id 占着名额，界面上看不见、又勾不掉，「满了」加不进新的
   if (open && !lastOpen) {
     setLastOpen(true);
     setDraft(ids.filter(id => lifts.some(l => l.stableId === id)));

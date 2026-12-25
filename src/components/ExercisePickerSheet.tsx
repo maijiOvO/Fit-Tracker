@@ -165,7 +165,7 @@ interface PickerBench {
 
 /** 能整理动作库的两种用法要的：动作面板里打开的弹窗（复用 App 层同一批）和新建动作 */
 export interface PickerHost {
-  /** preset：弹层眼下停的部位 / 细分 / 有氧栏、只筛了一样的器材（「新建动作」照它预填，审查 A16 / C5） */
+  /** preset：弹层眼下停的部位 / 细分 / 有氧栏、只筛了一样的器材（「新建动作」照它预填） */
   onCreateCustomExercise: (prefilledName?: string, preset?: NewExercisePreset) => void;
   /** 删掉一个做法时：工作台上正用着它的卡当场回到标准（useBenchCards.releaseVariant） */
   onVariantRemoved: (exerciseName: string, variantId: string) => void;
@@ -276,7 +276,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
   // ===== 筛选状态（跨开合保留；仅搜索词随打开重置） =====
   const [query, setQuery] = useState('');
   const [axis, setAxis] = useState<PickerAxis>(null);
-  // 开合动画期间整层盖一块透明挡板（C35）：关的时候第二下点不到页面上的按钮，开的时候没滑到位的行点不到。
+  // 开合动画期间整层盖一块透明挡板：关的时候第二下点不到页面上的按钮，开的时候没滑到位的行点不到。
   // 渲染时就按 open 真翻转立起来，和开合同一帧（放在 effect 里会晚一拍漏掉紧跟着的点击）；只靠 timer 拆，不挂 transitionend
   const [prevOpen, setPrevOpen] = useState(open);
   const [settling, setSettling] = useState(false);
@@ -294,7 +294,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
   const [pickedEquips, setEquips] = useState<ReadonlySet<string>>(new Set());
 
   // 整理：不按器材筛（整理态看不到器材格，筛着会让组缺一块，arrange-hidden-equip-filter）
-  // equips＝还在器材格里的那几样（删掉的器材不再暗中筛人，C98）；blocked＝搜得到但被器材挡住的（C99）
+  // equips＝还在器材格里的那几样（删掉的器材不再暗中筛人）；blocked＝搜得到但被器材挡住的
   const { searching, results: found, blocked: foundBlocked, activeEquips: equips, equipCounts, axisAvailable, equipIds, merged, byId, deleted, noPart } =
     useExercisePickerData({ query, axis, equips: arranging ? NO_EQUIPS : pickedEquips });
   // 只选一个：选不了的（allow 说了算）和只用来热身的不列
@@ -390,7 +390,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
   }, [axis, arranging]);
 
   // ===== 排序：「全部」页的收藏 / 最近两组；各部位组内见 browseRank =====
-  // 只按 hook 的口径算「在搜」：只打了撇号时归一化后是空的，不能把整库当搜索结果、还给出「新建「'」」（C104）
+  // 只按 hook 的口径算「在搜」：只打了撇号时归一化后是空的，不能把整库当搜索结果、还给出「新建「'」」
   const q = searching ? query.trim() : '';
   const { starredGroup, recentGroup, flatGroup, rank } = useMemo(() => {
     const starScore = new Map<string, number>(Object.entries(starredExercises).map(([k, v]) => [k.toLowerCase(), Number(v ?? 0)]));
@@ -574,7 +574,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
 
   /**
    * 「新建动作」按眼下停的那一栏预填：部位栏 → 这个部位，竖栏正停在某个细分组就带上那个细分；有氧 / 自由栏 → 那一类。
-   * 器材正好只筛了一样就带上它（整理态不按器材筛，不带）。审查 C5。竖栏停在「热身」就标 warm
+   * 器材正好只筛了一样就带上它（整理态不按器材筛，不带）。竖栏停在「热身」就标 warm
    */
   const createPreset = () => {
     const equipment = !arranging && equips.size === 1 ? equipIds.find(id => equips.has(id.toLowerCase())) : undefined;
@@ -584,7 +584,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
     if (axis?.kind !== 'part') return equipment || warm ? { equipment, warm } : undefined;
     return { bodyPart: axis.v, regions: g?.region ? [g.key] : undefined, equipment, warm };
   };
-  // 按整个动作库查，和保存时同一口径（被器材挡住的同名动作也算「已有」，C99）。
+  // 按整个动作库查，和保存时同一口径（被器材挡住的同名动作也算「已有」）。
   // 撞上删掉的、并入孤儿的照给「新建」：保存时是把它恢复出来
   const clash = q ? nameClashOf(q) : null;
   const hasExactMatch =
@@ -623,7 +623,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
     inkMark(row);
   };
 
-  // B3（2026-10-11）：普通态换部位 → 告诉工作台（训练名还是「练胸」这种自动填的就跟着改）
+  // 普通态换部位 → 告诉工作台（训练名还是「练胸」这种自动填的就跟着改）
   useEffect(() => {
     if (!open || arranging || !axis || axis.kind !== 'part') return;
     bench?.onPartChange(axis.v);
@@ -698,7 +698,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
   const renderRow = (it: Item, g: Group) => {
     const { ex, also } = it;
     const baseName = resolveName(ex.name[lang]);
-    // 搜的是做法名（「宽握」）：这一行就是那个做法，点它加的也是那个做法（审查 A13）
+    // 搜的是做法名（「宽握」）：这一行就是那个做法，点它加的也是那个做法
     const v = it.v ?? (q && !it.std ? variantHitOf.get(ex.id) : undefined);
     // 默认做法那一行：''（指定默认）；母行：undefined（按上一次的做法）
     const vid = it.std ? '' : v?.id;
@@ -907,7 +907,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
           type="button"
           aria-pressed={on}
           data-on={on ? '1' : undefined}
-          // 再点一下已选中的部位什么都不做（审查 B7）：原来会取消筛选、整个列表一跳，多半是手滑
+          // 再点一下已选中的部位什么都不做：原来会取消筛选、整个列表一跳，多半是手滑
           onClick={() => !on && setAxis({ kind: chip.kind, v: chip.v })}
           className={tabCls(on)}
         >
@@ -970,7 +970,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
       // 头部：普通态「添加动作 [✓ N] … [整理] [×]」；整理态「整理 [完成]」
       head={
         <>
-          {/* 375 宽下放不下时截标题，× 永远留在屏内（C100：英文、放大字号） */}
+          {/* 375 宽下放不下时截标题，× 永远留在屏内（英文、放大字号） */}
           <h2 className="min-w-0 truncate text-lg font-semibold text-primary whitespace-nowrap">
             {pickOne ? pickOne.title : arranging ? (isCn ? '整理' : 'Arrange') : targetLabel ? `${isCn ? '加到' : 'Add to'} ${targetLabel}` : isCn ? '添加动作' : 'Add exercise'}
           </h2>
@@ -1062,7 +1062,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
                 type="button"
                 onClick={() => {
                   setQuery('');
-                  // 键盘开着＝在换一个词搜，留住焦点；收着＝不搜了，直接回到分部位浏览（审查 C11）。
+                  // 键盘开着＝在换一个词搜，留住焦点；收着＝不搜了，直接回到分部位浏览。
                   // 不看 activeElement：按下 ✕ 时焦点已经到按钮上了
                   if (kbOpen) searchInputRef.current?.focus();
                 }}

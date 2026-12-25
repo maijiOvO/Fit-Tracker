@@ -139,7 +139,7 @@ export function setFlash(message: string, variant: 'success' | 'error' | 'info')
 
 /**
  * 整份改写本机之后的收尾：存下提示、补一份自动备份，重载（所有 context 都是启动时从存储水化的，只能靠重载看到新数据）。
- * 提示无条件给（上架审查 C61）：不说的话重载后像没发生过；note 是没推上去的那句（overwriteNote），有它就不报成功色。
+ * 提示无条件给：不说的话重载后像没发生过；note 是没推上去的那句（overwriteNote），有它就不报成功色。
  */
 export function reloadWithFlash(message: string, note: string): void {
   setFlash(message + note, note ? 'info' : 'success');

@@ -96,7 +96,7 @@ export interface UseWorkoutMutationsResult {
   handleMergeIntoPrevious: (workoutId: string) => Promise<void>;
   /**
    * §12.8 菜单项「复制为今天的训练」：整场结构铺成底稿进工作台（§12.6 语义）。
-   * 只做检查，返回「选好馆之后怎么铺这一场」和要顶掉的那场；App 交给 startAtGym（先选馆，审查 A12）。null＝不开。
+   * 只做检查，返回「选好馆之后怎么铺这一场」和要顶掉的那场；App 交给 startAtGym（先选馆）。null＝不开。
    */
   handleCopyWorkoutToToday: (workoutId: string) => Promise<StartPlan | null>;
   /** 删掉一场里的这几张卡（按动作历史的一行＝这场里这个项目的全部卡） */
@@ -131,7 +131,7 @@ export interface UseWorkoutMutationsResult {
 
   /** 从工作台删掉这几张卡（下标）；新训练删光＝这场不存在了 */
   deleteExercises: (exIdxs: number[]) => void;
-  /** 切换一张卡的做法（第 8 条）；undefined＝默认做法 */
+  /** 切换一张卡的做法；undefined＝默认做法 */
   switchExerciseVariant: (exerciseId: string, variantId: string | undefined, name?: string) => void;
   /**
    * 添加动作到当前训练
@@ -161,7 +161,7 @@ export function useWorkoutMutations({
   const lang = settingsCtx.lang;
   const unit = settingsCtx.unit;
   const isCn = lang === Language.CN;
-  // 确认框里写哪一天的那场。英文不写 11/12/2026：美式和欧式读者读成两个日子（i18n-settings#7）
+  // 确认框里写哪一天的那场。英文不写 11/12/2026：美式和欧式读者读成两个日子
   const dayLabel = useCallback((iso: string) => fullDate(iso, isCn), [isCn]);
 
   const { workouts, currentWorkout, setCurrentWorkout, deleteWorkout, refreshFromDb, finishWorkout: ctxFinishWorkout } =
@@ -299,7 +299,7 @@ export function useWorkoutMutations({
     setSaving(true);
 
     try {
-      // 只给新训练：编辑旧训练删光动作要落到下面那句去向提示（上架审查 C90）
+      // 只给新训练：编辑旧训练删光动作要落到下面那句去向提示
       if (!editingWorkoutId && !bench.exercises.length) {
         setSaving(false);
         return;
@@ -347,7 +347,7 @@ export function useWorkoutMutations({
         isSigned: isSignedEx,
         gymScoped,
       });
-      // 「比上次」（D6）：上一场按底稿的口径找（同做法，器械本馆优先），在写库之前找，免得找到这场自己
+      // 「比上次」：上一场按底稿的口径找（同做法，器械本馆优先），在写库之前找，免得找到这场自己
       const peersOf = (ex: Exercise) =>
         [...earlier, finalWorkout].flatMap(w => w.exercises.filter(e => liftKey(e) === liftKey(ex)).map(e => ({ e, gym: w.gym })));
       const signedLift = (ex: Exercise) => isSignedLift(peersOf(ex).map(p => p.e), isSignedEx);
@@ -389,7 +389,7 @@ export function useWorkoutMutations({
       });
 
       setSaving(false);
-      // 换上别的 id 才放开结束写库期间的落盘闸（WorkoutContext finishingIdRef，上架审查 C94）
+      // 换上别的 id 才放开结束写库期间的落盘闸（WorkoutContext finishingIdRef）
       workoutCtx.replaceWorkbench(workoutCtx.createNewWorkout());
       setActiveTab('dashboard');
     } catch (error) {
@@ -515,7 +515,7 @@ export function useWorkoutMutations({
    * 把这场的动作追加到时间上紧邻的前一场，本场删除（挑目标、拼结果见 utils/sessionMerge）。
    * 合并后的那场从更早的 date 开始、到更晚的 finishedAt 结束，
    * 也就是「本来就该是的那一场」。前一场就是工作台上正在练的那场时，动作插在它第一张待做卡前面，
-   * 合并结果放上工作台：只改库的话，工作台下一次落盘会整行盖回去，被并那场已删、墓碑已写，组就永久丢了（上架审查 C04）。
+   * 合并结果放上工作台：只改库的话，工作台下一次落盘会整行盖回去，被并那场已删、墓碑已写，组就永久丢了。
    *
    * ⚠️ 被并那场要带墓碑（db 的删除自带）：合并若没同步出去，远端会把它原样推回来 —— 拆场复活，
    * 而且动作已经在前一场里了，变成整场重复。撤销时墓碑跟着摘掉。
@@ -608,7 +608,7 @@ export function useWorkoutMutations({
     return {
       ...base,
       ...(gym ? { gym } : {}),
-      // 兜底标题写的是来源那天的日期：清掉，结束时 toRecorded 按新日期重新生成（审查 C95）
+      // 兜底标题写的是来源那天的日期：清掉，结束时 toRecorded 按新日期重新生成
       title: isDefaultTitle(src.title) ? '' : src.title || '',
       // 复制过来的那场还是练这个部位：「添加动作」照样停在它
       ...(src.focusPart ? { focusPart: src.focusPart } : {}),
@@ -635,7 +635,7 @@ export function useWorkoutMutations({
       }
 
       // 工作台上还有没结束的一场：新的一场会替它结束、记进时间线（replaces），不问。
-      // 先等启动接回落定、读工作台此刻的样子：渲染闭包里可能还是接回之前的空场（上架审查 C06）
+      // 先等启动接回落定、读工作台此刻的样子：渲染闭包里可能还是接回之前的空场
       await workoutCtx.whenHydrated();
       const live = workoutCtx.getLiveWorkbench();
 
@@ -648,8 +648,8 @@ export function useWorkoutMutations({
   const handleDeleteExerciseRecord = useCallback(
     async (e: React.MouseEvent, workoutId: string, exerciseIds: string[]) => {
       e.stopPropagation();
-      // 已存盘的记录，删前确认（规则 1）。删的是最后一个动作＝删整场，走 handleDeleteWorkout 那一个确认（审查 D10），不问两遍
-      // 按动作历史的一行是这场里这个项目的全部卡（同场多卡合成一场，C84）：一次写库删掉，撤销一次全回来
+      // 已存盘的记录，删前确认（规则 1）。删的是最后一个动作＝删整场，走 handleDeleteWorkout 那一个确认，不问两遍
+      // 按动作历史的一行是这场里这个项目的全部卡（同场多卡合成一场）：一次写库删掉，撤销一次全回来
 
       const ids = new Set(exerciseIds);
       try {
@@ -690,7 +690,7 @@ export function useWorkoutMutations({
    * 它就重新变成「正在进行中的那一场」—— 再结束一次会写回同一个 id，
    * 不会多出一条记录。
    *
-   * 工作台上还有正在练的另一场（上架审查 C05）：是误结束之后新开的那场，就把它并进接回的这场、删掉它
+   * 工作台上还有正在练的另一场：是误结束之后新开的那场，就把它并进接回的这场、删掉它
    * （absorbIntoResumed）；别的情形先替它收尾，别让它被顶下工作台后没人管。
    * 都不弹确认（§12.5.3），点错了用顶栏撤销，这些写入在同一步里。
    */

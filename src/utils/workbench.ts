@@ -69,7 +69,7 @@ export interface RowRef {
 }
 
 /**
- * 换做法 / 换馆重铺底稿（上架审查 C43）：卡上做完、亲手动过、手加过、计划目标的行（setIsDraft 为假）留在原位，其余底稿原位换成新做法的；
+ * 换做法 / 换馆重铺底稿：卡上做完、亲手动过、手加过、计划目标的行（setIsDraft 为假）留在原位，其余底稿原位换成新做法的；
  * 新做法上次多出来的组不接在后面（原来接上去，结束时作为有数的底稿记进这场）；新做法比卡短时多出来的行照留（卡上有保留行就不删短）。
  * 换进来的行沿用原位置的先后号（ord）：轮换着做的组合换做法后还是轮换。一行保留的都没有，就整套换成 fill（也沿用 ord）。
  */
@@ -268,7 +268,7 @@ export function buildCards(exs: Exercise[]): WorkbenchCard[] {
 }
 
 /**
- * 把另一场做过的动作并进工作台这场（上架审查 C04）：插在第一张还有待做行的卡前面，
+ * 把另一场做过的动作并进工作台这场：插在第一张还有待做行的卡前面，
  * 指针以上仍全是做过的行；整场都做完了就接在最后。
  */
 export function insertDoneCards(base: Exercise[], incoming: Exercise[]): Exercise[] {
@@ -587,7 +587,7 @@ export function tapSetNum(exs: Exercise[], r: RowRef): TapResult {
   const P = pointerIndex(exs);
   if (at === P - 1) return { exs, outcome: 'select' };
   let next = exs;
-  // 待做的卡被拖到练过的卡上面时，它的待做行在指针上面：也整张挪到指针处再标做完，不把下面练过的组退回待做（B38 B-05）
+  // 待做的卡被拖到练过的卡上面时，它的待做行在指针上面：也整张挪到指针处再标做完，不把下面练过的组退回待做（B-05）
   if (at >= P || isPending(findSet(exs, r)!)) {
     const cards = buildCards(exs);
     const rowCard = cards.find(c => c.exIds.includes(r.exId))!;
@@ -767,7 +767,7 @@ function shiftLowerSubs(
 
 /**
  * 一行的 kg，差值、平移、比方向都在这个数上算。带正负的卡：带符号的 kg；不带的卡：看到的数，
- * 组上从底稿抄来的旧号不算（D9 审查：按 signedKg 算，母组还记着辅助 50 时改成 55，差值成了 105，档 40 跳到 145）
+ * 组上从底稿抄来的旧号不算（按 signedKg 算，母组还记着辅助 50 时改成 55，差值成了 105，档 40 跳到 145）
  */
 const rowKg = (signed: boolean, x: SetLog | SubSetLog, ex: Exercise, parent?: SetLog): number =>
   signed ? signedKg(x, ex, parent) : Number(x.weight) || 0;
@@ -817,7 +817,7 @@ function holdTouchedSubs(next: SetLog, oldKgs: number[], ex: Exercise, signedCar
  * 一组（或一档）的重量平移 shift（带符号的 kg）：带正负的负荷连号一起写，普通重量不低于 0。
  * 被 0 截住的记下本来该是多少（want，工作台专用）：20→10 的递减，母组改成 5 再改回 20，档回到 10 而不是 15。
  * signed：这一下是不是带正负的卡写的。不带的卡上，档上从底稿抄来的旧号一并清掉、按看到的数平移
- * （原来按号平移：母组 50 → 55，记着辅助 40 的档反倒变成 35；2026-11-24 作者定，审查第 19 批）。
+ * （原来按号平移：母组 50 → 55，记着辅助 40 的档反倒变成 35；2026-11-24 作者定）。
  */
 function shiftRow<T extends SetLog | SubSetLog>(
   x: T, shift: number, ex: Exercise, signed: boolean, parent?: SetLog, snap?: (kg: number) => number,
@@ -835,7 +835,7 @@ function shiftRow<T extends SetLog | SubSetLog>(
 }
 
 /**
- * 带正负的动作里一组的号（审查 C6）：组上写了按组；重量是 0 的组（没有号可言）沿用这个动作里
+ * 带正负的动作里一组的号：组上写了按组；重量是 0 的组（没有号可言）沿用这个动作里
  * 前面最近一组有重量的号 —— 0 的组打正数，辅助 20 后面接着记辅助；前面都没有重量按动作实例（旧数据整场一个号）。
  */
 export function carrySign(ex: Exercise, s: SetLog): -1 | 1 {
@@ -934,7 +934,7 @@ function keepReturnedOrder(prev: Exercise[], next: Exercise[]): Exercise[] {
 /* ── 动作组合 ─────────────────────────────────────────────── */
 
 let groupSeq = 0;
-// 带自增计数：复制为今天、从计划开练在同一个同步循环里连着建几个组，时间戳相同，只靠 3 位随机会撞号、两组被并成一组（审查 gap-4#5）。
+// 带自增计数：复制为今天、从计划开练在同一个同步循环里连着建几个组，时间戳相同，只靠 3 位随机会撞号、两组被并成一组。
 // 前面的 `_` 防随机段不足 3 位时和计数拼在一起撞号
 export const newGroupId = () => `alt_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}_${(groupSeq++).toString(36)}`;
 
@@ -1063,7 +1063,7 @@ export function splitGroup(exs: Exercise[], gid: string, editing = false): Exerc
  * 组号的「做完」只管指针和选中。不想记的组删掉（行尾删除）。
  */
 export function willRecord(s: SetLog): boolean {
-  // 值字段表在 setValues：速度、自定义记录项也算数（上架审查 C21）
+  // 值字段表在 setValues：速度、自定义记录项也算数
   return setHasValue(s);
 }
 
@@ -1146,7 +1146,7 @@ const DEFAULT_TITLE_CN = /^训练\s+\d{4}\/\d{1,2}\/\d{1,2}$/;
 const DEFAULT_TITLE_EN = /^Workout\s+[A-Za-z]{3,4}\.?\s+\d{1,2},\s+\d{4}$/;
 
 /**
- * 是不是 defaultWorkoutTitle 生成的兜底标题（审查 C95）。只认格式、不按日期精确比对 ——
+ * 是不是 defaultWorkoutTitle 生成的兜底标题。只认格式、不按日期精确比对 ——
  * 换过时区的设备上，存下的日期和按现在时区重算的对不上；中英两种都认，不看当前界面语言
  */
 export const isDefaultTitle = (title: string | undefined): boolean =>

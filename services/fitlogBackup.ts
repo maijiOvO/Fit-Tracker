@@ -64,12 +64,12 @@ const BACKUP_FORMAT_VERSION = 2;
  */
 const ROLLBACK_STORE = 'backups';
 const ROLLBACK_ID = 'pre-import';
-/** 回滚槽留 7 天（审查 A25）：再往后撤销，会把这段时间新记的训练一起丢掉，而按钮上看不出来 */
+/** 回滚槽留 7 天：再往后撤销，会把这段时间新记的训练一起丢掉，而按钮上看不出来 */
 const ROLLBACK_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * 写回本机失败。rolledBack：已经自动换回写之前的样子（「数据未改动」这句话才是真的）；
- * false：库已经换成新的、首选项没写全，换回去也没成——提示要说实话，并指向「撤销上次恢复、导入或重置」（审查 A25）
+ * false：库已经换成新的、首选项没写全，换回去也没成——提示要说实话，并指向「撤销上次恢复、导入或重置」
  */
 class OverwriteFailedError extends Error {
   constructor(readonly rolledBack: boolean, cause: unknown) {
@@ -81,9 +81,9 @@ class OverwriteFailedError extends Error {
 /**
  * 整份改写本机之前把快照收拾成「以它为准」的样子：
  *   - 写之后有的 id 摘掉墓碑（恢复回来的训练要是还挂着墓碑，下一次合并就把它过滤掉了）
- *   - 有服务器的构建（personal，审查 A23 / A24）再加两道，万一走到同步合并时这一份赢：写之前有、写之后没有的 id 记墓碑
+ *   - 有服务器的构建（personal）再加两道，万一走到同步合并时这一份赢：写之前有、写之后没有的 id 记墓碑
  *     （服务器上的那份不会回来）；记录的 updatedAt、首选项的各个 lastUpdate 换成现在。
- *   - 断网构建（单机 / 演示）不加（上架审查 C10 / gap-1#2）：它没有同步，只会走到「从备份合并」，
+ *   - 断网构建（单机 / 演示）不加：它没有同步，只会走到「从备份合并」，
  *     而那两道在这里正好帮倒忙 —— 重置 / 误覆盖 / 撤销之后再合并，记下的墓碑挡住备份里的行，刷过的时间戳让旧内容赢。
  *     用 isOffline()（构建期常量）不用 !isRemoteConfigured()：后者在 dev / prod 换 key 时会翻。
  * 单设备用：不考虑另一台设备同时在改。
@@ -126,7 +126,7 @@ function asAuthoritative(next: FitlogRemoteSnapshot, before: FitlogRemoteSnapsho
 }
 
 /**
- * 用 next 整份改写本机（恢复备份 / 导入 / 撤销导入 / 重置共用）。回滚槽和数据在同一个事务里（上架审查 C60）：
+ * 用 next 整份改写本机（恢复备份 / 导入 / 撤销导入 / 重置共用）。回滚槽和数据在同一个事务里：
  *   - slot 'save'：存回滚槽（写之前的样子 before）。存不进去整个中止，什么都没写；
  *   - slot 'consume'：撤销用掉回滚槽，删掉它 —— 留着会让人以为还能再撤一次。
  * 事务失败时库、首选项、回滚槽都没动（rolledBack）；只有库提交了、写 localStorage 才抛，才整份换回 before
@@ -248,7 +248,7 @@ function fixNums<T extends Obj>(o: T, keys: string[]): T {
 }
 
 /**
- * 备份进来的快照逐行规整（上架审查 C08）：只修会让下游崩的形态，修不了的那条跳过并计数，其余字段一律原样。
+ * 备份进来的快照逐行规整：只修会让下游崩的形态，修不了的那条跳过并计数，其余字段一律原样。
  * 原来只验 workouts 是不是数组，坏行（exercises 不是数组、组没有 id、动作名是数字……）、写成 'lb' 的单位原样写进库，
  * App 每次启动都停在错误页，撤销也够不着。
  *
@@ -435,7 +435,7 @@ export function parseBackupFile(raw: string): ParsedBackup {
   }
 
   // --- legacy ---
-  // 要带本 App 的标记：别家 App 恰好也有 data.workouts 的 JSON 不能当备份收（C08）。2026-08-29 改名前导出的写的是 FitLog AI
+  // 要带本 App 的标记：别家 App 恰好也有 data.workouts 的 JSON 不能当备份收。2026-08-29 改名前导出的写的是 FitLog AI
   const d = json.data;
   if (!['Fit Tracker', 'FitLog AI'].includes(json.app) || !isObj(d) || !Array.isArray(d.workouts)) {
     throw new BackupParseError('not-a-backup');
@@ -506,7 +506,7 @@ export async function applyBackup(parsed: ParsedBackup): Promise<'pushed' | 'not
 
 /**
  * 合并式恢复：记录按 id 取较新（看真实的 updatedAt），本机的墓碑照样过滤备份里的行 —— 本机删过的不会被旧备份捞回来。
- * 备份自带的墓碑不用（上架审查 solo-isolation#1）：它只管备份那一侧，本机还活着的行（撤销删除、撤销恢复、CSV 重导救回来的）
+ * 备份自带的墓碑不用：它只管备份那一侧，本机还活着的行（撤销删除、撤销恢复、CSV 重导救回来的）
  * 不被它删掉，它也不落进本机。代价是另一台设备经备份传来的删除不生效 ——「两边都留」。
  * 首选项和同步不同：两边按 id / 键取并集、同键较新的一边为准（unionPrefs，2026-11-14 用户定），
  * 本机删掉的键（没有墓碑的那几类）会被备份带回来。两边各有一条同名自建动作的，归并成一条（dedupeSameNameCustoms）。
@@ -535,7 +535,7 @@ export async function mergeBackup(
 }
 
 /**
- * 合并时两边各带来一条同名自建动作（上架审查 C34 #9）：按 id 取并集会两条并存，选动作时出两个「臀桥」，历史和设置各挂一半。
+ * 合并时两边各带来一条同名自建动作：按 id 取并集会两条并存，选动作时出两个「臀桥」，历史和设置各挂一半。
  * 只管这次合并带进来的撞名 —— 现名（mergedName）中文或英文相同（口径同全站查重 normalizeName）、都是自建、都没并入别处也没从动作库删掉、一条只在本机一条只在备份；
  * 本机原有的重名不碰（真实数据里就有两条原名都叫「悍马卧推」的）。
  * 留 id 较老的那条（一般设置多、历史长），另一条标 mergedInto + hidden：名字解析把它的名字交给留下的那条，
@@ -653,7 +653,7 @@ function absorbVariants(win: ExerciseDefinition, lose: ExerciseDefinition): Exer
 /**
  * 重置账户：清空全部数据，只留语言和单位（重量、距离）。和覆盖恢复一样，回滚槽和清空同一个事务（存不进去就不重置），
  * 「撤销上次恢复、导入或重置」7 天内能撤回（2026-11-14 用户定，为了数据安全）。
- * 走 overwriteLocal：有服务器的构建给删掉的每一条记墓碑、以本机为准推上去（原来清空墓碑，下次启动拉取会把服务器上的合并回来，审查 A24）；
+ * 走 overwriteLocal：有服务器的构建给删掉的每一条记墓碑、以本机为准推上去（原来清空墓碑，下次启动拉取会把服务器上的合并回来）；
  * 断网构建不记，写之前挂着的墓碑也一起清（见 asAuthoritative）—— 重置之后从备份合并、再导入同一份文件，删过、并过的训练照样回来。
  * 撤销重置时回滚槽里的墓碑跟着回来。
  */
@@ -718,7 +718,7 @@ export async function addImportedRecords(
   const written = new Set(write.map(w => w.id));
   const gone = new Set([...written, ...replaceIds]);
   const knownDefs = new Set(current.prefs.customExercises.map(d => d.id));
-  // 已有的自有键盖住导入的种子（原写法 !metrics[name] 遇到 constructor 会把种子跳过，C09）
+  // 已有的自有键盖住导入的种子（原写法 !metrics[name] 遇到 constructor 会把种子跳过）
   const metrics = { ...input.metricSeeds, ...current.prefs.exerciseMetricConfigs };
   // 真写进去的种子记成自动写的：之后从备份合并时让位给备份里配过的（mergeFitlogPrefs）
   const seeded = Object.keys(input.metricSeeds).filter(k => !Object.prototype.hasOwnProperty.call(current.prefs.exerciseMetricConfigs, k));
@@ -780,13 +780,13 @@ export function compareForOverwrite(parsed: ParsedBackup, local: FitlogRemoteSna
 
 /**
  * 回滚槽：snapshot 是改写之前的样子；appliedAt / writtenIds 是这次写进去的时刻和训练 id，撤销时据此数「之后新记 / 改过的」。
- * 旧版写的槽没有后两项，按日期数（过了 7 天读成没有，下次恢复 / 导入 / 重置时被换掉）。槽和改写同一个事务写（overwriteLocal）：失败时上一份副本原样留着（C54）。
+ * 旧版写的槽没有后两项，按日期数（过了 7 天读成没有，下次恢复 / 导入 / 重置时被换掉）。槽和改写同一个事务写（overwriteLocal）：失败时上一份副本原样留着。
  */
 type RollbackRow = { id: string; createdAt: string; snapshot: FitlogRemoteSnapshot; appliedAt?: string; writtenIds?: string[] };
 
 const findRollbackRow = () => db.get<RollbackRow>(ROLLBACK_STORE, ROLLBACK_ID);
 
-/** 7 天内的才算还在；过期的读成没有、报错，但不删 —— 时钟调快过的话，调回来它又在期限里了（上架审查 C67） */
+/** 7 天内的才算还在；过期的读成没有、报错，但不删 —— 时钟调快过的话，调回来它又在期限里了 */
 const rollbackFresh = (row: RollbackRow) => Date.now() - new Date(row.createdAt).getTime() < ROLLBACK_MAX_AGE_MS;
 
 export interface RollbackInfo {
@@ -804,7 +804,7 @@ export async function readRollback(liveId?: string): Promise<RollbackInfo | null
   const now = (await db.getAll<WorkoutSession>('workouts')).filter(w => w.id !== liveId);
   let newer: number;
   if (row.writtenIds && row.appliedAt) {
-    // 按 id 和改动时刻数（上架审查 C62）：原来按训练日期数，补记的旧日期训练、改过的旧训练都数不出来
+    // 按 id 和改动时刻数：原来按训练日期数，补记的旧日期训练、改过的旧训练都数不出来
     const written = new Set(row.writtenIds);
     const applied = Date.parse(row.appliedAt);
     newer = now.filter(w => (!had.has(w.id) && !written.has(w.id)) || (!!w.updatedAt && Date.parse(w.updatedAt) > applied)).length;
@@ -816,7 +816,7 @@ export async function readRollback(liveId?: string): Promise<RollbackInfo | null
 
 /**
  * 撤销上一次恢复 / 导入 / 重置，回滚槽在同一个事务里用掉。
- * live：工作台上进行中的那场（WorkoutContext.keepWorkbenchWith 交进来）—— 按 id 换进 / 接到副本里，撤销后接着练（C62）；
+ * live：工作台上进行中的那场（WorkoutContext.keepWorkbenchWith 交进来）—— 按 id 换进 / 接到副本里，撤销后接着练；
  * 原来副本里那份（导入前只记了一组）会把这期间记的组冲掉，重载后工作台也接不回来。
  */
 export async function rollbackImport(live?: WorkoutSession): Promise<'pushed' | 'not-configured' | 'failed'> {
@@ -844,7 +844,7 @@ export async function rollbackFromCrash(): Promise<'pushed' | 'not-configured' |
 }
 
 /**
- * 启动时（挂 React 之前）收尾上一次没写完的整份改写（上架审查 C60，见 writeSnapshotLocally）：
+ * 启动时（挂 React 之前）收尾上一次没写完的整份改写（见 writeSnapshotLocally）：
  *   - 标记行的 token 已经落进 localStorage：上次写完了，删掉标记行；
  *   - 没落进去：库已经是新的、首选项和墓碑还是旧的（进程在两步之间被杀）—— 照标记行补写，下次启动再删行。
  */
@@ -866,7 +866,7 @@ export async function finishPendingTombstones(): Promise<void> {
   else applyTombstoneRow(row);
 }
 
-/** 本机各类数据有几条（恢复时判「本机有没有数据」、覆盖确认里列条数，上架审查 C68）。语言、单位、种下的记录项默认值不算 */
+/** 本机各类数据有几条（恢复时判「本机有没有数据」、覆盖确认里列条数）。语言、单位、种下的记录项默认值不算 */
 export function localDataSummary(s: FitlogRemoteSnapshot) {
   return {
     workouts: s.workouts.length,

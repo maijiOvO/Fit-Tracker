@@ -172,7 +172,7 @@ async function sessionMenu(page, card, itemRe) {
 }
 
 /**
- * 书签热区不盖住相邻行的控件（审查 C42）：取书签上下 60px 内 sel 命中的每个盒子，各取 24×24 网格点做 elementFromPoint，
+ * 书签热区不盖住相邻行的控件：取书签上下 60px 内 sel 命中的每个盒子，各取 24×24 网格点做 elementFromPoint，
  * 数有几个点落在 .rest-grab 上；再看色块中心、左 10px、上下 20px 还按得到书签（还拖得起来）。
  * 命中测试只有真浏览器的布局给得出来，下层测不到；一次 evaluate，不加时间。
  */
@@ -401,7 +401,7 @@ const W_HEAT = seedWorkout('seed_heat', torontoAt(torontoYmd(1), 21, 15), 'E2E �
   [185 / LBS, 5],
   [185 / LBS, 5],
 ]);
-// 带秒和毫秒（真实记录都带）：整分钟的种子测不到「原样确定把秒截掉、亮已修改」（审查 C26）
+// 带秒和毫秒（真实记录都带）：整分钟的种子测不到「原样确定把秒截掉、亮已修改」
 const W_DATE = seedWorkout('seed_date', new Date(torontoAt(threeDaysAgo, 14, 33).getTime() + 27_384), 'E2E 改时间', '哑铃平板卧推', [[20, 10]]);
 const W_DEL = seedWorkout('seed_del', torontoAt(torontoYmd(5), 10, 0), 'E2E 待删', '杠铃深蹲', [[60, 5]]);
 // 同一个动作的两种交替搭配：最近一次两个动作，更早一次三个。组都起了名：清单只收起了名的（2026-12-08）
@@ -418,7 +418,7 @@ const seedAlt = (id, days, names) => ({
 });
 const W_ALT_NEW = seedAlt('seed_alt_new', 8, ['悬垂举腿', '平板支撑']);
 const W_ALT_OLD = seedAlt('seed_alt_old', 9, ['悬垂举腿', '卷腹', '平板支撑']);
-// 左右分记（§12.10：同一动作的两个做法 + 动作组合）：点组合那一行整组加进来的要是「左 ⇄ 右」，不是「左 ⇄ 左」（审查 C103）
+// 左右分记（§12.10：同一动作的两个做法 + 动作组合）：点组合那一行整组加进来的要是「左 ⇄ 右」，不是「左 ⇄ 左」
 const W_ALT_LR = {
   ...seedWorkout('seed_alt_lr', torontoAt(torontoYmd(10), 10, 0), 'E2E 左右', '哑铃弯举', []),
   exercises: [['e2e_l', '左', 12.5, 10], ['e2e_r', '右', 15, 8]].map(([variantId, variantName, weight, reps], i) => ({
@@ -432,13 +432,13 @@ const W_ALT_LR = {
     sets: [{ id: `seed_alt_lr_s${i}`, weight, reps }],
   })),
 };
-// 忘了点结束、两天没动的一场：只填了数、没点组号（上架审查 C01）。冷启动要替它收尾，进时间线
+// 忘了点结束、两天没动的一场：只填了数、没点组号。冷启动要替它收尾，进时间线
 const W_STALE = (() => {
   const at = new Date(Date.now() - 2 * 86400000);
   const { status: _s, finishedAt: _f, ...w } = seedWorkout('seed_stale', at, 'E2E 忘了结束', '杠铃硬拉', [[100, 5]]);
   return { ...w, exercises: w.exercises.map(ex => ({ ...ex, sets: ex.sets.map(s => ({ ...s, ghost: true, touched: { weight: true } })) })) };
 })();
-// 动作名恰好是 JS 原型键（上架审查 C09）：按名字查普通对象会读到继承来的函数，首页、训练页、我的每次打开都崩。
+// 动作名恰好是 JS 原型键：按名字查普通对象会读到继承来的函数，首页、训练页、我的每次打开都崩。
 // 夹具里一直带着它们，之后所有带夹具的用例都在这种数据下跑
 const DEF_PROTO = { id: '1779000000001', name: { cn: 'constructor', en: 'constructor' }, bodyPart: 'subChest', tags: [], category: 'STRENGTH' };
 const W_PROTO = {
@@ -447,7 +447,7 @@ const W_PROTO = {
 };
 // 自建动作 C：动作库删除 / 同名新建恢复的靶子
 const DEF_C = { id: '1779000000000', name: { cn: 'E2E自建甲', en: 'E2E自建甲' }, bodyPart: 'subChest', tags: [], category: 'STRENGTH' };
-// 孤儿并入：丙并进乙成做法 v_m，之后 v_m 被删、丙还挂着 mergedInto（审查 C29 之前删并入做法留下的形态）
+// 孤儿并入：丙并进乙成做法 v_m，之后 v_m 被删、丙还挂着 mergedInto（旧版删并入做法留下的形态）
 const DEF_T = { id: '1779000000002', name: { cn: 'E2E目标乙', en: 'E2E目标乙' }, bodyPart: 'subChest', tags: [], category: 'STRENGTH', variants: [], variantAliases: { E2E并入丙: 'v_m' } };
 const DEF_ORPHAN = { id: '1779000000003', name: { cn: 'E2E并入丙', en: 'E2E并入丙' }, bodyPart: 'subChest', tags: [], category: 'STRENGTH' };
 
@@ -516,7 +516,7 @@ async function openSeeded(browser, escapedRemoteCalls, tag) {
       const env = window.__fitlog?.env?.().env;
       return env === 'dev' ? `dev:${key}` : key;
     };
-    // 模拟进程被杀（C28）：置上 window.__simulateKill 后 reload，App 收不到 pagehide / visibilitychange。
+    // 模拟进程被杀：置上 window.__simulateKill 后 reload，App 收不到 pagehide / visibilitychange。
     // 普通 reload 两个都会触发，只在那里落盘的实现也能跑绿；必须在页面加载前挂（中途再挂拦不住 pagehide）
     const kill = ev => {
       if (window.__simulateKill) ev.stopImmediatePropagation();
@@ -587,7 +587,7 @@ const SEEDED = {
     const unit = await page.evaluate(() => localStorage.getItem(lsKey('fitlog_unit')));
     if (unit !== 'lbs') throw new Error(`seed unit not applied (${unit})`);
     if (!(await readLs('fitlog_custom_exercises'))?.some(d => d.id === DEF_C.id)) throw new Error('seed custom exercise not applied');
-    // C01：过期没结束的那场被收尾成结束的一场，时间线看得见（原来组全是 ghost，读历史的各处都看不见）
+    // 过期没结束的那场被收尾成结束的一场，时间线看得见（原来组全是 ghost，读历史的各处都看不见）
     await card(W_STALE.id).waitFor({ state: 'visible', timeout: 5_000 });
     return `seeded ${W_HEAT.id}… , unit ${unit}, tz ${TZ}, stale settled`;
   },
@@ -595,7 +595,7 @@ const SEEDED = {
   // 看历史、改旧训练：
   //  set-number-all-one：时间线展开后组号是 1、2、3，不是 1、1、1
   //  datepicker-stale-initial：打开日期选择器不动直接确定，日期不能变（编辑态不亮「已修改」）
-  //  edit-history-*：改的是草稿 —— 没改保存键灰着、改了不落库、进程被杀后重开回到编辑页（C28）、返回先问再丢；
+  //  edit-history-*：改的是草稿 —— 没改保存键灰着、改了不落库、进程被杀后重开回到编辑页、返回先问再丢；
   //  「保存修改」才写库，不动日期和 finishedAt、不出刊末页（否则 10 分钟内开练会被问「继续」这场旧训练）
   'seeded-history-edit': async ({ page, card, toDashboard, menuOn, remoteWorkout, dismissToasts, remote, quiesce }) => {
     // 后面「启动接回还没落定就点开练」那一段用：带标记重开时，开头一小段时间里读 workouts 表的结果晚 800 ms 才交回，
@@ -653,7 +653,7 @@ const SEEDED = {
     if (await save.isDisabled()) throw new Error('save button still disabled after an edit');
     if ((await repsInDb()) !== 10) throw new Error(`the draft leaked into the db (reps=${await repsInDb()})`);
 
-    // 编辑中进程被杀（上架审查 C28）：重开回到编辑页、改动都在、「已修改」亮着，库里仍是原样。
+    // 编辑中进程被杀：重开回到编辑页、改动都在、「已修改」亮着，库里仍是原样。
     // 写槽的 effect、启动接回、restoreInProgress 不顶掉草稿跨三个模块，下层测不到接线
     const draftSlot = () => readDb(page, 'backups', 'edit-draft');
     await until(async () => (await draftSlot())?.draft?.exercises?.[0]?.sets?.[0]?.reps === 99, 'the edit draft slot to hold reps 99');
@@ -678,7 +678,7 @@ const SEEDED = {
     // 放弃过的草稿下次启动不能复活
     await until(async () => (await draftSlot()) === null, 'the discarded edit draft slot to be deleted');
 
-    // 被杀期间原记录在别的设备上改了（D2 审查）：重开时启动拉取把新版合并进来，草稿就不能再接回 ——
+    // 被杀期间原记录在别的设备上改了：重开时启动拉取把新版合并进来，草稿就不能再接回 ——
     // 接回了，「保存修改」会拿旧字段盖掉那台设备的改动。错在启动接回和启动拉取的先后，跨两个 hook，下层测不到
     await openEdit();
     await reps0().fill('98');
@@ -718,7 +718,7 @@ const SEEDED = {
     if (local !== `${threeDaysAgo} 14:33`) throw new Error(`the edit moved the workout to ${local} (was ${threeDaysAgo} 14:33)`);
     await dismissToasts();
 
-    // 编辑旧训练删光动作（上架审查 C90）：保存键照样能点，点了只出去向提示、库里不动、仍在编辑页。
+    // 编辑旧训练删光动作：保存键照样能点，点了只出去向提示、库里不动、仍在编辑页。
     // 种子里 W_DATE 只有一个动作；按钮的 disabled 和 finishWorkout 的空卡早退各自都会吞掉这一下，下层测不到接线
     await openEdit();
     const exCard = page.locator('.ui-card').filter({ has: page.locator('[data-testid="ledger-field-weight"]') }).first();
@@ -738,7 +738,7 @@ const SEEDED = {
     await editPage.first().waitFor({ state: 'detached', timeout: 3_000 });
     await dismissToasts();
 
-    // 退出编辑同步放回进行中的那场（上架审查 gap-r3-1#1）：编辑页消失的那一次提交里，首页「进行中」就该在。
+    // 退出编辑同步放回进行中的那场：编辑页消失的那一次提交里，首页「进行中」就该在。
     // 原来那一次提交里工作台是空场、接回要等一次整表读，空档里点开练会把它顶掉。判的是同一次提交的 DOM，不靠等
     // 复制出来的是和下面要编辑的同一个动作：编辑页里关记录项、改馆名，放在一边的这场也得跟着改（D-01 / D-02）。
     // 错在 App 接线（改的是工作台、没改换下来的那份），下层测不到
@@ -802,7 +802,7 @@ const SEEDED = {
     if (left !== 0) throw new Error(`weight was turned off while editing, yet the pending set of the workout in progress kept ${left} (D-02)`);
     await page.getByRole('button', { name: /^返回$|^Back$/ }).click();
 
-    // 启动接回还没落定就点开练（上架审查 C06）：不能弹选馆去顶掉进行中的那场，要回到它；加载中不闪新用户的空状态
+    // 启动接回还没落定就点开练：不能弹选馆去顶掉进行中的那场，要回到它；加载中不闪新用户的空状态
     await page.evaluate(() => sessionStorage.setItem('e2e_slow_workouts', '1'));
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: /开始训练|Start Workout/ }).first().click();
@@ -1022,7 +1022,7 @@ const SEEDED = {
     return `avatar legacy ${bigDataUrl.length} → ${legacy.len}, upload → ${up.len}; weight logged ${logged[0].weight.toFixed(2)} kg`;
   },
 
-  // 目标的新建 / 编辑（审查 C72、C74）：表单里的状态和弹窗命中，logic-check 摸不到
+  // 目标的新建 / 编辑：表单里的状态和弹窗命中，logic-check 摸不到
   //  连点「保存」、退场中再点：库里只有一条（退场中那一下落不到面板上）
   //  存完再点添加：表单是干净的；编辑切到「每周场数」填个数：存下的是新形状、单位标记跟着类型；清空名字：保存键灰着
   'seeded-goals': async ({ page, toDashboard }) => {
@@ -1260,7 +1260,7 @@ const SEEDED = {
     const defs = (await readLs('fitlog_custom_exercises')) || [];
     if (defs.filter(d => d.name.cn === 'E2E自建甲').length !== 1) throw new Error('create with a deleted name made a duplicate definition');
     // 用孤儿并入动作的名字新建＝拆回并加卡。防的错下层测不到：拆回是 setState，同一事件里加卡的闭包还认它是目标的别名，
-    // 卡挂到目标名下（第 17 批审查）
+    // 卡挂到目标名下
     await search.fill('');
     await search.fill('E2E并入丙');
     await sheet.getByRole('button', { name: /新建「E2E并入丙」/ }).click();
@@ -1270,7 +1270,7 @@ const SEEDED = {
     await until(async () => (await exCards.filter({ hasText: 'E2E并入丙' }).count()) === 1, 'the unmerged card to be added');
     if (await exCards.filter({ hasText: 'E2E目标乙' }).count()) throw new Error('create with an orphan merge name added a card under the target');
     if ((await readLs('fitlog_exercise_overrides'))?.[DEF_ORPHAN.id]?.mergedInto) throw new Error('create with an orphan merge name did not unmerge it');
-    // 名字面板离开即存（B43）：「离开吞输入」只在 UI 流程里出现，下层测不到。
+    // 名字面板离开即存：「离开吞输入」只在 UI 流程里出现，下层测不到。
     // 新建部位后直接点「完成」，名字不丢；器材改名后点遮罩，改的名字存下
     await search.fill('');
     await page.locator('[data-testid="region-arrange"]').click();
@@ -1306,7 +1306,7 @@ const SEEDED = {
     await row0.locator('[data-testid="ledger-field-weight"] input').fill('200');
     await row0.locator('.set-num').click();
     await row0.and(page.locator('.is-inked')).waitFor({ timeout: 3_000 });
-    // 结束前的样子：第 1 组做完，其余还是底稿（结束会把有数的底稿记成已做；继续这场要原样接回，B40）
+    // 结束前的样子：第 1 组做完，其余还是底稿（结束会把有数的底稿记成已做；继续这场要原样接回）
     const ghostsBefore = await page.locator('.ledger-row.is-ghost').count();
     if (ghostsBefore < 1) throw new Error('fixture drift: the copied workout has no draft rows left');
     await endWorkout(page);
@@ -1553,7 +1553,7 @@ const SEEDED = {
   },
 
   // 馆档案：新的馆走档案表单（没起名不让存）；公斤片的馆 → 单位切 kg、底稿吸到公斤片；
-  // 改今天这个馆成磅片 → 单位切 lbs，手打的组照原样（60 kg = 132.28 lb，审查 A10），跟着的组吸到 130。
+  // 改今天这个馆成磅片 → 单位切 lbs，手打的组照原样（60 kg = 132.28 lb），跟着的组吸到 130。
   // 换馆重量（design-plates.md「换馆重量」A）：底稿本馆优先、本馆没练过退回别馆并标明出处、换馆时没动过的卡重挑
   'seeded-gym-profile-and-switch': async ({ page, remote, readLs, relaunch, quiesce, dismissToasts, startWorkout, addExercise, weights, menuOn }) => {
     const gymBtn = page.locator('[data-testid="gym-button"]');
@@ -1612,7 +1612,7 @@ const SEEDED = {
     const review = page.locator('[data-testid="gym-profile-review"]');
     await review.waitFor({ state: 'visible', timeout: 3_000 });
     if ((await readLs('fitlog_app_prefs'))?.gyms?.[gymName]?.plateUnit !== 'kg') throw new Error('profile saved before the unit review was confirmed');
-    // 核对页上按 ×（和返回键、Esc 同一个 onClose）＝「← 返回修改」：回到表单、草稿还在、不冒过期的「改动还没存」、什么都没存（审查 C52）。
+    // 核对页上按 ×（和返回键、Esc 同一个 onClose）＝「← 返回修改」：回到表单、草稿还在、不冒过期的「改动还没存」、什么都没存。
     // review 是表单里的局部状态，弹层的 onClose 看不到它；这层接线下层测不到
     await page.locator('[data-testid="gym-profile"]').getByLabel(/^关闭$|^Close$/).click();
     await review.waitFor({ state: 'detached', timeout: 3_000 });
@@ -1639,7 +1639,7 @@ const SEEDED = {
     await backAndDiscard(page);
 
     // 换馆：乙馆的更近（1 天前），甲馆的更早 —— 今天在甲馆要抄甲馆的 42，不是最近那次的 23。
-    // 甲馆每格 5，42 不在格子上：同馆同片原样抄（审查 C45），换去别的馆再切回来（useGymSwitch 重挑）还是 42。
+    // 甲馆每格 5，42 不在格子上：同馆同片原样抄，换去别的馆再切回来（useGymSwitch 重挑）还是 42。
     // 防的是四个调用点有一处没把今天的馆 / 来源馆传进 roundPrefill，下层测不到
     await quiesce();
     const GA = 'E2E 甲馆', GB = 'E2E 乙馆', GC = 'E2E 丙馆';
@@ -1733,7 +1733,7 @@ const SEEDED = {
     return `kg gym → kg · typed 60 → lb plates ${w2.join('/')} · ${GA} ${wA} → ${GB} ${wB} → ${GC} ${wC} (from ${GB}) → ${GA} ${wA2}`;
   },
 
-  // 按动作详情里删掉一个动作的最后一条记录、再撤销拿回来：详情不自己弹出来（审查 C91）。
+  // 按动作详情里删掉一个动作的最后一条记录、再撤销拿回来：详情不自己弹出来。
   // 防的是 App 层的选中值活得比数据久（详情开不开只由 lifts.find 推导），跨页状态，下层测不到；
   // 顺带覆盖「详情里删记录 → 全局撤销拿回」这条数据路径
   'seeded-lift-detail-delete-last': async ({ page, remote, quiesce, relaunch, toDashboard }) => {
@@ -1806,7 +1806,7 @@ const SEEDED = {
     await members(3);
     if ((await page.locator('[data-card-key^="exercise_"]').count()) !== 3) throw new Error('the solo card already in the session should join the combo, not be duplicated');
     await closePicker(page);
-    // 起名面板挂在 body 下（审查 navigation-overlays#2）：落在训练页 anim-tab-enter 的 transform 包装层里时，fixed 按整页定位、
+    // 起名面板挂在 body 下：落在训练页 anim-tab-enter 的 transform 包装层里时，fixed 按整页定位、
     // 被 z-40 的底栏压住，点「取消」会点中底栏（§7.1 第二次被破，第一次是底栏本身）。命中测试只有真浏览器给得出来
     await page.locator('[data-testid="combo-title"]').click();
     const panel = page.locator('[data-testid="alt-name-panel"]');
@@ -1920,7 +1920,7 @@ const SEEDED = {
     await lastMenu.locator('[data-testid="card-fold"]').click();
     await page.locator('.cards-folded').waitFor({ state: 'detached', timeout: 3_000 });
     await backAndDiscard(page);
-    // 左右分记的组（审查 C103）：纯函数对了，hook 没把做法传给底稿 / 建卡时整组加进来仍是「左 ⇄ 左」，只有走一遍添加入口看得到
+    // 左右分记的组：纯函数对了，hook 没把做法传给底稿 / 建卡时整组加进来仍是「左 ⇄ 左」，只有走一遍添加入口看得到
     await startWorkout();
     await page.locator('[data-testid="open-picker-sheet"]').click();
     await sheet.locator('input[type="text"]').fill('哑铃弯举');
@@ -2012,7 +2012,7 @@ const SEEDED = {
     return 'row → group menu, nothing added · older group → all three · name panel portaled · drag out / back in · 左 ⇄ 右 pair keeps both sides · unnamed new combo asked at the end, named → listed · combos page: read-only card → editor drag reorders → delete stays deleted';
   },
 
-  // 窄屏顶栏（审查 C46 / i18n-settings#4）：训练页顶栏中间列被撤销列和结束键挤扁、编辑态折行后 ::before 热区盖住上一行、
+  // 窄屏顶栏：训练页顶栏中间列被撤销列和结束键挤扁、编辑态折行后 ::before 热区盖住上一行、
   // 首页天周月年在英文 320 宽出屏。热区看不见、被挤压只有真实排版量得出，作者日常的 390 宽中文碰不到这些宽度，下层测不到。
   // 断言：每个控件墨迹中心点下去落在它自己身上（hitSelf）。单独一片：改视口和语言不影响别的用例
   'seeded-narrow-header': async ({ page, remote, quiesce, relaunch, menuOn }) => {
@@ -2160,14 +2160,14 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await page.waitForSelector('nav button', { timeout: 15_000 });
       // index.html 的 WebView 闸门在这份 Chromium 上误拦，所有人都会打不开 App：这里给一句明确的失败
       if (await page.evaluate(() => document.documentElement.hasAttribute('data-webview-gate'))) throw new Error('webview gate blocked a current Chromium');
-      // 防 C73：空首页（新装还没练过）原来连唯一的「记录体重」入口也没有。按名字取，和完整视图体重卡上那颗同名、互斥
+      // 防：空首页（新装还没练过）原来连唯一的「记录体重」入口也没有。按名字取，和完整视图体重卡上那颗同名、互斥
       const logWeight = page.getByRole('button', { name: /^(记录体重|Log weight)$/ });
       await logWeight.first().waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
       if ((await logWeight.count()) !== 1) throw new Error(`empty dashboard should offer exactly one "log weight" button, got ${await logWeight.count()}`);
       return `title="${await page.title()}"`;
     });
 
-    // 系统 WebView 太旧（上架审查 startup-compat#1）：缺 Array.prototype.at（80–91 档训练页一加动作就崩）时，
+    // 系统 WebView 太旧：缺 Array.prototype.at（80–91 档训练页一加动作就崩）时，
     // 只留闸门的提示：React 不挂（会把提示盖掉）、字体守卫不装（它可能 reload）。这层接线只有真页面里看得到
     await s('old-webview-gate', async () => {
       const ctx = await openContext(browser, { escaped: escapedRemoteCalls });
@@ -2263,7 +2263,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await firstRow.and(page.locator('.is-inked')).waitFor({ timeout: 3_000 }).catch(() => {
         throw new Error('tapping the to-do set under the pointer did not mark it done');
       });
-      // 结束写库期间改一组（上架审查 C94）：结束那一行刚交给 IndexedDB，紧接着同步改次数，自动落盘不能把已结束的记录盖回未结束。
+      // 结束写库期间改一组：结束那一行刚交给 IndexedDB，紧接着同步改次数，自动落盘不能把已结束的记录盖回未结束。
       // 挂在 put 上而不是等时间：修之前必红（finishedAt 为空、次数变成 7）。计划铺的组有数、在指针下面，照样入册
       await page.evaluate(() => {
         const put = IDBObjectStore.prototype.put;
@@ -2316,7 +2316,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       if (await newWorkoutPage.first().isVisible().catch(() => false)) throw new Error('长按松手误触了菜单第一项 —— 直接进了编辑页');
       if (!(await menu.isVisible())) throw new Error('menu closed on the release click');
 
-      // 不等 350ms 静默期：点菜单项带着自己的 pointerdown，补发 click 的窗口当场作废（审查 navigation-overlays#5）
+      // 不等 350ms 静默期：点菜单项带着自己的 pointerdown，补发 click 的窗口当场作废
       await menu.getByRole('menuitem').filter({ hasText: /删除|Delete/ }).click();
       // 删整场要确认（§12.5 通则 3 的例外名单）
       await acceptAppConfirm(page);
@@ -2457,7 +2457,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       const belowBefore = await w1in.inputValue();
       await w0in.click();
       await settle(page); // 全选放在下一帧
-      // 逗号做小数点、小数点后第一位是 0（上架审查 C38 / live-walkthrough#1）：type=number 时会被逐键改写成 62.5、625 或夹成 500
+      // 逗号做小数点、小数点后第一位是 0：type=number 时会被逐键改写成 62.5、625 或夹成 500
       await page.keyboard.type('62,05');
       if ((await w0in.inputValue()) !== '62,05') throw new Error(`typing into a cell should replace it and keep the text, got ${await w0in.inputValue()}`);
       await page.keyboard.press('Enter');
@@ -2467,7 +2467,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       if ((await page.evaluate(() => document.activeElement?.getAttribute('data-metric'))) !== 'reps') throw new Error('Enter in the weight cell should focus reps');
       await page.keyboard.press('Enter');
 
-      // 连点删组（审查 C40）：删的是下面还有行的那一行，下一行补到指下，第二下不该再删一行
+      // 连点删组：删的是下面还有行的那一行，下一行补到指下，第二下不该再删一行
       const n1 = await rows.count();
       if (n1 < 2) throw new Error(`need two set rows to test a double tap on delete, got ${n1}`);
       await rows.nth(n1 - 2).locator('[data-testid="set-remove"]').dblclick();
@@ -2549,8 +2549,8 @@ async function mainFlow(browser, escapedRemoteCalls) {
         });
         return state();
       };
-      // 前面的用例结束时有数的组都入册（D3），底稿可能不止一行：删到只剩一行再开始数步
-      // 用回车按删除键：这里只是备料，接连删最后一行时下一个删除键会被夹回同一坐标，400ms 内的点按会被当成连点拦下（审查 C40）；
+      // 前面的用例结束时有数的组都入册，底稿可能不止一行：删到只剩一行再开始数步
+      // 用回车按删除键：这里只是备料，接连删最后一行时下一个删除键会被夹回同一坐标，400ms 内的点按会被当成连点拦下；
       // 键盘触发的 click 不参与连点判定
       for (let n = await rows.count(); n > 1; n--) {
         await rows.nth(n - 1).locator('[data-testid="set-remove"]').press('Enter');
@@ -2582,7 +2582,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       if (colSets !== '2') throw new Error(`colophon set count ${colSets}: the hand-added pending set was dropped at finish`);
       await dismissColophon(page);
       await page.locator('nav').first().waitFor({ state: 'visible', timeout: 3_000 });
-      // 写回失败（上架审查 C18）：界面接线下层测不到 —— 这一步留着（按钮标签不变）、弹没撤成；还原后再按一次能走完
+      // 写回失败：界面接线下层测不到 —— 这一步留着（按钮标签不变）、弹没撤成；还原后再按一次能走完
       const headerUndo = page.locator('header [data-testid="global-undo"]');
       const labelBefore = await headerUndo.getAttribute('aria-label');
       await page.evaluate(() => {
@@ -2604,7 +2604,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await until(async () => (await page.locator('.ledger-row.is-inked').count()) === 1, 'undoing the finish to bring back the one done set');
       await backAndDiscard(page);
 
-      // 撤回第一次切单位（上架审查 C80）：键没了，单位按钮要回到 kg。撤销 → fitlog:local-restored → context 按存储重读
+      // 撤回第一次切单位：键没了，单位按钮要回到 kg。撤销 → fitlog:local-restored → context 按存储重读
       // 是跨模块的接线，仓库里没有比 e2e 更低的 React 层测试。前置：删掉单位键（这套 e2e 一直是 kg）
       await page.evaluate(() => localStorage.removeItem(lsKey('fitlog_unit')));
       const unitBtn = page.locator('[data-testid="header-unit-toggle"]');
@@ -2616,7 +2616,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       return `${seen.join(' → ')} · redo ×3 · undo finish → back on the bench · undo first unit switch → kg`;
     });
 
-    // 同一次运行里练完再编辑这场、补加动作（上架审查 C22）：弹层打开时要复位上一次的点选记录。
+    // 同一次运行里练完再编辑这场、补加动作：弹层打开时要复位上一次的点选记录。
     // 原来点本场已有的 ×1 行会走「取消」分支，静默删掉已记录的那张卡
     await s('add-exercise-after-finish', async () => {
       await toDashboard();
@@ -2673,7 +2673,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       const label = page.locator('.pin-label');
       if (!(await label.isVisible()) || !(await label.innerText()).startsWith(String(inc * 60)))
         throw new Error(`heavy stack lost its pin label: ${await label.count()}`);
-      // 切顶栏单位：有自己单位的器械整卡按器械单位写（D1，2026-11 用户定），插销旁的数、单位和组行都不变
+      // 切顶栏单位：有自己单位的器械整卡按器械单位写（2026-11 用户定），插销旁的数、单位和组行都不变
       const unitNow = async () => (await page.locator('[data-testid="unit-toggle"]').innerText()).trim();
       const u0 = await unitNow();
       const unitTxt0 = (await label.locator('small').innerText()).trim();
@@ -2798,7 +2798,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       await settle(page);
       if ((await wNow()) !== 10 || !/0 \/ 1/.test(await addn.innerText()) || (await hung()) !== '1') throw new Error(`add-on −1: ${await wNow()} / ${await addn.innerText()} / hung ${await hung()}`);
       const rigNow = async () => Object.entries((await prefs()).gymRigs ?? {}).filter(([k]) => k.startsWith('E2E Gym|'))[0][1][0];
-      // 卡上这台换单位再换回，每格还是 15（上架审查 C48）。下层 rigInUnit 的往返测得到，测不到的是接线：
+      // 卡上这台换单位再换回，每格还是 15。下层 rigInUnit 的往返测得到，测不到的是接线：
       // setMachineUnit 若把 curSpec 拼的那份（不带换单位前的 was）交出去，切回来就按换算变成 10
       const rigSettled = async (want, what) => {
         await page.waitForFunction(([v, u]) => {
@@ -2845,7 +2845,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       const resumeId = done[0]?.id;
       if (!resumeId) throw new Error('fixture drift: no finished workout to resume');
 
-      // 误结束之后又新开了一场（上架审查 C05）：开一场、加个动作、做一组，按返回留在工作台上。
+      // 误结束之后又新开了一场：开一场、加个动作、做一组，按返回留在工作台上。
       // 接线（读哪份工作台、先换工作台再删、墓碑）下层测不到，吸收规则本身在 logic-check
       await startWorkoutOn(page);
       await addExerciseOn(page, '杠铃平板卧推', '');
@@ -2885,7 +2885,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       if (snapAfter.some(x => x.id === liveW.id)) throw new Error('the merged-in workout is still in the db as its own session');
       const tombs = (await page.evaluate(() => JSON.parse(localStorage.getItem(lsKey('fitlog_tombstones')) || 'null')))?.workouts ?? [];
       if (!tombs.includes(liveW.id)) throw new Error('the merged-in workout got no tombstone');
-      // 接回来之后的改动照常落盘：结束写库时挂的落盘闸（C94）换过别的场就放开了，同一 id 回到工作台不能还拦着
+      // 接回来之后的改动照常落盘：结束写库时挂的落盘闸换过别的场就放开了，同一 id 回到工作台不能还拦着
       await page.locator('.ledger-row').first().locator('[data-testid="ledger-field-reps"] input').fill('9');
       await until(
         async () => ((await remoteSnap())?.workouts || []).find(x => x.id === resumeId)?.exercises?.[0]?.sets?.[0]?.reps === 9,

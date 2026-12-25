@@ -4,7 +4,7 @@
  * 原来只在 Dashboard 里算；「我的」页的热力图镁粉点（「杠铃片」阶段二）
  * 也要知道哪天破了纪录、每个动作每场最重多少 —— 抽出来，两边同一个算法，不会各说各的。
  *
- * 全 App 共用一份结果（模块级缓存，审查 C36）：切页重挂、关着的弹层、撤销没碰到的东西都命中同一份，不再各算各的。
+ * 全 App 共用一份结果（模块级缓存）：切页重挂、关着的弹层、撤销没碰到的东西都命中同一份，不再各算各的。
  * 所以拿到的 LiftSummary 只读，任何消费方都不能原地改它 —— 改了会串到别的页。
  */
 import type { WorkoutSession } from '../../types';
@@ -43,7 +43,7 @@ export function useDoneWorkouts(): { workouts: WorkoutSession[]; inProgress: Wor
 
 type Prefs = ReturnType<typeof useExercisePrefs>;
 /**
- * 汇总真正用到的首选项：只拿这几样的身份当缓存键，点星、存备注、特别关注这类改动不触发重算（审查 scale-perf#2）。
+ * 汇总真正用到的首选项：只拿这几样的身份当缓存键，点星、存备注、特别关注这类改动不触发重算。
  * 不能拿组件里现建的闭包当键：每个组件各有一个 useCallback 实例，跨页永远命中不了。
  * getActiveMetrics 还读 appPrefsNow().cardioMetrics，它的身份不跟着变：有氧的记录项决定比哪几种有氧纪录（prRuleFor），所以另拼进键里；
  * 自建记录项的方向（metricDirOf）同理。

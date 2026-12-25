@@ -120,7 +120,7 @@ interface SetCapsuleProps {
   onDurationClick?: () => void;
   /**
    * 选中（2026-10 指针）：组号实心；± / 递减键在底栏上方的 SetActionStrip 里改这一组。全场至多一行。
-   * 只有点过的那组实心，没点过时谁都不实心（审查 A5）。
+   * 只有点过的那组实心，没点过时谁都不实心。
    */
   selected?: boolean;
   /** 能改先后的组：长按把手「≡」拖动改先后（手势在 NewWorkoutTab，这里只画把手、打标记、画长按进度线）；不传就不画把手 */
@@ -150,7 +150,7 @@ interface SetCapsuleProps {
 
 const nextCellOnEnter = focusNextOnEnter('.ledger-row, .ledger-subrow', 'input.ledger-input');
 
-/** 打进来的次数：非负整数，不设上限（D4） */
+/** 打进来的次数：非负整数，不设上限 */
 const wholeReps = (n: number) => Math.max(0, Math.round(n));
 
 
@@ -234,10 +234,10 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
    */
   const rowSignedKg = (Number(set.weight) || 0) * setSign;
   const typeBaseRef = React.useRef<number | null>(null);
-  /** 聚焦重量格那一刻这一组的号：打字中途清空时组变成 0、号就丢了，之后的每一键按这个号写（上架审查 C37） */
+  /** 聚焦重量格那一刻这一组的号：打字中途清空时组变成 0、号就丢了，之后的每一键按这个号写 */
   const typeSignRef = React.useRef<-1 | 1>(1);
   /**
-   * 正在打的那一格显示原文、不按存下的值回填（上架审查 C38）：受控框逐键回填会把「5.0」改写成「5」，最终存成 55。
+   * 正在打的那一格显示原文、不按存下的值回填：受控框逐键回填会把「5.0」改写成「5」，最终存成 55。
    * 一行同一时刻只有一格在打，一份就够。
    */
   const [draft, setDraft] = React.useState<{ m: string; text: string } | null>(null);
@@ -553,7 +553,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                 <span className="ref-tag" data-testid="prefill-ref">{refTag}{altTag && <> · {altTag}</>}</span>
               )}
               {pbTag(m)}
-              {/* type=text + inputMode：type=number 会把逗号小数「62,5」清洗成 625、逐键回填把 5.0 改写成 5（C38 / live-walkthrough#1） */}
+              {/* type=text + inputMode：type=number 会把逗号小数「62,5」清洗成 625、逐键回填把 5.0 改写成 5 */}
               <input
                 type="text"
                 autoComplete="off"
@@ -570,7 +570,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                   setDraft({ m, text: display });
                   if (m === 'weight') {
                     typeBaseRef.current = rowSignedKg;
-                    // 号在这一刻定下：0 的组这时拿到的就是沿用上一组的号（审查 C6）
+                    // 号在这一刻定下：0 的组这时拿到的就是沿用上一组的号
                     typeSignRef.current = setSign;
                   } else typeValRef.current = { key: m, from: Number((set as unknown as Record<string, unknown>)[m]) || 0 };
                 }}
@@ -584,7 +584,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                   const text = e.target.value;
                   setDraft({ m, text });
                   if (m === 'weight') {
-                    // 带正负：打负数＝辅助；打正数按聚焦时的号（辅助的组清空再打还是辅助，C37）
+                    // 带正负：打负数＝辅助；打正数按聚焦时的号（辅助的组清空再打还是辅助）
                     const w = typedWeight(text, typeSignRef.current, unit, rounder, signed);
                     // 打字中途只改这一格，离开输入框时再按总差值带后面（commitTypedWeight）
                     if (w) update({ ...w, holdFollow: true });
@@ -707,7 +707,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
             // 横拖给的数自带号（和母组一样），不能再按这一档的号乘一次：辅助的档会拖不过 0（上架审查 A-06）
             onWeight={v => handleSubSetUpdate(ssi, weightFromShown(v, unit, rounder, signed, toDisplay(sub.weight, sign)))}
             onTypeWeight={text => {
-              // 按聚焦时的号写（C37，同母组）
+              // 按聚焦时的号写（同母组）
               const w = typedWeight(text, subTypeBaseRef.current?.sign ?? sign, unit, rounder, signed);
               if (w) handleSubSetUpdate(ssi, w, true);
             }}
@@ -838,7 +838,7 @@ const SubSetRow: React.FC<SubSetRowProps> = ({
     onChange: next => onUpdate({ reps: next }),
     disabled: readOnly,
   });
-  /** 正在打的那一格显示原文（同母组，C38） */
+  /** 正在打的那一格显示原文（同母组） */
   const [draft, setDraft] = React.useState<{ m: string; text: string } | null>(null);
 
   return (

@@ -56,7 +56,7 @@ export function latestByMetric(measurements: Measurement[]): MetricGlance[] {
 
 /**
  * 新记 / 改名时用的指标名：去掉首尾空白；已有同名的原样用；只差大小写的并到已有那个名字
- * （输入 waist 原来另起一项，和已有的 Waist 分成两张卡，审查 C79）
+ * （输入 waist 原来另起一项，和已有的 Waist 分成两张卡）
  */
 export function canonicalMetricName(measurements: Measurement[], raw: string): string {
   const name = raw.trim();

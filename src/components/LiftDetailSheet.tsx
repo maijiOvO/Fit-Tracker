@@ -4,7 +4,7 @@
  * 以前在列表里原地展开，图下面的「历史」还要再点开一次，每场是一整排组胶囊外加常驻的编辑 / 删除按钮。
  * 现在逐场一行（日期 · 这场最好的一组 · 组数 · 破纪录打 PR），点一行才展开全部组和操作。
  *
- * 两处打开：首页「按动作」（Dashboard），训练卡 ⋯ →「历史」（ExerciseHistorySheet，审查 D8）。
+ * 两处打开：首页「按动作」（Dashboard），训练卡 ⋯ →「历史」（ExerciseHistorySheet）。
  * 训练页上只看不改：不给「编辑这场 / 删除这条 / 改时间」——编辑旧训练会把进行中的这场暂存起来。
  */
 import React, { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -45,14 +45,14 @@ const LiftTrendChart = lazy(() => import('./LazyCharts').then(m => ({ default: m
 const RANGE_STORAGE_KEY = 'fitlog_lift_chart_range';
 
 /**
- * 点「编辑这场」进编辑、改完回来（审查 B5）：详情接着开着，展开的那一场、滚到哪儿都和走之前一样。
+ * 点「编辑这场」进编辑、改完回来：详情接着开着，展开的那一场、滚到哪儿都和走之前一样。
  * 首页（连同这张详情）在训练页时是卸掉的，状态只能记在模块里；用一次就清。
  */
 let resumeAt: { key: string; expanded: string | null; scrollTop: number; gym: string | null } | null = null;
 
 /**
  * 首页的选中动作已经没了（记录删光、那一场被接回工作台）：记着的接回位置一起作废，免得这个动作以后再有记录时套上过期的展开 / 滚动。
- * 不在详情挂载时按 key 对不上就清：训练页的 ExerciseHistorySheet 也挂这张详情，会在编辑途中把 B5 要用的位置提前清掉
+ * 不在详情挂载时按 key 对不上就清：训练页的 ExerciseHistorySheet 也挂这张详情，会在编辑途中把编辑回来要停回的位置提前清掉
  */
 export function dropResume(): void {
   resumeAt = null;
@@ -202,7 +202,7 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
   }, [lift?.key, expanded]);
 
   const whole = lift ?? shown;
-  // 按馆比的器械：纪录卡、阶梯线、逐场都只算选中的那个馆（审查 G4）；图上不加换馆记号（§12.11）
+  // 按馆比的器械：纪录卡、阶梯线、逐场都只算选中的那个馆；图上不加换馆记号（§12.11）
   const gyms = useMemo(() => (whole ? gymChoices(whole) : []), [whole]);
   const gym = chosenGym !== null && gyms.includes(chosenGym) ? chosenGym : gyms[0];
   const l = useMemo(() => (whole && gym !== undefined ? inGym(whole, gym) : whole), [whole, gym]);
@@ -393,7 +393,7 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
                       <Edit2 size={14} strokeWidth={1.75} />
                       {isCn ? '编辑这场' : 'Edit workout'}
                     </button>
-                    {/* §6.6：删除是墨色文字项，不靠颜色喊危险。删的是那场最后一个动作＝删整场，外面先确认（审查 D10） */}
+                    {/* §6.6：删除是墨色文字项，不靠颜色喊危险。删的是那场最后一个动作＝删整场，外面先确认 */}
                     <button
                       type="button"
                       onClick={e => onDeleteRecord(e, s.workoutId, s.exerciseIds)}
@@ -415,7 +415,7 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
 };
 
 /**
- * 训练卡 ⋯ →「历史」：在训练页上直接开这个动作的详情（审查 D8），关掉还在训练页原处。
+ * 训练卡 ⋯ →「历史」：在训练页上直接开这个动作的详情，关掉还在训练页原处。
  * 只看不改，在这里点什么都不留痕：进行中的这场不算（useDoneWorkouts 已排除），不给编辑 / 删除。
  * 图表指标只记在这一次打开里（首页那份偏好在 App，不往训练页拉）。
  */

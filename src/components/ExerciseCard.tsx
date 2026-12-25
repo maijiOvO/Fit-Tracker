@@ -83,7 +83,7 @@ interface ExerciseCardProps {
   onOpenTimePicker: (setIdx: number) => void;
   /** 改这个动作的时间（卡头「12:13」）；排计划时不传（那时没有这一行） */
   onOpenExerciseTime?: () => void;
-  /** 底稿抄自哪一场（C2，2026-10-11）：卡头「参考 · 10/4」，点开在卡内看那次的几组，不用离开工作台 */
+  /** 底稿抄自哪一场（2026-10-11）：卡头「参考 · 10/4」，点开在卡内看那次的几组，不用离开工作台 */
   lastSession: { date: string; sets: SetLog[] } | null;
   /** 打开备注弹窗；gymKey：这个馆这个动作的键（标了馆的训练才有），弹窗多一栏本馆备注 */
   onToggleNote: (name: string, gymKey?: string) => void;
@@ -91,7 +91,7 @@ interface ExerciseCardProps {
   onOpenMetricModal: (name: string, focus?: 'gym') => void;
   /** 动作设置弹窗开着、且开的正是这一张卡时，弹窗里「在 X」那一段的挂载点；这台器械的设置行 portal 进去 */
   settingsSlot: HTMLElement | null;
-  /** 换做法（第 8 条）；undefined＝默认做法 */
+  /** 换做法；undefined＝默认做法 */
   onSwitchVariant: (variantId: string | undefined, name?: string) => void;
   /** 删掉一个做法时：工作台上正用着它的卡当场回到标准（NewWorkoutTab 实现） */
   onVariantRemoved: (exerciseName: string, variantId: string) => void;
@@ -159,7 +159,7 @@ export const MemberChip: React.FC<{ letter: string; slot: number }> = ({ letter,
 );
 
 /**
- * 包了 memo（审查 F4）：录一组 / 拖一档只重渲染被改的那张卡。所以 props 里的回调要身份稳定（NewWorkoutTab.cardFn），
+ * 包了 memo：录一组 / 拖一档只重渲染被改的那张卡。所以 props 里的回调要身份稳定（NewWorkoutTab.cardFn），
  * 渲染时就要调用的函数（getActiveMetrics、resolveName）必须是它们本身，不能套一层转发，否则它们变了卡不会跟着重画。
  */
 export const ExerciseCard = React.memo(function ExerciseCard({
@@ -311,13 +311,13 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   useMenuDismiss(menuOpen, menuRef, () => setMenuOpen(false));
 
   const [lastOpen, setLastOpen] = useState(false);
-  // 带正负的动作写明辅助 / 负重，否则两者读起来一样（审查 C）
+  // 带正负的动作写明辅助 / 负重，否则两者读起来一样
   const lastW = (x: SetLog | NonNullable<SetLog['subSets']>[number], parent?: SetLog) => {
     if (!signed) return formatLoad(Number(x.weight) || 0, unit);
     const kg = signedKg(x, exercise, parent);
     return signedLoadText(Number(formatLoad(Math.abs(kg), unit)) * Math.sign(kg), isCn);
   };
-  // 只写记录项里有的（审查 gap-5#6：有氧原来写成「0×0 kg」）
+  // 只写记录项里有的（有氧原来写成「0×0 kg」）
   const lastLine = lastSession
     ? lastSession.sets
         .map(s => {
@@ -344,7 +344,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   const tails = segs && segs.length > 1 ? segs.slice(1) : [];
   /** 添加组：卡底那一行和（这一页收起时）最后一组把手左边的「＋」共用 */
   const addSet = (e: React.MouseEvent) => {
-    // 删的是最后一组时，「添加组」上移到删除键底下：连点的第二下不该把组加回来（审查 C40）
+    // 删的是最后一组时，「添加组」上移到删除键底下：连点的第二下不该把组加回来
     if (afterRemoveTap(e)) return;
     haptic(H.tap);
     onAddSet(exercise.id);

@@ -121,7 +121,7 @@ export async function startWorkout(page) {
   await pickStartGym(page);
 }
 
-/** 关掉选动作弹层。滑出期间整层有透明挡板（C35），底层的鼠标手势要等它拆掉 */
+/** 关掉选动作弹层。滑出期间整层有透明挡板，底层的鼠标手势要等它拆掉 */
 export async function closePicker(page) {
   await page.locator('[data-testid="picker-sheet-close"]').click();
   await page.locator('[data-testid="picker-settle"]').waitFor({ state: 'detached', timeout: 3_000 });

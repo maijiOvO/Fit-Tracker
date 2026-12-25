@@ -73,7 +73,7 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
   );
   /**
    * 第一次加进来（没配置过记录项、哪个做法都没记过）：有氧按首选项「有氧默认记录」，平板支撑这类计时动作和自由类记时长（initialMetricsOf）。
-   * 记过的不动 —— 划船机被当器械记成 65×12 的那种必须保持重量 × 次数（审查 cardio-default-metrics）。
+   * 记过的不动 —— 划船机被当器械记成 65×12 的那种必须保持重量 × 次数。
    * 记没记过看全部训练，不像底稿那样跳过这一场、只看 before 之前（seedMetricsOf）。
    * 记过之后的几个口子各自落定：改类型（saveExerciseAttrs）、改有氧默认（pinCardioMetrics）、导入（mergeImportSeeds）。
    */
@@ -108,7 +108,7 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
     (ex: PickedExercise, opts: AddExerciseOpts = {}) => {
       const exerciseName = ex.name[lang];
       const resolvedTarget = resolveName(exerciseName);
-      // 点的是某个做法：按名字 + 做法认（左右分记的「右」能加进有「左」的组，审查 gap-4#2）；点母行照旧按名字
+      // 点的是某个做法：按名字 + 做法认（左右分记的「右」能加进有「左」的组）；点母行照旧按名字
       const already = currentWorkout.exercises.filter(
         e => resolveName(e.name) === resolvedTarget && (opts.variantId === undefined || (variantIdOf(e) ?? '') === opts.variantId),
       );
@@ -166,7 +166,7 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
       const tag = { altGroup: newGroupId(), altName: combo.name };
       const built = new Set<string>();
       const cards = combo.members.map((m, i) => {
-        // 组里同名的（左右分记）只能靠做法分：按名字认会塌成「左 ⇄ 左」（审查 C103）
+        // 组里同名的（左右分记）只能靠做法分：按名字认会塌成「左 ⇄ 左」
         const dup = names.indexOf(names[i]) !== names.lastIndexOf(names[i]);
         // 组合里写明的做法照用；动作库里删了的就不指定，按上一次
         const vid = dup ? (variantIdOf(m) ?? '') : m.variantId && !variantsOf(m.name).some(v => v.id === m.variantId) ? undefined : m.variantId;
@@ -236,7 +236,7 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
       const idx = exs.findIndex(e => e.id === exerciseId);
       if (idx < 0) return p;
       const ex = exs[idx];
-      // 卡名是并入别名：名字一并换成目标现名，不然选「标准」也会被别名认回并入的做法（审查 gap-2#1①）
+      // 卡名是并入别名：名字一并换成目标现名，不然选「标准」也会被别名认回并入的做法
       const cardName = switchedCardIdentity(ex, variantId, mergeAliasOf, resolveName).name;
       if ((variantIdOf(ex) || undefined) === (variantId || undefined)) {
         if (cardName === ex.name) return p;
@@ -252,7 +252,7 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
        * 杠铃 → 哑铃，原来的数没法用）。新做法没练过：全是底稿 → 借这个动作最近一次的那几组、标「确认一下重量」
        * （2026-12-07 用户定，一律借；哪种做法都没练过才是一行空的待做）；
        * 已经有做完 / 改过的 → 剩下的底稿留着，按新做法的器材取整。
-       * 卡上有做完 / 改过的行时组数不变（上架审查 C43：原来把新做法上次多出来的组接在后面，结束时作为有数的底稿入册；
+       * 卡上有做完 / 改过的行时组数不变（原来把新做法上次多出来的组接在后面，结束时作为有数的底稿入册；
        * 新做法比卡短也不删行）。「改过」含速度 / 自定义项、手加过 / 删过组、计划目标（setValues.setIsDraft）。
        */
       const kept = ex.sets.filter(st => !setIsDraft(st));
@@ -267,7 +267,7 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
       const hit = own ?? (lent && { ...lent, borrowed: true });
       const stamp = Date.now();
       if (hit) {
-        // 做完 / 改过的组留在原来的位置（审查 A6：原来全挪到最前面），其余位置换成新做法上一次同位置的那组（refillDraft）
+        // 做完 / 改过的组留在原来的位置（原来全挪到最前面），其余位置换成新做法上一次同位置的那组（refillDraft）
         // 新做法上一场这个项目的全部卡合起来（同 buildExercise）
         const fill = draftFrom(hit, nextEx, {
           idPrefix: `${stamp}`,
@@ -302,7 +302,7 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
   );
 
   /**
-   * 动作库或卡片做法弹窗里删掉一个做法（审查 gap-2#4）：还没练完的卡当场回到标准，和卡片自己弹窗里点「标准」一样；
+   * 动作库或卡片做法弹窗里删掉一个做法：还没练完的卡当场回到标准，和卡片自己弹窗里点「标准」一样；
    * 放在一边的那场也一起改。编辑旧训练不动：那是记录，留着原来的做法（标签从删除记录里取名字），和别的历史一样。
    * 只看卡上写明的 variantId：靠并入别名认出的卡不用管 —— 删并入做法会先拆回，那些卡自己就回到了原来的动作。
    */

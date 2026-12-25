@@ -247,7 +247,7 @@ export const ExerciseActionPanel: React.FC<Props> = ({
             </button>
           ) : (
             (() => {
-              // 同部位的排前面；搜名字（中英、曾用名）——和添加动作的搜索同一套打分（拼音、pushup 这类写法都认，审查 C）
+              // 同部位的排前面；搜名字（中英、曾用名）——和添加动作的搜索同一套打分（拼音、pushup 这类写法都认）
               const tokens = tokenize(mergeQ);
               const myPart = (effectivePart(ex) || '').toLowerCase();
               const list = library

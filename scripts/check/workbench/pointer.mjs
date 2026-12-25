@@ -163,7 +163,7 @@ t('编辑旧训练点组号：只动被点的这一组，不挪卡、不扫别�
   assert.ok(a3.seq > 0, 'tapped-done set gets a seq');
   assert.deepEqual(r.exs[1], base[1]);
   assert.deepEqual(r.exs[0].sets.filter(s => s.id !== 'A3'), base[0].sets.filter(s => s.id !== 'A3'));
-  // 这次编辑点实的组（有 seq）选过别的再点回来：只选中，不退回（审查 A3：退回的组保存时会被剥掉）
+  // 这次编辑点实的组（有 seq）选过别的再点回来：只选中，不退回（退回的组保存时会被剥掉）
   const r2 = tapE(tapE(r.exs, 'B1').exs, 'A3');
   assert.equal(r2.outcome, 'select');
   assert.equal(r2.exs, r.exs);

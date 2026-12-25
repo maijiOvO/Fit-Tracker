@@ -178,7 +178,7 @@ export const LiftList: React.FC<LiftListProps> = ({
   );
 
   function renderRow(whole: LiftSummary) {
-    // 按馆比的器械：大数和场数都是最近那个馆的（跨馆的重量不可比，审查 G4）；练过不止一个馆才写馆名
+    // 按馆比的器械：大数和场数都是最近那个馆的（跨馆的重量不可比）；练过不止一个馆才写馆名
     const lift = latestGymView(whole);
     const gym = gymChoices(whole).length > 1 ? gymLabel(lift.sessions[lift.sessions.length - 1].gym, isCn) : null;
     const isStarred = !!starred[lift.baseName];

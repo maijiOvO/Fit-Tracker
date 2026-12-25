@@ -63,7 +63,7 @@ export const shownWeight = (kg: number, sign: -1 | 1, unit: PlateUnit): number =
 /**
  * 显示单位下的带符号数 → 写回一组的字段。写入前按显示单位夹在重量上限内（多按一个 0 就是一条假纪录）；
  * 有取整器的存格子的精确 kg（显示的两位小数换回去会差一点，见 ExRounder.kgOfD）。
- * 同时记下这一组挂的是哪种片：有馆档案的器材按这个馆的片子（审查 A8），纯数字的动作按显示单位。
+ * 同时记下这一组挂的是哪种片：有馆档案的器材按这个馆的片子，纯数字的动作按显示单位。
  * from：横拖、± 这类在原数上改的传改之前的显示值（clampLoadD）。
  */
 export function weightFromShown(
@@ -76,7 +76,7 @@ export function weightFromShown(
   const v = clampLoadD(raw, unit, signed, from);
   const weight = rounder ? Math.abs(rounder.kgOfD(v)) : parseWeight(Math.abs(v), unit);
   const plateUnit: SetLog['plateUnit'] = rounder ? rounder.unit : unit;
-  // 不带正负的卡写的是普通重量：清掉从底稿抄来的旧辅助号，不然纪录一直按 0 比（审查 gap-2#5）
+  // 不带正负的卡写的是普通重量：清掉从底稿抄来的旧辅助号，不然纪录一直按 0 比
   if (!signed) return { weight, plateUnit, bodyweightMode: undefined };
   return { weight, plateUnit, bodyweightMode: v < 0 ? 'assisted' : v > 0 ? 'weighted' : 'normal' };
 }
@@ -105,7 +105,7 @@ export function restoreUpdate(set: SetLog, kg: number, signed: boolean): Partial
 }
 
 /**
- * 重量格打字的一键（组行和递减档共用）。sign 是聚焦那一刻这一组的号（调用方记下，上架审查 C37）：
+ * 重量格打字的一键（组行和递减档共用）。sign 是聚焦那一刻这一组的号（调用方记下）：
  * 原来每一键按「当前」的号乘 —— 清空那一下组变成 0、号变成 normal，下一键改按上一组 / 默认的号补，辅助 20 改 25 存成负重 25。
  * 打正数乘 sign，打负数就是辅助；空串算 0；打到一半不是完整的数（'-'、'1.2.3'）返回 null，这一键不写。上限照旧由 weightFromShown 夹。
  */

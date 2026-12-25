@@ -34,7 +34,7 @@ export type HeatmapCell = HeatmapDay & { level: number; isToday: boolean; future
 
 /**
  * 热力图的格子：从 SPAN 天前所在那一周的第一天（首选项「每周开始于」）排到今天所在那一周的最后一天。
- * 每格单独用 new Date(y, m, d + i) 算、只读年月日，比较只比日期键（审查 C24）：
+ * 每格单独用 new Date(y, m, d + i) 算、只读年月日，比较只比日期键：
  * 以前一个带时刻的游标 setDate 往前走，在午夜拨夏令时的时区（圣地亚哥、开罗）过了那天游标停在 01:00，
  * 和今天 00:00 一比，今天那格成了「未来」，一周首日那天整行没了。
  */
@@ -130,7 +130,7 @@ function bucketOf(
 const WEEK_ROWS = 12;
 
 /**
- * 连续练了几周（审查 B10：按天数，休息一天就断，一周练三次的人永远是 1）：
+ * 连续练了几周（按天数，休息一天就断，一周练三次的人永远是 1）：
  * 每周（按「每周开始于」）至少练过一次就算没断；这周还没练不算断，从上周往回数
  */
 export function weekStreak(days: HeatmapDay[], todayKey: string): number {
@@ -201,7 +201,7 @@ export function heatmapMonthRows(days: HeatmapDay[], todayKey: string, prDays: S
   return out;
 }
 
-/** 要喂 useDoneWorkouts 那份：还在练的那一场不算（审查 B10），不然练到一半格子先亮了、连续周数先涨了，结束前一放弃又掉回去 */
+/** 要喂 useDoneWorkouts 那份：还在练的那一场不算，不然练到一半格子先亮了、连续周数先涨了，结束前一放弃又掉回去 */
 export function buildHeatmapDays(workouts: WorkoutSession[]): HeatmapDay[] {
   const map = new Map<string, { sets: number; sessions: number }>();
   for (const w of workouts) {

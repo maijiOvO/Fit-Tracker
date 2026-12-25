@@ -109,16 +109,16 @@ const Dashboard: React.FC<DashboardProps> = ({
   const openLift = selectedPRProject ? lifts.find(l => l.key === selectedPRProject) ?? null : null;
   // 选中的动作已经没有记录了（删光、那一场被接回工作台）：选中值当场清掉。详情开不开只由 lifts.find 推导，
   // 不清的话这个动作以后再有记录（撤销、再练一次），详情会自己弹出来。
-  // 还在读库时 lifts 是空的，别误清。动作还在时不动（审查 B5：编辑回来详情还开着）
+  // 还在读库时 lifts 是空的，别误清。动作还在时不动（编辑回来详情还开着）
   useEffect(() => {
     if (hydration !== 'ready' || !selectedPRProject || openLift) return;
     dropResume();
     setSelectedPRProject(null);
   }, [selectedPRProject, openLift, hydration]);
   const { updateExerciseTime } = useExerciseTimeEditor();
-  // 今天排了还没练的计划（审查 D6）：没有进行中的训练时，首页顶上直接给开练入口
+  // 今天排了还没练的计划：没有进行中的训练时，首页顶上直接给开练入口
   const { schedulesByDate } = useScheduleContext();
-  // 跨过零点要换成新一天的计划：渲染时现取 new Date() 不够，过零点时首页不一定重渲染（审查 C78）
+  // 跨过零点要换成新一天的计划：渲染时现取 new Date() 不够，过零点时首页不一定重渲染
   const todayKey = useToday();
   const todayPlans = inProgress ? [] : schedulesByDate(todayKey).filter(s => s.status === 'planned');
 
@@ -176,7 +176,7 @@ const Dashboard: React.FC<DashboardProps> = ({
   const { unseen: tipUnseen } = useTips();
   const homeTip = workouts.length > 0 && tipUnseen('plusHold') ? 'plusHold' : null;
 
-  // 本机数据读不出：数据还在库里，不能显示成全新用户的空状态（上架审查 C14）
+  // 本机数据读不出：数据还在库里，不能显示成全新用户的空状态
   if (health.readFailing || hydration === 'error') {
     return (
       <div className="space-y-4 anim-tab-enter">
@@ -190,7 +190,7 @@ const Dashboard: React.FC<DashboardProps> = ({
 
   // 进行中的训练要能接回去：哪怕还没有任何历史，也别落到空状态页（那里没有「进行中」那一行）
   if (workouts.length === 0 && weightEntries.length === 0 && !inProgress && todayPlans.length === 0) {
-    // 本机数据不见了（上架审查 C12）：给丢失卡和恢复入口，不是新用户的空状态
+    // 本机数据不见了：给丢失卡和恢复入口，不是新用户的空状态
     if (health.loss) {
       return (
         <div className="space-y-4 anim-tab-enter">
@@ -214,7 +214,7 @@ const Dashboard: React.FC<DashboardProps> = ({
           <PlusCircle size={22} strokeWidth={1.75} />
           {translations.newWorkout[lang]}
         </button>
-        {/* 体重卡在完整视图里，空首页原来连唯一的「记录体重」入口一起挡掉了（审查 C73）；记下第一笔就切到完整视图。
+        {/* 体重卡在完整视图里，空首页原来连唯一的「记录体重」入口一起挡掉了；记下第一笔就切到完整视图。
             次要样式的文字按钮：一屏一个主操作。aria-label 和体重卡上那颗逐字相同 */}
         <button
           type="button"
@@ -346,7 +346,7 @@ const Dashboard: React.FC<DashboardProps> = ({
           原来这里和下面的天 / 周 / 月 / 年是两张一模一样的灰卡，列表前先叠三块卡，
           两层切换也看不出谁管谁（2026-10-22 界面审查：卡片套卡片）。
           下划线取 --accent-text：浅色的青 / 橙 / 浅蓝填充色在白底上不到 3:1，当唯一的选中标记不够。 */}
-      {/* flex-wrap：英文 / 大字号下放不下时天周月年整组掉到第二行靠右，不出屏（审查 i18n-settings#4） */}
+      {/* flex-wrap：英文 / 大字号下放不下时天周月年整组掉到第二行靠右，不出屏 */}
       <div className="flex flex-wrap items-stretch border-b border-divider">
         <button
           type="button"
@@ -448,7 +448,7 @@ const Dashboard: React.FC<DashboardProps> = ({
         metric={openLift ? chartMetricPreference[openLift.key] : undefined}
         onMetricChange={m => openLift && setChartMetricPreference(prev => ({ ...prev, [openLift.key]: m }))}
         onEditExerciseTime={(workoutId, exerciseId, initial) => setExerciseTimeEdit({ workoutId, exerciseId, initial })}
-        // 详情不关（审查 B5）：改完回到首页，详情还开着、停在原处；编辑页滚到这个动作
+        // 详情不关：改完回到首页，详情还开着、停在原处；编辑页滚到这个动作
         onEditWorkout={actions.onEditWorkout}
         onDeleteRecord={actions.onDeleteExerciseRecord}
       />

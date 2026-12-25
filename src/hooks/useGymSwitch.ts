@@ -37,7 +37,7 @@ export function useGymSwitch() {
       exercises: (w.exercises ?? []).map((e, i) => {
         const r = rounderFor(e, gym, gyms);
         if (repick && isPristineDraftCard(e.sets)) {
-          // 真重量的器材不按馆重挑（审查 A11）：最近一次就是最近一次
+          // 真重量的器材不按馆重挑：最近一次就是最近一次
           const vid = variantIdOf(e);
           const hit = gymScoped(e) ? lastFinder({ workouts, resolveName, variantIdOf, gymScoped }, { name: e.name, variantId: vid, warm: e.warm }, scopeOf(w, mode))(vid ?? '') : null;
           if (hit && hit.workout.date !== e.prefillFrom) {

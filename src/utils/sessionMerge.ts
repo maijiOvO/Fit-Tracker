@@ -1,5 +1,5 @@
 /**
- * 两场合一场的挑法和拼法：「并入上一场」（§12.8，上架审查 C04）、「继续这场」吸收误结束后新开的那场（C05）。
+ * 两场合一场的挑法和拼法：「并入上一场」（§12.8）、「继续这场」吸收误结束后新开的那场。
  * 纯函数，hook 只管写库。
  */
 import type { Exercise, WorkoutSession } from '../../types';
@@ -24,14 +24,14 @@ const laterOf = (a?: string, b?: string) => {
 
 /**
  * 能不能并：误结束拆开的两场隔不了一场训练的长度（和 sessionDuration 的上限同一口径），也不会跨馆。
- * 按 date 比不按 finishedAt：补录的场 finishedAt 是补录那一刻，按它比会把隔天的两场放行（上架审查 C92）。
+ * 按 date 比不按 finishedAt：补录的场 finishedAt 是补录那一刻，按它比会把隔天的两场放行。
  */
 const canMergeInto = (prev: WorkoutSession, w: WorkoutSession) =>
   Math.abs(Date.parse(w.date) - Date.parse(prev.date)) <= MAX_MIN * 60_000 && !(prev.gym && w.gym && prev.gym !== w.gym);
 
 /**
  * 被并那场自己的整场字段：备注接在后面，计划标记和馆前一场没有就带过来（unlinkPlanOf 已把计划改指前一场）。
- * 标题、日期、开练时刻取前一场是本意：合并后的一场就是前一场开始的那场（上架审查 C92）。
+ * 标题、日期、开练时刻取前一场是本意：合并后的一场就是前一场开始的那场。
  */
 function carriedFields(prev: WorkoutSession, w: WorkoutSession): Partial<WorkoutSession> {
   const a = prev.notes?.trim() ? prev.notes : '';
@@ -62,7 +62,7 @@ const eligible = (x: WorkoutSession, live: WorkoutSession | null) => x === live 
 
 /**
  * w 并进时间上紧邻的前一场。live：工作台上正在练的那场（库里那份可能比它旧），候选里用它替换库副本；
- * 它只有待做行也算「上一场」，否则今天的组会被并进几天前的场。其余场只认真正练过的（审查 A20）。
+ * 它只有待做行也算「上一场」，否则今天的组会被并进几天前的场。其余场只认真正练过的。
  * 前面没有可并的、或隔得太久 / 跨馆（canMergeInto）返回 null。
  */
 export function planMergeIntoPrevious(
@@ -109,7 +109,7 @@ export function absorbIntoResumed(
   live: WorkoutSession,
   now = new Date().toISOString(),
 ): WorkoutSession | null {
-  // w 是补录场也不并：它的 finishedAt 是录入那一刻，时间线照样给「继续这场」，而今天这场 date 必然不早于它（审查 D3）
+  // w 是补录场也不并：它的 finishedAt 是录入那一刻，时间线照样给「继续这场」，而今天这场 date 必然不早于它
   if (isBackdated(w) || isBackdated(live) || Date.parse(live.date) < Date.parse(w.date)) return null;
   const { finishedAt: _fa, status: _st, ...rest } = w;
   const base = w.exercises ?? [];

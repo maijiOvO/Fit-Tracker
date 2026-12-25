@@ -32,13 +32,13 @@ export function redateLiveSession(w: WorkoutSession, date: Date, now: Date): Wor
 }
 
 /**
- * 编辑一场练完的训练时改日期：date / startTime / finishedAt / 动作时间整场平移同一段，时长不变（审查 C23）。
+ * 编辑一场练完的训练时改日期：date / startTime / finishedAt / 动作时间整场平移同一段，时长不变。
  * 以前只改 date，startTime 还停在原处，CSV 和时长读的是另一个时刻。
  * - 平移量按整分钟对齐（picked − date 取整到分）：选择器给的是整分，直接 picked − date 会把差几毫秒的 startTime 显示成早一分钟；
- * - 平移后整场最晚的时刻不能晚于 now（审查 C25）：不然 finishedAt 落在未来，时间线会对旧训练给出「继续这场」；
+ * - 平移后整场最晚的时刻不能晚于 now：不然 finishedAt 落在未来，时间线会对旧训练给出「继续这场」；
  *   只看离 date 12 小时以内的时刻。补录的场 finishedAt 是录入那一刻、旧版改过日期的场 startTime / finishedAt 还在实际练的那天，
  *   拿它们算会把平移量扣光，选的日期不生效；这类时刻平移后落在未来就留在原处（本来就和 date 对不上）；
- * - 兜底标题跟着换成新日期（审查 C95）。
+ * - 兜底标题跟着换成新日期。
  */
 export function redateEdited(w: WorkoutSession, picked: Date, now: Date): WorkoutSession {
   const at = Date.parse(w.date);
@@ -78,7 +78,7 @@ export const historyCutoff = (w: WorkoutSession, mode: BenchMode): string | unde
   !isPlanning(mode) && (mode === 'edit' || isBackdated(w)) ? w.date : undefined;
 
 /**
- * 选馆后隔多久才第一次动手，就把开练时刻改记成动手那一刻（上架审查 C87）。
+ * 选馆后隔多久才第一次动手，就把开练时刻改记成动手那一刻。
  * 开练时刻在选馆那一下就打了：选了馆隔几小时、甚至隔夜才真正开练，时长会记成几百分钟，日期落在前一天。
  * 60 分钟：选完馆换衣服、热身、等器械都在这之内；再久就不是「这一场的开头」了。
  */
@@ -89,7 +89,7 @@ const startKey = (w: WorkoutSession): string => `${w.id}@${w.startTime}`;
 
 /**
  * 开练时刻已经定下的那一场（id + startTime）：工作台上一出现「做完或改过」的组就记下，之后组又全退回底稿也不忘
- * （书签拖过头把行全退回、删掉唯一做过组的卡，再做第一组不算第一次动手，D6 审查）。
+ * （书签拖过头把行全退回、删掉唯一做过组的卡，再做第一组不算第一次动手）。
  * 带上 startTime：撤销第一次动手会把重打前的开练时刻换回来，对不上了，再做才照样重打。
  * WorkoutContext 只记在内存里：全退回底稿后 App 被杀、重开再做，仍会按第一次动手处理。
  */
@@ -122,7 +122,7 @@ export const RESUME_WINDOW_MS = 10 * 60 * 1000;
 
 /**
  * 切到后台再回来，撤销历史还算不算数（useUndoGestures）：离开超过 RESUME_WINDOW_MS 或跨了本地日期就作废 ——
- * 不然几小时后、隔天还能撤回「结束训练」，把那场拉回进行中（上架审查 C97）。和「继续这场」用同一个窗口。
+ * 不然几小时后、隔天还能撤回「结束训练」，把那场拉回进行中。和「继续这场」用同一个窗口。
  */
 export const undoLogExpired = (hiddenAt: number, now: number): boolean =>
   now - hiddenAt > RESUME_WINDOW_MS || localYmd(new Date(hiddenAt)) !== localYmd(new Date(now));

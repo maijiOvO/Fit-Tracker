@@ -62,7 +62,7 @@ export function useEditSession({ setActiveTab, getPreviousTab, onEnterEditWorkou
   // stash 一起撤：撤回「进编辑 / 保存修改」时，退出编辑要放回的那场也回到当时的样子
   type EditMode = { id: string | null; original: EditOriginal | null; stash: WorkoutSession | null };
   /**
-   * 进编辑时被换下工作台的那场进行中训练（上架审查 gap-r3-1#1）：退出编辑时同步放回。
+   * 进编辑时被换下工作台的那场进行中训练：退出编辑时同步放回。
    * 原来先放一场空训练、再异步整表读库接回，空档里点开练会把它顶掉
    */
   const benchStashRef = useRef<WorkoutSession | null>(null);
@@ -149,9 +149,9 @@ export function useEditSession({ setActiveTab, getPreviousTab, onEnterEditWorkou
    * 启动时接回被杀前没保存的编辑草稿（2026-11-24 作者定）：直接回到编辑页，「已修改」亮着，返回照常问放不放弃。
    * 接回时不弹框、不出提示（确认框只留给 §12.5 通则 3 列的那几种）。接不回的槽删掉。
    * 工作台上已接回的进行中那场换下来记着，退出编辑时放回；还没接回的，restoreInProgress 见到草稿 id 就不接，退出编辑时再接。
-   * 接回是系统做的：启动时先碰了屏、开着的那一步不能把它记成一步撤销（C07），工作台和编辑态两个状态源都挪基线。
+   * 接回是系统做的：启动时先碰了屏、开着的那一步不能把它记成一步撤销，工作台和编辑态两个状态源都挪基线。
    * 等启动流程走完再读槽和原记录：启动迁移、续完馆改名、拉取合并都会改 workouts，先读就是拿改之前的原记录去比，
-   * 别的设备被杀期间改过这场也照样接回，「保存修改」再拿旧字段盖回去（D2 审查）。NAS 不通时最多多等一次拉取超时
+   * 别的设备被杀期间改过这场也照样接回，「保存修改」再拿旧字段盖回去。NAS 不通时最多多等一次拉取超时
    */
   const bootRestoreRef = useRef(false);
   useEffect(() => {
@@ -260,7 +260,7 @@ export function useEditSession({ setActiveTab, getPreviousTab, onEnterEditWorkou
 
   /**
    * 切换数据环境（只在未锁定的构建里）时 WorkoutContext 把工作台换成新环境那边的场；编辑态得一起放掉，
-   * 否则顶栏还写「编辑训练」，结束时会把新环境那场当成旧训练去「保存修改」（审查 Em0）
+   * 否则顶栏还写「编辑训练」，结束时会把新环境那场当成旧训练去「保存修改」
    */
   useEffect(() => {
     const onSwitched = () => {

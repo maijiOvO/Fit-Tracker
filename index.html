@@ -60,7 +60,7 @@
 <body>
     <div id="root"></div>
     <!--
-      系统 WebView 太旧时的门（上架审查 startup-compat#1）：capacitor.config 的 minWebViewVersion 不配 errorPath 就只往 logcat 打一行，
+      系统 WebView 太旧时的门：capacitor.config 的 minWebViewVersion 不配 errorPath 就只往 logcat 打一行，
       旧 WebView 照常进 App —— 低于 80 白屏，80–91 一加动作就崩，92–110 弹层顶出屏幕、颜色不对。
       按特性拦、不按版本号：华为等内核的版本号是另一套。只写 ES5（它要在拦的旧 WebView 上自己先能跑；scripts/boot-check.mjs 断言）。
       以后产物用到更新的 JS API / CSS 特性，要加进下面这张表。new Function 那一项依赖页面没有禁 eval 的 CSP。
@@ -94,7 +94,7 @@
       })();
     </script>
     <!--
-      Service Worker 只服务浏览器 PWA（上架审查 startup-compat#4）：原生容器里的「网络」就是 APK 内的本地资源服务器，永远可达，
+      Service Worker 只服务浏览器 PWA：原生容器里的「网络」就是 APK 内的本地资源服务器，永远可达，
       SW 没有用处，反倒每次升级都把上一版的 JS/CSS 留在缓存里；DevNotes 记的两个 SW 坑（缓存 index.html 白屏、冻结字体）也都出在原生里。
       所以原生里不注册，并且每次启动都把已有的注销、缓存清掉（旧 SW 还控制着当前这一页，一次请求就会把缓存重建出来，下次启动再清）。
     -->

@@ -23,18 +23,18 @@ const OUT = path.resolve('test-artifacts', 'backup');
 export const BACKUP_STEPS = [
   ['seed-and-first-backup', []],
   ['uninstall-then-restore'],
-  // 换手机时备份在「下载」根目录，选不了文件夹（上架审查 solo-isolation#4）：取消选文件夹后停在弹窗里，选一个备份文件走摘要 → 恢复，
+  // 换手机时备份在「下载」根目录，选不了文件夹：取消选文件夹后停在弹窗里，选一个备份文件走摘要 → 恢复，
   // 不设备份文件夹。「取消后不关」「单文件走同一套摘要」「恢复不要求文件夹」是弹窗的状态机，下层测不到
   ['restore-from-file'],
-  // 再卸载一次、在「我的」页选回原来的文件夹：不写空备份，转去恢复，默认项是带着记录的那份（上架审查 C11 / C53）。
+  // 再卸载一次、在「我的」页选回原来的文件夹：不写空备份，转去恢复，默认项是带着记录的那份。
   // 选完文件夹 → 先看文件夹里有没有本机没有的 → 写 / 跳过 → 开恢复弹窗，这段 hook 接线 data-check 测不到
   ['reinstall-choose-old-folder'],
-  // 坏数据让整页崩了：兜底页直接给「撤销上次恢复」（上架审查 C08 / gap-r3-2#1：原来撤销挂在崩掉的「我的」页里）。
+  // 坏数据让整页崩了：兜底页直接给「撤销上次恢复」（原来撤销挂在崩掉的「我的」页里）。
   // 组件测不了这层接线，只能在这里测
   ['crash-undo-restore', []],
-  // 开库失败：首页显示「读不出本机数据」和重试，顶栏有红签，不是新用户的空状态（上架审查 C14）；读失败回落成空状态这条接线只能在这里测
+  // 开库失败：首页显示「读不出本机数据」和重试，顶栏有红签，不是新用户的空状态；读失败回落成空状态这条接线只能在这里测
   ['read-failure-not-empty'],
-  // 第一次练完的引导（审查 navigation-overlays#1）：等刊末页收了才弹。原来它挂在刊末页底下、却登记在返回键栈顶，
+  // 第一次练完的引导：等刊末页收了才弹。原来它挂在刊末页底下、却登记在返回键栈顶，
   // 在刊末页上按返回会把它静默关掉、写下「问过了」，唯一一次开启自动备份的引导就没了。跨组件的时序，下层测不到。自己一个 context
   ['first-finish-prompt', []],
 ];
@@ -212,7 +212,7 @@ export async function runBackup(browser, plan, escaped) {
     });
 
     await step(page, 'uninstall-then-restore', async () => {
-      // 先只删库、localStorage 留着 = 系统清掉了 WebView 的库：首页要报「N 场不见了」，不是新用户的空状态（上架审查 C12）
+      // 先只删库、localStorage 留着 = 系统清掉了 WebView 的库：首页要报「N 场不见了」，不是新用户的空状态
       await dropDatabases(page);
       await reloadAndSettle(page);
       await page.locator('[data-testid="local-loss"]').waitFor({ timeout: 10_000 });

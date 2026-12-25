@@ -66,7 +66,7 @@ export const SetActionStrip: React.FC<Props> = ({ exercise, set, setNo, name, ac
     if (next !== cur) update({ reps: next });
   };
   /**
-   * 辅助 ⇄ 负重（审查 C6）：绝对值不动，后面同号、没改过的待做组一起换（workbench.followFlip）。
+   * 辅助 ⇄ 负重：绝对值不动，后面同号、没改过的待做组一起换（workbench.followFlip）。
    * 重量是 0 时没有号可显示，点它定下接下来打的数记成哪一边。
    */
   const flip = () => {

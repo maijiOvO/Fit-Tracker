@@ -28,8 +28,8 @@ export function initialMetricsOf(def: { id: string; category?: ExerciseCategory 
 
 /**
  * 加动作、计划开练时种下的那组（initialMetricsOf）；null＝不种，按 getActiveMetrics 走。
- * 配置过的不种（用户先在记录项设置里配了带重量的平板支撑，计划的目标重量要照填，审查 D4#2）。
- * 记没记过看全部训练：补录、编辑旧训练时只看那一场之前的，会漏掉之后按重量 × 次数记的平板支撑，种下时长把它们重读掉（审查 D4#1）
+ * 配置过的不种（用户先在记录项设置里配了带重量的平板支撑，计划的目标重量要照填）。
+ * 记没记过看全部训练：补录、编辑旧训练时只看那一场之前的，会漏掉之后按重量 × 次数记的平板支撑，种下时长把它们重读掉
  */
 export function seedMetricsOf(
   def: { id: string; category?: ExerciseCategory | '' },

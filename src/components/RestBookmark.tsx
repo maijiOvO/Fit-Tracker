@@ -202,7 +202,7 @@ export const RestBookmark: React.FC<Props> = ({ lang, onMove }) => {
     const onUpEv = (ev: PointerEvent) => {
       if (ev.pointerId === pid) finish(true);
     };
-    // 被系统打断（边缘返回手势、来电）：只收浮层，不落定 —— 被打断的手势不该改组的状态（§12.5 通则 4，审查 A9）
+    // 被系统打断（边缘返回手势、来电）：只收浮层，不落定 —— 被打断的手势不该改组的状态（§12.5 通则 4）
     const onCancelEv = (ev: PointerEvent) => {
       if (ev.pointerId === pid) finish(false);
     };

@@ -32,7 +32,7 @@ interface ScoredExercise {
   ex: ExerciseDefinition;
   score: number;
   /**
-   * 搜的是某个做法的名字（「宽握」，或并进来的旧名）、动作名本身对不上：点它就加这个做法，不加标准（审查 A13）
+   * 搜的是某个做法的名字（「宽握」，或并进来的旧名）、动作名本身对不上：点它就加这个做法，不加标准
    */
   variant?: { id: string; name: string };
 }
@@ -64,8 +64,8 @@ export function equipmentsOf(ex: ExerciseDefinition): string[] {
 /**
  * 行上小灰字「上次 …」那一场：和点这一行铺的底稿同一场（useBenchCards 加动作 = findLastIn，
  * 母行不分做法、做法行只认那个做法；preferGym 由调用方按器械类本馆优先给，同 lastFinder；
- * 补加旧训练 / 补录时 before＝那一场的时间，同底稿只看那天之前的，审查 C102）。
- * 返回那一场在逐场数据里的样子（最重一组）和它的做法 —— 母行据此写出做法名（审查 C1）。
+ * 补加旧训练 / 补录时 before＝那一场的时间，同底稿只看那天之前的）。
+ * 返回那一场在逐场数据里的样子（最重一组）和它的做法 —— 母行据此写出做法名。
  * liftsById：useLiftSummaries 按稳定键「定义 id|做法 id」。
  */
 export function rowLastSession(
@@ -98,7 +98,7 @@ export function rowLastSession(
 }
 
 /**
- * 分部位浏览时组内的顺序（审查 C2）：收藏（星多的在前）→ 练过的按上次练的时间倒序 → 没练过的照库序。
+ * 分部位浏览时组内的顺序：收藏（星多的在前）→ 练过的按上次练的时间倒序 → 没练过的照库序。
  * 不用全局「最近 12 个」：练胸那天它装的是前两场腿、背的动作，胸的组里一个都不算最近，常用的自建动作沉到组尾。
  * items 按库序给；返回 id → 名次。
  */
@@ -118,7 +118,7 @@ export function browseRank<T extends { id: string }>(
 }
 
 /**
- * 器材筛选只认还在的器材（上架审查 C98）：正在筛的自建器材在整理里被删掉后，原来列表一直是空的、筛选也取消不了。
+ * 器材筛选只认还在的器材：正在筛的自建器材在整理里被删掉后，原来列表一直是空的、筛选也取消不了。
  * 一个都没剔掉时原样返回（筛选记忆和跨开合保留不变，撤销删除后照旧生效）。
  */
 export function liveEquips(equips: ReadonlySet<string>, equipIds: readonly string[]): ReadonlySet<string> {
@@ -173,7 +173,7 @@ export function useExercisePickerData({
   const byId = useMemo(() => new Map(library.map(ex => [ex.id, ex])), [library]);
   /**
    * 整理的「已删除」托盘（并入了别的动作的不算：它已经是那个动作的一个做法）。
-   * 并入生成的做法已经被删掉的（孤儿，审查 C29 的存量）照样列出来：恢复＝拆回成独立动作
+   * 并入生成的做法已经被删掉的（孤儿，旧版留下的存量）照样列出来：恢复＝拆回成独立动作
    */
   const deleted = useMemo(() => {
     const orphan = new Set(orphanMerges.map(d => d.id));
@@ -245,7 +245,7 @@ export function useExercisePickerData({
   }, [merged, index, tokens]);
 
   /**
-   * 搜索不再被部位锁死（第 3 条）：有搜索词时不按浏览轴过滤，弹层把当前部位的排前面、
+   * 搜索不再被部位锁死：有搜索词时不按浏览轴过滤，弹层把当前部位的排前面、
    * 其他部位的接在下面。原先从印谱进来就选着胸，搜「三头」会说「动作库里没有」。
    * 器材是手动点的筛选，照旧生效。
    */
@@ -266,7 +266,7 @@ export function useExercisePickerData({
     [scored, axis, activeEquips, searching, boardPart],
   );
   /**
-   * 搜索时被器材筛选挡掉的（上架审查 C99）：原来逐字同名的动作被挡住时还给「新建」，照做被拒「已经有了」或建出重复的自建动作。
+   * 搜索时被器材筛选挡掉的：原来逐字同名的动作被挡住时还给「新建」，照做被拒「已经有了」或建出重复的自建动作。
    * 弹层据此写「另有 N 个被器材筛选挡住」并给清除筛选，判重也算上它们。
    */
   const blocked = useMemo(

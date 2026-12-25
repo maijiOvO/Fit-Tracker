@@ -27,9 +27,9 @@ t('translations.ts：每个 key 都有英文，英文里没有汉字（组件里
   assert.deepEqual(bad.map(([k]) => k), []);
 });
 
-// ── 指标的写法（审查 gap-5#9 / C83 / gap-5#6）────────────────────────
+// ── 指标的写法 ────────────────────────
 t('显示：距离 / 速度留两位小数、重量仍一位；按写出来的精度取整再算增量，不出「+0 lbs」', () => {
-  // 防的错：gap-5#9 0.05 km 写成 0.1、0.025 写成 0、1.25 写成 1.3；C83 特别关注 lbs 下 100.0172 比起步 100 写「+0 lbs」
+  // 防的错：0.05 km 写成 0.1、0.025 写成 0、1.25 写成 1.3；特别关注 lbs 下 100.0172 比起步 100 写「+0 lbs」
   const F = (m, v) => L.LDS.formatMetric(m, v, 'kg');
   assert.deepEqual([F('distance', 0.05), F('distance', 0.025), F('distance', 1.25), F('speed', 11.538), F('weight', 1.25)], ['0.05', '0.03', '1.25', '11.54', '1.3']);
   const R = L.roundShown;
@@ -39,7 +39,7 @@ t('显示：距离 / 速度留两位小数、重量仍一位；按写出来的�
 });
 
 t('卡头「上次」：只写记录项里有的 —— 有氧写「30:00 5 km」不写 0×0，重量 + 时长不出 ×0', () => {
-  // 防的错：gap-5#6 ExerciseCard / AlternatingCard 固定拼「重量×次数」，跑步机的上次写成「0×0 kg」
+  // 防的错：ExerciseCard / AlternatingCard 固定拼「重量×次数」，跑步机的上次写成「0×0 kg」
   const line = (load, set, metrics) => L.LDS.lastSetLine(load, set, metrics, 'kg', 'cn');
   assert.equal(line('0', { id: 'a', duration: 1800, distance: 5 }, ['duration', 'distance']), '30:00 5 km');
   assert.equal(line('100', { id: 'b', weight: 100, reps: 5 }, ['weight', 'reps']), '100×5');

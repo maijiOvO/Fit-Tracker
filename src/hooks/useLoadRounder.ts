@@ -96,7 +96,7 @@ export function useLoadRounder(): RounderFor {
       // 带上馆：这台器械在这个馆是插销还是挂片（gymKinds）
       const info = infoOf(ex, signed, gym);
       if (info.kind === 'plain') return null;
-      // 格子和卡面按同一个单位（cardUnitOf）：± / 取整落在这个馆挂得出的重量上（审查 A9），顶栏单位不改它
+      // 格子和卡面按同一个单位（cardUnitOf）：± / 取整落在这个馆挂得出的重量上，顶栏单位不改它
       const profile = gym ? (gymsOverride ?? gyms)[gym] : undefined;
       const okey = gymMachineKey(gym, info);
       // 这一台的刻度：选中的台（这件器材在这个馆存的几台之一）→ 以前按动作单独设的 → 龙门架在这个馆上次选的 → 馆默认
@@ -267,7 +267,7 @@ function keepSubOrder(
     const ok = dir === 0 || (dir < 0 ? kg < prevKg - 1e-6 : kg > prevKg + 1e-6);
     let out = sub;
     if (!ok && !sub.touched?.weight) {
-      // 存格子的精确 kg：照显示值换会存成 34.9992 这类近似值（上架审查 C50）
+      // 存格子的精确 kg：照显示值换会存成 34.9992 这类近似值
       const prevD = r.toD(prevKg);
       const cand = r.stepToD(prevD, dir);
       if (dir < 0 ? cand < prevD - 1e-6 : cand > prevD + 1e-6) {
@@ -284,7 +284,7 @@ function keepSubOrder(
 type Ref = NonNullable<SetLog['prefillRef']>;
 
 /**
- * 这一组的底稿要不要原样抄上一次的数（2026-11-24 作者定，上架审查 C45）：今天的馆就是来源那场的馆、
+ * 这一组的底稿要不要原样抄上一次的数（2026-11-24 作者定）：今天的馆就是来源那场的馆、
  * 片子单位一样、不是计划来的、这张卡在本馆没换过台（keep !== false）。上一次手打的 14 在同一个馆就是挂得出的，
  * 吸成 15 会悄悄改写入册、还出假纪录。没标馆的两场判断不了是不是同一个地方，照旧取整（单机版开练必须先选馆，少见）。
  */
@@ -348,7 +348,7 @@ export function reRoundPending(sets: SetLog[], ex: Exercise, r: ExRounder | null
     const keep = !regrid && !!s.prefillRef && keepOf(s.prefillRef, ex, r, gym ?? undefined);
     // 没动过的底稿从上一次的原值重算，被带着平移过的从当前值换
     const base = pure(s) ? s.prefillRef!.kg : signedKg(s, ex);
-    // 手打过这一格的照原样记、不重新取整（口径同 snapUntouched，审查 A10）
+    // 手打过这一格的照原样记、不重新取整（口径同 snapUntouched）
     const next: SetLog = s.touched?.weight
       ? { ...s, ...refPatch(s, keep) }
       : { ...writeKg(s, pure(s) && keep ? base : r.snapKg(base), r.signed), plateUnit: r.unit, ...refPatch(s, keep) };

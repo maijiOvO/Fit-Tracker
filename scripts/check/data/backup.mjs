@@ -72,7 +72,7 @@ await t('备份：写的是完整快照（prs / 计划 / prefs / 墓碑都在）
   assert.equal(D.getBackupStatus().lastError, undefined);
 });
 
-// ── 练完的备份没写成要补（审查 E3）：标记记在本机，24 小时内也补；恢复后的那份失败了标记也不丢 ──────
+// ── 练完的备份没写成要补：标记记在本机，24 小时内也补；恢复后的那份失败了标记也不丢 ──────
 await t('备份时机：结束训练那次没写成（进程被杀 / 没权限），下次回前台即使距上次成功不到 24 小时也补写；恢复后的补备份失败了，下次照样补', async () => {
   const until = async (cond, what) => {
     for (let i = 0; i < 100 && !cond(); i++) await new Promise(r => setTimeout(r, 10));
@@ -104,7 +104,7 @@ await t('备份时机：结束训练那次没写成（进程被杀 / 没权限�
   await until(() => !D.getBackupStatus().lastError && D.getBackupStatus().lastOkAt !== before, '恢复后的补备份失败了，下次要再补');
 });
 
-// ── 文件夹授权没了（上架审查 C58：换机 / 云还原后授权没跟过来）──────────
+// ── 文件夹授权没了（换机 / 云还原后授权没跟过来）──────────
 await t('备份文件夹授权没了：数据没变、24 小时内也要报 no-access（只报一次）；有改动的那次备份也报 no-access 而不是跳过', async () => {
   const until = async (cond, what) => {
     for (let i = 0; i < 100 && !cond(); i++) await new Promise(r => setTimeout(r, 10));
@@ -132,7 +132,7 @@ await t('备份文件夹授权没了：数据没变、24 小时内也要报 no-a
   }
 });
 
-// ── 清理按内容放行、写入闸门、默认项（上架审查第 11 批：C11 / gap-1 / C53 / C56 / C57 / C61 / C66 / C67）──
+// ── 清理按内容放行、写入闸门、默认项 ──
 // 文件名里的时间、本机 storage 里的计数都会骗人：重装、恢复较旧的一份、时钟跳变、同一分钟撞名。下面每条造一种。
 const p2 = x => String(x).padStart(2, '0');
 /** 自动备份的文件名（本地时间；seq = 同一分钟撞名的「 (n)」） */
@@ -147,11 +147,11 @@ const putFiles = entries => {
   localStorage.setItem('fitlog_mock_folder_fs', JSON.stringify(fs));
 };
 
-// ── 原生层和系统交接处的结果（上架审查第 15 批：C55 / C63 / C64 / android-native#2 #3 #5 #6 / i18n-settings#9）──
+// ── 原生层和系统交接处的结果 ──
 /** 把上次成功拨到 2 天前，让 daily 真的跑；其余字段原样 */
 const ageStatus = () => D.storage.setItem('fitlog_backup_status', JSON.stringify({ ...D.getBackupStatus(), lastOkAt: iso(2) }));
 
-// 防：数据没变就只比指纹、不看文件夹 —— 目录被删 / 改名，或用户删光了备份，界面一直报「上次备份」那个早没了的文件（C55）
+// 防：数据没变就只比指纹、不看文件夹 —— 目录被删 / 改名，或用户删光了备份，界面一直报「上次备份」那个早没了的文件
 await t('备份文件夹没了：数据没变也报 folder-missing；用户删光了备份就补写一份、份数按实际；有改动那次报 folder-missing 不是写入失败', async () => {
   await seedDb();
   useMockFolder();
@@ -179,7 +179,7 @@ await t('备份文件夹没了：数据没变也报 folder-missing；用户删�
 });
 
 // 防：失败文案按笼统类别给（persist / mkdir / list 都落成「写入失败」）、英文界面出中文（原生 message 原样拼进提示），
-// 或者目录没了也不给「重新选择」（i18n-settings#9 / C55 / android-native#3）
+// 或者目录没了也不给「重新选择」
 await t('备份失败文案只按 code 出：英文里没有中文，权限 / 建目录 / 打开 / 列目录 / 目录没了各说各的；只有没权限、目录没了要重选', () => {
   const codes = ['no-access', 'folder-missing', 'persist-failed', 'mkdir-failed', 'open-failed', 'list-failed', 'create-failed', 'write-failed',
     'read-failed', 'delete-failed', 'unsupported', 'unknown', 'verify-failed', 'no-folder', 'bad-args'];
@@ -192,7 +192,7 @@ await t('备份失败文案只按 code 出：英文里没有中文，权限 / �
   assert.deepEqual(codes.filter(D.needsRepick).sort(), ['folder-missing', 'no-access']);
 });
 
-// 防：写坏的 0 字节文件被当成「当天最新 / 当月最早」留下，好备份反被删掉；大小未知（-1）的被当 0 删掉（android-native#6）
+// 防：写坏的 0 字节文件被当成「当天最新 / 当月最早」留下，好备份反被删掉；大小未知（-1）的被当 0 删掉
 await t('保留：0 字节的不当代表、直接删；大小未知（-1）的照常参与', () => {
   const f = (mo, d, h, mi, size) => {
     const name = `fitlog-backup-2026-${p2(mo)}-${p2(d)}-${p2(h)}${p2(mi)}.json`;
@@ -210,7 +210,7 @@ await t('保留：0 字节的不当代表、直接删；大小未知（-1）的�
   ]);
 });
 
-// 防：写到一半进程没了，半截文件一直留在文件夹里（原生 catch 不会执行）；或者清理时把核对通过的那份也删了（android-native#6）
+// 防：写到一半进程没了，半截文件一直留在文件夹里（原生 catch 不会执行）；或者清理时把核对通过的那份也删了
 await t('写到一半进程没了：下次备份先删掉写前标记指着的同名文件（含「 (n)」），不碰上次核对通过的那份和用户自己的文件', async () => {
   await seedDb();
   useMockFolder();
@@ -242,7 +242,7 @@ await t('写到一半进程没了：下次备份先删掉写前标记指着的�
   assert.equal(D.storage.getItem('fitlog_backup_writing'), null);
 });
 
-// 防：分享面板 resolve 了、却没报交给了谁（OEM 面板 / 面板被系统收掉），照样报「已导出」（C64 / android-native#2）
+// 防：分享面板 resolve 了、却没报交给了谁（OEM 面板 / 面板被系统收掉），照样报「已导出」
 await t('分享结果分四种：报了接收应用 → handed；空串 → unconfirmed；用户取消 → cancelled；别的错往外抛', async () => {
   globalThis.__native = true;
   try {
@@ -262,7 +262,7 @@ await t('分享结果分四种：报了接收应用 → handed；空串 → unco
   }
 });
 
-// 防 B55：「保存到手机」用户关掉保存界面却报「已保存」（又一个假成功），或写失败被当成取消吞掉
+// 防：「保存到手机」用户关掉保存界面却报「已保存」（又一个假成功），或写失败被当成取消吞掉
 await t('选位置保存：存好 → saved 且内容原样落下；关掉保存界面 → cancelled、什么都没落；写失败 → 往外抛', async () => {
   const saved = () => JSON.parse(localStorage.getItem('fitlog_mock_saved') || '{}');
   localStorage.removeItem('fitlog_mock_saved');
@@ -284,7 +284,7 @@ await t('选位置保存：存好 → saved 且内容原样落下；关掉保存
   }
 });
 
-// 防：选文件的结果靠「拿回焦点后 400ms 内有没有 change」去猜 —— change 晚到就把选中的文件丢了；只派发 cancel 时永远没结论（C63）
+// 防：选文件的结果靠「拿回焦点后 400ms 内有没有 change」去猜 —— change 晚到就把选中的文件丢了；只派发 cancel 时永远没结论
 await t('选文件只认 input 的事件：晚到的 change 不丢，cancel 立刻给 null；上一次没结论时再选一次，上一次按取消收掉', async () => {
   const win = new EventTarget();
   win.setTimeout = setTimeout;
@@ -328,7 +328,7 @@ await t('选文件只认 input 的事件：晚到的 change 不丢，cancel 立�
   }
 });
 
-// 防：有人改了 purpose 的字面量或事件字段名，进程被回收后补回来的选择结果又被静默丢掉（android-native#5）
+// 防：有人改了 purpose 的字面量或事件字段名，进程被回收后补回来的选择结果又被静默丢掉
 await t('进程重建后补回的选文件夹结果：按 purpose 分给开启备份 / 恢复；取消、别的插件或方法不认；失败保住 code', () => {
   const folder = { treeUri: 'content://t', dirUri: 'content://t/d', dirDocId: 'primary:Documents/fitlog' };
   const ev = (data, extra = {}) => ({ pluginId: 'FitlogFolder', methodName: 'pickFolder', success: true, data, ...extra });
@@ -348,7 +348,7 @@ const workoutsIn = name => JSON.parse(folderFs()[name].text).snapshot.workouts.m
 const statusOf = () => S.getBackupStatus();
 const setStatus = s => S.storage.setItem('fitlog_backup_status', JSON.stringify(s));
 
-// 防：恢复了较旧的一份后，补写那次 / 下一次清理把当天更早、内容更新的那份删掉（gap-1）
+// 防：恢复了较旧的一份后，补写那次 / 下一次清理把当天更早、内容更新的那份删掉
 await t('新装机恢复较旧的一份：补写不清理；之后当天更早、带着本机没有的训练的那份留着、进 held', async () => {
   soloFolder();
   const now = new Date();
@@ -366,7 +366,7 @@ await t('新装机恢复较旧的一份：补写不清理；之后当天更早�
   assert.ok(statusOf().held.includes(autoName(today)));
 });
 
-// 防：personal 版覆盖时给被换掉的 id 记墓碑，旧机上恢复了较旧的一份后，当天更早那份新备份按内容判「都交代过了」被删（gap-1 / D11）。
+// 防：personal 版覆盖时给被换掉的 id 记墓碑，旧机上恢复了较旧的一份后，当天更早那份新备份按内容判「都交代过了」被删。
 // 单机版不记这类墓碑，上一条用例已覆盖
 await t('personal 覆盖成较旧的一份：比它新的自动备份钉住，之后的清理不删；文件里没写时刻就全钉', async () => {
   localStorage.setItem('fitlog_mock_folder', '1');
@@ -394,7 +394,7 @@ await t('personal 覆盖成较旧的一份：比它新的自动备份钉住，�
   assert.equal(D.getBackupStatus().pinned.length, Object.keys(folderFs()).length, '不知道导出时刻：文件夹里的自动备份全钉');
 });
 
-// 防：重装后没恢复就选回原来的文件夹，first-setup 写了几场新的，日历规则把旧谱系一口气删掉（C11）
+// 防：重装后没恢复就选回原来的文件夹，first-setup 写了几场新的，日历规则把旧谱系一口气删掉
 await t('重装后没恢复、选回旧文件夹：旧谱系 25 份一份不删、进 held；选之前看得出文件夹里有 25 条本机没有的', async () => {
   soloFolder();
   const old = [];
@@ -499,7 +499,7 @@ await t('整份覆盖成功后也记分界时刻，并清掉已留着的旧备�
   assert.equal(statusOf().boundaryAt, undefined);
 });
 
-// 防：选文件夹 / 恢复后 / 手动绕过「空就不写」，0 场文件排到恢复列表最前面（C53）
+// 防：选文件夹 / 恢复后 / 手动绕过「空就不写」，0 场文件排到恢复列表最前面
 await t('没有任何用户数据：选文件夹、恢复后、手动都不写', async () => {
   soloFolder();
   for (const r of ['first-setup', 'after-restore', 'manual']) {
@@ -514,7 +514,7 @@ const until = async (cond, what) => {
   assert.ok(cond(), what);
 };
 
-// 防：「空」只看训练条数 —— 只记体重 / 围度的用户永远不自动备份（C57）
+// 防：「空」只看训练条数 —— 只记体重 / 围度的用户永远不自动备份
 await t('只有体重 / 围度、0 场训练：每日备份照写，当天更早、内容已覆盖的那份删掉', async () => {
   soloFolder();
   const wl = [1, 2, 3].map(i => ({ id: `wl${i}`, userId: 'u', weight: 80 + i, unit: 'kg', date: iso(i) }));
@@ -530,7 +530,7 @@ await t('只有体重 / 围度、0 场训练：每日备份照写，当天更早
   assert.equal(folderFs()[autoName(earlier)], undefined, '内容已被覆盖的那份删掉');
 });
 
-// 防：指纹手列字段，改一条旧围度的值指纹不变，每日备份当成「没变」跳过（C61 b）
+// 防：指纹手列字段，改一条旧围度的值指纹不变，每日备份当成「没变」跳过
 await t('指纹按内容：只改一条旧围度的值，每日备份也写新的一份', async () => {
   soloFolder();
   const m = { id: 'm1', userId: 'u', name: '腰围', value: 80, unit: 'cm', date: iso(30), updatedAt: iso(30) };
@@ -545,7 +545,7 @@ await t('指纹按内容：只改一条旧围度的值，每日备份也写新�
   assert.equal(JSON.parse(folderFs()[statusOf().lastOkName].text).snapshot.customMetrics[0].value, 78);
 });
 
-// 防：上次成功的时刻在未来（时钟调快过又调回）时，每日备份要等到那一刻才恢复（C67 ④）
+// 防：上次成功的时刻在未来（时钟调快过又调回）时，每日备份要等到那一刻才恢复
 await t('上次成功在 3 天后：照样按到期写', async () => {
   soloFolder();
   await S.db.save('workouts', SEED[0]);
@@ -554,7 +554,7 @@ await t('上次成功在 3 天后：照样按到期写', async () => {
   await until(() => Object.keys(folderFs()).length === 1, '要写一份');
 });
 
-// 防：同一分钟撞名按名字比 —— 「X (1)」排在「X」前面被当成旧的删掉，「(10)」排在「(2)」前面（C66）
+// 防：同一分钟撞名按名字比 —— 「X (1)」排在「X」前面被当成旧的删掉，「(10)」排在「(2)」前面
 await t('同一分钟撞名：按序号数字比新旧', () => {
   const now = new Date();
   const at = new Date(now.getTime() - 5 * 60000);
@@ -564,7 +564,7 @@ await t('同一分钟撞名：按序号数字比新旧', () => {
   assert.deepEqual(del([autoName(at, 2), autoName(at, 10)]), [autoName(at, 2)]);
 });
 
-// 防：默认项取「名字最新 / 修改时间最新 / 第一份读得出的」—— 空的、时间在未来的、拷贝过的旧导出当了默认（C53 / C66 / C67 / C11）
+// 防：默认项取「名字最新 / 修改时间最新 / 第一份读得出的」—— 空的、时间在未来的、拷贝过的旧导出当了默认
 await t('恢复默认项：跳过空的、未来的、读不出的；按 exportedAt 排；带本机没有的记录的优先；同一分钟序号大的在前', () => {
   const now = Date.now();
   const H = 3600000;
@@ -584,7 +584,7 @@ await t('恢复默认项：跳过空的、未来的、读不出的；按 exporte
   assert.equal(D.pickDefaultBackup(list.filter(x => ['empty', 'future', 'bad'].includes(x.k)), now).k, 'future');
 });
 
-// 防：从别的文件夹恢复一份，悄悄把以后的备份目的地改到那里（C56）；换了文件夹沿用旧的 held / pinned 判定
+// 防：从别的文件夹恢复一份，悄悄把以后的备份目的地改到那里；换了文件夹沿用旧的 held / pinned 判定
 await t('恢复用的文件夹：已有能用的不改；没权限 / 没设过才换；换文件夹清掉 held / pinned', async () => {
   soloFolder();
   const B = { ...FOLDER, dirUri: 'mock://primary:Download', dirDocId: 'primary:Download' };
@@ -620,7 +620,7 @@ await t('覆盖确认的对比：备份最后一场早于本机 → older；同�
   assert.deepEqual([empty.older, empty.backupLast, empty.backupCount], [true, null, 0], '备份里一场都没有、本机有：算旧');
 });
 
-// 防：读到过期的回滚副本就当场删掉 —— 时钟调快过一次，副本就永远没了（C67 ①）
+// 防：读到过期的回滚副本就当场删掉 —— 时钟调快过一次，副本就永远没了
 await t('回滚副本过期只读成没有、不删；时间回到期限内又读得到', async () => {
   const row = { id: 'pre-import', createdAt: iso(8), snapshot: { workouts: [SEED[0]] } };
   await S.db.save('backups', row);
@@ -630,7 +630,7 @@ await t('回滚副本过期只读成没有、不删；时间回到期限内又�
   assert.equal((await S.readRollback())?.workouts, 1);
 });
 
-// 防：手动导出的文件名用 UTC 日期，多伦多晚上 8 点后导出的写成第二天（C66 / datetime#10）
+// 防：手动导出的文件名用 UTC 日期，多伦多晚上 8 点后导出的写成第二天
 await t('手动导出文件名按本地日期', () => {
   const tz = process.env.TZ;
   process.env.TZ = 'America/Toronto';
@@ -642,7 +642,7 @@ await t('手动导出文件名按本地日期', () => {
   }
 });
 
-// 防 B56：手动导出名被改成自动备份的格式（fitlog-backup-…），存进备份文件夹后被保留规则当自动备份清掉；旧名 FitTracker_Backup_* 同理不能被认成自动备份
+// 防：手动导出名被改成自动备份的格式（fitlog-backup-…），存进备份文件夹后被保留规则当自动备份清掉；旧名 FitTracker_Backup_* 同理不能被认成自动备份
 await t('手动导出名（新旧两种）不被自动备份的名字规则认出，保留规则不会动它们', () => {
   for (const name of [S.backupFileName(new Date(2026, 10, 23)), 'FitTracker_Backup_2026-11-23.json', 'fitlog-export-2026-11-23.json']) {
     assert.equal(S.parseAutoBackupName({ uri: 'u', name, size: 10, modified: 0 }), null, name);

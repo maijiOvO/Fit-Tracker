@@ -80,7 +80,7 @@ function useReportBackup(): (o: BackupOutcome) => void {
 
 /**
  * 选好文件夹之后那一段：设成备份文件夹，立刻备份一份并核对。选文件夹、进程被回收后补回来的结果（DataSafetyHost）共用。
- * 文件夹里的备份带着这台手机没有的记录（重装后选回了原来的文件夹）→ 转去恢复，不只报「已备份 3 场」（上架审查 C11）。
+ * 文件夹里的备份带着这台手机没有的记录（重装后选回了原来的文件夹）→ 转去恢复，不只报「已备份 3 场」。
  */
 export function useAdoptBackupFolder(): (f: FolderRef) => Promise<void> {
   const { lang } = useUserSettingsContext();
@@ -162,7 +162,7 @@ export function useExportCsv(): { exportCsv: (target: SaveHow | 'folder') => Pro
         },
         resolveName,
         variantOf: variantLabel,
-        // 部位按覆盖层之后的（内置动作改过部位、自建部位被删的都按现状，审查 gap-6#8）
+        // 部位按覆盖层之后的（内置动作改过部位、自建部位被删的都按现状）
         bodyPartOf: name => {
           const def = findExerciseDef(name);
           const bp = def ? effectivePart(mergeOverride(def, exerciseOverrides[def.id])) : '';

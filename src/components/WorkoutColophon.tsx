@@ -2,7 +2,7 @@
  * 刊末页 —— 规格 §5.3 / §9
  *
  * 翻到刊末页：期号（历史训练总数 + 1）、本期摘要、日期逐行 clip 揭示（stagger 32ms），
- * 总容量 count-up，底部强调色线从中心展开＝付印。没破纪录的场次多一段「比上次」，总容量降成和组数同级（D6）。
+ * 总容量 count-up，底部强调色线从中心展开＝付印。没破纪录的场次多一段「比上次」，总容量降成和组数同级。
  *
  * ⚠️ **非 PR 日也必须有收尾。** 90% 的训练不刷 PR，
  * 只为 PR 设计仪式是原方案最大的功能性空白。
@@ -88,7 +88,7 @@ export const WorkoutColophon: React.FC<Props> = ({ data, lang, onDone }) => {
     return () => window.clearTimeout(t);
   }, [open, hasPR, held, onDone]);
 
-  // 安卓返回键＝收起这页（审查 B11）
+  // 安卓返回键＝收起这页
   useBackClose(open, onDone);
 
   if (!data) return null;
@@ -153,7 +153,7 @@ export const WorkoutColophon: React.FC<Props> = ({ data, lang, onDone }) => {
         {/* 总容量为 0（只练有氧 / 平板）这一格不出：0 不是一项成绩 */}
         {Math.round(volume) > 0 && (
           <span className="text-center">
-            {/* 破纪录那天总容量还是主角；平常的日子降成和组数同级，主角让给下面的「比上次」（D6） */}
+            {/* 破纪录那天总容量还是主角；平常的日子降成和组数同级，主角让给下面的「比上次」 */}
             <span className={`block font-mono font-semibold ${hasPR ? 'text-data-xl' : 'text-data-md'} text-primary tabular-nums`}>{volumeText}</span>
             <span className="text-micro text-tertiary">
               {isCn ? '总容量' : 'volume'} {u}

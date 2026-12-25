@@ -25,7 +25,7 @@ interface Props {
 export const SheetShell: React.FC<Props> = ({ open, onClose, layer, scrollRefs, head, panel, children, overlays }) => {
   const sheetRef = useRef<HTMLElement>(null);
   const drag = useSheetSwipeClose(sheetRef, scrollRefs, open, onClose);
-  // 安卓返回键（审查 B11）。里面叠的面板、二级页由调用方登记，都比这一层晚
+  // 安卓返回键。里面叠的面板、二级页由调用方登记，都比这一层晚
   useBackClose(open, onClose);
   useScrollLock(open);
   return (

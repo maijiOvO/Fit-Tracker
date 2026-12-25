@@ -235,7 +235,7 @@ export async function fetchRemoteSnapshotResult(): Promise<RemoteSnapshotResult>
 
   const path = statePath();
   try {
-    // 20 秒超时（审查 A26）：NAS / 隧道挂住时 GET 一直不回，启动拉取和之后每次推送前的拉取都会被它卡死
+    // 20 秒超时：NAS / 隧道挂住时 GET 一直不回，启动拉取和之后每次推送前的拉取都会被它卡死
     const response = await remoteFetch('GET', path, undefined, 20000);
     if (response.status === 404) return { status: 'empty' };
     if (!response.ok) throw await toRemoteError(response, 'GET', path);
@@ -293,7 +293,7 @@ function goalUpdatedMs(g: Goal): number {
   return new Date(g.updatedAt || g.createdAt || 0).getTime();
 }
 
-/** 改过的记录带 updatedAt（2026-10-22 起，审查 A26）：改了数的那份赢，不再按记录日期比（改一下永远和原来一样新） */
+/** 改过的记录带 updatedAt（2026-10-22 起）：改了数的那份赢，不再按记录日期比（改一下永远和原来一样新） */
 function weightUpdatedMs(w: WeightEntry): number {
   return new Date(w.updatedAt || w.date).getTime();
 }
@@ -365,7 +365,7 @@ function unionById<T extends { id: string }>(newer: T[], older: T[]): T[] {
 
 /**
  * 记录项按键合并（从备份合并恢复用）。自动写下的（metricAutoKeys）让位给另一边配过的，不看时间戳：
- * 自动写入都打「现在」的时间戳，按较新取会把备份里真正配好的盖掉（上架审查 gap-1#3、第 19 批风险 2）。
+ * 自动写入都打「现在」的时间戳，按较新取会把备份里真正配好的盖掉。
  * 两边都是或都不是自动的，按较新的一边。没有标记的旧数据：本机那条还等于有氧默认就当自动的（第 10 批的口径）
  */
 function mergeMetricConfigs(
@@ -463,7 +463,7 @@ export function mergeFitlogPrefs(
       app.appPrefs && (localLs.appPrefs?.gymOverrides || remote.appPrefs?.gymOverrides)
         ? { ...app.appPrefs, gymOverrides: byKey(localLs.appPrefs?.gymOverrides, remote.appPrefs?.gymOverrides, appLocalNewer) }
         : app.appPrefs;
-    // 新装后自动写下的默认值在这里降权（上架审查 gap-1#3）：它们的时间戳是「现在」，按较新取会把备份里真正设过的盖掉。
+    // 新装后自动写下的默认值在这里降权：它们的时间戳是「现在」，按较新取会把备份里真正设过的盖掉。
     // 同名馆的档案：本机那一条还等于默认（没动过）就用备份的。记录项见 mergeMetricConfigs
     const localGyms = localLs.appPrefs?.gyms;
     const backupGyms = remote.appPrefs?.gyms;
@@ -489,7 +489,7 @@ export function mergeFitlogPrefs(
       exerciseOverrides: byKey(localLs.exerciseOverrides, remote.exerciseOverrides, localWins),
       ...common,
       // 头像只有一张，谈不上并集：取较新的一边。'' 是删掉的墓碑（不被另一边捞回来），null 是从没设过 ——
-      // 本机没设过就用备份那张，不看时间戳（gap-1#3：新手机上动过任何首选项，本机就「较新」，头像原来恢复不回来）
+      // 本机没设过就用备份那张，不看时间戳（新手机上动过任何首选项，本机就「较新」，头像原来恢复不回来）
       avatarDataUrl:
         localLs.avatarDataUrl == null
           ? (remote.avatarDataUrl ?? localLs.avatarDataUrl)
@@ -586,8 +586,8 @@ export function writePrefsToLocalStorage(raw: FitlogSyncedPrefs): void {
 /**
  * 启动时的一次性补字段：训练补 exerciseTime（没有 instanceConfig 的读时按标准算，见 exerciseConfig.getLoadMode），目标换成现在的形状（goalProgress.migrateGoal）。
  * 逐行做，坏行（exercises 不是数组、日期解析不了）原样跳过：原来一行抛错整段中止，
- * 而它跟三处刷新挂在一起，之后撤销 / 重做、改目标都不刷新界面（上架审查 gap-r3-2#2）。
- * 返回写过库没有：单机版启动只在写过时才重读（各 Provider 挂载时已经读过一遍，审查 scale-perf#1）。
+ * 而它跟三处刷新挂在一起，之后撤销 / 重做、改目标都不刷新界面。
+ * 返回写过库没有：单机版启动只在写过时才重读（各 Provider 挂载时已经读过一遍）。
  */
 export async function migrateLocalData(): Promise<boolean> {
   const userId = FITLOG_SOLO_USER_ID;
@@ -652,7 +652,7 @@ export async function migrateRecordsToSoloUserId(): Promise<boolean> {
   const solo = FITLOG_SOLO_USER_ID;
   const stale = <T extends { id: string; userId?: string }>(items: T[]) =>
     items.filter(item => item.userId && item.userId !== 'u_guest' && item.userId !== solo);
-  // 整表读放在 withoutJournal 外面：它包着的那段时间全局都不记撤销，启动时用户的第一下改动会漏记（上架审查 C19）
+  // 整表读放在 withoutJournal 外面：它包着的那段时间全局都不记撤销，启动时用户的第一下改动会漏记
   const fixes: [string, { id: string; userId?: string }[]][] = [
     ['workouts', stale(await db.getAll<WorkoutSession>('workouts'))],
     ['goals', stale(await db.getAll<Goal>('goals'))],
@@ -787,7 +787,7 @@ function stableJson(v: unknown): string {
 
 /**
  * 合并结果和本机原样有没有不同（任何一行、首选项、墓碑）。没有不同，拉取就什么都没带来：
- * 不必整库重写，撤销历史也仍然对得上本机（审查 E7 / D9）。拿不准一律算「变了」。
+ * 不必整库重写，撤销历史也仍然对得上本机。拿不准一律算「变了」。
  */
 export function mergeChangesLocal(local: FitlogRemoteSnapshot, merged: FitlogRemoteSnapshot): boolean {
   for (const { snap: k } of RECORD_TABLES) {
@@ -827,7 +827,7 @@ export interface OverwritePendingRow {
 }
 
 /**
- * 整份写进本机（恢复 / 导入 / 撤销 / 重置 / 同步拉取共用，上架审查 C60）：
+ * 整份写进本机（恢复 / 导入 / 撤销 / 重置 / 同步拉取共用）：
  *   1. 7 张表 + extra（回滚槽）+ 一行「写到一半」的标记（带这次的首选项和墓碑）在一个事务里提交 —— 进程在这时被杀，库原样；
  *   2. 提交后才写 localStorage 的首选项、墓碑和同一个 token。在这两步之间被杀，下次启动 finishPendingOverwrite
  *      照标记补写首选项和墓碑，不会停在「库是新的、设置是旧的」。

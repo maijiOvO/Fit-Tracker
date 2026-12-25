@@ -91,7 +91,7 @@ export const Modal: React.FC<ModalProps> = ({
   // 所以这里用裸 useContext 兜中文，而不是会抛错的 useUserSettingsContext。
   const isCn = useContext(UserSettingsContext)?.lang !== Language.EN;
 
-  // 安卓返回键先关最上面这一层（审查 B11）
+  // 安卓返回键先关最上面这一层
   useBackClose(isOpen, onClose);
   // 底下的页面不跟着滚：在遮罩、标题区上划会把页面滚走，关掉后停在别处
   useScrollLock(isOpen);
@@ -127,7 +127,7 @@ export const Modal: React.FC<ModalProps> = ({
     // 标题和第一行（馆名）顶出屏幕、压到状态栏底下，滚也滚不回来（2026-10-21 真机）
     isSheet
       ? `rounded-t-sheet border-b-0 flex flex-col${capSheet ? ' max-h-[88dvh]' : ''}`
-      : // 居中弹窗也封顶、内容区自己滚：日期选择器在矮屏上底部的「确定」被裁、又滚不动（审查 D14）
+      : // 居中弹窗也封顶、内容区自己滚：日期选择器在矮屏上底部的「确定」被裁、又滚不动
         'rounded-card flex flex-col max-h-[calc(100dvh-3rem)]'
   }`;
   const panelAnim = leaving ? 'anim-panel-out' : isSheet ? 'anim-sheet-in' : 'anim-paper-drop';
@@ -137,7 +137,7 @@ export const Modal: React.FC<ModalProps> = ({
       className={`fixed inset-0 ${layerClass[layer]} flex justify-center ${
         isSheet ? 'items-end' : 'items-center p-6'
       }`}
-      // 退场那 180ms 里：面板不接点按（再点「确定」会再存一条，审查 C74），遮罩也不再调 onClose；
+      // 退场那 180ms 里：面板不接点按（再点「确定」会再存一条），遮罩也不再调 onClose；
       // 根节点照旧铺满接住点按，不让它穿透到页面上。不用 inert：它会移走焦点，触发 ScrubNumber 的失焦提交
       onClick={dismissOnScrim && !leaving ? onClose : undefined}
       role="presentation"

@@ -135,7 +135,7 @@ t('loadable.withPlateUnit：切馆的片子单位，跟着旧片子单位走的�
   assert.deepEqual(L.withPlateUnit(mixed, 'kg'), mixed);
 });
 
-// 防 C48：切片子单位只做单向换算（吸到最近的档位），来回切一次各档就回不到原值
+// 防：切片子单位只做单向换算（吸到最近的档位），来回切一次各档就回不到原值
 t('loadable.withPlateUnit：磅片馆切成公斤片再切回来，改过的各档原样还原，片子表照旧重置成标准片（上架审查 C48）', () => {
   const L = W.L;
   const p = { ...L.defaultProfile('lbs'), plates: [45, 25, 10, 5, 2.5, 1.25], cable: { v: 5, u: 'lbs', s: 12.5 }, machine: { v: 15, u: 'lbs' }, dumbbell: { v: 2.5, u: 'lbs' } };
@@ -146,7 +146,7 @@ t('loadable.withPlateUnit：磅片馆切成公斤片再切回来，改过的各�
   assert.deepEqual(back.plates, W.P.DEFAULT_PLATES.lbs);
 });
 
-// 防 C47：stepTo 探 0.001，比格子经 r2 带来的偏差（≤ 0.005）还小，下一格被认回同一格、± 卡住不动
+// 防：stepTo 探 0.001，比格子经 r2 带来的偏差（≤ 0.005）还小，下一格被认回同一格、± 卡住不动
 t('loadable.stepTo：换算过来的短杠、手打三位小数的每格，± 一格一格走，不卡住（上架审查 C47）', () => {
   const L = W.L;
   const kgPlates = L.platesIn(L.defaultProfile('kg'), 'kg');

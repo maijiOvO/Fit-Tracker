@@ -6,7 +6,7 @@
  *      （以前手工列字段漏了 prs / scheduledWorkouts，恢复后训练计划没了）。
  *   2. 「备份成功」= 写完读回来、解析、逐项条数和 exportedAt 都对上。写出去不等于写成了。
  *   3. 永远新建文件、核对通过之后才清理旧的；没有任何用户数据时不写；旧文件只在内容已被新备份覆盖时才删 ——
- *      重装后没恢复、恢复了较旧的一份、时钟跳过，文件名里的时间都会骗人，只有内容不会（上架审查 C11 / gap-1）。
+ *      重装后没恢复、恢复了较旧的一份、时钟跳过，文件名里的时间都会骗人，只有内容不会。
  *
  * 文件夹和状态存在本机 storage（按数据环境分区），**不进同步快照**：这是这台手机的设置。
  */
@@ -34,11 +34,11 @@ const FOLDER_KEY = 'fitlog_backup_folder';
 const STATUS_KEY = 'fitlog_backup_status';
 /** 恢复 / 导入之后 reload，新页面起来要补一份备份 —— 用这个标记跨过那次 reload */
 const PENDING_KEY = 'fitlog_backup_pending';
-/** 结束训练后该写的那份还没写成（进程被杀、没权限、和别的备份撞上）：下次启动 / 回前台补（审查 E3） */
+/** 结束训练后该写的那份还没写成（进程被杀、没权限、和别的备份撞上）：下次启动 / 回前台补 */
 const DUE_KEY = 'fitlog_backup_due';
 /**
  * 正在写的那份（文件名）：写到一半进程没了，原生 catch 来不及删，文件夹里留下半截 / 0 字节的文件。
- * 核对通过、或坏文件删掉时清；下次 doBackup 开头看到它还在，就去删同名的那份（上架审查 android-native#6）
+ * 核对通过、或坏文件删掉时清；下次 doBackup 开头看到它还在，就去删同名的那份
  */
 const WRITING_KEY = 'fitlog_backup_writing';
 
@@ -64,7 +64,7 @@ export interface BackupStatus {
   held?: string[];
   /**
    * 整份覆盖成一份备份时，文件夹里比它新的自动备份（文件名）：清理时不删，下次覆盖恢复时整份换掉。换文件夹时清空。
-   * personal 版覆盖时给被换掉的 id 记墓碑，按内容判会把这些更新的备份当成「已交代过」删掉（上架审查 gap-1，见 pinNewerBackups）
+   * personal 版覆盖时给被换掉的 id 记墓碑，按内容判会把这些更新的备份当成「已交代过」删掉（见 pinNewerBackups）
    */
   pinned?: string[];
   /**
@@ -98,7 +98,7 @@ export function setBackupFolder(f: FolderRef): void {
 }
 
 /**
- * 恢复时用的文件夹要不要顺手设成备份目的地（上架审查 C56）：还没设过、原来的没权限了、或本来就是它，才设。
+ * 恢复时用的文件夹要不要顺手设成备份目的地：还没设过、原来的没权限了、或本来就是它，才设。
  * 已经有一个能用的文件夹时不动 —— 从别处恢复一份，不该悄悄把以后的备份改写到那里。设了返回 true。
  */
 export async function adoptRestoreFolder(picked: FolderRef): Promise<boolean> {
@@ -182,7 +182,7 @@ export function selectBackupsToDelete(files: FolderFile[], now = new Date(), env
   const mine = files
     .map(parseAutoBackupName)
     .filter((b): b is NamedBackup => !!b && b.dev === (env === 'dev'))
-    // 同一分钟按 seq 比数字：按名字比，「X (1)」排在「X」前面、「(10)」排在「(2)」前面（上架审查 C66）
+    // 同一分钟按 seq 比数字：按名字比，「X (1)」排在「X」前面、「(10)」排在「(2)」前面
     .sort((a, b) => b.at.getTime() - a.at.getTime() || b.seq - a.seq);
 
   const keep = new Set<string>();
@@ -270,7 +270,7 @@ export function listBackups(files: FolderFile[]): ListedBackup[] {
 export const backupInFuture = (e: ListedBackup, now = Date.now()) => (e.exportedAt ?? e.at) > now + DAY_MS;
 
 /**
- * 恢复弹窗的默认项（上架审查 C53 / C66 / C67 / C11）。只在读得出的里挑：
+ * 恢复弹窗的默认项。只在读得出的里挑：
  *   1. 最新一份不空、时间不在未来、且带着这台手机没有的记录的 —— 重装后选回旧文件夹，默认是旧谱系那份，不是刚写的几场；
  *   2. 没有就取不空、时间不在未来的最新一份；
  *   3. 再没有就取第一份读得出的。
@@ -283,7 +283,7 @@ export function pickDefaultBackup<T extends ListedBackup>(entries: T[], now = Da
 
 // ============ 指纹 ============
 
-/** 快照内容的哈希（去掉每次都变的 clientExportedAt）：改一条旧围度、只改记录项也算变了（上架审查 C61） */
+/** 快照内容的哈希（去掉每次都变的 clientExportedAt）：改一条旧围度、只改记录项也算变了 */
 function snapshotFingerprint(file: FitlogBackupFile): string {
   return fnv1a(JSON.stringify({ ...file.snapshot, clientExportedAt: undefined }));
 }
@@ -357,19 +357,19 @@ async function doBackup(reason: BackupReason): Promise<BackupOutcome> {
     return { kind: 'failed', code, message };
   };
 
-  // 先查授权再读库比指纹：换机 / 系统还原后授权没跟过来，数据没变也得报出来（上架审查 C58），也省一次注定白读的整库读
+  // 先查授权再读库比指纹：换机 / 系统还原后授权没跟过来，数据没变也得报出来，也省一次注定白读的整库读
   if (!(await hasAccess(folder))) return fail('no-access', 'no persisted permission');
   await dropUnfinishedWrite(folder, status.lastOkName);
 
   const file = await buildBackupFile();
   const workouts = file.snapshot.workouts.length;
-  // 没有任何用户数据就不写，手动 / 选文件夹 / 恢复后也一样：空文件保护不了什么，还会排到恢复列表最前面（上架审查 C53）。
-  // 只记了体重 / 围度 / 计划的照写（C57）
+  // 没有任何用户数据就不写，手动 / 选文件夹 / 恢复后也一样：空文件保护不了什么，还会排到恢复列表最前面。
+  // 只记了体重 / 围度 / 计划的照写
   if (!hasUserData(file.snapshot)) return { kind: 'skipped', why: 'empty' };
   const manual = reason === 'manual' || reason === 'first-setup' || reason === 'after-restore';
   const fp = snapshotFingerprint(file);
   if (!manual && fp === status.fingerprint && !status.lastError) {
-    // 数据没变也要看一眼文件夹（上架审查 C55）：目录被删 / 改名、或用户删光了备份，只比指纹会一直报「上次备份」那个早没了的文件。
+    // 数据没变也要看一眼文件夹：目录被删 / 改名、或用户删光了备份，只比指纹会一直报「上次备份」那个早没了的文件。
     // 只有目录没了 / 没权限记成失败；别的列不出（网盘 provider 抖一下）照旧算没变，免得无故报红
     let files: FolderFile[];
     try {
@@ -417,7 +417,7 @@ async function doBackup(reason: BackupReason): Promise<BackupOutcome> {
   // 核对通过就清，不等清理完：清理途中进程没了时标记还指着这份，下次开头会把这份好备份当半截文件删掉
   storage.removeItem(WRITING_KEY);
 
-  // 通过之后才清理。恢复后补的这份只写不清：恢复的可能是较旧的一份，当天更早那份里有它没有的（gap-1），
+  // 通过之后才清理。恢复后补的这份只写不清：恢复的可能是较旧的一份，当天更早那份里有它没有的，
   // 之前留着的也清空，让下一次正常备份对着恢复后的内容重新判
   let pruned = 0;
   let fileCount: number | undefined;
@@ -477,7 +477,7 @@ const PRUNE_READS = 8;
  *   - 读不出、解析不了、版本比本 App 新的；
  *   - 有新备份既没有、也没记墓碑的记录（重装后的旧谱系、恢复了较旧一份之后的新内容）；
  *   - 记录总数比新备份多一倍以上（误删一大片也能挡住）。
- * 原来按本机 storage 里的上次训练数判骤减：重装后归零、每次成功又被覆盖，只挡得住一次（上架审查 C11），所以改成看候选文件本身。
+ * 原来按本机 storage 里的上次训练数判骤减：重装后归零、每次成功又被覆盖，只挡得住一次，所以改成看候选文件本身。
  */
 async function prune(files: FolderFile[], writtenUri: string, snap: FitlogRemoteSnapshot, held: string[], pinned: string[], boundaryAt: string | undefined): Promise<{ pruned: number; held: string[] }> {
   const skip = new Set([...held, ...pinned]);
@@ -507,7 +507,7 @@ async function prune(files: FolderFile[], writtenUri: string, snap: FitlogRemote
 /**
  * 整份覆盖成一份备份之后调（exportedAt 是那份文件里写的导出时刻），同时记分界时刻（markBackupBoundary）：备份文件夹里比它新的自动备份钉住，清理时跳过（status.pinned，整份替换）。
  * personal 版覆盖时给被换掉的 id 记墓碑（asAuthoritative），恢复了较旧的一份后，当天更早那份新备份里的记录都「交代过」了，
- * 按内容判挡不住（上架审查 gap-1）。单机版不记这类墓碑，那几份本来就会进 held，钉上也一样。
+ * 按内容判挡不住。单机版不记这类墓碑，那几份本来就会进 held，钉上也一样。
  * 自动备份的名字就是它的 exportedAt（精确到分），同一分钟的也钉上：多留不多删。文件里没写时刻（很旧的格式）就全钉。列不出文件就不钉。
  */
 export async function pinNewerBackups(exportedAt: string | undefined): Promise<void> {
@@ -531,7 +531,7 @@ export async function pinNewerBackups(exportedAt: string | undefined): Promise<v
 
 /**
  * 文件夹里最新一份能读的备份（最多试 3 份）有几条这台手机上没有的记录。
- * 选文件夹时用：> 0 说明这是重装前的备份文件夹，该先去恢复（上架审查 C11）。读不了按 0 算。
+ * 选文件夹时用：> 0 说明这是重装前的备份文件夹，该先去恢复。读不了按 0 算。
  */
 export async function foreignInFolder(folder: FolderRef): Promise<number> {
   const env = getDataEnv();
@@ -566,7 +566,7 @@ function runMarked(key: string, reason: BackupReason): void {
   });
 }
 
-/** 自动备份失败、且这个原因还没报过：DataSafetyHost 弹一次（审查 D11 / E2） */
+/** 自动备份失败、且这个原因还没报过：DataSafetyHost 弹一次 */
 export const AUTO_BACKUP_FAILED_EVENT = 'fitlog:auto-backup-failed';
 /** 报过的失败原因。同一原因不重报：回到前台每次都会重试，每次都弹就成了噪音；成功一次清掉 */
 const ANNOUNCED_KEY = 'fitlog_backup_fail_announced';
@@ -579,7 +579,7 @@ function announceAutoFailure(o: BackupOutcome): void {
 
 /**
  * 结束训练后调：先在本机记一笔再立即写（finishWorkout 已经等库写完）。不靠内存定时器：
- * 练完锁屏 / 划掉 App 进程被回收，定时器就没了，而 24 小时内 maybeDailyBackup 不补（审查 E3）。
+ * 练完锁屏 / 划掉 App 进程被回收，定时器就没了，而 24 小时内 maybeDailyBackup 不补。
  */
 export function scheduleAutoBackup(): void {
   if (!folderSupported() || !getBackupFolder()) return;
@@ -597,10 +597,10 @@ export function maybeDailyBackup(): void {
   if (storage.getItem(PENDING_KEY)) return runMarked(PENDING_KEY, 'after-restore');
   if (storage.getItem(DUE_KEY)) return runMarked(DUE_KEY, 'workout-finished');
   const last = getBackupStatus().lastOkAt;
-  // 上次成功在未来（时钟调快过又调回来）按到期算：不然要等到那个时刻才再备份（上架审查 C67）
+  // 上次成功在未来（时钟调快过又调回来）按到期算：不然要等到那个时刻才再备份
   const age = last ? Date.now() - new Date(last).getTime() : NaN;
   if (age >= 0 && age < DAY_MS) {
-    // 24 小时内不用写，但授权要查：换机 / 系统还原后授权没跟过来，原来要等下一次真写才发现（上架审查 C58）
+    // 24 小时内不用写，但授权要查：换机 / 系统还原后授权没跟过来，原来要等下一次真写才发现
     void hasAccess(folder).then(ok => {
       if (ok) return;
       const o: BackupOutcome = { kind: 'failed', code: 'no-access', message: 'no persisted permission' };

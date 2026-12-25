@@ -22,7 +22,7 @@ export interface SetRef {
   reps: number;
 }
 
-/** 一场＝这场里这个项目（动作 + 做法）的全部卡：计划排两行、并入上一场、复制为今天都会让一场里有几张（审查 C84 / gap-4#1） */
+/** 一场＝这场里这个项目（动作 + 做法）的全部卡：计划排两行、并入上一场、复制为今天都会让一场里有几张 */
 export interface LiftSession {
   workoutId: string;
   /** 第一张有做完组的卡（编辑、改动作时间按它定位） */
@@ -40,7 +40,7 @@ export interface LiftSession {
   cards: Exercise[];
   /** 不含底稿行，几张卡按卡序接起来 */
   sets: any[];
-  /** 以下三个在全部组里挑，递减 / 递增档各算一组 —— 最重的一组（同重取次数多的）；记次数的动作不挑次数为 0 的组（同 prRecords，审查 C81） */
+  /** 以下三个在全部组里挑，递减 / 递增档各算一组 —— 最重的一组（同重取次数多的）；记次数的动作不挑次数为 0 的组（同 prRecords） */
   top: SetRef | null;
   /** 估算 1RM 最高的一组 */
   e1rm: (SetRef & { value: number }) | null;
@@ -64,7 +64,7 @@ export interface LiftSummary {
   stableId: string;
   /**
    * 组里出现过的全部稳定键。同一个项目键下可能有好几个（手填名后来补建成自建动作、删做法后同名重建之前的旧数据），
-   * 目标和特别关注命中其中任一个就算找到（审查 C30）
+   * 目标和特别关注命中其中任一个就算找到
    */
   ids: string[];
   baseName: string;
@@ -131,7 +131,7 @@ function buildSession(w: WorkoutSession, all: Exercise[], signed: boolean, track
   let top: SetRef | null = null;
   let e1rm: LiftSession['e1rm'] = null;
   let mostReps: SetRef | null = null;
-  // 和纪录判定同一份组（递减 / 递增档各算一组，审查 Gm0）：否则递增档破了纪录，逐场行和图上写的还是母组
+  // 和纪录判定同一份组（递减 / 递增档各算一组）：否则递增档破了纪录，逐场行和图上写的还是母组
   for (const { kg, reps } of cards.flatMap(c => prSetsOf(c, w.gym, signed))) {
     if ((reps > 0 || !tracksReps) && (!top || kg > top.kg || (kg === top.kg && reps > top.reps))) top = { kg, reps };
     if (reps > 0 && (!mostReps || reps > mostReps.reps || (reps === mostReps.reps && kg > mostReps.kg))) {
@@ -185,7 +185,7 @@ function bestsOf(sessions: LiftSession[], signed: boolean): LiftSummary['best'] 
 
 /**
  * 按馆比的器械练过的馆，最近练的在前（'' = 没标馆的旧训练，它们彼此算一组）。
- * 跨馆比的动作返回空。带正负的动作只有辅助段按馆比，先不分馆看（审查 G4）。
+ * 跨馆比的动作返回空。带正负的动作只有辅助段按馆比，先不分馆看。
  */
 export function gymChoices(lift: LiftSummary): string[] {
   if (!lift.machine || lift.signed) return [];
@@ -283,7 +283,7 @@ export function buildLiftSummaries({
     if (!lift.sessions.length) continue;
     lift.sessions.sort((a, b) => a.ts - b.ts);
     lift.lastTs = lift.sessions[lift.sessions.length - 1].ts;
-    // 逐场判纪录：和结束训练时一样，只拿这一场之前的比（器械只比同一个馆）。累计着判，不每场重扫此前全部组（审查 C36）
+    // 逐场判纪录：和结束训练时一样，只拿这一场之前的比（器械只比同一个馆）。累计着判，不每场重扫此前全部组
     lift.machine = !!gymScoped?.(lift.sessions[0].exercise);
     const curs = lift.sessions.map(s => s.cards.flatMap(c => prSetsOf(c, s.gym, lift.signed)));
     lift.rule = prRuleFor(metricsOf.get(key)!, lift.signed, lift.machine, curs.flat());
@@ -305,7 +305,7 @@ export function buildLiftSummaries({
  *   - 负重动作默认看重量；估算 1RM 只是可选项，排在重量后面 —— 公式推出来的数不如重量直观
  *   - 自重动作从没加过负重 / 辅助：重量一直是 0，画出来是一条平线，默认看次数
  *   - 自重动作加过负重 / 辅助：默认看带号的重量（辅助 −30 → 自重 → +10 一路往上就是进步）
- *   - 有氧（距离和时长都记、且真填过距离，看 rule）：默认看速度，没记速度就插一个派生的均速（距离 ÷ 时长）排第一（2026-11-24 用户定，审查 gap-5#4）——
+ *   - 有氧（距离和时长都记、且真填过距离，看 rule）：默认看速度，没记速度就插一个派生的均速（距离 ÷ 时长）排第一（2026-11-24 用户定）——
  *     定距离跑 5 km 时距离是一条平线、时长变长是退步，进步只在均速上看得出来；这里推出来的数比原始数更直观，和上面估算 1RM 排后面相反
  */
 export function chartMetricsFor(lift: LiftSummary, activeMetrics: string[]): string[] {
@@ -330,7 +330,7 @@ export function chartMetricsFor(lift: LiftSummary, activeMetrics: string[]): str
 }
 
 /**
- * 这个指标有没有「最好」：记了（填过）距离的动作，时长长了多半是跑慢了，不画纪录线、不出纪录卡（审查 gap-5#4）；
+ * 这个指标有没有「最好」：记了（填过）距离的动作，时长长了多半是跑慢了，不画纪录线、不出纪录卡；
  * 只记录不比的自建项（RPE、心率）也没有
  */
 export function hasBest(lift: LiftSummary, metric: string, dir: MetricDir = 'up'): boolean {
@@ -357,7 +357,7 @@ export interface TrendPoint {
 function isRecordOn(s: LiftSession, metric: string, rose: boolean): boolean {
   if (metric === 'weight') return s.records.includes('weight') || (s.signed && rose && s.records.includes('reps'));
   if (metric === E1RM) return s.records.includes('e1rm');
-  // 次数图上的点是全场最多次数：只有它真涨了才标（80×9 胜过 80×8 是次数纪录，但点还是那组 40×15，审查 Gm0）
+  // 次数图上的点是全场最多次数：只有它真涨了才标（80×9 胜过 80×8 是次数纪录，但点还是那组 40×15）
   if (metric === 'reps') return rose && s.records.includes('reps');
   if (metric === 'distance' || metric === 'speed' || metric === 'duration') return s.records.includes(metric);
   return rose && s.records.includes(metric as RecordKind);
@@ -389,7 +389,7 @@ export function trendPoints(sessions: LiftSession[], metric: string, dir: Metric
 export const BIG_THREE = ['sq_barbell|', 'bp_barbell|', 'dl_barbell|'];
 
 /**
- * 存下的稳定键 → 现在哪一组的 stableId（审查 C30）：并入、补建自建动作之后存的旧键先规范化，
+ * 存下的稳定键 → 现在哪一组的 stableId：并入、补建自建动作之后存的旧键先规范化，
  * 再在每组出现过的全部键里找。找不到原样返回（编辑器打开时会把它滤掉）。
  */
 export function featuredIds(lifts: LiftSummary[], canonical: (key: string) => string, ids: string[]): string[] {

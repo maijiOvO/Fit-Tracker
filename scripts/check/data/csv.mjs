@@ -33,7 +33,7 @@ await t('CSV：有开始和结束时间的场，每一行都带整场时长（�
   assert.ok(lines.every(l => /^[^,]*,[^,]*,52,E2E 时长,/.test(l)), lines[0]);
 });
 
-// 防 C23 读取侧：库里 / 备份里已经分叉的旧记录（编辑时只改了 date，startTime 还在原来那天），CSV 按 date 写日期、排序
+// 防读取侧：库里 / 备份里已经分叉的旧记录（编辑时只改了 date，startTime 还在原来那天），CSV 按 date 写日期、排序
 await t('CSV：日期 / 开始时间 / 排序跟 date 走，startTime 只用来算时长', () => {
   const moved = seedWorkout('seed_moved', 3, 'E2E 改过日期', '杠铃推举', [[50, 5]]);
   moved.date = new Date(2026, 9, 15, 18, 3, 27).toISOString();
@@ -235,7 +235,7 @@ await t('导入：做法按合上覆盖层后的做法表认 —— 删掉的不
   assert.deepEqual(recs(own).map(e => [e.name, e.variantId, e.variantName]), [['提踵', 'v_1', '固定器械']]);
 });
 
-// 防 C33#6：并入之后再导同一份文件，按完整名字解析会把已导入的记录名改写成目标名（落进标准）、或另建一个重复动作
+// 防：并入之后再导同一份文件，按完整名字解析会把已导入的记录名改写成目标名（落进标准）、或另建一个重复动作
 await t('CSV 导入：并入之后再导同一份 Strong 文件，记录名和第一次相同、落在并入做法上，不另建动作', () => {
   const csv = `Date;Workout Name;Duration;Exercise Name;Set Order;Weight;Reps;Distance;Seconds;Notes;Workout Notes;RPE
 2024-03-14 18:05:12;Pull;1h;Chin Up;1;0;10;0;0;;;
@@ -265,7 +265,7 @@ await t('CSV 导入：并入之后再导同一份 Strong 文件，记录名和�
   assert.deepEqual(landed, [['pu_weighted', 'v_m1'], ['bp_dumbbell', 'v_m2']]);
 });
 
-// 防 C33 csv#10：CSV 的做法列直接读记录上存的 variantName —— 并入前的记录（没有 variantName）是空的，做法改过名的写旧名
+// 防：CSV 的做法列直接读记录上存的 variantName —— 并入前的记录（没有 variantName）是空的，做法改过名的写旧名
 await t('CSV 导出：做法列按 variantOf 写（并入前的记录写并入做法名、做法改过名的写现名）', () => {
   const w = seedWorkout('seed_v', 2, 'E2E 做法', '窄距高位下拉', [[45, 10]]);
   w.exercises.push({ ...w.exercises[0], id: 'seed_v_2', name: '高位下拉', variantId: 'v1', variantName: '宽握' });
@@ -282,7 +282,7 @@ await t('CSV 导出：做法列按 variantOf 写（并入前的记录写并入�
   assert.deepEqual(variantCol, ['窄距', '宽距']);
 });
 
-// 防 csv#2 / gap-5#7 导入端：对上内置动作时不写记录项，平板支撑的时长、跑步机的距离被按重量 × 次数 / 首选项现算藏掉
+// 防导入端：对上内置动作时不写记录项，平板支撑的时长、跑步机的距离被按重量 × 次数 / 首选项现算藏掉
 await t('CSV 导入：对上内置的计时 / 距离 / 有氧动作写记录项，正好重量 × 次数的力量动作不写', () => {
   const H = `"title","start_time","end_time","description","exercise_title","superset_id","exercise_notes","set_index","set_type","weight_lbs","reps","distance_miles","duration_seconds","rpe"\n`;
   const row = (n, i, w, r, d, s) => `"Day","18 Oct 2025, 08:47","18 Oct 2025, 09:50","","${n}","","",${i},"normal",${w},${r},${d},${s},`;
@@ -311,7 +311,7 @@ await t('CSV 导入：对上内置的计时 / 距离 / 有氧动作写记录项�
   });
 });
 
-// 防 csv#2：新动作的类型和种子只看第一场 —— 第二场带了重量也被建成有氧、看不到重量
+// 防：新动作的类型和种子只看第一场 —— 第二场带了重量也被建成有氧、看不到重量
 await t('CSV 导入：新动作按整份文件定类型和记录项（第一场只有时长、第二场带重量 → 力量 + 重量 / 时长）', () => {
   const H = `"title","start_time","end_time","description","exercise_title","superset_id","exercise_notes","set_index","set_type","weight_kg","reps","distance_km","duration_seconds","rpe"\n`;
   const csv =
@@ -342,12 +342,12 @@ await t('CSV 导入种子：显示名已配置的丢掉，本机有记录没配�
   assert.deepEqual({ ...out }, { 农夫行走: ['weight', 'reps', 'distance', 'duration'], 跑步机: ['distance', 'duration'] });
 });
 
-// ── 解析从严、报账、重叠（第 28 批审查：csv#3–#8、gap-4#6、C69） ──────────────────────────────
+// ── 解析从严、报账、重叠 ──────────────────────────────
 const HH = '"title","start_time","end_time","description","exercise_title","superset_id","exercise_notes","set_index","set_type","weight_kg","reps","distance_km","duration_seconds","rpe"';
 const hrow = (title, start, ex, ss, type, w, r) => `"${title}","${start}","","","${ex}","${ss}","",0,"${type}",${w},${r},,,`;
 const hevyRows = rows => `${HH}\n${rows.join('\n')}\n`;
 
-// 防 csv#6：new Date 兜底把 01/03 读成 1 月 3 日、13 号以后整行丢；PM 读成上午
+// 防：new Date 兜底把 01/03 读成 1 月 3 日、13 号以后整行丢；PM 读成上午
 await t('CSV 导入日期：日 / 月文件 28 场全进、首尾是 3 月 1 日和 28 日；美式 PM、Hevy 的 PM 读成下午', () => {
   const days = Array.from({ length: 28 }, (_, i) => srow(`${String(i + 1).padStart(2, '0')}/03/2024 18:00`, `D${i + 1}`, 'Squat (Barbell)', 1, 100, 5));
   const plan = D.parseImportCsv(strongOf(days));
@@ -363,7 +363,7 @@ await t('CSV 导入日期：日 / 月文件 28 场全进、首尾是 3 月 1 日
   assert.deepEqual(de.workouts.map(w => [w.start.getMonth(), w.start.getDate(), w.start.getHours()]), [[2, 14, 18], [2, 14, 19]]);
 });
 
-// 防 csv#6：认不出的日期被兜底成 2000 / 2001 年的两场，或整行悄悄没了、确认页不知道
+// 防：认不出的日期被兜底成 2000 / 2001 年的两场，或整行悄悄没了、确认页不知道
 await t('CSV 导入报账：日期认不出的行不进来、计数；整份都认不出时报 bad-dates', () => {
   const plan = D.parseImportCsv(
     strongOf([
@@ -383,7 +383,7 @@ await t('CSV 导入报账：日期认不出的行不进来、计数；整份都�
   assert.equal(bad.skipped.malformed, 2);
 });
 
-// 防 csv#6：字段中间一个没转义的引号开始引用、吞掉后面几场；收尾规则改坏合法的 "" 转义和多行备注
+// 防：字段中间一个没转义的引号开始引用、吞掉后面几场；收尾规则改坏合法的 "" 转义和多行备注
 await t('CSV 导入引号：没转义的引号当字面字符、10 场全进；"" 转义和带换行的引用字段照常', () => {
   const ten = title => strongOf(Array.from({ length: 10 }, (_, i) => srow(`2024-03-${String(i + 1).padStart(2, '0')} 18:00:00`, i === 3 ? title : `D${i}`, 'Squat (Barbell)', 1, 100, 5)));
   const a = D.parseImportCsv(ten('Push "heavy day'));
@@ -397,12 +397,12 @@ await t('CSV 导入引号：没转义的引号当字面字符、10 场全进；"
   assert.equal(c.workouts[0].notes, 'line 1\nline 2');
 });
 
-// 防 csv#6：分隔符只看第一行，文件开头空一行的分号文件整份认不出
+// 防：分隔符只看第一行，文件开头空一行的分号文件整份认不出
 await t('CSV 导入分隔符：开头空一行的分号 Strong 文件照样认得', () => {
   assert.equal(D.parseImportCsv('\n' + STRONG_ANDROID).workouts.length, 2);
 });
 
-// 防 csv#7：Number() 兜底把 1,000 读成 1、0x10 读成 16、1e3 读成 1000、「100 kg」丢掉；负次数、小数次数原样入库；1 后面多按几个 0 也照导
+// 防：Number() 兜底把 1,000 读成 1、0x10 读成 16、1e3 读成 1000、「100 kg」丢掉；负次数、小数次数原样入库；1 后面多按几个 0 也照导
 await t('CSV 导入数字：千分位按整份文件的小数符号读，0x10 / 1e3 / 「100 kg」不认并计数，次数取整不为负，超上限的组默认不导', () => {
   const comma = D.parseImportCsv(strongOf([srow('2024-03-01 18:00:00', 'A', 'Squat (Barbell)', 1, '"1,000"', 1), srow('2024-03-02 18:00:00', 'B', 'Squat (Barbell)', 1, 22.5, 5)]));
   assert.equal(comma.workouts[0].exercises[0].sets[0].weight, 1000);
@@ -428,7 +428,7 @@ await t('CSV 导入数字：千分位按整份文件的小数符号读，0x10 / 
   assert.equal(mat(plan).overCapSets, 1);
 });
 
-// 防 csv#4 / csv#3：「日期原文 + 标题」的 32 位哈希撞号（两场成了同一个 id、互相覆盖）；来源改了标题、Excel 换了日期写法就成了另一场
+// 防：「日期原文 + 标题」的 32 位哈希撞号（两场成了同一个 id、互相覆盖）；来源改了标题、Excel 换了日期写法就成了另一场
 await t('CSV 导入 id：按文件里的开始时间到分钟，不撞号、改标题和换日期写法都不变；同一分钟两场各有 id', () => {
   const ids = csv => D.parseImportCsv(csv).workouts.map(w => w.id);
   const [a, b] = ids(strongOf([srow('2020-04-29 19:12:53', 'Morning Workout', 'Squat (Barbell)', 1, 100, 5), srow('2022-12-10 20:01:54', 'Evening Workout', 'Squat (Barbell)', 1, 100, 5)]));
@@ -441,7 +441,7 @@ await t('CSV 导入 id：按文件里的开始时间到分钟，不撞号、改�
   assert.deepEqual(ids(strongOf([srow('3/14/2024 18:05', 'Push', 'Squat (Barbell)', 1, 100, 5)])), [t1[0]]);
 });
 
-// 防 csv#3：再导一次无条件覆盖 App 里改过的场；来源改过标题的那场翻倍；用户删掉的导入训练被捞回来
+// 防：再导一次无条件覆盖 App 里改过的场；来源改过标题的那场翻倍；用户删掉的导入训练被捞回来
 await t('CSV 导入重叠：默认保留 fitlog 里改过的、不翻倍、删过的不回来；选覆盖才换成文件里的、旧 id 一并删', async () => {
   const day = (d, title) => srow(`2024-03-0${d} 18:00:00`, title, 'Squat (Barbell)', 1, 100, 5);
   const write = async (rows, mode) => {
@@ -660,7 +660,7 @@ await t('planImportWrite 拆两种计数：库里还在 3 场、删过 1 场 →
   assert.deepEqual(((r) => [r.inLocal, r.tombstoned])(D.planImportWrite(ws4.slice(0, 1), { workouts: ws4.slice(0, 1), tombstonedIds: [ws4[0].id] }, 'strong', 'skip')), [1, 0]);
 });
 
-// 防 C69：确认页和写入口径不一致 —— 只有热身组的动作也新建成空动作；一场都没有还照样整库改写
+// 防：确认页和写入口径不一致 —— 只有热身组的动作也新建成空动作；一场都没有还照样整库改写
 await t('CSV 导入 C69：只有热身组的动作不建定义、不种记录项，预览不列；一场都没有时 write 为空', () => {
   const only = D.parseImportCsv(strongOf([srow('2024-03-01 18:00:00', 'A', 'Warm Only Lift', 'W', 20, 10)]));
   const r0 = mat(only);
@@ -732,7 +732,7 @@ await t('CSV 导入热身：勾选后热身组落在热身卡上、排在这一�
   assert.deepEqual(ss.exercises.map(e => [!!e.warm, e.altGroup ?? null]), [[true, null], [false, `${ss.id}_ss0`], [false, `${ss.id}_ss0`]]);
 });
 
-// 防 csv#5：有 Weight Unit 列也当没写单位去问；kg / lb 混着的动作按原值比「最重」，135 lb 压过 100 kg
+// 防：有 Weight Unit 列也当没写单位去问；kg / lb 混着的动作按原值比「最重」，135 lb 压过 100 kg
 await t('CSV 导入单位：Weight Unit 列全是 lbs 时整份按 lb；kg / lb 混着时按 kg 比最重、带上它的单位', () => {
   const H = 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Weight Unit,Reps';
   const lbs = D.parseImportCsv(`${H}\n2024-03-01 18:00:00,A,1h,Squat (Barbell),1,225,lbs,5\n2024-03-01 18:00:00,A,1h,Squat (Barbell),2,0,,5\n`);
@@ -743,7 +743,7 @@ await t('CSV 导入单位：Weight Unit 列全是 lbs 时整份按 lb；kg / lb 
   assert.deepEqual([s.maxWeight, s.maxUnit], [100, 'kg']);
 });
 
-// 防 csv#8：Distance (meters) 不认、距离丢掉；Distance (miles) 被当成米；认不出的单位悄悄按米导
+// 防：Distance (meters) 不认、距离丢掉；Distance (miles) 被当成米；认不出的单位悄悄按米导
 await t('CSV 导入距离：表头 (meters) / (miles) 按单位换算，认不出的单位整列不导、列进 ignoredColumns', () => {
   const run = (h, v) => D.parseImportCsv(`Date,Workout Name,Exercise Name,Set Order,${h},Seconds\n2024-03-01 18:00:00,A,Running,1,${v},1800\n`);
   const m = run('Distance (meters)', 5000);
@@ -755,7 +755,7 @@ await t('CSV 导入距离：表头 (meters) / (miles) 按单位换算，认不�
   assert.deepEqual(yd.ignoredColumns, ['Distance (yd)']);
 });
 
-// 防 gap-4#6：Hevy 的 superset_id 不读，超级组导进来拆成单个动作；各场的 superset_id 0 串成同一组
+// 防：Hevy 的 superset_id 不读，超级组导进来拆成单个动作；各场的 superset_id 0 串成同一组
 await t('CSV 导入超级组：Hevy 同一 superset_id 的动作成动作组合、挨着放，组 id 每场不同；只剩一个成员的、同名一块组一块单做的不成组', () => {
   const S1 = '18 Oct 2025, 08:47';
   const S2 = '20 Oct 2025, 08:47';
@@ -784,7 +784,7 @@ await t('CSV 导入超级组：Hevy 同一 superset_id 的动作成动作组合�
   assert.deepEqual(mat(mixed).workouts[0].exercises.map(e => e.altGroup), [undefined, undefined]);
 });
 
-// 防 C70：文字格以 = + - @ 开头时被表格软件当公式算；德语区域的 Excel 不按逗号分列、把 22.5 读成日期 / 文本
+// 防：文字格以 = + - @ 开头时被表格软件当公式算；德语区域的 Excel 不按逗号分列、把 22.5 读成日期 / 文本
 await t('CSV 导出：公式符号开头的文字加单引号、数值不加；系统区域用逗号当小数点时按分号分隔、小数写逗号', () => {
   const w = { ...seedWorkout('seed_f', 2, '=1+1', '杠铃深蹲', [[22.5, 5]]), gym: '@home', notes: '- 左肩不舒服; 下次轻点' };
   w.exercises.push({ id: 'seed_f_2', name: '辅助引体向上', sets: [{ id: 'a1', weight: 20, reps: 8, bodyweightMode: 'assisted' }] });

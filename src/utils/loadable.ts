@@ -3,7 +3,7 @@
  *
  * 三条规则（2026-10-18 用户定，示意：docs/demos/gym-workbench.html）：
  *   1. 格子按这张卡的单位算（ctx.unit，由 useLoadRounder.cardUnitOf 定：器械自己的单位，没有就是馆的片子单位）。
- *      顶栏单位不管用：按它算的话，显示 lb 的 kg 馆会按磅片取整（审查 A9）。
+ *      顶栏单位不管用：按它算的话，显示 lb 的 kg 馆会按磅片取整。
  *   2. 自动生成的重量（底稿、带动后面、递减默认、换馆 / 换台）严格取最近能挂的重量，等距取轻。
  *      手打的数照原样记。例外：同馆同片、不是计划来的底稿原样抄上一次的数（2026-11-24 作者定，useLoadRounder.keepOf），
  *      这张卡在本馆换过台 / 刻度之后照旧取整。
@@ -30,7 +30,7 @@ export interface IncSpec {
    */
   e?: number;
   /**
-   * 换单位之前那份（只带 v / u / s / e，上架审查 C48）：换算是吸到最近的档位，单向的，换过去再换回来回不到原值；
+   * 换单位之前那份（只带 v / u / s / e）：换算是吸到最近的档位，单向的，换过去再换回来回不到原值；
    * 切回原单位、中间又没改过时原样还原它（rigInUnit / withPlateUnit）。数据进来那层（appPrefs cleanRigs / cleanGyms）校验它。
    */
   was?: IncSpec;
@@ -102,7 +102,7 @@ function sharedRigKey(gym: string, info: RigInfo): string {
  * 列表的键。配重片的形式全馆一份：馆|~stack（2026-11-18；原来龙门架按「馆|器材」共用、固定器械按「馆|器材|动作」各存各的，
  * 新动作总要重新建，见 legacyStackKeys）。哑铃、壶铃、固定杠铃按器材共用：馆|器材。
  * 例外：固定器械上挂哑铃 / 壶铃 / 固定杠铃存在「馆|tagMachine~画法」—— 「馆|tagMachine」是 11-18 前配重片的旧键，
- * 存在那里会被当成配重片形式折进配重片、存一次配重片就被清掉（上架审查 gap-3#2）。
+ * 存在那里会被当成配重片形式折进配重片、存一次配重片就被清掉。
  */
 export function rigListKey(gym: string | undefined, info: RigInfo): string | null {
   if (!gym || !rigKind(info.kind)) return null;
@@ -259,7 +259,7 @@ export function sameSpec(a: IncSpec, b: IncSpec): boolean {
 }
 
 /**
- * 关掉设置时收掉白加的台（审查 B5）：fresh 里（这次「＋」出来的）、没起名、和馆默认或排在前面的某台刻度一样的去掉，
+ * 关掉设置时收掉白加的台：fresh 里（这次「＋」出来的）、没起名、和馆默认或排在前面的某台刻度一样的去掉，
  * 选着它的改指那一台（'' ＝馆默认）。配重片没设最轻一格＝从一档起，比较前按这个口径补上。
  */
 export function dropTwins(list: Rig[], fresh: ReadonlySet<string>, def: IncSpec | null, pick: string, pin: boolean): { list: Rig[]; pick: string } {
@@ -325,7 +325,7 @@ export interface AddonSpec {
 }
 /** 加片最多几块 */
 export const ADDON_MAX = 4;
-/** 加片每块最重多少（按它自己的单位；设置的框和 appPrefs 的清洗共用，上架审查 gap-3#5） */
+/** 加片每块最重多少（按它自己的单位；设置的框和 appPrefs 的清洗共用） */
 export const ADDON_EACH_MAX: Record<'kg' | 'lbs', number> = { kg: 50, lbs: 110 };
 export const addonKey = (gym: string) => `${gym}|~addon`;
 
@@ -380,9 +380,9 @@ export function foldAddons<P extends { gymRigs?: Record<string, Rig[]>; gymRigPi
 
 /**
  * 换一台的片子单位（2026-10-25 用户定：一台器械只有一种片）：每格取新单位里最近的档位；最轻一格单独设过的按实重换算，
- * 没设过（或等于一档）的跟新的一档走——5 kg 一档换成 lb 是 10 + 10，不是按实重换出来的 11 + 10（审查 B4）。
+ * 没设过（或等于一档）的跟新的一档走——5 kg 一档换成 lb 是 10 + 10，不是按实重换出来的 11 + 10。
  * s / e / was 显式给 undefined：调用方拿它覆盖旧的那台。
- * 换算是单向的（吸到最近的档位）：换过去时把原来那份记进 was，切回原单位、中间没改过（还等于 was 换过来的样子）就原样还原（上架审查 C48）。
+ * 换算是单向的（吸到最近的档位）：换过去时把原来那份记进 was，切回原单位、中间没改过（还等于 was 换过来的样子）就原样还原。
  */
 export function rigInUnit(c: IncSpec, u: PlateUnit): IncSpec {
   const w = c.was;
@@ -410,7 +410,7 @@ export type IncKey = (typeof INC_KEYS)[number];
  * 片子表重置为那种单位的标准片（自定义片一起清掉，design-plates.md「换馆重量」D）；
  * 各档里还跟着旧片子单位走的（单位 = 旧片子单位）一起换过去：没动过的用新单位的默认，改过的一档取 INC_CHOICES 里最近的、起始按实重换算；
  * 已经单独设成另一种单位的那一档（kg 馆里一台 lb 的龙门架）原样保留。
- * 改过的档换过去时记下原来那份（was），切回来、中间没改过就原样还原（口径同 rigInUnit，上架审查 C48）；默认档换默认档本来就往返恒等。
+ * 改过的档换过去时记下原来那份（was），切回来、中间没改过就原样还原（口径同 rigInUnit）；默认档换默认档本来就往返恒等。
  */
 export function withPlateUnit(p: GymProfile, unit: PlateUnit): GymProfile {
   if (p.plateUnit === unit) return p;
@@ -611,7 +611,7 @@ export function stepOf(kind: LoadKind, v: number, ctx: LoadCtx): number | null {
 
 /**
  * 「走一格」往那个方向探多远、多近算同一格：bracket 的格子经 r2 最多偏 0.005（换算过来的杠重、手打三位小数的每格），
- * 探得比它近就会把下一格认回同一格、± 卡住不动（上架审查 C47）；又要远小于最细的格（0.05）。
+ * 探得比它近就会把下一格认回同一格、± 卡住不动；又要远小于最细的格（0.05）。
  */
 const PROBE = 0.006;
 

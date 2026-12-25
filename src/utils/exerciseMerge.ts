@@ -1,6 +1,6 @@
 /**
  * 并入、拆回、删做法、新建做法：先用纯函数算出动作库的新状态（customExercises + exerciseOverrides），
- * ExercisePrefsContext 一次写入（审查第 17 批）。原来 unmergeExercise 拿闭包里的旧 variantAliases 整字段覆盖，
+ * ExercisePrefsContext 一次写入。原来 unmergeExercise 拿闭包里的旧 variantAliases 整字段覆盖，
  * 同一次手势里连调两次，第一个来源的名字又被写回去；删做法也只从 variants 里删一条，不管指向它的别名和并入来源。
  *
  * 写法规矩和 context 原来的 writeDefField 一样：自建动作写定义本身，内置动作写覆盖层。
@@ -42,7 +42,7 @@ export function writeDef(st: LibState, id: string, patch: Partial<ExerciseDefini
 
 /**
  * 写一个动作的做法表。内置做法不在新表里 = 用户删掉了，记进 removedVariants（读时合并就不再补回）；
- * 用户自己的做法删掉时整条（id、名字、器材、细分）进墓碑 deletedVariants，同名新建时接回旧 id（审查 gap-6#7）。
+ * 用户自己的做法删掉时整条（id、名字、器材、细分）进墓碑 deletedVariants，同名新建时接回旧 id。
  * 墓碑里已经回到表上的那条随手摘掉。
  */
 export function withVariantsIn(
@@ -136,7 +136,7 @@ export function mergedSourcesIn(builtins: ExerciseDefinition[], st: LibState, ta
 }
 
 /**
- * 删做法（审查 C29）：并入生成的做法先把并进来的旧动作全部拆回，再删 —— 不然靠别名认做法的旧记录
+ * 删做法：并入生成的做法先把并进来的旧动作全部拆回，再删 —— 不然靠别名认做法的旧记录
  * 不带 variantName，「删做法后按记录里的名字单独显示」对它们不起作用，整批并进目标的「标准」。
  * 返回拆回了哪几个（toast 用）。
  */
@@ -357,7 +357,7 @@ export const knowsVariant = (d: ExerciseDefinition, id: string): boolean =>
   !!d.variants?.some(v => v.id === id) || !!d.foldedVariants?.includes(id) || !!ownValue(d.variantRedirects, id);
 
 /**
- * 改名撞上已删除的动作（B44）：把正在改名的 source 并进那个已隐藏的 target，当成同一个动作，不出做法标签。
+ * 改名撞上已删除的动作：把正在改名的 source 并进那个已隐藏的 target，当成同一个动作，不出做法标签。
  * 身份留 target 的（id、内置英文名）：摘掉 hidden；source 标 mergedInto 并隐藏，它的全部名字进 target 的曾用名，
  * 历史记录一条不改，按名字解析到 target，没写做法的记录落在 target 的标准做法上。
  * 设置以 source 为准：器材 / 阻力 / 部位 / 细分 / 配件 / 负荷记法盖掉 target 删除前的；默认做法名、选的杠、热身用途 source 设过才盖。
@@ -419,7 +419,7 @@ export function planAbsorb(
 }
 
 /**
- * 已经成了孤儿的并入（审查 C29 的存量）：mergedInto 还在，可目标上它的名字指向的做法已经没了
+ * 已经成了孤儿的并入（旧版留下的存量）：mergedInto 还在，可目标上它的名字指向的做法已经没了
  * （这批之前删并入做法不先拆回）。「已删除」托盘列出它们，恢复就走拆回。
  */
 export function orphanMergesIn(builtins: ExerciseDefinition[], st: LibState): string[] {

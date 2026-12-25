@@ -4,7 +4,7 @@ import { mem, t } from '../harness.mjs';
 import { D, R, S, idb } from './_env.mjs';
 import { DAY, FOLDER, SEED, W, def, ids, iso, mat, seedDb, seedWorkout, srow, strongOf, useMockFolder } from './_fixtures.mjs';
 
-// ── 本机训练数的水位跟着整份改写走（上架审查 C12）──────────────────────
+// ── 本机训练数的水位跟着整份改写走 ──────────────────────
 await t('水位：恢复 / 合并 / 重置 / 撤销之后跟着新内容走，丢失标记随恢复成功清掉（不然那次重载会被当成库被清空）', async () => {
   for (const w of SEED) await D.db.save('workouts', w);
   D.LC.recordLocalWorkouts(SEED.length);
@@ -31,7 +31,7 @@ await t('合并恢复：本机删过的（墓碑）不被旧备份捞回来，�
   assert.deepEqual(ids, ['local_new', 'seed_a', 'seed_b', 'seed_c']);
 });
 
-// 防 C79 整项删除漏写墓碑：personal 下次拉取会把服务器上那几条原样合并回来；也防按大小写一起删掉另一项
+// 防整项删除漏写墓碑：personal 下次拉取会把服务器上那几条原样合并回来；也防按大小写一起删掉另一项
 await t('身体指标整项删除：只删同名的几条、每条记墓碑，服务器那份合并回来也不复活', async () => {
   const m = (id, name, value) => ({ id, userId: 'u', name, value, unit: 'cm', date: '2026-11-01T08:00:00.000Z', updatedAt: '2026-11-01T08:00:00.000Z' });
   const rows = [m('a', 'Waist', 80), m('b', 'Waist', 79), m('c', 'waist', 81), m('d', '腰围', 78)];
@@ -156,7 +156,7 @@ await t('重置：回滚槽和清空同一个事务，存不进去（配额满�
   assert.deepEqual(await state(D), before);
 });
 
-// ── 回滚副本不被失败冲掉（上架审查 C54）──────────────────────────────
+// ── 回滚副本不被失败冲掉 ──────────────────────────────
 const backupOf = workouts => JSON.stringify({ app: 'Fit Tracker', formatVersion: 2, exportedAt: iso(0), snapshot: { schemaVersion: 2, workouts, goals: [], weightLogs: [], customMetrics: [], prs: [], scheduledWorkouts: [], customExerciseDefsFromDb: [], prefs: {} } });
 
 await t('恢复失败、已自动换回（提示「数据未改动」）：上一份回滚副本原样留着，撤销还能回到重置之前', async () => {
@@ -463,7 +463,7 @@ await t('本机有没有数据按各表数：只有体重 / 只有馆也算有�
   assert.equal(has(snapP(PREFS(0, { appPrefs: { lang: 'cn', unit: 'kg', gyms: { 旧名: '' } }, exerciseMetricConfigs: { 跑步机: ['duration', 'distance'] } }))), false);
 });
 
-// ── 备份文件夹里带 BOM 的文件（上架审查 C65）─────────────────────────
+// ── 备份文件夹里带 BOM 的文件 ─────────────────────────
 await t('备份文件夹里被外部工具存成带 BOM 的 .json 照样读得出', async () => {
   useMockFolder();
   const { uri } = await D.folderWriteText(FOLDER, 'FitTracker_auto_x.json', '﻿' + backupOf(SEED));

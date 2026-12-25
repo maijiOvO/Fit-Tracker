@@ -636,7 +636,7 @@
 .dark .ledger-row.is-pr { background: var(--accent-soft); }
 .dark .ledger-row.is-pr .ledger-input { color: var(--text-primary); }
 .dark .ledger-row.is-pr .set-num { color: var(--accent-text); }
-/* 选中的组号是实心强调色底：深浅都用强调色上的字（浅色配玫红 / 紫时 --text-on-chalk 的黑字压上去不到 4.5:1，审查 F8）。
+/* 选中的组号是实心强调色底：深浅都用强调色上的字（浅色配玫红 / 紫时 --text-on-chalk 的黑字压上去不到 4.5:1）。
    放在 .dark 那条之后：同特异性靠顺序赢 */
 .ledger-row.is-pr.is-selected .set-num { color: var(--text-on-accent); }
 /* 「上次 x」：底稿抄自上一次、单位不同或取整过时，标出上一次挂的原值（只做参考，2026-10-18 用户定） */

@@ -117,7 +117,7 @@ export interface Exercise {
   bodyPart?: string; 
   sets: SetLog[];
   /**
-   * 做法（第 8 条）：同一个动作的不同做法（宽握 / 窄握 / 暂停…）。一条记录只选一种。
+   * 做法：同一个动作的不同做法（宽握 / 窄握 / 暂停…）。一条记录只选一种。
    * variantId 指向动作定义上的 variants；variantName 是当时的名字（做法被删 / 改名后，历史仍能显示）。
    * 都没有＝默认做法。可选字段，旧记录天然归默认做法，不改写历史。
    */
@@ -215,14 +215,14 @@ export interface ExerciseDefinition {
   /** 旧字段（多选器材标签）：只读来换算，写时镜像 [equipment] 给旧版 APK */
   tags?: string[];
   /**
-   * 曾用名（第 7 条改名）。历史记录里存的是当时的名字，**一律不改写**；
+   * 曾用名（改名留下的）。历史记录里存的是当时的名字，**一律不改写**；
    * 名字解析认「原名 + 曾用名 + 现名」，所以改过几次名，旧记录都还认得回来。
    * 内置动作改名时旧名写在这里；用户改名时旧名推进 exerciseOverrides[id].aliases
    * （放进已有的同步容器，不新增 prefs key）。可选字段，旧数据天然兼容。
    */
   aliases?: string[];
   /**
-   * 部位细分（第 3 条）：系统细分 id（BODY_REGIONS）或自建细分标签 id。
+   * 部位细分：系统细分 id（BODY_REGIONS）或自建细分标签 id。
    * 不属于当前部位就当「未细分」（部位改过的情况）。'' = 明确放回未细分（覆盖层用）。
    */
   region?: string;
@@ -243,7 +243,7 @@ export interface ExerciseDefinition {
   /** 只当热身、不是训练动作（手臂绕环）：训练的部位 / 细分组里不出现。只在 warmParts 非空时有意义 */
   warmOnly?: boolean;
   /**
-   * 做法（第 8 条）。内置动作写在覆盖层、自建动作写在定义本身（已有同步容器）。
+   * 做法。内置动作写在覆盖层、自建动作写在定义本身（已有同步容器）。
    * 底稿预填、PR、PR 列表、趋势图按「动作 + 做法」分开；备注与动作设置按动作共享。
    */
   variants?: ExerciseVariant[];

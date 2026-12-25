@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * index.html 里两段启动脚本的自检（上架审查 startup-compat#1 / #4）：
+ * index.html 里两段启动脚本的自检：
  *   - #webview-gate：系统 WebView 太旧时拦下、给提示。它要在被拦的旧 WebView 上自己先跑得起来，所以只能是 ES5；
  *     每一项特性探测缺了都要拦，全有时不拦（误拦 = 所有人都打不开 App）。
  *   - #sw-control：原生容器里不注册 SW、把旧的注销和缓存清掉；浏览器里照常注册。

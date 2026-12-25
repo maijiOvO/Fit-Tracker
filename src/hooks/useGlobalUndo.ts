@@ -8,7 +8,7 @@
  *     没做成（写不进本机，这一步还在）、撤不回（读不到改之前的记录，更早的历史也清掉了）弹报错。
  *   - 撤销「结束训练」：那场回到进行中，跳回训练页。别的撤销不跳页。
  *   - 撤销 / 重做把编辑态写回成「不在编辑」（重做「保存修改」、撤销「进编辑」）：接回进行中的那场。
- *     写回的工作台是当时退出编辑那一刻的样子（可能是空场），进行中那场接回是之后系统做的、不在这一步里（上架审查 C07）。
+ *     写回的工作台是当时退出编辑那一刻的样子（可能是空场），进行中那场接回是之后系统做的、不在这一步里。
  */
 import { useEffect, useRef } from 'react';
 import { planDraftKeyOf } from '../utils/planBench';
@@ -58,7 +58,7 @@ export function useGlobalUndoHost(deps: GlobalUndoDeps): void {
       invalidateAppPrefsCache();
       window.dispatchEvent(new CustomEvent('fitlog:local-restored'));
       // 撤销 / 重做动到了墓碑（撤销删除）：下一次推送以本机为准、启动时先推不拉。只标脏的话，推送没落地就被杀，
-      // 下次启动先拉，服务器上那条墓碑并回来，撤销回来的记录又被删掉（墓碑取并集是单调的，审查 E6）
+      // 下次启动先拉，服务器上那条墓碑并回来，撤销回来的记录又被删掉（墓碑取并集是单调的）
       if (res.tombstones) markLocalAuthoritative();
       else markPushDirty();
       scheduleDebouncedFitlogPush();

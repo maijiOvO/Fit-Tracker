@@ -210,7 +210,7 @@ interface ExercisePrefsContextValue {
   customMetricKeys: string[];
   /** 这个动作还没配置过记录项才写入（有氧动作第一次加进训练时用首选项「有氧默认记录」） */
   seedMetricsIfUnset: (exerciseName: string, metrics: string[]) => void;
-  /** 改首选项「有氧默认记录」之前调：names 里类型是有氧、又没配过记录项的，钉在此刻生效的那组上（审查 gap-5#7） */
+  /** 改首选项「有氧默认记录」之前调：names 里类型是有氧、又没配过记录项的，钉在此刻生效的那组上 */
   pinCardioMetrics: (names: Iterable<string>) => void;
   toggleStarExercise: (exerciseName: string) => void;
   saveExerciseNote: (name: string, note: string) => void;
@@ -344,7 +344,7 @@ function sanitizeMetricConfigs(
   parsed: Record<string, string[]>,
 ): { cleaned: Record<string, string[]>; mutated: boolean } {
   let mutated = false;
-  // fromEntries 而不是逐个赋值：动作名是 __proto__ 时赋值会改掉对象的原型（C09）
+  // fromEntries 而不是逐个赋值：动作名是 __proto__ 时赋值会改掉对象的原型
   const cleaned: Record<string, string[]> = Object.fromEntries(
     Object.entries(parsed).flatMap(([exerciseName, metrics]) => {
       if (!Array.isArray(metrics)) return [];
@@ -480,7 +480,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     [defs, lang, names, withVariantNames],
   );
 
-  // 原键 → 显示名归并（没有原型的对象：动作名是 constructor 时查不到继承来的函数，上架审查 C09）
+  // 原键 → 显示名归并（没有原型的对象：动作名是 constructor 时查不到继承来的函数）
   const exerciseNotes = useMemo(() => byDisplayName(rawNotes, resolveName, isMergeAlias), [isMergeAlias, resolveName, rawNotes]);
   const exerciseMetricConfigs = useMemo(
     () => byDisplayName(rawMetricConfigs, resolveName, isMergeAlias),
@@ -595,9 +595,9 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   );
 
   /**
-   * 没配置过记录项时的默认：有氧按首选项「有氧默认记录」（时长 + 距离），其余重量 × 次数（审查 A17：
+   * 没配置过记录项时的默认：有氧按首选项「有氧默认记录」（时长 + 距离），其余重量 × 次数（
    * 原来一律重量 × 次数，有氧点「重置默认」、第一次加之前改一项、全关掉，都会变成重量 × 次数）。
-   * 类型按覆盖层之后的：改类型前 saveExerciseAttrs 先把有记录的动作落定，读法变了历史也不被重读（审查 C105）
+   * 类型按覆盖层之后的：改类型前 saveExerciseAttrs 先把有记录的动作落定，读法变了历史也不被重读
    */
   const defaultMetricsFor = useCallback(
     (exerciseName: string): string[] => {
@@ -674,7 +674,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 
   /**
    * 恢复默认：删掉这个动作的配置。计时 / 自由类再写回第一次的那组（不然落回重量 × 次数），记成自动写的；
-   * 有氧仍只删、跟首选项走（审查 A17）
+   * 有氧仍只删、跟首选项走
    */
   const resetMetricsToDefault = useCallback((exerciseName: string) => {
     const def = mergedDefOf(exerciseName);
@@ -739,7 +739,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       let next = { ...prev };
       const keys = rawKeysFor(prev, exerciseName);
       // 取消收藏要把同一动作的所有原键一起删，否则旧名那个键会让它「取消不掉」
-      // 新键用计算键展开写：名字恰好是 __proto__ 时直接赋值会改掉对象的原型，值静默丢掉（C09）
+      // 新键用计算键展开写：名字恰好是 __proto__ 时直接赋值会改掉对象的原型，值静默丢掉
       if (keys.some(k => next[k])) for (const k of keys) delete next[k];
       else next = { ...next, [resolveName(exerciseName)]: Date.now() };
       writeJSON(PREF_KEYS.starredExercises, next);
@@ -776,7 +776,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     ) => {
       signEditRef.current = signedLoadRef.current;
       const isCustom = customExercises.some(c => c.id === exerciseId);
-      // 有记录又没配过记录项的动作，改类型之前先按旧类型落定：没配置时记录项跟类型现算，不落定历史就按新类型重读（审查 C105）
+      // 有记录又没配过记录项的动作，改类型之前先按旧类型落定：没配置时记录项跟类型现算，不落定历史就按新类型重读
       const def = [...DEFAULT_EXERCISES, ...customExercises].find(d => d.id === exerciseId);
       const before = def && merge(def);
       if (before && recorded && (before.category || 'STRENGTH') !== (a.category || 'STRENGTH')) {
@@ -927,7 +927,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     [customExercises, exerciseOverrides],
   );
   // 只把算出来变了的那几条写进 prev（函数式更新）：同一次手势里前面别的写入（同样是函数式）不会被闭包里的旧表盖掉
-  // moves：并到一起的两头「馆|定义 id|做法 id」。馆设置按这个键存、名字别名够不着，同一次手势里复制到新键上（审查 C31）
+  // moves：并到一起的两头「馆|定义 id|做法 id」。馆设置按这个键存、名字别名够不着，同一次手势里复制到新键上
   const commitLib = useCallback((next: LibState, moves?: Parameters<typeof copyMachineKeysIn>[1]) => {
     signEditRef.current = signedLoadRef.current;
     const changed = new Map(next.customs.filter(c => !customExercises.includes(c)).map(c => [c.id, c]));
@@ -976,7 +976,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     [commitLib, exerciseOverrides, libState, unmergeToast],
   );
 
-  /** 已成孤儿的并入（做法被删了、来源还挂着 mergedInto）：「已删除」托盘列出它们，恢复走拆回（审查 C29） */
+  /** 已成孤儿的并入（做法被删了、来源还挂着 mergedInto）：「已删除」托盘列出它们，恢复走拆回 */
   const orphanMerges = useMemo(() => {
     const ids = new Set(orphanMergesIn(DEFAULT_EXERCISES, libState));
     return [...DEFAULT_EXERCISES, ...customExercises].filter(d => ids.has(d.id)).map(merge);
@@ -1034,7 +1034,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   );
 
   /**
-   * 改名（第 7 条）。改的是动作库里的名字，历史记录一条都不改写 ——
+   * 改名。改的是动作库里的名字，历史记录一条都不改写 ——
    * 旧名推进 aliases，名字解析靠它把旧记录认回来；历史 / PR / 图表 / 备注 / 设置 / 收藏跟着走。
    *   - 覆盖层 name 按语言合并（只动当前语言那一个）
    *   - 与别的动作现名 / 曾用名重名 → 拒绝（否则两个动作的历史会被认成一个）
@@ -1052,7 +1052,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 
       const clash = nameClashOf(next, exerciseId);
       if (clash) {
-        // 撞上的是已删除的动作：当成同一个动作接回来（B44），不提示；其余照旧拒绝
+        // 撞上的是已删除的动作：当成同一个动作接回来，不提示；其余照旧拒绝
         const gone = clash.kind === 'current' ? merge(clash.def) : null;
         const plan = gone?.hidden && !gone.mergedInto ? planAbsorb(DEFAULT_EXERCISES, libState, exerciseId, clash.def.id) : null;
         if (!plan) {
@@ -1315,7 +1315,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const n = name.trim();
       if (!n || !findExerciseDef(exerciseName)) return null;
       if (refuseTaken(n, variantStatusOf(exerciseName, n))) return null;
-      // 同名的做法删过：接回旧 id（墓碑 / 被删的内置做法），底稿、比上次、馆设置、稳定键都接回旧记录（审查 gap-6#7）
+      // 同名的做法删过：接回旧 id（墓碑 / 被删的内置做法），底稿、比上次、馆设置、稳定键都接回旧记录
       const plan = planAddVariant(rawVariantsOf(exerciseName), goneRawOf(findExerciseDef(exerciseName)!), withVariantNames, n, `v_${Date.now()}`);
       writeVariants(exerciseName, plan.list);
       return plan.id;
@@ -1546,7 +1546,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   /**
    * 删做法（入口先确认）：历史记录带着删时的名字（墓碑），照样能显示、照样单独算 PR。
    * 并入生成的做法先把并进来的旧动作拆回、再删（同一次写入，撤销是一步）：不然那些旧记录没有 variantName，
-   * 会整批落进目标的「标准」（审查 C29）。
+   * 会整批落进目标的「标准」。
    */
   const removeVariant = useCallback(
     (exerciseName: string, id: string) => {
@@ -1774,7 +1774,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     [confirmDelete, deleteTag, getTagName, lang, layoutOf, liveDefs, toast, writeLayout],
   );
 
-  // 内容没变就留住原来的对象：撤销 / 重做、同步重放没碰到首选项时，prefs 里各函数的身份不变，「按动作」的汇总不重算（审查 C36）
+  // 内容没变就留住原来的对象：撤销 / 重做、同步重放没碰到首选项时，prefs 里各函数的身份不变，「按动作」的汇总不重算
   const applyPrefsFromSnapshot = useCallback((raw: FitlogSyncedPrefs) => {
     const p = migratePrefs(raw);
     const obj = <T,>(v: unknown): T => (v && typeof v === 'object' ? v : {}) as T;

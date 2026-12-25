@@ -6,7 +6,7 @@ import { pad2 } from './format';
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 /**
- * 按 (语言, 选项) 缓存的日期格式化器：toLocaleDateString 每调一次现建一个，时间线两千场光建格式化器就要一百多毫秒（审查 scale-perf#1）。
+ * 按 (语言, 选项) 缓存的日期格式化器：toLocaleDateString 每调一次现建一个，时间线两千场光建格式化器就要一百多毫秒。
  * opts 的键序当缓存键的一部分，同一处调用写法固定就能命中。时差也算进键里：格式化器建好就锁定当时的时区，
  * 飞到别处 App 没重启，日期会停在原来的时区
  */
@@ -49,8 +49,8 @@ export const dateOfYmd = (ymd: string): Date => {
 };
 
 /**
- * 日期选择器「确定」的值：晚于 now 的夹到 now（这里只回答「什么时候练的」，不能是未来，审查 C25）；
- * 夹完和初值同一分钟就是没改，返回 null —— 原样确定不该走补录、截掉秒、亮「已修改」（审查 C26）。
+ * 日期选择器「确定」的值：晚于 now 的夹到 now（这里只回答「什么时候练的」，不能是未来）；
+ * 夹完和初值同一分钟就是没改，返回 null —— 原样确定不该走补录、截掉秒、亮「已修改」。
  */
 export function resolvePickedDate(initial: Date, picked: Date, now: Date): Date | null {
   const v = picked.getTime() > now.getTime() ? new Date(now.getTime()) : picked;
@@ -59,7 +59,7 @@ export function resolvePickedDate(initial: Date, picked: Date, now: Date): Date 
   return same ? null : v;
 }
 
-/** 时间选择器的分钟按 5 分钟的格子走：不在格子上的先吸到格子（3 往下是 0，不是 -2，审查 B13 / C27） */
+/** 时间选择器的分钟按 5 分钟的格子走：不在格子上的先吸到格子（3 往下是 0，不是 -2） */
 export const stepMinute = (m: number, dir: 1 | -1): number =>
   dir > 0 ? (Math.floor(m / 5) * 5 + 5) % 60 : (Math.ceil(m / 5) * 5 + 55) % 60;
 
@@ -87,7 +87,7 @@ export const isToday = (date: Date): boolean => {
 
 /**
  * 不带年的短日期，跟 App 语言走、不看系统 locale：中文「3/4」（design-plates.md 的规格），
- * 英文「Mar 4」—— 「3/4」英语读者分不清是 3 月 4 日还是 4 月 3 日（审查 i18n-settings#7）
+ * 英文「Mar 4」—— 「3/4」英语读者分不清是 3 月 4 日还是 4 月 3 日
  */
 export const monthDay = (d: Date, isCn: boolean): string =>
   isCn ? `${d.getMonth() + 1}/${d.getDate()}` : dateFormat('en-US', { month: 'short', day: 'numeric' }).format(d);

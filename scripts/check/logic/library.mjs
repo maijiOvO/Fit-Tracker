@@ -214,7 +214,7 @@ t('内置标签改名：改成别的名字两种语言共用；改回当前语�
   assert.equal(Object.keys(renamed).length, 2, '没改原对象');
 });
 
-// ── 搜索归一化（审查 C）───────────────────────────────────────────
+// ── 搜索归一化 ───────────────────────────────────────────
 t('搜索：pushup / pull up / dips / rdl / ohp / bss 都找得到；中文照旧', () => {
   const e = (cn, en) => L.S.buildSearchEntry(cn, en, []);
   const hit = (entry, q) => L.S.scoreEntry(entry, L.S.tokenize(q)) > 0;
@@ -229,7 +229,7 @@ t('搜索：pushup / pull up / dips / rdl / ohp / bss 都找得到；中文照�
   assert.ok(!hit(e('杠铃推举', 'Overhead Press'), 'squat'));
 });
 
-// ── 拼音字典不进首屏（审查 F11）：载入前拼音字段留空、不缓存，载入后重建就有 ─────────────
+// ── 拼音字典不进首屏：载入前拼音字段留空、不缓存，载入后重建就有 ─────────────
 t('搜索：拼音字典载入前中文照样命中、拼音不命中且不把空结果缓存住', () => {
   const hit = (q, tags = []) => L.S.scoreEntry(L.S.buildSearchEntry('杠铃卧推', 'Bench Press', tags), L.S.tokenize(q)) > 0;
   assert.ok(hit('卧推'));
@@ -252,7 +252,7 @@ t('搜索归一化（上架审查 C104）：全角字母、带撇号的拼音组
   assert.ok(hit('rdl', 'ＲＤＬ', ''), '全角自建名');
 });
 
-// ── 分部位浏览的组内顺序（审查 C2）─────────────────────────────────
+// ── 分部位浏览的组内顺序 ─────────────────────────────────
 t('浏览排序：收藏（星多在前）→ 练过的按上次练的时间倒序 → 没练过的照库序', () => {
   const items = ['a', 'b', 'c', 'd', 'e', 'f'].map(id => ({ id }));
   const star = { e: 2, c: 1 };
@@ -262,7 +262,7 @@ t('浏览排序：收藏（星多在前）→ 练过的按上次练的时间倒�
   assert.deepEqual(order, ['e', 'c', 'd', 'b', 'a', 'f']);
 });
 
-// ── 旧覆盖层只有 region（审查 A15）──────────────────────────────────
+// ── 旧覆盖层只有 region ──────────────────────────────────
 t('覆盖层合并：旧覆盖层只改了主细分，定义原来的主细分不再混成次要细分', () => {
   const def = { id: 'sq', name: { cn: '深蹲', en: 'Squat' }, region: 'legQuad', regions: ['legQuad', 'legGlute'], category: 'STRENGTH' };
   const m = L.mergeOverride(def, { region: 'legGlute' });

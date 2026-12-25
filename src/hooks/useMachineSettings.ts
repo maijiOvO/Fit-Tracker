@@ -108,7 +108,7 @@ export function useMachineSettings(
   };
   /**
    * 这个动作用的那台换了（切台、改刻度、删掉），或者加片变了（挂几块、每块多重）：没做完、没改过的组吸到新刻度上。
-   * 放在 effect 里而不是 commitRigs：同一场里别的卡选的是同一台、在那张卡上改的，这张卡也得跟着吸（审查 B8）。
+   * 放在 effect 里而不是 commitRigs：同一场里别的卡选的是同一台、在那张卡上改的，这张卡也得跟着吸。
    * 只认同一个馆、同一个动作下「选的哪台 / 那台的刻度」变了；换馆、换做法、切显示单位各有自己的重新取整，不在这里。
    * 选的哪台按实际用的算（pick.id）：自己没选过的龙门架卡，别的卡给龙门架换了台也跟着吸；在馆默认上再点一次馆默认不算换。
    * 没选过台时不看馆默认刻度（legacy）：它只在保存馆档案时变，那条路由 switchGym 重新取整，这里再跑一遍会叠两次（60 kg 吸成 135 lb 而不是 130）。
@@ -135,7 +135,7 @@ export function useMachineSettings(
   };
   /**
    * 这件器材在这个馆一台都没存过：药丸排里多给一枚另一种单位的常见刻度（kg 馆里的 10 + 10 lb 龙门架），
-   * 一点就存成一台并选中（审查 B4，和新建动作弹窗同一个做法）。
+   * 一点就存成一台并选中（和新建动作弹窗同一个做法）。
    */
   const altSpec = gymSpec && rigKind(loadKind) && !rigs.length && !legacy
     ? gymSpecOf(defaultProfile(gymSpec.u === 'kg' ? 'lbs' : 'kg'), loadKind, loadInfo.stack)
@@ -146,7 +146,7 @@ export function useMachineSettings(
     commitRigs([rig], rig.id);
   };
   /**
-   * 设置行收起（动作设置弹窗关了）：这次「＋」出来、没起名、刻度又和默认或别的台一样的收掉（审查 B5），
+   * 设置行收起（动作设置弹窗关了）：这次「＋」出来、没起名、刻度又和默认或别的台一样的收掉，
    * 免得误点或中途放弃留下一枚和默认分不清的药丸。
    */
   const open = !!slot;
@@ -203,7 +203,7 @@ export function useMachineSettings(
   };
   /**
    * 换这一台的片子单位（同一个馆里可以一台 lb、一台 kg）：换算口径见 rigInUnit。
-   * 交整台进去（不是 curSpec 拼出来的那份）：上次换单位记下的 was 在台上，切回原单位才还原得了（上架审查 C48）
+   * 交整台进去（不是 curSpec 拼出来的那份）：上次换单位记下的 was 在台上，切回原单位才还原得了
    */
   const setMachineUnit = (u: PlateUnit) => {
     if (!rounder || u === rounder.unit) return;

@@ -12,7 +12,7 @@
  * - UTF-8 带 BOM：不带的话 Windows Excel 按本地编码读，中文全成乱码。
  * - CRLF 换行、RFC 4180 引号：Excel / Numbers / Google 表格都按这个认。
  * - 文字格以 = + - @ 制表符 回车开头（又不是纯数字）的前面加一个单引号：不加的话表格软件把「- 左肩不舒服」「=1+1」当公式算
- *   （审查 C70）。数值列传 number 进来不走这条，辅助组的 -20 照旧是数。
+ *   数值列传 number 进来不走这条，辅助组的 -20 照旧是数。
  * - 系统区域的小数符号是逗号（德、法…）时分隔符换成分号、小数写成 22,5：那边的 Excel 双击才按列分开。
  *   不加 sep= 首行：加了 Excel 就不认 BOM，中文又成乱码。
  * - 日期和时间拆两列，Excel 才会把日期认成日期（拼在一起带 T 的 ISO 它当文本）。
@@ -115,7 +115,7 @@ export function buildWorkoutsCsv(workouts: WorkoutSession[], h: CsvExportHelpers
   const head = Object.values(CSV_COLUMNS).map(([cn, en]) => (h.isCn ? cn : en));
   // 额外的列插在「距离单位」之后、「训练备注」之前
   const lines: string[] = [[...head.slice(0, -1), ...extra.map(k => h.metricHeader(k)), head[head.length - 1]].map(v => cell(v, h.decimalComma)).join(sep)];
-  // 日期、排序都按 date：那是 App 里看到、用户改过的那个时刻；startTime 只用来算时长（审查 C23：
+  // 日期、排序都按 date：那是 App 里看到、用户改过的那个时刻；startTime 只用来算时长（
   // 以前读 startTime，编辑时只改过 date 的旧记录导出成原来那天）
   const sorted = [...workouts].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 

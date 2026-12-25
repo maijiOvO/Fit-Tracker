@@ -162,7 +162,7 @@ const AppWithAuthShell: React.FC = () => {
 
   // ============== 全局撤销 / 重做（services/undoJournal.ts） ==============
   useUndoGestures();
-  // 点按记录：按下了却没触发的那几下留个底（首选项「点按记录」）。自用版查丢点击的诊断，单机版不装（solo-isolation#6）
+  // 点按记录：按下了却没触发的那几下留个底（首选项「点按记录」）。自用版查丢点击的诊断，单机版不装
   useEffect(() => (isSolo() ? undefined : installTapLog(undoLabelOf)), []);
   useGlobalUndoHost({
     activeTab,
@@ -171,13 +171,13 @@ const AppWithAuthShell: React.FC = () => {
     isCn,
     restoreInProgress: workoutCtx.restoreInProgress,
   });
-  /** 写回期间挡住触摸：收尾时状态源整份 set 回去，这段时间里的改动会被盖掉、也不进日志（上架审查 C19）。
+  /** 写回期间挡住触摸：收尾时状态源整份 set 回去，这段时间里的改动会被盖掉、也不进日志。
    *  撤销按钮在顶栏和训练页各一份，挡板只在这里渲染一处；写回卡住时 undoJournal 的超时会把 busy 撤掉 */
   const undoBusy = useSyncExternalStore(undoJournal.subscribe, undoJournal.getState).busy;
 
   /**
    * 新建动作弹窗建好的动作交给谁：null＝加进工作台上这一场（排计划时就是加进计划）；
-   * 'library'＝从「动作库与标签」建的，只进动作库（审查 Cm2：原来传空回调，弹窗副标题说成「加入计划」）。
+   * 'library'＝从「动作库与标签」建的，只进动作库（原来传空回调，弹窗副标题说成「加入计划」）。
    */
   const [createdExerciseTarget, setCreatedExerciseTarget] = useState<'library' | null>(null);
 
@@ -242,7 +242,7 @@ const AppWithAuthShell: React.FC = () => {
   const { syncStatus, setSyncStatus, lastSyncedAt, pushState, performFullSync, loadLocalData, applyStoredPrefs, whenBooted } =
     useFitlogSync();
   useAltComboCollector();
-  /** 导出 / 导入在忙：自己一个状态，不再借同步的（原来导出时首选项那一行会显示「同步中」，审查 B12）。
+  /** 导出 / 导入在忙：自己一个状态，不再借同步的（原来导出时首选项那一行会显示「同步中」）。
    *  放在这里而不是首选项里：「我的」页切走就卸载，跟着它走的话切回来按钮又能点 */
   const [dataBusy, setDataBusy] = useState(false);
 
@@ -291,7 +291,7 @@ const AppWithAuthShell: React.FC = () => {
   } = useWorkoutMutations({
     setActiveTab,
     getPreviousTab: () => previousTab,
-    // 从纪录详情点进来的：详情留着（回来接着看），编辑页滚到那个动作（审查 B5）
+    // 从纪录详情点进来的：详情留着（回来接着看），编辑页滚到那个动作
     onEnterEditWorkout: focusId => {
       if (focusId) window.setTimeout(() => setFlashExerciseId(focusId), 150);
     },
@@ -304,7 +304,7 @@ const AppWithAuthShell: React.FC = () => {
    * gymStart 是选好馆之后要跑的那一下；switchGym 在下面才拿到，经 ref 读（这里的闭包在点击时才执行）。
    * make 拿到选的馆：计划开练、复制为今天按这个馆铺底稿（FAB 新建的空场不用）。
    * expectedLiveId：复制 / 计划开练要顶掉的那场进行中训练（不问，收尾记进时间线）。工作台上有别的进行中训练（启动接回、撤销在点按之后才落定）
-   * 就不开练、直接回到它（上架审查 C06）；弹层开着时也可能落定，换工作台之前再查一次。
+   * 就不开练、直接回到它；弹层开着时也可能落定，换工作台之前再查一次。
    */
   const [gymStart, setGymStart] = useState<GymRun | null>(null);
   /** 这次选馆是给谁选的：弹层的标题、排第一的馆 */
@@ -340,7 +340,7 @@ const AppWithAuthShell: React.FC = () => {
         void (async () => {
           // 先铺再收尾：铺底稿读点按这一刻的历史和档案，等一次写库就可能只换了一半（库里的改名还没写完）
           const base = make(gym, gyms);
-          // 复制为今天 / 从计划开始会把工作台上正在练的那场换下来：替它收尾，别留一场没人管的未结束训练（上架审查 C02）
+          // 复制为今天 / 从计划开始会把工作台上正在练的那场换下来：替它收尾，别留一场没人管的未结束训练
           // 没存上就停在原来这场：照换的话，它没写成的组再也没人补
           let ended: string | null;
           try {
@@ -362,7 +362,7 @@ const AppWithAuthShell: React.FC = () => {
     [isCn, notSaved, pickGymThen, setEditingWorkoutId, setActiveTab, toast, workoutCtx],
   );
 
-  /** 复制为今天 / 从计划开练：先检查、确认，再和 FAB 一样先选馆（审查 A12） */
+  /** 复制为今天 / 从计划开练：先检查、确认，再和 FAB 一样先选馆 */
   const handleCopyWorkoutToToday = useCallback(
     async (workoutId: string) => {
       const plan = await prepareCopyToToday(workoutId);
@@ -482,7 +482,7 @@ const AppWithAuthShell: React.FC = () => {
 
 
   /**
-   * 安卓返回键（审查 B11）：先关最上面那一层（useBackClose 登记的弹窗 / 弹层 / 确认框）；
+   * 安卓返回键：先关最上面那一层（useBackClose 登记的弹窗 / 弹层 / 确认框）；
    * 没有了：在训练页＝和页头「返回」同一下（进行中的训练原样留在工作台，排计划有改动先问留不留草稿）；
    * 在别的页＝回首页；已经在首页＝收到后台（不退出，进行中的训练不丢）。恢复 / 导入正在写数据时不理。
    */
@@ -552,7 +552,7 @@ const AppWithAuthShell: React.FC = () => {
         toast(config, 'error');
         return;
       }
-      // message 是服务端／网络的原始诊断（英文或 HTTP 文本、整串 URL）：只进控制台，不贴给人看（审查 C）
+      // message 是服务端／网络的原始诊断（英文或 HTTP 文本、整串 URL）：只进控制台，不贴给人看
       if (message) console.warn('[fitlog] push failed:', message);
       toast(
         isCn
@@ -577,7 +577,7 @@ const AppWithAuthShell: React.FC = () => {
   }, [isCn, toast]);
 
   // 本机库（IndexedDB）写不进去：db.ts 重试过一次仍失败才发，连败只发一次。这里只弹一次提示；
-  // 失败期间常驻的是顶栏和训练页头部的红签（LocalDataAlert，上架审查 C13：原来是让同步图标变红，单机版没有那颗按钮）
+  // 失败期间常驻的是顶栏和训练页头部的红签（LocalDataAlert：原来是让同步图标变红，单机版没有那颗按钮）
   useEffect(() => {
     const failed = () => toast(notSavedText(isCn), 'error');
     window.addEventListener('fitlog:db-write-failed', failed);
@@ -613,7 +613,7 @@ const AppWithAuthShell: React.FC = () => {
   }, [activeTab]);
 
   /**
-   * 「回到训练」之前先看工作台那场过没过期（上架审查 C03）：闲置满 12 小时的已经替它收尾、工作台清空，
+   * 「回到训练」之前先看工作台那场过没过期：闲置满 12 小时的已经替它收尾、工作台清空，
    * 这次就照没有进行中的训练走（start）；没过期才回训练页。
    */
   const resumeOrStart = useCallback(
@@ -712,7 +712,7 @@ const AppWithAuthShell: React.FC = () => {
   }, [confirm, currentWorkout, isCn, mapBenches, prefs, pruneFor, settingsCtx, showMetricModal, workouts]);
 
   /**
-   * 训练中关掉一个记录项：这个动作指针以下、没改过的那一格清掉（上架审查 gap-2#2）。不清的话旧值藏在组里照样入册、
+   * 训练中关掉一个记录项：这个动作指针以下、没改过的那一格清掉。不清的话旧值藏在组里照样入册、
    * 算进容量 / 1RM，还一场场抄下去。和改设置在同一次点按里，全局撤销一步把两边一起退回。没变化就不换对象（不进撤销）
    */
   const handleMetricsNarrowed = useCallback(
@@ -746,7 +746,7 @@ const AppWithAuthShell: React.FC = () => {
       setShowTimePicker(null);
       return;
     }
-    // 走和重量 / 次数同一条改值路径（审查 A5）；没改动就只关弹窗
+    // 走和重量 / 次数同一条改值路径；没改动就只关弹窗
     const set = targetExercise.sets[setIdx];
     const exercises = writeDuration(currentWorkout.exercises, { exId: targetExercise.id, setId: String(set.id) }, totalSeconds, new Set(appPrefsNow().followMetrics));
     if (exercises !== currentWorkout.exercises) setCurrentWorkout({ ...currentWorkout, exercises });
@@ -810,7 +810,7 @@ const AppWithAuthShell: React.FC = () => {
 
   /** 小写显示名 -> 当前训练中出现次数（弹层「已添加 ×N」徽标） */
   const sheetAddedCounts = useMemo(() => {
-    // 没有原型的对象：键是小写动作名，constructor / tostring 之类不会读到继承来的东西（上架审查 C09）
+    // 没有原型的对象：键是小写动作名，constructor / tostring 之类不会读到继承来的东西
     const counts: Record<string, number> = Object.create(null);
     for (const ex of currentWorkout.exercises ?? []) {
       const key = prefs.resolveName(ex.name).toLowerCase();
@@ -835,7 +835,7 @@ const AppWithAuthShell: React.FC = () => {
   const deliverCreatedExercise = (ex: ExerciseDefinition, warmPick: boolean) => {
     setCreatedExerciseTarget(null);
     if (createdExerciseTarget === 'library') return;
-    // 从动作组合「添加动作」弹层里新建 / 按名恢复的，照样进这个组（上架审查 C101）；弹层关着时 pickerTargetGroup 可能是上一次的残留
+    // 从动作组合「添加动作」弹层里新建 / 按名恢复的，照样进这个组；弹层关着时 pickerTargetGroup 可能是上一次的残留
     const altGroup = pickerSheetOpen ? pickerTargetGroup : null;
     // 热身栏里新建的直接进热身区（同从热身栏点现成的动作）
     const newId = addExerciseToWorkout(ex, { altGroup, warm: warmPick && !altGroup });
@@ -846,7 +846,7 @@ const AppWithAuthShell: React.FC = () => {
   };
   /**
    * 拆回的孤儿等拆回生效后的那次渲染再交出去：同一个事件里 addExerciseToWorkout 闭包里的 resolveName / mergeAliasOf
-   * 还是拆回前的，卡会挂到目标名下、铺目标标准的底稿（第 17 批审查）
+   * 还是拆回前的，卡会挂到目标名下、铺目标标准的底稿
    */
   const [unmergedToDeliver, setUnmergedToDeliver] = useState<{ ex: ExerciseDefinition; warm: boolean } | null>(null);
   useEffect(() => {
@@ -898,7 +898,7 @@ const AppWithAuthShell: React.FC = () => {
 
       <BodyEntryModal target={bodyEntry} onClose={() => setBodyEntry(null)} />
 
-      {/* 动作时间只调时分：改日期统一走「编辑这场 → 改日期」，整场一起平移（审查 C27） */}
+      {/* 动作时间只调时分：改日期统一走「编辑这场 → 改日期」，整场一起平移 */}
       <DateTimePicker
         timeOnly
         isOpen={!!showTimePickerModal}

@@ -55,7 +55,7 @@ export function useResetAccount(): UseResetAccountResult {
       window.location.reload();
     } catch (error) {
       console.error('重置账户失败:', error);
-      // 分清换回去了（数据未改动）和没换回去（指向撤销），C60
+      // 分清换回去了（数据未改动）和没换回去（指向撤销）
       toast(overwriteFailedText(error, settingsCtx.lang === Language.CN, { cn: '重置', en: 'Reset' }), 'error');
     } finally {
       setIsResetting(false);

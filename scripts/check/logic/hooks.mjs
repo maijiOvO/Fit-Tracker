@@ -231,7 +231,7 @@ await t('整组加入 · 成员本场都有时并现成的单卡、不多建一�
   addCombo(left, [['推胸机', 'left'], ['推胸机', 'right']]);
   assert.equal(shape(left), 'l1 新1');
   assert.deepEqual(left.bench.exercises.map(e => e.variantId), ['left', 'right']);
-  // 上一次练的是标准，也建出「左 ⇄ 右」、各抄各的数，不是「标准 ⇄ 右」（审查 C103）
+  // 上一次练的是标准，也建出「左 ⇄ 右」、各抄各的数，不是「标准 ⇄ 右」
   const sides = hookRig({
     workouts: [hPast('s', 1, 'A', [hCard('s0', '推胸机', [90])]), hPast('lr', 5, 'A', [hCard('sl', '推胸机', [15], { variantId: 'left' }), hCard('sr', '推胸机', [20], { variantId: 'right' })])],
     bench: hBench([]),

@@ -26,7 +26,7 @@ interface DateTimePickerProps {
  * （datepicker-stale-initial）。现在每次打开都从 initialDate 重新开始。
  *
  * 这个选择器只回答「什么时候练的」：未来的日子点不了，确定值晚于现在的夹到现在；
- * 和初值同一分钟就当没改，只关弹窗、不回调（resolvePickedDate，审查 C25 / C26）。
+ * 和初值同一分钟就当没改，只关弹窗、不回调（resolvePickedDate）。
  */
 export const DateTimePicker: React.FC<DateTimePickerProps> = ({ isOpen, ...rest }) => {
   if (!isOpen) return null;
@@ -116,7 +116,7 @@ const DateTimePickerBody: React.FC<Omit<DateTimePickerProps, 'isOpen'>> = ({
               className="tap-44 p-2 hover:bg-inset rounded-control transition-colors"
               aria-label={lang === Language.CN ? '上个月' : 'Previous month'}
             >
-              {/* 换月是左右，不是上下（审查 B13） */}
+              {/* 换月是左右，不是上下 */}
               <ChevronLeft size={20} className="text-secondary" />
             </button>
             <span className="font-semibold text-primary">

@@ -66,7 +66,7 @@ export const BodyEntryModal: React.FC<{ target: BodyEntryTarget | null; onClose:
         weight: shown.kind === 'weight' ? value : null,
         unit,
         anchorKg: anchorKg.current,
-        // 只差大小写的并到已有那项（审查 C79）
+        // 只差大小写的并到已有那项
         values: shown.kind === 'metric' ? [{ name: canonicalMetricName(measurements, shown.name), unit: metricUnit, value }] : [],
       },
       now,

@@ -50,7 +50,7 @@ function buildMonthGrid(viewMonth: Date): { date: Date; inMonth: boolean }[] {
   return cells;
 }
 
-/** 当日详情的标题：「11月13日 周四」/「Thu, Nov 13」（审查 D12：原来直接显示 2026-11-13） */
+/** 当日详情的标题：「11月13日 周四」/「Thu, Nov 13」（原来直接显示 2026-11-13） */
 function formatDayLabel(ymd: string, lang: Language): string {
   const date = dateOfYmd(ymd);
   return lang === Language.CN
@@ -83,7 +83,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartS
   useEffect(() => {
     keepScheduleView({ today: todayKey, viewMonth, selectedDate });
   }, [todayKey, viewMonth, selectedDate]);
-  // 跨过零点（审查 C78）：选中日、所看的月还停在旧的今天就跟到新的今天；用户翻到别处的不动
+  // 跨过零点：选中日、所看的月还停在旧的今天就跟到新的今天；用户翻到别处的不动
   const prevToday = useRef(todayKey);
   useEffect(() => {
     const old = prevToday.current;
@@ -112,7 +112,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartS
   const animatingRef = useRef(false);
   /**
    * 拖完吞掉那次 click（时间戳，不用布尔——§12.3 粘滞布尔的教训）。吞一次就作废，下一次按下也作废：
-   * 安卓上横滑翻月后不一定补发 click，那时紧跟着的第一下真点日期带着 pointerdown，不该被吞（审查 navigation-overlays#5）
+   * 安卓上横滑翻月后不一定补发 click，那时紧跟着的第一下真点日期带着 pointerdown，不该被吞
    */
   const swallowRef = useRef(newClickSwallow());
 
@@ -400,7 +400,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartS
                       </div>
                     )}
                   </div>
-                  {/* 32px 的按钮补到 44 热区，两颗至少隔 12px 才不互相盖住（审查 D13）；删错了用顶栏全局撤销 */}
+                  {/* 32px 的按钮补到 44 热区，两颗至少隔 12px 才不互相盖住；删错了用顶栏全局撤销 */}
                   <div className="flex items-center gap-3 shrink-0">
                     <button
                       onClick={() => onSaveAsTemplate(s)}
@@ -465,7 +465,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartS
                     </button>
                   </div>
                 )}
-                {/* 跳过的计划能改回来（审查 A21：原来标了跳过就只剩删除） */}
+                {/* 跳过的计划能改回来（原来标了跳过就只剩删除） */}
                 {s.status === 'skipped' && (
                   <div className="flex items-center gap-2 pt-1">
                     <button

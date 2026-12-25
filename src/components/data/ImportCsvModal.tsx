@@ -56,7 +56,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
   const [units, setUnits] = useState<Record<string, WeightUnit>>({});
   const [warmups, setWarmups] = useState(false);
   const [keepOverCap, setKeepOverCap] = useState(false);
-  /** 以前导入过的场：默认保留 fitlog 里的（App 里改过的不被盖掉），可选用文件覆盖（审查 csv#3） */
+  /** 以前导入过的场：默认保留 fitlog 里的（App 里改过的不被盖掉），可选用文件覆盖 */
   const [mode, setMode] = useState<'skip' | 'replace'>('skip');
   const [busy, setBusy] = useState(false);
 
@@ -112,7 +112,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
   const withWarmups = plan?.source === 'fitlog' || warmups;
   const rows = useMemo(() => (plan ? previewMatches(plan, defs, lookup.findByName, withWarmups) : []), [plan, defs, lookup, withWarmups]);
   const asking = rows.some(r => r.needsUnit);
-  // 确认页的场数、日期范围和真正写入的是同一份结果（审查 C69：原来取解析的原始汇总，含热身组）
+  // 确认页的场数、日期范围和真正写入的是同一份结果（原来取解析的原始汇总，含热身组）
   const res = useMemo(
     () =>
       plan
@@ -138,7 +138,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
   const last = res?.workouts[res.workouts.length - 1];
 
   const uLabel = (u: WeightUnit) => unitText(u);
-  // 读不懂的行、数和列照实报出来（审查 csv#6 / csv#7 / csv#8）：解析从严以后，被跳过的东西不能悄悄没了
+  // 读不懂的行、数和列照实报出来：解析从严以后，被跳过的东西不能悄悄没了
   const report: string[] = [];
   if (plan) {
     if (plan.badEncoding) report.push(t(...BAD_ENCODING));
@@ -159,7 +159,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
   const setsIn = (ws: typeof write) => ws.reduce((n, w) => n + w.exercises.reduce((m, e) => m + e.sets.reduce((k, s) => k + 1 + (s.subSets?.length ?? 0), 0), 0), 0);
 
   // 一场都写不进去：按钮写明为什么、点不了（真机测试：原来写「导入 0 场训练」还能点）。
-  // 不进 addImportedRecords —— 既不占掉回滚槽里上一份副本，也不清撤销历史（审查 C69）
+  // 不进 addImportedRecords —— 既不占掉回滚槽里上一份副本，也不清撤销历史
   const nothingWhy =
     !plan || !res || write.length
       ? null
@@ -173,7 +173,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
     if (!plan || !res || nothingWhy) return;
     setBusy(true);
     try {
-      // 已配置的不动，本机有记录的保留当前那组：导入不藏掉 App 里已经记的列（审查 csv#2）
+      // 已配置的不动，本机有记录的保留当前那组：导入不藏掉 App 里已经记的列
       const metricSeeds = mergeImportSeeds(res.metricSeeds, {
         resolveName,
         configs: exerciseMetricConfigs,
@@ -268,7 +268,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
               {t(`热身组也导入（${plan.warmupSets} 组）`, `Also import warm-up sets (${plan.warmupSets})`)}
             </label>
           )}
-          {/* 超上限默认不导：和手记上限同一个理由，多一个 0 就是一条假纪录（审查 csv#7） */}
+          {/* 超上限默认不导：和手记上限同一个理由，多一个 0 就是一条假纪录 */}
           {!!res?.overCapSets && (
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={keepOverCap} onChange={e => setKeepOverCap(e.target.checked)} />

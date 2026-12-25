@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { t } from '../harness.mjs';
 import { L } from './_env.mjs';
 
-// ── 落盘失败要看得见（审查 E4 / F2）：db 写路径自己重试一次，仍失败派发事件；之后任意一次写成功复位 ──────
+// ── 落盘失败要看得见：db 写路径自己重试一次，仍失败派发事件；之后任意一次写成功复位 ──────
 await t('db 写入：rawPut 抛错先重试一次；两次都失败派发 db-write-failed 并照样 reject；之后写成功派发一次 db-write-ok，再成功不重复派发', async () => {
   const events = [];
   globalThis.window = new EventTarget();
@@ -28,7 +28,7 @@ await t('db 写入：rawPut 抛错先重试一次；两次都失败派发 db-wri
   delete globalThis.window;
 });
 
-// ── 本机库读不出 / 被清空要看得见（上架审查 C14 / C12）──────────────────
+// ── 本机库读不出 / 被清空要看得见 ──────────────────
 /** 假 indexedDB：open 的行为由 mode 定；store 只有 getAll */
 function fakeIdb(mode, { oldVersion = 8 } = {}) {
   const store = { getAll: () => { const r = {}; setTimeout(() => { r.result = []; r.onsuccess?.(); }); return r; } };
@@ -112,7 +112,7 @@ await t('库是这次新建的（被系统清掉 / 数据损坏重建）而本�
   }
 });
 
-// ── 拉取合并有没有改动本机（审查 E7 / D9）：判错成「没变」远端改动落不了地，判错成「变了」撤销历史白丢 ──
+// ── 拉取合并有没有改动本机：判错成「没变」远端改动落不了地，判错成「变了」撤销历史白丢 ──
 t('拉取合并：本机已含远端一切判「没变」；远端多一行 / 新一版 / 墓碑 / 首选项更新判「变了」；合并本身不写本机', () => {
   const w = (id, updatedAt = '2026-10-01T00:00:00.000Z', title = id) => ({ id, date: updatedAt, updatedAt, title, exercises: [] });
   // 本机首选项的形状照 readPrefsFromLocalStorage：每个键都在
@@ -139,7 +139,7 @@ t('拉取合并：本机已含远端一切判「没变」；远端多一行 / �
   assert.equal(localStorage.getItem('fitlog_tombstones'), null, 'mergeLocalWithRemote must not write tombstones itself');
 });
 
-// ── 备份文件版本（审查 E10）：更新版本 App 写的备份不能被半懂地接受 ──
+// ── 备份文件版本：更新版本 App 写的备份不能被半懂地接受 ──
 t('备份解析：formatVersion / schemaVersion 比本版新的拒绝（newer-version）；本版和缺 schemaVersion 的照收', () => {
   const file = (fv, sv) => JSON.stringify({ app: 'Fit Tracker', formatVersion: fv, exportedAt: 'x', snapshot: { ...(sv == null ? {} : { schemaVersion: sv }), workouts: [] } });
   assert.equal(L.FB.parseBackupFile(file(2, 2)).legacy, false);
@@ -148,7 +148,7 @@ t('备份解析：formatVersion / schemaVersion 比本版新的拒绝（newer-ve
   assert.throws(() => L.FB.parseBackupFile(file(2, 3)), e => e instanceof L.FB.BackupParseError && e.message === 'newer-version');
 });
 
-// ── 恢复的入口逐行规整（上架审查 C08 / i18n-settings#1）：坏行进了库，App 每次启动都停在错误页 ──
+// ── 恢复的入口逐行规整：坏行进了库，App 每次启动都停在错误页 ──
 const v2File = snapshot => JSON.stringify({ app: 'Fit Tracker', formatVersion: 2, exportedAt: '2026-11-20T10:00:00.000Z', snapshot });
 t('备份解析：坏行逐行规整或跳过，组 id 补得确定，单位语言只认合法值，跳过几条如实报', () => {
   const snap = {
@@ -320,7 +320,7 @@ t('默认距离单位和每周起始日：单机版没存过看系统地区，�
   }
 });
 
-// ── 后台推送失败的提示（审查 E1）：没网时一次离线期间只报一次，推上去之后再失败才再报；配置错误每次都报 ──
+// ── 后台推送失败的提示：没网时一次离线期间只报一次，推上去之后再失败才再报；配置错误每次都报 ──
 t('推送失败提示：网络类失败在推成功前只报一次；403 / 409 / env-guard 每次都报', () => {
   const R = L.FS.shouldAnnouncePushFailure;
   L.FS.notePushSucceeded();

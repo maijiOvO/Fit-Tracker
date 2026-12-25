@@ -37,7 +37,7 @@ export type TimelineGranularity = 'day' | 'week' | 'month' | 'year';
 
 /**
  * 卡片上的日期 / 星期格式化器按语言各建一次：每张卡现建三个 Intl 格式化器，
- * 几百张卡回首页时就是上千次（审查 F10）。
+ * 几百张卡回首页时就是上千次。
  */
 function cardFormats(isCN: boolean) {
   const locale = isCN ? 'zh-CN' : 'en-US';
@@ -47,11 +47,11 @@ function cardFormats(isCN: boolean) {
   };
 }
 
-/** 首页先渲染这么多场，滚到底再续一段（审查 F10：三年六百来张卡全量挂载，回首页随年限线性变慢） */
+/** 首页先渲染这么多场，滚到底再续一段（三年六百来张卡全量挂载，回首页随年限线性变慢） */
 const PAGE_SESSIONS = 60;
 /**
  * 下次挂载先渲染多少场。换页回来首页整个重挂，只挂第一段的话页面不够长，App 恢复不到离开时的深度。
- * 人在页顶附近就退回一段：不然翻过一次老记录，之后每次回首页都是全量挂载（F10 防的就是这个）。
+ * 人在页顶附近就退回一段：不然翻过一次老记录，之后每次回首页都是全量挂载。
  */
 let keptLimit = PAGE_SESSIONS;
 
@@ -60,7 +60,7 @@ interface TimelineViewProps {
   workouts: WorkoutSession[];
   granularity: TimelineGranularity;
   renderSetCapsule: (s: SetLog, ex: Exercise, setIdx: number) => React.ReactNode;
-  /** 进编辑页并滚到这个动作、闪一下（审查 D15） */
+  /** 进编辑页并滚到这个动作、闪一下 */
   onEditWorkout: (workoutId: string, focusExerciseId: string | undefined) => void;
   /** 删整场：一律先确认（2026-10-25） */
   onDeleteWorkout: (workoutId: string) => void;
@@ -104,7 +104,7 @@ function getGroupInfo(
   const isCN = lang === Language.CN;
   if (granularity === 'day') return { key: localYmd(date), label: '' };
   if (granularity === 'week') {
-    // 年份跟周号走（ISO 周年）：12/30 – 1/5 那一周是下一年的第 1 周，原来写成「上一年 · 第 1 周」（审查 C）
+    // 年份跟周号走（ISO 周年）：12/30 – 1/5 那一周是下一年的第 1 周，原来写成「上一年 · 第 1 周」
     const { key, year, week, start, end } = getISOWeekKey(date);
     // 日期范围拆成副行：原来整串「2026年 · 第41周 (10/5 - 10/11)」挤在一行，
     // 375 宽下把右边「2 场 · 16 动作 · 47 组」压成每项两行（2026-10-22）
@@ -172,7 +172,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
   merged,
 }) => {
   const isCN = lang === Language.CN;
-  // 动作名带做法（第 8 条）：「高位下拉（宽握）」
+  // 动作名带做法：「高位下拉（宽握）」
   const { liftKey, variantTag, resolveName } = useExercisePrefs();
   const [menuOpen, setMenuOpen] = useState(false);
   const resumable = useMemo(() => menuOpen && canResume(Date.now()), [menuOpen]);
@@ -188,7 +188,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
    * 两处共用一个时间戳，而不是各自一个布尔（§12.5 三件套）：布尔是粘滞的 ——
    * 手势若以 pointercancel 结束就没有 click 来清它，它会一直挂着，
    * 把用户下一次正常点击吃掉。时间戳会自己过期。吞一次就作废，下一次按下（卡片上的 pointerdown）也作废：
-   * 真点击一定先有 pointerdown，补发的 click 没有 —— 松手后紧接着点菜单项不会被吞（审查 navigation-overlays#5）。
+   * 真点击一定先有 pointerdown，补发的 click 没有 —— 松手后紧接着点菜单项不会被吞。
    *
    * ⚠️ 静默期从【松手】那一刻起算，不是从菜单出现那一刻：菜单在按满 500ms 时
    * 就长出来了，而手指可以再压半秒才抬 —— 按菜单出现起算的话，
@@ -238,7 +238,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
   };
 
   useMenuDismiss(menuOpen, menuRef, () => setMenuOpen(false));
-  // 安卓返回键先关菜单（审查 D3），不然首页上会直接把 App 收到后台
+  // 安卓返回键先关菜单，不然首页上会直接把 App 收到后台
   useBackClose(menuOpen, () => setMenuOpen(false));
 
   // 打开时量一次开在哪（utils/cardMenu）。「挡住视线的栏」按 data-chrome="top|bottom" 认（AppHeader / TabNavigation）
@@ -452,7 +452,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
             const sets = realSets(ex);
             return (
               <div key={`${ex.id}-${idx}`} className={`space-y-1 ${idx > 0 ? 'border-t border-divider pt-2' : ''}`}>
-                {/* 点动作名进编辑、直接停在这个动作上（审查 D15）。按下不冒泡：不然会顺带起长按菜单 */}
+                {/* 点动作名进编辑、直接停在这个动作上。按下不冒泡：不然会顺带起长按菜单 */}
                 <button
                   type="button"
                   onPointerDown={e => e.stopPropagation()}
@@ -488,7 +488,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
               {isCN ? '还没有动作' : 'No exercises yet'}
             </div>
           )}
-          {/* 看得见的入口（审查 B4）：长按出菜单没人知道，展开之后给一颗按钮，开的是同一个菜单 */}
+          {/* 看得见的入口：长按出菜单没人知道，展开之后给一颗按钮，开的是同一个菜单 */}
           <div className="flex justify-end">
             <button
               type="button"

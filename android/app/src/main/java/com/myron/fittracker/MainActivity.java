@@ -34,7 +34,7 @@ import java.util.List;
 
 public class MainActivity extends BridgeActivity {
     /**
-     * 锁屏回来整屏发灰的看门狗（上架审查 C93）。
+     * 锁屏回来整屏发灰的看门狗。
      *
      * 现象：练到一半锁屏，解锁后整屏灰，点一下屏幕才恢复。灰的是原生窗口的底色（深色模式 #303030），也就是 WebView 没画进窗口。
      * 日志坐实四次（2026-12-01 20:49、12-04 20:03、12-04 20:45、12-07 17:50，HyperOS 3 / WebView 158）：网页照常出帧、回话，

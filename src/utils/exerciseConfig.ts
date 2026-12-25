@@ -8,7 +8,7 @@ import { unitText } from './format';
 const KM_TO_MI = 0.621371;
 
 /**
- * 距离 / 速度：存储固定 km、km/h，显示按首选项「距离单位」换算（和重量单位分开，审查 distance-unit）。
+ * 距离 / 速度：存储固定 km、km/h，显示按首选项「距离单位」换算（和重量单位分开）。
  * 其它指标原样返回。
  */
 export function distToDisplay(metric: string, v: number): number {
@@ -23,10 +23,10 @@ export function distFromDisplay(metric: string, v: number): number {
   return appPrefsNow().distUnit === 'mi' ? n / KM_TO_MI : n;
 }
 
-/** 距离 / 速度留两位（0.05 km 不能写成 0.1，同只读历史 SetCapsule），其余一位（审查 gap-5#9） */
+/** 距离 / 速度留两位（0.05 km 不能写成 0.1，同只读历史 SetCapsule），其余一位 */
 export const digitsOf = (metric: string): number => (metric === 'distance' || metric === 'speed' ? 2 : 1);
 
-/** 显示单位的数按写出来的精度取整：先取整再相减，100.0172 lbs 和 100 lbs 写出来一样，差就是 0（审查 C83「+0 lbs」） */
+/** 显示单位的数按写出来的精度取整：先取整再相减，100.0172 lbs 和 100 lbs 写出来一样，差就是 0（不写「+0 lbs」） */
 export function roundShown(metric: string, v: number): number {
   const p = 10 ** digitsOf(metric);
   return metric === 'duration' ? Math.round(v) : Math.round(v * p) / p;

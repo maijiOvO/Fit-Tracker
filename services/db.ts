@@ -32,7 +32,7 @@ function txDone(tx: IDBTransaction): Promise<void> {
 }
 
 /**
- * 写失败要看得见（审查 E4 / F2）：自动落盘是 fire-and-forget，撤销日志的 track 又给 promise 挂了处理器，
+ * 写失败要看得见：自动落盘是 fire-and-forget，撤销日志的 track 又给 promise 挂了处理器，
  * 失败原本彻底无声 —— 存储写满时界面照常记组，App 被回收后那一段就没了。
  * 只在「好 → 坏」「坏 → 好」翻转时派发，App 据此提示一次、常驻红签亮起 / 撤掉（LocalDataAlert）。
  */
@@ -45,7 +45,7 @@ function reportWrite(ok: boolean, err?: unknown): void {
 }
 
 /**
- * 读失败同理（上架审查 C14）：开库 / 读取报错时首页原来显示成全新用户的空状态，数据其实还在库里。
+ * 读失败同理：开库 / 读取报错时首页原来显示成全新用户的空状态，数据其实还在库里。
  * 首页是懒加载的，会错过之前派发的事件，所以另给 getter 读当前状态。
  */
 let readFailing = false;
@@ -121,7 +121,7 @@ export class FitLogDB {
       const request = indexedDB.open(name, DB_VERSION);
       request.onupgradeneeded = (event) => {
         this.applySchema((event.target as IDBOpenDBRequest).result);
-        // 库是这次新建的：本机记着有训练的话，就是被系统清掉 / 损坏重建了（上架审查 C12，见 localCensus）
+        // 库是这次新建的：本机记着有训练的话，就是被系统清掉 / 损坏重建了（见 localCensus）
         if ((event as IDBVersionChangeEvent).oldVersion === 0) noteFreshDb();
       };
       request.onsuccess = (event) => {
@@ -265,7 +265,7 @@ export class FitLogDB {
 
   /**
    * 同一张表写好几条，一个 readwrite 事务（全成或全不成），撤销日志记成一步里的这几行。
-   * 馆改名把历史训练整批改掉用（services/gymRename.ts，上架审查 C49）：原来每场各开一个事务，中途被杀就停在半截。
+   * 馆改名把历史训练整批改掉用（services/gymRename.ts）：原来每场各开一个事务，中途被杀就停在半截。
    * also：跟这批同一个事务写的其它表的行（计划上的馆名、改名标记）；撤销日志同样记（backups 表本来就不记）。
    */
   saveMany(storeName: string, items: readonly any[], also: readonly RowOp[] = []): Promise<void> {
@@ -298,13 +298,13 @@ export class FitLogDB {
     return this.commit([{ store: storeName, id: String(id), row: undefined }]);
   }
 
-  /** 同一张表删好几条，一个事务（全删或全不删），撤销日志记成一步里的这几行。身体指标整项删除用（上架审查 C79） */
+  /** 同一张表删好几条，一个事务（全删或全不删），撤销日志记成一步里的这几行。身体指标整项删除用 */
   deleteMany(storeName: string, ids: readonly string[]): Promise<void> {
     return this.commit(ids.map(id => ({ store: storeName, id: String(id), row: undefined })));
   }
 
   /**
-   * 多表整表替换（恢复 / 导入 / 撤销 / 重置 / 同步拉取写本机用，上架审查 C60）：replace 里每张表 clear + 全部 put，
+   * 多表整表替换（恢复 / 导入 / 撤销 / 重置 / 同步拉取写本机用）：replace 里每张表 clear + 全部 put，
    * 外加 extra 里零散的写和删（回滚槽、写到一半的标记），全在**同一个** readwrite 事务里。
    * 要么全换成功，要么（任一条失败 / 进程在写的时候被杀 → 事务中止）全部原样 —— 原来每张表一个事务，
    * 中途被杀就停在「训练是新的、目标还是旧的」。不进撤销日志：调用方本来就是整份改写、撤销历史作废。
@@ -337,7 +337,7 @@ export class FitLogDB {
 
   /**
    * 撤销 / 重做写回：一步碰过的行跨几张表在**一个** readwrite 事务里写完（row＝undefined 删掉），要记 / 摘的墓碑一起。
-   * 原来逐行各开一个事务，中途失败就只撤了一半（上架审查 C18）。失败先重试一次，仍失败报出去并 reject。
+   * 原来逐行各开一个事务，中途失败就只撤了一半。失败先重试一次，仍失败报出去并 reject。
    */
   writeRows(ops: RowOp[], marks: TombstoneMark[]): Promise<void> {
     this.writesStarted++;

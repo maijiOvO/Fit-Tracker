@@ -51,7 +51,7 @@ export interface UseFitlogSyncResult {
   syncStatus: SyncStatus;
   setSyncStatus: React.Dispatch<React.SetStateAction<SyncStatus>>;
   lastSyncedAt: number | null;
-  /** 推送这一头的实况：有改动没推上去 / 最近一次推送失败 / 都推上去了（首选项「同步」一行，审查 B12） */
+  /** 推送这一头的实况：有改动没推上去 / 最近一次推送失败 / 都推上去了（首选项「同步」一行） */
   pushState: SyncState;
   performFullSync: () => Promise<void>;
   /** 四类都读到了返回 true */
@@ -79,7 +79,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
   /** 上一次完整同步成功的时刻（首选项「同步」一行显示「已同步 · N 分钟前」）；本次启动还没成功过＝null */
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [pushState, setPushState] = useState<SyncState>(() => currentSyncState().state);
-  // 推送 / 拉取在服务层，状态经事件送过来；成功的那一刻就是「已同步」的时间（启动拉取成功也算，审查 B12）
+  // 推送 / 拉取在服务层，状态经事件送过来；成功的那一刻就是「已同步」的时间（启动拉取成功也算）
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<{ state: SyncState; at: number | null }>).detail;
@@ -103,7 +103,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
           refreshSchedules(),
           reloadFromIndexedDb(),
         ]);
-        // 拉取 / 恢复进来的行里可能有过期没结束的场：照启动时一样收尾（上架审查 C01）
+        // 拉取 / 恢复进来的行里可能有过期没结束的场：照启动时一样收尾
         await settleStale();
         return ok;
       } catch (error) {
@@ -130,7 +130,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
     const initApp = async () => {
       try {
         await db.init();
-        // 启动期有没有写过库：单机版没写过就不必重放首选项、重读三张表 —— 各 Provider 挂载时已经读过（审查 scale-perf#1）
+        // 启动期有没有写过库：单机版没写过就不必重放首选项、重读三张表 —— 各 Provider 挂载时已经读过
         let wrote = await migrateRecordsToSoloUserId();
         // 上次馆改名写到一半被杀：续完（首选项和训练两半都会被下面重读）。失败就留着标记下次再续，不拖住启动
         try {
@@ -146,7 +146,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
         let historyComplete = true;
         if (remote) {
           if (isLocalAuthoritative()) {
-            // 上次恢复 / 导入 / 重置之后还没推上去：先推本机这一份，不拉（拉了会把服务器上的旧数据合并回来，审查 A23）
+            // 上次恢复 / 导入 / 重置之后还没推上去：先推本机这一份，不拉（拉了会把服务器上的旧数据合并回来）
             try {
               await pushFitlogRemoteSnapshot();
             } catch (e) {
@@ -208,7 +208,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
   }, []);
 
   /**
-   * 回到前台 / 联网时补推没推上去的改动（审查 A26）；推送前补拉进来了东西，界面重读本地库。
+   * 回到前台 / 联网时补推没推上去的改动；推送前补拉进来了东西，界面重读本地库。
    */
   useEffect(() => {
     const retry = () => {

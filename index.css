@@ -1554,7 +1554,7 @@ button {
    只在工作台里画框（.is-ghost / .is-inked 只在可编辑的账本上挂），历史视图的组号还是素字。 */
 .ledger-row.is-ghost .set-num,
 .ledger-row.is-inked .set-num {
-  /* 字用压深档：填充色 --accent 当字在 card 上只有 2.42:1（2026-10-22 界面审查 P0）。框线仍取填充色 */
+  /* 字用压深档：填充色 --accent 当字在 card 上只有 2.42:1（2026-10-22 界面审查）。框线仍取填充色 */
   color: var(--accent-text);
   border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
   border-radius: var(--radius-card);
@@ -1623,7 +1623,7 @@ button {
   margin-left: calc(0px - var(--rest-hit));
   margin-top: calc(0px - var(--rest-hit) - var(--rest-h) / 2);
   /* 整个按钮（连同 88px 骑缝线）不参与命中：那片透明热区曾盖住上下两行组号 / 重量框的约四成面积，
-     点了没反应、从那里竖滑还会拖动书签（审查 C42）。命中只留给左缘色块，见下面 .tab::before；
+     点了没反应、从那里竖滑还会拖动书签。命中只留给左缘色块，见下面 .tab::before；
      pointerdown 从 .tab 冒泡到按钮上的 onPointerDown，逻辑不用改。 */
   pointer-events: none;
   background: none;

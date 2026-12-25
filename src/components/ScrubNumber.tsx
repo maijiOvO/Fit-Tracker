@@ -46,7 +46,7 @@ export interface ScrubNumberProps {
   live?: boolean;
   /**
    * 打不全或超出范围时不夹值（配 live）：打字中实时提交 null（表单的确定键因此灰着），失焦也不夹、不提交、留住原文。
-   * 只给身体指标的数值格用：误按负号（-74）原来失焦夹成 0 静默存下（上架审查 gap-3#4）。别处照旧「失焦夹到边界」（2026-11-13 定的口径）。
+   * 只给身体指标的数值格用：误按负号（-74）原来失焦夹成 0 静默存下。别处照旧「失焦夹到边界」（2026-11-13 定的口径）。
    */
   rejectInvalid?: boolean;
   /** 先于默认的「回车 = 收起」执行；preventDefault 掉就不收（时长：回车跳下一格） */
@@ -127,7 +127,7 @@ export function ScrubNumber({
     editing.current = false;
     // 点进去又离开、一个字没改：不提交。显示的是取舍过的数（4.55 kg 的 10 lb 加片、超出范围的旧值），提交就把存着的改了
     if (text === shown) return;
-    // 不夹、不提交、留原文：确定键已经因为 live 提交的 null 灰着，用户看得到自己打了什么（上架审查 gap-3#4）
+    // 不夹、不提交、留原文：确定键已经因为 live 提交的 null 灰着，用户看得到自己打了什么
     if (rejectInvalid && text.trim() !== '' && validTyped(text) === null) return;
     if (text.trim() === '') {
       if (allowEmpty) onCommit(null);

@@ -101,8 +101,8 @@ const BASE_EXERCISES: ExerciseDefinition[] = [
   { id: 'stair', name: { en: 'Stair Climber', cn: '登山机' }, bodyPart: 'subLegs', equipment: 'tagMachine', resistance: 'none', category: 'CARDIO' },
   { id: 'rope', name: { en: 'Jump Rope', cn: '跳绳' }, bodyPart: 'subFullBody', equipment: 'tagBodyweight', category: 'CARDIO' },
 
-  // === 2026-10 补充（部位细分，第 3 条）===
-  // 换做法就换列的（上斜/下斜、低位/高位绳索、宽距）是独立动作；只换手感的归「做法」（第 8 条）。
+  // === 2026-10 补充（部位细分）===
+  // 换做法就换列的（上斜/下斜、低位/高位绳索、宽距）是独立动作；只换手感的归「做法」。
   // 已和用户的自建动作去过重：蝴蝶机夹胸、直臂下压、器械内收/外展、上斜器械推胸、反向蝴蝶机、
   // 绳索弯举、器械侧平举、器械划船 这 9 个用户已有自建的，没有加进来。
   { id: 'bp_incline_smith', name: { en: "Incline Smith Machine Press", cn: '上斜史密斯卧推' }, bodyPart: 'subChest', equipment: 'tagMachine', resistance: 'plates', category: 'STRENGTH' },
@@ -153,7 +153,7 @@ const BASE_EXERCISES: ExerciseDefinition[] = [
 ];
 
 /**
- * 部位细分（第 3 条）：每个部位下面再分一层，添加动作弹层按细分分列摆动作。
+ * 部位细分：每个部位下面再分一层，添加动作弹层按细分分列摆动作。
  * 名字走 translations（getTagName），用户可改名（tagRenameOverrides）；
  * 自建细分是 customTags 里 category='region' 的标签，parentPart 指向部位。
  * 全身 / 有氧 / 自由不分细分。一个动作只落一列（主细分）；次要细分见 REGIONS_ALSO。

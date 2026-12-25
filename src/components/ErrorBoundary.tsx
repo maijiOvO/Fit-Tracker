@@ -1,11 +1,11 @@
 /**
- * 渲染出错时的兜底（审查 F1）：没有它，任何一个组件读到一条缺字段的记录就是整页空白，
+ * 渲染出错时的兜底：没有它，任何一个组件读到一条缺字段的记录就是整页空白，
  * 唯一的出路是清应用数据，没推上去 / 没备份出去的训练跟着没。
  *
  * 两层：index.tsx 包整个 App（重新载入）；App.tsx 包每个 Tab、以 activeTab 为 key（还能回首页，
  * 训练页崩了从首页结束 / 放弃那一场）。兜底页只给状态和出路，不写说明。
  * 导出、撤销直接走 services（和首选项里同一条、真机验过的路），不依赖 context / toast —— 它们可能正是坏掉的那一层。
- * 恢复了坏备份之后崩的，撤销入口原来挂在已经崩掉的「我的」页里，够不着（上架审查 C08 / gap-r3-2#1）：这里有 7 天内的副本就直接给。
+ * 恢复了坏备份之后崩的，撤销入口原来挂在已经崩掉的「我的」页里，够不着：这里有 7 天内的副本就直接给。
  */
 import React from 'react';
 import { backupFileName, buildBackupFile, readLiveRow, readRollback, rollbackFromCrash, type RollbackInfo } from '../../services/fitlogBackup';
@@ -105,7 +105,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
     const { error, exportState, rollback, undoState, undoError, armed, live } = this.state;
     if (!error) return this.props.children;
     const { onHome } = this.props;
-    // 和首帧同一套（上架审查 i18n-settings#3）：英文系统没手动选过语言的，崩了也看英文
+    // 和首帧同一套：英文系统没手动选过语言的，崩了也看英文
     const cn = resolveLang() === Language.CN;
     const detail = `${error.name}: ${error.message}\n${error.stack ?? ''}`.trim();
     const exportNote =

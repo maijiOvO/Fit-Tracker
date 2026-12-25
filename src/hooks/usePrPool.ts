@@ -49,8 +49,8 @@ export function usePrPool(workouts: WorkoutSession[], currentWorkout: WorkoutSes
   }, [workouts, currentWorkout.id, liveId, prefs.liftKey]);
   const hasHistoryFor = useCallback((ex: Exercise) => liftsEverDone.has(prefs.liftKey(ex).trim()), [liftsEverDone, prefs.liftKey]);
   /**
-   * 本场里同一项目有几张卡的（计划排两行、并入、复制为今天）：PB 标几张合起来只标一行（审查 C84）。
-   * groups 只在这些卡的内容签名变了时才换一份：prPoolFor 不跟着每改一格就换身份（F4）。只有一张的项目不在里面。
+   * 本场里同一项目有几张卡的（计划排两行、并入、复制为今天）：PB 标几张合起来只标一行。
+   * groups 只在这些卡的内容签名变了时才换一份：prPoolFor 不跟着每改一格就换身份。只有一张的项目不在里面。
    */
   const peerInfo = useMemo(() => {
     const groups = new Map<string, Exercise[]>();
@@ -64,7 +64,7 @@ export function usePrPool(workouts: WorkoutSession[], currentWorkout: WorkoutSes
   }, [currentWorkout.exercises, prefs.liftKey]);
   const peerGroups = useMemo(() => peerInfo.groups, [peerInfo.sig]);
   /**
-   * 摊平的历史按「项目 + 正负」、整个 pool 按它的全部输入缓存（审查 F4：原来每张卡每次渲染都把这个动作的全部历史组重摊一遍）。
+   * 摊平的历史按「项目 + 正负」、整个 pool 按它的全部输入缓存（原来每张卡每次渲染都把这个动作的全部历史组重摊一遍）。
    * 依赖一变整个缓存作废；同样的输入回同一个对象，卡片里 prSetIndex 的 useMemo 才比得住。
    */
   const prPoolFor = useMemo(() => {
