@@ -11,11 +11,12 @@
  * 启动读完训练后再查一遍重名（规则 18：组合名字不能重复；旧版本存下的、别的设备和备份带来的同名在这里加后缀）。记成撤销里的一步。
  */
 import { useEffect, useMemo, useRef } from 'react';
-import { Language, type ScheduledWorkout, type WorkoutSession } from '../../types';
+import { Language, type ScheduledWorkout } from '../../types';
 import { useExercisePrefs, useScheduleContext, useUiOverlay, useUserSettingsContext, useWorkoutContext } from '../contexts';
 import { getDataEnv } from '../../services/appEnv';
 import { appPrefsNow, writeAltCombos } from '../../services/appPrefs';
 import { db } from '../../services/db';
+import { readWorkouts } from '../../services/workbenchPersist';
 import { scheduleDebouncedFitlogPush } from '../../services/fitlogSyncScheduler';
 import { undoJournal } from '../../services/undoJournal';
 import { collectAltCombos, comboItems, dedupeComboNames, recollectAfterUndo, type ComboItem } from '../utils/altCombos';
@@ -88,7 +89,7 @@ export function useAltComboCollector(): void {
       const { list: before, resolveName, variantIdOf, reloadAppPrefs } = live.current;
       const written = appPrefsNow().altCombos;
       const turn = (restoring.current = ++latest);
-      void db.getAll<WorkoutSession>('workouts').then(
+      void readWorkouts().then(
         rows => {
           if (turn !== latest) return;
           restoring.current = 0;

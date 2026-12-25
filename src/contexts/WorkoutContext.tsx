@@ -10,7 +10,7 @@ import { storage } from '../../services/appStorage';
 import { undoJournal } from '../../services/undoJournal';
 import { getDataEnv } from '../../services/appEnv';
 import { ENV_SWITCHED_EVENT } from '../../services/fitlogRemoteSync';
-import { createWorkbenchSaver, dropActiveId, EDIT_DRAFT_ID, findInProgress, isStale, lastChangeMs, readActiveId, staleRows, writeBench } from '../../services/workbenchPersist';
+import { createWorkbenchSaver, dropActiveId, EDIT_DRAFT_ID, findInProgress, isStale, lastChangeMs, readActiveId, readWorkouts, staleRows, writeBench } from '../../services/workbenchPersist';
 import { removeSession, writeFinished } from '../../services/sessionWrite';
 import { finishBenchOps, markFinished } from '../../services/finishMarks';
 import { isFinished, settledSession } from '../utils/workbench';
@@ -214,7 +214,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   /** 读成了返回 true。失败只打日志不抛：结束训练存成功之后刷新失败，不能报成「结束训练失败」 */
   const refreshFromDb = useCallback(async (): Promise<boolean> => {
     try {
-      const localWorkouts = await db.getAll<WorkoutSession>('workouts');
+      const localWorkouts = await readWorkouts();
       setWorkouts(
         localWorkouts.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
       );
@@ -233,7 +233,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   const restoreInProgress = useCallback(async () => {
     if (draftIdRef.current || (currentWorkoutRef.current.exercises?.length ?? 0) > 0) return;
     try {
-      const hit = findInProgress(await db.getAll<WorkoutSession>('workouts'), await readActiveId());
+      const hit = findInProgress(await readWorkouts(), await readActiveId());
       if (hit && !draftIdRef.current && (currentWorkoutRef.current.exercises?.length ?? 0) === 0) {
         // 接回来不算「动过」：库里已经是这个样子，接回本身不刷新 updatedAt
         saverRef.current!.adopt(hit);

@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { remoteConfigErrorText } from '../utils/remoteErrorText';
 import { Language } from '../../types';
 import { db } from '../../services/db';
+import { readWorkouts } from '../../services/workbenchPersist';
 import { storage } from '../../services/appStorage';
 import {
   isRemoteConfigured,
@@ -33,7 +34,6 @@ import { useAvatar } from '../contexts/AvatarContext';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { appPrefsNow, removeMetricDefsPatch } from '../../services/appPrefs';
 import { unusedCustomMetrics } from '../utils/metricDefaults';
-import type { WorkoutSession } from '../../types';
 import { PREF_KEYS } from '../../services/prefKeys';
 import { useDeferred } from './useDeferred';
 
@@ -179,7 +179,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
         // 下面两步都要看全部历史：拉取没失败才做，读库抛错就整步不做
         if (historyComplete) {
           try {
-            const history = await db.getAll<WorkoutSession>('workouts');
+            const history = await readWorkouts();
             if (pinWeightOnlyCardio(history, appPrefsNow().cardioMetrics)) {
               applyStoredPrefs();
               scheduleDebouncedFitlogPush();

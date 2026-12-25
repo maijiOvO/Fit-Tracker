@@ -20,6 +20,26 @@ await t('启动迁移：缺 exerciseTime 的照补，坏行（日期解析不了
   for (const b of bad) assert.deepEqual(rows.get(b.id), b);
 });
 
+// 防：远端拉来的一行缺组 / 缺动作，首页「进行中」那张卡和加动作时找上一次都会抛，整页打不开
+await t('读训练：缺的动作 / 组补成空的、行一条不少，能接着用；库里的坏行原样，好行是同一份', async () => {
+  const at = new Date().toISOString();
+  const bad = [
+    { id: 'no_ex', date: iso(2) },
+    { id: 'null_ex', date: iso(3), exercises: null },
+    { id: 'no_sets', date: iso(1), startTime: at, updatedAt: at, exercises: [{ id: 'a', name: '卧推' }, null, { id: 'b', name: '深蹲', sets: [null, { id: 's', weight: 60, reps: 5 }] }] },
+  ];
+  for (const w of [SEED[0], ...bad]) await R.db.save('workouts', structuredClone(w));
+  const got = new Map((await R.WP.readWorkouts()).map(w => [w.id, w]));
+  assert.equal(got.size, 4);
+  assert.deepEqual([got.get('no_ex').exercises, got.get('null_ex').exercises], [[], []]);
+  assert.deepEqual(got.get('no_sets').exercises.map(e => e.sets.length), [0, 1]);
+  assert.deepEqual(got.get(SEED[0].id), SEED[0]);
+  const live = R.WP.findInProgress([...got.values()], 'no_sets');
+  assert.equal(live.exercises.reduce((n, e) => n + e.sets.length, 0), 1);
+  const rows = new Map((await R.db.getAll('workouts')).map(w => [w.id, w]));
+  for (const b of bad) assert.deepEqual(rows.get(b.id), b);
+});
+
 // 防 scale-perf#1：单机版启动只在迁移写过库时才重读，迁移把「写过」报成没写，界面就停在迁移前的数据直到下次启动
 await t('启动迁移：写过库返回 true、库里已改好；再跑一次没东西可改返回 false、库不变', async () => {
   const noTime = { ...SEED[0], id: 'w_notime', exercises: SEED[0].exercises.map(({ exerciseTime: _t, ...e }) => e) };

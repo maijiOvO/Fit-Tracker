@@ -1,4 +1,4 @@
-import type { WorkoutSession } from '../types';
+import type { Exercise, WorkoutSession } from '../types';
 import { editKey, isFinished } from '../src/utils/workbench';
 import { db } from './db';
 import { storage } from './appStorage';
@@ -11,6 +11,19 @@ import type { RowOp } from './undoJournal';
 const ACTIVE_ROW_ID = 'active-workout';
 /** 旧版本只记在 localStorage，库里还没有那一行时读它 */
 const ACTIVE_WORKOUT_KEY = 'fitlog_active_workout';
+
+/**
+ * 从库里读训练给界面和统计用：exercises、每张卡的 sets 保证是数组（远端拉来的坏行没经过备份那道规整），下游直接用。
+ * 只在内存里补，不丢行、不写回库；没缺的行原样返回。要改了再写回的（馆改名、收尾、启动迁移、合并）直接读库，别经过这里。
+ */
+export async function readWorkouts(): Promise<WorkoutSession[]> {
+  const shaped = (ex: Exercise) => ex && typeof ex === 'object' && Array.isArray(ex.sets) && ex.sets.every(Boolean);
+  return (await db.getAll<WorkoutSession>('workouts')).map(w => {
+    const cards: Exercise[] = Array.isArray(w.exercises) ? w.exercises : [];
+    if (cards === w.exercises && cards.every(shaped)) return w;
+    return { ...w, exercises: cards.filter(ex => ex && typeof ex === 'object').map(ex => (shaped(ex) ? ex : { ...ex, sets: Array.isArray(ex.sets) ? ex.sets.filter(Boolean) : [] })) };
+  });
+}
 
 export async function readActiveId(): Promise<string | null> {
   const row = await db.get<{ workoutId?: unknown }>('backups', ACTIVE_ROW_ID);
