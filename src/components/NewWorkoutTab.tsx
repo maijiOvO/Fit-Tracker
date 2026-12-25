@@ -1027,7 +1027,6 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                 {tipId && tipExId === ex.id && <OnboardingTip id={tipId} className="mb-2" />}
                 <ExerciseCard
                   exercise={ex}
-                  exIdx={exIdx}
                   cardNo={no}
                   member={markOf(ex)}
                   lang={lang}
@@ -1039,7 +1038,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                   pointerGap={live && seam?.exId === ex.id ? seam.gap : null}
                   onMovePointer={cardFn('movePointer', movePointer)}
                   selectedSetId={selectedSetId}
-                  onNumTap={cardFn(at('numTap'), (setId: string) => tapSetNum({ exId: ex.id, setId }))}
+                  onNumTap={cardFn('numTap', tapSetNum)}
                   plan={planMode}
                   signed={isSigned(ex)}
                   gym={currentWorkout.gym}
@@ -1057,14 +1056,10 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                     prev?.group && mates.some(c => c.key === prev.key) ? () => setExs(list => groupExercises(list, [...prev.exIds, ex.id], editing)) : undefined,
                   )}
                   onLeaveGroup={cardFn(at('leave'), ex.altGroup ? () => setExs(list => removeFromGroup(list, ex.id, editing)) : undefined)}
-                  onUpdateExercise={cardFn('updateExercise', (idx: number, updates: Partial<Exercise>) => {
-                    setCurrentWorkout(w => {
-                      const list = [...(w.exercises ?? [])];
-                      list[idx] = { ...list[idx], ...updates };
-                      return { ...w, exercises: list };
-                    });
-                  })}
-                  onDeleteExercise={cardFn('deleteExercise', (idx: number) => onDeleteExerciseFromSession([idx]))}
+                  onUpdateExercise={cardFn('updateExercise', (exId: string, updates: Partial<Exercise>) =>
+                    setCurrentWorkout(w => ({ ...w, exercises: (w.exercises ?? []).map(e => (e.id === exId ? { ...e, ...updates } : e)) })),
+                  )}
+                  onDeleteExercise={cardFn(at('delete'), () => onDeleteExerciseFromSession([exIdx]))}
                   dragHandle={handleOf(ex.id, rowReorder, rowIdx)}
                   folded={folded}
                   onFold={cardFn(at('fold'), () => foldAt(!folded, document.querySelector(`[data-card-key="${ex.id}"]`)))}
@@ -1077,7 +1072,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                     { pressingSetId: pressingLine?.exId === ex.id ? pressingLine.setId : null, drawMs: setReorder.drawMs, done: editing },
                     (a, b) => a.pressingSetId === b.pressingSetId && a.drawMs === b.drawMs && a.done === b.done,
                   )}
-                  onOpenTimePicker={cardFn('openTimePicker', onOpenTimePicker)}
+                  onOpenTimePicker={cardFn(at('timePicker'), (setIdx: number) => onOpenTimePicker(exIdx, setIdx))}
                   onOpenExerciseTime={cardFn(at('exTime'), onOpenExerciseTime ? () => onOpenExerciseTime(ex.id) : undefined)}
                   // 两个都按输入缓存（App.tsx）：同样的输入回同一个对象，memo 比得住
                   lastSession={lastSessionFor(ex)}
@@ -1089,19 +1084,10 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                   settingsSlot={metricSlot?.exIdx === exIdx ? metricSlot.el : null}
                   onSwitchVariant={cardFn(at('variant'), (v: string | undefined, name?: string) => onSwitchVariant(ex.id, v, name))}
                   onVariantRemoved={cardFn('variantRemoved', onVariantRemoved)}
-                  onSetUpdate={cardFn(at('setUpdate'), (_eIdx: number, setIdx: number, updates: Partial<SetLog>) => {
-                    const st = ex.sets[setIdx];
-                    if (st) updateSet({ exId: ex.id, setId: String(st.id) }, updates);
-                  })}
-                  onAddSet={cardFn(at('addSet'), () => addSetTo(ex.id))}
-                  onRemoveSet={cardFn(at('removeSet'), (_eIdx: number, setIdx: number) => {
-                    const st = ex.sets[setIdx];
-                    if (st) removeSetAt({ exId: ex.id, setId: String(st.id) });
-                  })}
-                  onRemoveSubSet={cardFn(at('removeSub'), (_eIdx: number, setIdx: number, subIdx: number) => {
-                    const st = ex.sets[setIdx];
-                    if (st) removeSubSetAt({ exId: ex.id, setId: String(st.id) }, subIdx);
-                  })}
+                  onSetUpdate={cardFn('setUpdate', updateSet)}
+                  onAddSet={cardFn('addSet', addSetTo)}
+                  onRemoveSet={cardFn('removeSet', removeSetAt)}
+                  onRemoveSubSet={cardFn('removeSub', removeSubSetAt)}
                 />
               </div>
             );

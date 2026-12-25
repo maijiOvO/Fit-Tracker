@@ -28,6 +28,7 @@ import { useCardUnit } from '../hooks/useLoadRounder';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { prRuleFor, prSetsOf, recordAtAmong, type PRSet } from '../utils/prRecords';
 import { tick } from '../utils/tick';
+import type { RowRef } from '../utils/workbench';
 import { afterRemoveTap } from '../utils/tap';
 import { heroFocus } from '../utils/scrubFeel';
 import { useBackClose } from '../hooks/useBackClose';
@@ -70,16 +71,16 @@ function totalVolumeKg(exercise: Exercise): number {
 
 interface ExerciseCardProps {
   exercise: Exercise;
-  exIdx: number;
   lang: Language;
   /** 顶栏单位（只管读）；这张卡按什么单位写见 useCardUnit */
   unit: 'kg' | 'lbs';
   exerciseNotes: Record<string, string>;
   getActiveMetrics: (name: string) => string[];
   resolveName: (name: string) => string;
-  onUpdateExercise: (exIdx: number, updates: Partial<Exercise>) => void;
-  onDeleteExercise: (exIdx: number) => void;
-  onOpenTimePicker: (exIdx: number, setIdx: number) => void;
+  // 改组的回调都按 id 传：每种操作全页一个身份不变的函数，换了位置不用重接
+  onUpdateExercise: (exId: string, updates: Partial<Exercise>) => void;
+  onDeleteExercise: () => void;
+  onOpenTimePicker: (setIdx: number) => void;
   /** 改这个动作的时间（卡头「12:13」）；排计划时不传（那时没有这一行） */
   onOpenExerciseTime?: () => void;
   /** 底稿抄自哪一场（C2，2026-10-11）：卡头「参考 · 10/4」，点开在卡内看那次的几组，不用离开工作台 */
@@ -94,11 +95,11 @@ interface ExerciseCardProps {
   onSwitchVariant: (variantId: string | undefined, name?: string) => void;
   /** 删掉一个做法时：工作台上正用着它的卡当场回到标准（NewWorkoutTab 实现） */
   onVariantRemoved: (exerciseName: string, variantId: string) => void;
-  onSetUpdate: (exIdx: number, setIdx: number, updates: Partial<Exercise['sets'][0]>) => void;
-  onAddSet: (exIdx: number) => void;
-  onRemoveSet: (exIdx: number, setIdx: number) => void;
+  onSetUpdate: (r: RowRef, updates: Partial<SetLog>) => void;
+  onAddSet: (exId: string) => void;
+  onRemoveSet: (r: RowRef) => void;
   /** 删一档递减（单击即删，不给撤销） */
-  onRemoveSubSet: (exIdx: number, setIdx: number, subIdx: number) => void;
+  onRemoveSubSet: (r: RowRef, subIdx: number) => void;
   /**
    * 指针（2026-10，原休息书签）落在本动作的第几条缝上（gap=0 是第一组之前，gap=k 是第 k 组之后）。
    * 全场唯一，所以绝大多数卡片拿到的是 null。指针以上＝做完或跳过。
@@ -109,7 +110,7 @@ interface ExerciseCardProps {
   /** 选中的那一组（组号实心 + ±5） */
   selectedSetId: string | null;
   /** 点组号（选中 / 做完 / 退回由工作台判） */
-  onNumTap: (setId: string) => void;
+  onNumTap: (r: RowRef) => void;
   /** 排计划：卡头不写几点做的、做完几组和容量（都还没发生），只写排了几组 */
   plan: boolean;
   /** 带正负的负荷（变体第二层）：这张卡按「辅助负、自重 0、负重正」记 */
@@ -163,7 +164,6 @@ export const MemberChip: React.FC<{ letter: string; slot: number }> = ({ letter,
  */
 export const ExerciseCard = React.memo(function ExerciseCard({
   exercise,
-  exIdx,
   lang,
   unit: shownUnit,
   exerciseNotes,
@@ -204,6 +204,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   onFold,
 }: ExerciseCardProps) {
   const isCn = lang === Language.CN;
+  const refOf = (s: SetLog): RowRef => ({ exId: exercise.id, setId: String(s.id) });
   const exerciseName = resolveName(exercise.name);
   const { variantTag, variantIdOf, findExerciseDef, barOf, setBar, isDeletedName } = useExercisePrefs();
   const [variantOpen, setVariantOpen] = useState(false);
@@ -213,7 +214,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   const activeMetrics = getActiveMetrics(exerciseName);
   const loadMode = getLoadMode(exercise);
   // 「杠铃片」§3：这个动作怎么画、怎么拖、这一台怎么设（hooks/useMachineSettings）
-  const ms = useMachineSettings(exercise, gym, signed, sets => onUpdateExercise(exIdx, { sets }), settingsSlot, () => onOpenMetricModal(exerciseName, 'gym'));
+  const ms = useMachineSettings(exercise, gym, signed, sets => onUpdateExercise(exercise.id, { sets }), settingsSlot, () => onOpenMetricModal(exerciseName, 'gym'));
   const { loadKind, gymKey, rounder } = ms;
   // 这张卡按什么单位写：组行、大图、上次、容量都用它（写跟器械和馆，见 useLoadRounder.cardUnitOf）
   const unit = useCardUnit()(exercise, gym);
@@ -241,15 +242,15 @@ export const ExerciseCard = React.memo(function ExerciseCard({
    * 「改回上次」（2026-11-23 用户定，放卡片左下角：离重量格和组号都远，不易误触）：指针下面、重量改离了默认值的组
    * 一起改回去；指针上面的是练过的，不动。点错了用顶栏撤销。
    */
-  const restorable = exercise.sets.flatMap((set, setIdx) => {
+  const restorable = exercise.sets.flatMap(set => {
     if (!set.ghost) return [];
     const kg = restoreKgOf(set, rowSign(signed ? exercise : null, set), unit, rounder?.snapKg);
-    return kg === undefined ? [] : [{ set, setIdx, kg }];
+    return kg === undefined ? [] : [{ set, kg }];
   });
   /** 大图拖动 / 点「改成能挂的」：写回选中的（或待做的）那一组 */
   const writeHero = (raw: number, opts?: { holdFollow?: boolean }) => {
     if (!focusSet) return;
-    onSetUpdate(exIdx, focusIdx, { ...markTouched(focusSet, weightFromShown(raw, unit, rounder, signed, focusValue)), ...opts } as Partial<SetLog>);
+    onSetUpdate(refOf(focusSet), { ...markTouched(focusSet, weightFromShown(raw, unit, rounder, signed, focusValue)), ...opts } as Partial<SetLog>);
   };
   /**
    * 点「改成能挂的」：换了刻度以后几组都挂不整时，点一次就够，不用一组一组点（setWrite.snapOthers）。
@@ -257,7 +258,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
    */
   const snapHero = (next: number) => {
     if (!focusSet || !rounder) return;
-    for (const o of snapOthers(exercise.sets, focusIdx, next - focusValue, shownOf, unit, rounder, signed)) onSetUpdate(exIdx, o.idx, o.patch as Partial<SetLog>);
+    for (const o of snapOthers(exercise.sets, focusIdx, next - focusValue, shownOf, unit, rounder, signed)) onSetUpdate(refOf(exercise.sets[o.idx]), o.patch as Partial<SetLog>);
     writeHero(next);
   };
   const heroScrub = useValueScrub({
@@ -335,10 +336,6 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   // 底稿抄自另一个馆（本馆没练过才会这样，design-plates.md「换馆重量」A）：眉批写明在哪个馆
   const prefillElsewhere = !!exercise.prefillGym && exercise.prefillGym !== gym ? exercise.prefillGym : null;
 
-  const handleDurationClick = (setIdx: number) => {
-    onOpenTimePicker(exIdx, setIdx);
-  };
-
   // 父行与子组行共用同一份列宽，根治原先「表头 px-2 vs 行 p-3」的 4px 错位
   const cols = ledgerCols(activeMetrics.length);
 
@@ -360,7 +357,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
     // 删的是最后一组时，「添加组」上移到删除键底下：连点的第二下不该把组加回来（审查 C40）
     if (afterRemoveTap(e)) return;
     haptic(H.tap);
-    onAddSet(exIdx);
+    onAddSet(exercise.id);
   };
   const paper = (idxs?: number[]) => (
     <div
@@ -384,14 +381,14 @@ export const ExerciseCard = React.memo(function ExerciseCard({
             unit={shownUnit}
             writeUnit={unit}
             lang={lang}
-            onUpdate={updates => onSetUpdate(exIdx, setIdx, updates)}
-            onRemove={() => onRemoveSet(exIdx, setIdx)}
-            onRemoveSub={subIdx => onRemoveSubSet(exIdx, setIdx, subIdx)}
+            onUpdate={updates => onSetUpdate(refOf(set), updates)}
+            onRemove={() => onRemoveSet(refOf(set))}
+            onRemoveSub={subIdx => onRemoveSubSet(refOf(set), subIdx)}
             // 书签落在第 k 条缝 → 它正下方那一行是第 k 组（下标 k）
             selected={selectedSetId === String(set.id)}
-            onNumTap={() => onNumTap(String(set.id))}
+            onNumTap={() => onNumTap(refOf(set))}
             signedCard={signed ? exercise : null}
-            onDurationClick={() => handleDurationClick(setIdx)}
+            onDurationClick={() => onOpenTimePicker(setIdx)}
             rounder={rounder}
             isPR={setIdx === prIdx}
             drag={!set.ghost === rowDrag.done ? { pressing: rowDrag.pressingSetId === String(set.id), drawMs: rowDrag.drawMs } : undefined}
@@ -424,7 +421,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
           data-testid="restore-last"
           onClick={() => {
             haptic(H.tap);
-            for (const x of restorable) onSetUpdate(exIdx, x.setIdx, restoreUpdate(x.set, x.kg, signed));
+            for (const x of restorable) onSetUpdate(refOf(x.set), restoreUpdate(x.set, x.kg, signed));
           }}
           className="card-restore mt-1 -mb-1 min-h-[44px] px-1 text-label font-medium text-secondary flex items-center gap-1.5 transition-opacity duration-tap ease-paper active:opacity-60"
         >
@@ -513,7 +510,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
                   {folded ? (isCn ? '全部展开' : 'Expand all') : isCn ? '全部收起' : 'Collapse all'}
                 </CardMenuItem>
                 {/* §6.6：删除入口降级为墨色文字项，不靠颜色喊危险。单击即删、不弹确认，点错了用顶栏的全局撤销 */}
-                <CardMenuItem icon={Trash2} apart onClick={pick(() => onDeleteExercise(exIdx))}>
+                <CardMenuItem icon={Trash2} apart onClick={pick(() => onDeleteExercise())}>
                   {isCn ? '删除动作' : 'Delete exercise'}
                 </CardMenuItem>
               </CardMenu>
