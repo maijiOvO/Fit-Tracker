@@ -1,6 +1,6 @@
 /**
  * 锁屏回来灰屏的诊断日志导出：原生 DiagLog（android/.../DiagLog.java）攒在 App 私有目录里，这里读出来交给用户。
- * 读法见 scripts/diag-read.mjs、docs/manual-check.md「锁屏回来全灰时怎么取证」。只有原生壳里有。
+ * 读法见 scripts/diag-read.mjs、docs/gray-screen.md。只有原生壳里有。
  */
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { saveTextFile, type SaveOutcome } from './fitlogSaveFile';
