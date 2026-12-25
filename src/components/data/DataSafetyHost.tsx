@@ -4,7 +4,7 @@
  *   - 恢复 / 导入之后那次 reload 起来，弹出跨 reload 的提示
  *   - 第一次有了训练记录、还没选备份文件夹时，引导一次
  *   - 自动备份失败时提示一次（同一原因不重复）
- *   - 承载从各处打开的「从备份恢复」「从 Strong / Hevy 导入」弹窗（openDataFlow）
+ *   - 承载从各处打开的「从备份恢复」「从 CSV 导入」弹窗（openDataFlow）
  *   - 选文件夹时进程被回收、回来后补到的结果（appRestoredResult）：按用途接着开启备份，或直接出恢复摘要
  */
 import { isFinished } from '../../utils/workbench';

@@ -1,5 +1,5 @@
 /**
- * 从 Strong / Hevy 的 CSV 导入：选文件 → 确认页 → 写入（设计见 docs/design-backup.md §6）。
+ * 从 CSV 导入（Strong / Hevy / fitlog 自己导出的）：选文件 → 确认页 → 写入（设计见 docs/design-backup.md §6）。
  *
  * 确认页的重点是单位：Strong 的文件常常不写单位，这里按动作让用户选 kg / lb，
  * 并把「最重 225」摆出来 —— 225 kg 卧推一眼就知道选错了。单位已知（Hevy、带单位列的 Strong）时不问。
