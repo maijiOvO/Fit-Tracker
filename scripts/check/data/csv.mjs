@@ -47,12 +47,28 @@ await t('CSV：日期 / 开始时间 / 排序跟 date 走，startTime 只用来�
   assert.ok(lines[1].includes('E2E 另一场'), lines[1]);
 });
 
+// 防：旧版导入写过、现在不写的字段（endTime / duration / 距离单位）影响导出 —— 同一场在新旧两种形状下必须导出一模一样；
+//     v2.1.0 / v2.2.0 对导入场点过「继续」、没再结束的，时长只在 duration 里，那一列不能变空
+await t('CSV 导出：旧形状和现在的形状导出逐字节一样；没有结束时刻、只剩 duration 的旧场照样写出时长', () => {
+  const now = seedWorkout('seed_imp', 3, '导入的', '跑步机', []);
+  now.startTime = new Date(2026, 10, 20, 18, 0).toISOString();
+  now.finishedAt = new Date(2026, 10, 20, 19, 2).toISOString();
+  now.exercises[0].sets = [{ id: 'r', weight: 0, reps: 0, distance: 5, duration: 1800 }];
+  const old = { ...now, endTime: now.finishedAt, duration: 62 * 60, tags: [], exercises: [{ ...now.exercises[0], tags: [], sets: [{ ...now.exercises[0].sets[0], distanceUnit: 'km' }] }] };
+  const h = { isCn: true, resolveName: x => x, variantOf: () => '', bodyPartOf: () => '', regionsOf: () => '', fallbackUnit: 'kg' };
+  const text = w => D.buildWorkoutsCsv([w], h).text;
+  assert.equal(text(old), text(now));
+  assert.ok(text(now).includes(',62,导入的,') && text(now).includes(',5,km,'), text(now));
+  const { finishedAt: _f, status: _s, ...open } = old;
+  assert.equal(text(open), text(now));
+});
+
 // 防 L-06 / M-13 / L-13：速度和自建记录项导出时丢了，距离原值十几位小数，没次数的有氧写 0
 await t('CSV 导出：速度和自建记录项按出现加列（表头带名字和单位）、没出现过的不加；距离 3 位小数；没次数留空；分号版同样成立', () => {
   const run = seedWorkout('seed_run', 2, '跑步', '跑步机', []);
   run.exercises[0].category = 'CARDIO';
   run.exercises[0].sets = [
-    { id: 'r1', weight: 0, reps: 0, distance: 4.988967300000001, distanceUnit: 'km', duration: 1800, speed: 9.5 },
+    { id: 'r1', weight: 0, reps: 0, distance: 4.988967300000001, duration: 1800, speed: 9.5 },
     { id: 'r2', weight: 0, reps: 0, duration: 600, speed: 10 },
   ];
   const lift = seedWorkout('seed_lift', 1, '推', '杠铃平板卧推', [[100, 5]]);
@@ -480,7 +496,7 @@ const rtWorkout = () => ({
       ],
     },
     { id: 'e3', name: '新自建深蹲', category: 'STRENGTH', variantId: 'v_new', variantName: '新做法', sets: [{ id: 's3', weight: 60, reps: 8, plateUnit: 'kg' }] },
-    { id: 'e4', name: '跑步机', category: 'CARDIO', sets: [{ id: 's4', weight: 0, reps: 0, duration: 1800, distance: 5.123, distanceUnit: 'km', speed: 10, custom_RPE: 7 }] },
+    { id: 'e4', name: '跑步机', category: 'CARDIO', sets: [{ id: 's4', weight: 0, reps: 0, duration: 1800, distance: 5.123, speed: 10, custom_RPE: 7 }] },
     { id: 'e5', name: '辅助引体向上', category: 'STRENGTH', sets: [{ id: 's5', weight: 20, reps: 8, bodyweightMode: 'assisted' }] },
   ],
 });
@@ -498,7 +514,9 @@ for (const [isCn, dc] of [[true, false], [true, true], [false, false], [false, t
     const r = D.materialize(plan, { ...importOpts(plan, [custom]), includeWarmups: true });
     assert.equal(r.workouts.length, 1);
     const w = r.workouts[0];
-    assert.deepEqual([w.title, w.gym, w.notes, w.date, w.duration], [w0.title, w0.gym, w0.notes, new Date(2026, 10, 20, 18, 5).toISOString(), 62 * 60]);
+    assert.deepEqual([w.title, w.gym, w.notes, w.date], [w0.title, w0.gym, w0.notes, new Date(2026, 10, 20, 18, 5).toISOString()]);
+    assert.equal(Date.parse(w.finishedAt) - Date.parse(w.startTime), 62 * 60_000, '时长只由开练和结束时刻表达');
+    assert.ok(!('duration' in w) && !('endTime' in w), '没人读的旧字段不再写');
     assert.deepEqual(w.exercises.map(e => [e.name, !!e.warm]), [['自家卧推', true], ['自家卧推', false], ['新自建深蹲', false], ['跑步机', false], ['辅助引体向上', false]]);
     assert.deepEqual(w.exercises.slice(0, 2).map(e => [e.variantId, e.variantName]), [['v_wide', '宽握'], ['v_wide', '宽握']], '做法对上自建动作已有的那个');
     assert.equal(w.exercises[2].variantName, '新做法', '没有的做法：记录自己带名字');
@@ -512,7 +530,7 @@ for (const [isCn, dc] of [[true, false], [true, true], [false, false], [false, t
     assert.deepEqual([work.sets[1].subSets[0].reps, work.sets[1].subSets[0].plateUnit], [6, 'lbs']);
     assert.equal(work.sets.length, 2, '递减档不另成一组');
     assert.deepEqual([sq.sets[0].weight, sq.sets[0].reps], [60, 8]);
-    assert.deepEqual([run.sets[0].duration, run.sets[0].distance, run.sets[0].distanceUnit, run.sets[0].speed, run.sets[0].custom_RPE, run.sets[0].reps], [1800, 5.123, 'km', 10, 7, 0]);
+    assert.deepEqual([run.sets[0].duration, run.sets[0].distance, run.sets[0].speed, run.sets[0].custom_RPE, run.sets[0].reps], [1800, 5.123, 10, 7, 0]);
     assert.deepEqual([pull.sets[0].weight, pull.sets[0].bodyweightMode], [20, 'assisted']);
     assert.deepEqual(r.metricDefs, { custom_RPE: { dir: 'none', unit: isCn ? '分' : 'pts' } });
     assert.ok(r.metricSeeds['跑步机'].includes('speed') && r.metricSeeds['跑步机'].includes('custom_RPE'), '记录项种子带上速度和自建项');
@@ -730,7 +748,7 @@ await t('CSV 导入距离：表头 (meters) / (miles) 按单位换算，认不�
   const run = (h, v) => D.parseImportCsv(`Date,Workout Name,Exercise Name,Set Order,${h},Seconds\n2024-03-01 18:00:00,A,Running,1,${v},1800\n`);
   const m = run('Distance (meters)', 5000);
   const set = mat(m).workouts[0].exercises[0].sets[0];
-  assert.deepEqual([set.distance, set.distanceUnit], [5, 'km']);
+  assert.equal(set.distance, 5);
   assert.ok(Math.abs(run('Distance (miles)', 3.1).workouts[0].exercises[0].sets[0].distanceKm - 4.989) < 0.001);
   const yd = run('Distance (yd)', 100);
   assert.equal(yd.workouts[0].exercises[0].sets[0].distanceKm, null);

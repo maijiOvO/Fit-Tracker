@@ -586,7 +586,6 @@ export function useWorkoutMutations({
           name,
           category: ex.category,
           ...(ex.bodyPart ? { bodyPart: ex.bodyPart } : {}),
-          tags: ex.tags ?? [],
           sets: [],
           ...(vid && !gone ? { variantId: vid, variantName: ex.variantName || variantsOf(ex.name).find(v => v.id === vid)?.name } : {}),
           exerciseTime: new Date().toISOString(),
@@ -611,7 +610,6 @@ export function useWorkoutMutations({
       ...(gym ? { gym } : {}),
       // 兜底标题写的是来源那天的日期：清掉，结束时 toRecorded 按新日期重新生成（审查 C95）
       title: isDefaultTitle(src.title) ? '' : src.title || '',
-      tags: src.tags ?? [],
       // 复制过来的那场还是练这个部位：「添加动作」照样停在它
       ...(src.focusPart ? { focusPart: src.focusPart } : {}),
       exercises,

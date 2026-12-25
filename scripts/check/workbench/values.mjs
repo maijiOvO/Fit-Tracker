@@ -210,9 +210,9 @@ t('换做法重铺底稿（上架审查 C43）：卡上有做完 / 改过的行�
 });
 
 t('底稿 / 添加组只抄开着的记录项（上架审查 gap-2#2、gap-5#1 #2）：关掉的次数、重量不再藏在组里入册；速度和自定义项照抄；改速度记进 touched', () => {
-  const last = { id: 'L', weight: 40, reps: 10, duration: 1800, distance: 5, distanceUnit: 'km', speed: 12, custom_坡度: 3, seq: 9, touched: { reps: true } };
+  const last = { id: 'L', weight: 40, reps: 10, duration: 1800, distance: 5, speed: 12, custom_坡度: 3, seq: 9, touched: { reps: true } };
   const cardio = W.V.copyValues(last, ['duration', 'distance', 'speed', 'custom_坡度']);
-  assert.deepEqual(cardio, { weight: 0, reps: 0, duration: 1800, distance: 5, distanceUnit: 'km', speed: 12, custom_坡度: 3 });
+  assert.deepEqual(cardio, { weight: 0, reps: 0, duration: 1800, distance: 5, speed: 12, custom_坡度: 3 });
   assert.deepEqual(W.V.copyValues(last, ['weight', 'reps']), { weight: 40, reps: 10 });
   const ghosts = W.V.toGhostSets([last, { id: 'g', weight: 1, reps: 1, ghost: true }], 'p', ['reps'], false);
   assert.deepEqual(ghosts, [{ id: 'p_0', weight: 0, reps: 10, ghost: true }], '底稿只抄开着的、先滤掉 ghost');

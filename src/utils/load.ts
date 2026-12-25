@@ -170,19 +170,18 @@ export function planSummary(sets: { weight: number; reps: number }[]): PlanTarge
 }
 
 /**
- * 计划里手打的行按名字认回库里的动作：部位 / 类型 / 器材照库里的（开练按类型铺组，计划卡片的部位从行上聚合）。
+ * 计划里手打的行按名字认回库里的动作：部位 / 类型照库里的（开练按类型铺组，计划卡片的部位从行上聚合）。
  * 从库里选的行本来就带部位，不动；库里没有这个名字（def 为空）原样。
  */
-export function linkPlanRow<T extends { bodyPart?: string; category: string; tags?: string[] }>(
+export function linkPlanRow<T extends { bodyPart?: string; category: string }>(
   row: T,
-  def: { bodyPart?: string; category?: string; equipment?: string } | undefined,
+  def: { bodyPart?: string; category?: string } | undefined,
 ): T {
   if (row.bodyPart || !def) return row;
   return {
     ...row,
     category: def.category || 'STRENGTH',
     ...(def.bodyPart ? { bodyPart: def.bodyPart } : {}),
-    ...(def.equipment ? { tags: [def.equipment] } : {}),
   };
 }
 

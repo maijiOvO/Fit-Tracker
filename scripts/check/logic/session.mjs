@@ -35,7 +35,7 @@ t('继续这场接回哪一份（B40 D-03）：快照的 id 和 finishedAt 都�
 });
 
 // ── 训练时长（刊末页 / 时间线 / CSV 同一口径）──────────────────────────
-t('训练时长：finishedAt − startTime 按整分截断（计时器的读法，不四舍五入）；不到 1 分（补记）和超过 12 小时（忘了结束）都不显示；没 finishedAt 的退回导入写的 duration 秒；什么都没有就没有', () => {
+t('训练时长：finishedAt − startTime 按整分截断（计时器的读法，不四舍五入）；不到 1 分（补记）和超过 12 小时（忘了结束）都不显示；没 finishedAt 的退回旧版导入写的 duration 秒；什么都没有就没有', () => {
   const T0 = '2026-10-21T18:00:00.000Z';
   const plus = (min, sec = 0) => new Date(Date.parse(T0) + min * 60000 + sec * 1000).toISOString();
   assert.equal(L.sessionDurationMin({ startTime: T0, finishedAt: plus(47, 20) }), 47);
@@ -45,7 +45,7 @@ t('训练时长：finishedAt − startTime 按整分截断（计时器的读法�
   assert.equal(L.sessionDurationMin({ startTime: T0, finishedAt: plus(12 * 60) }), 720);
   // finishedAt 在 startTime 之前（改过日期的脏数据）：不编
   assert.equal(L.sessionDurationMin({ startTime: plus(10), finishedAt: T0 }), null);
-  // Strong / Hevy 导入只有 duration（秒），没有 finishedAt 时用它；有 finishedAt 时以时间差为准
+  // v2.1.0 / v2.2.0：导入时写 duration，对刚练完的导入场点「继续」会摘掉 finishedAt；之后没再结束的场只剩 duration。有 finishedAt 时以时间差为准
   assert.equal(L.sessionDurationMin({ startTime: T0, duration: 65 * 60 }), 65);
   assert.equal(L.sessionDurationMin({ startTime: T0, finishedAt: plus(47), duration: 65 * 60 }), 47);
   assert.equal(L.sessionDurationMin({ duration: 30 }), null);
@@ -70,7 +70,7 @@ t('编辑态改日期整场平移：date / startTime 同一分钟不漂、finish
   assert.equal(hm(m.startTime), '10-15 18:3', 'startTime 不显示成早一分钟');
   const delta = Date.parse(m.date) - Date.parse(w.date);
   assert.equal(Date.parse(m.finishedAt) - Date.parse(w.finishedAt), delta);
-  assert.equal(Date.parse(m.endTime) - Date.parse(w.endTime), delta);
+  assert.ok(!('endTime' in m), '旧版导入写的 endTime 不留着过时值');
   assert.equal(Date.parse(m.exercises[0].exerciseTime) - Date.parse(w.exercises[0].exerciseTime), delta);
   assert.equal(m.exercises[1].exerciseTime, undefined);
   assert.equal(L.sessionDurationMin(m), 72);
@@ -229,7 +229,7 @@ t('开练时刻只在第一次动手时重打：做过组后又全退回底稿�
 t('编辑草稿槽：对得上原记录且改过才接回；原记录被改 / 没了 / 槽坏了 / 没改动都不接回；删光动作的草稿也接回', () => {
   // 防的错：不校验就接回，会把启动迁移改过的原记录盖回旧样子（旧数据复活）、坏行让启动抛错、没改动也停在编辑页
   const orig = {
-    id: 'w1', title: '腿日', date: '2026-11-20T09:00:00.000Z', gym: '甲馆', notes: '备注', tags: [],
+    id: 'w1', title: '腿日', date: '2026-11-20T09:00:00.000Z', gym: '甲馆', notes: '备注',
     exercises: [{ id: 'e1', name: '深蹲', sets: [{ id: 's1', weight: 100, reps: 5 }] }],
   };
   const draft = structuredClone(orig);
@@ -248,6 +248,20 @@ t('编辑草稿槽：对得上原记录且改过才接回；原记录被改 / �
   // 槽要经过 IndexedDB 的结构化克隆 / JSON 往返，比较键不能因此变
   assert.equal(L.editKey(JSON.parse(JSON.stringify(orig))), row.base);
   assert.equal(L.editKey(structuredClone(orig)), row.base);
+});
+
+// 防：比较键的算法一变（比如把没人写的 tags 从里面去掉），升级那一刻没保存的编辑全部对不上、被清掉。base 是旧版真存进槽里的字串，不现算
+t('编辑草稿槽：旧版存下的 base 照样认得出，升级不丢没保存的编辑', () => {
+  const orig = {
+    id: 'w1', title: '腿日', date: '2026-11-20T09:00:00.000Z', gym: '甲馆', notes: '', duration: 0, tags: ['subLegs'],
+    exercises: [{ id: 'e1', name: '跑步机', category: 'CARDIO', tags: ['tagMachine'], sets: [{ id: 's1', weight: 0, reps: 0, distance: 5, distanceUnit: 'km' }] }],
+  };
+  const base = '{"date":"2026-11-20T09:00:00.000Z","exercises":[{"category":"CARDIO","id":"e1","name":"跑步机","sets":[{"distance":5,"distanceUnit":"km","id":"s1","reps":0,"weight":0}],"tags":["tagMachine"]}],"gym":"甲馆","notes":"","tags":["subLegs"],"title":"腿日"}';
+  const plain = '{"date":"2026-11-20T09:00:00.000Z","exercises":[{"category":"CARDIO","id":"e1","name":"跑步机","sets":[{"distance":5,"distanceUnit":"km","id":"s1","reps":0,"weight":0}],"tags":["tagMachine"]}],"gym":"甲馆","notes":"","tags":[],"title":"腿日"}';
+  const edited = w => ({ ...w, notes: '改过' });
+  assert.ok(L.WP.resumableEditDraft({ base, draft: edited(orig) }, orig), '带旧字段的场');
+  const { tags: _t, duration: _d, ...now } = orig;
+  assert.ok(L.WP.resumableEditDraft({ base: plain, draft: edited(now) }, now), '不带 tags 的场');
 });
 
 // ── 忘了结束的训练要真的过期（审查 Fm0）：内容没变的自动落盘不重写、不刷新 updatedAt ──────────
@@ -375,7 +389,7 @@ t('并入上一场（上架审查 C04）：前一场是工作台那场时并进�
   const ex = (id, sets) => ({ id, name: id, category: 'STRENGTH', sets });
   const OLD = { id: 'OLD', date: day(15, '10:00'), finishedAt: day(15, '11:00'), exercises: [ex('o', [done('o1')])] };
   const P_db = { id: 'P', title: '今天', date: day(20, '10:00'), exercises: [ex('a', [done('a1')])] };
-  const Z = { id: 'Z', date: day(20, '10:20'), finishedAt: day(20, '10:40'), endTime: day(20, '10:40'), exercises: [ex('z', [done('z1'), done('z2')])] };
+  const Z = { id: 'Z', date: day(20, '10:20'), finishedAt: day(20, '10:40'), exercises: [ex('z', [done('z1'), done('z2')])] };
   const live = { ...P_db, exercises: [ex('a', [done('a1'), done('a2')])] };
   const all = [Z, P_db, OLD];
 
@@ -384,7 +398,7 @@ t('并入上一场（上架审查 C04）：前一场是工作台那场时并进�
   assert.equal(r.merged.id, 'P');
   const ids = r.merged.exercises.flatMap(e => e.sets.map(s => s.id));
   assert.deepEqual(ids.sort(), ['a1', 'a2', 'z1', 'z2'], '取的是工作台那份（a2 只在工作台上）');
-  assert.ok(!('finishedAt' in r.merged) && !('endTime' in r.merged), '进行中的那场合并后仍未结束');
+  assert.ok(!('finishedAt' in r.merged), '进行中的那场合并后仍未结束');
 
   // 工作台那场只有待做行：目标仍是它，不能跳到 5 天前那场
   const idle = { ...P_db, exercises: [ex('a', [ghost('a1')])] };

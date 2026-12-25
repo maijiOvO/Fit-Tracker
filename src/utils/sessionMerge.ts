@@ -79,12 +79,11 @@ export function planMergeIntoPrevious(
     .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
   if (!prev || !canMergeInto(prev, w)) return null;
   if (prev === live) {
-    // 工作台那场还没结束：不拷 finishedAt / endTime，插在待做卡前面（指针以上都是做过的）
+    // 工作台那场还没结束：不拷 finishedAt，插在待做卡前面（指针以上都是做过的）
     const added = newCards(live.exercises ?? [], w.exercises ?? []);
     return { into: live, live: true, merged: { ...live, ...carriedFields(live, w), exercises: warmFirst(insertDoneCards(live.exercises ?? [], added)), updatedAt: now } };
   }
   const finishedAt = laterOf(prev.finishedAt, w.finishedAt);
-  const endTime = laterOf(prev.endTime, w.endTime);
   return {
     into: prev,
     live: false,
@@ -93,7 +92,6 @@ export function planMergeIntoPrevious(
       ...carriedFields(prev, w),
       exercises: warmFirst([...(prev.exercises || []), ...newCards(prev.exercises ?? [], w.exercises ?? [])]),
       ...(finishedAt ? { finishedAt } : {}),
-      ...(endTime ? { endTime } : {}),
       updatedAt: now,
     },
   };

@@ -5,7 +5,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { Exercise, Language, ScheduledExercise, ScheduledWorkout, SetLog, WorkoutSession } from '../../types';
 import { focusScheduleDay } from '../utils/scheduleFocus';
-import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planWeight, planCardSets, planDateIso, startableRows, planDraftKeyOf, planIsTemplate, planRev, planSaveOf, planScheduleIdOf, type PlanEntry, planSlot, planVariantOf } from '../utils/planBench';
+import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planWeight, planCardSets, planDateIso, startableRows, planDraftKeyOf, planIsTemplate, planRev, planSaveOf, planScheduleIdOf, sameCombo, type PlanEntry, planSlot, planVariantOf } from '../utils/planBench';
 import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
 import { comboItems, comboNameClash, comboTakenText } from '../utils/altCombos';
 import { localYmd } from '../utils/dateUtils';
@@ -104,7 +104,7 @@ export function usePlanBench(edit: EditSession, setSaving: (saving: boolean) => 
         // 和上面 seed 的是同一份：没练过的按第一次的默认（seed 写进状态要等下一次渲染）；配置过的 initial 是 null，按配置
         const metrics = initial ?? getActiveMetrics(pe.name);
         const variant = src.variantId ? { id: src.variantId } : undefined;
-        const meta = { ...(pe.bodyPart ? { bodyPart: pe.bodyPart } : {}), tags: pe.tags ?? [], ...(pe.warm ? { warm: true } : {}), ...(pe.altName ? { altName: pe.altName } : {}) };
+        const meta = { ...(pe.bodyPart ? { bodyPart: pe.bodyPart } : {}), ...(pe.warm ? { warm: true } : {}), ...(pe.altName ? { altName: pe.altName } : {}) };
         if (pe.sets?.length) {
           const card = buildExercise(src.name, category, null, now, variant, g, gyms);
           const planned = signedSetsOf({ sets: pe.sets, instanceConfig: pe.instanceConfig });
@@ -340,8 +340,7 @@ export function usePlanBench(edit: EditSession, setSaving: (saving: boolean) => 
     async (src: { title?: string; notes?: string; gym?: string }, rows: ScheduledExercise[]) => {
       const tpl = newTemplate(src, rows, newPlanId(), new Date().toISOString());
       // 同一份东西再存一次（入口按钮点完原地不动）：已经有一模一样的就不再建
-      const same = planRev(tpl);
-      if (scheduleCtx.templates.some(t => planRev(t) === same)) {
+      if (scheduleCtx.templates.some(t => sameCombo(t, tpl))) {
         toast(isCn ? '已经有一个一样的动作组合了' : 'There is already an identical combo', 'info');
         return true;
       }
@@ -388,7 +387,6 @@ export function usePlanBench(edit: EditSession, setSaving: (saving: boolean) => 
           ...(gym ? { gym } : {}),
           // 组合的名字是兜底格式（旧版存的「训练 日期」）算没写：开练是新的一天，标题用新建的这场的
           title: (tpl ? userTitle(target.title) : target.title) || (tpl ? empty.title : isCn ? '计划训练' : 'Planned session'),
-          tags: target.bodyParts ?? [],
           // 计划只练一个部位：当开练时选的部位；练好几个部位的不猜
           ...(target.bodyParts?.length === 1 ? { focusPart: target.bodyParts[0] } : {}),
           notes: target.notes || '',
