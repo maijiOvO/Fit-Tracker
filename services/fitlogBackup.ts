@@ -786,7 +786,10 @@ type RollbackRow = { id: string; createdAt: string; snapshot: FitlogRemoteSnapsh
 
 const findRollbackRow = () => db.get<RollbackRow>(ROLLBACK_STORE, ROLLBACK_ID);
 
-/** 7 天内的才算还在；过期的读成没有、报错，但不删 —— 时钟调快过的话，调回来它又在期限里了 */
+/** 过了这么久才真删（sweepOldRollback） */
+const ROLLBACK_DELETE_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** 7 天内的才算还在；过期的读成没有、报错，但不当场删 —— 时钟调快过的话，调回来它又在期限里了。满 30 天启动时才删 */
 const rollbackFresh = (row: RollbackRow) => Date.now() - new Date(row.createdAt).getTime() < ROLLBACK_MAX_AGE_MS;
 
 export interface RollbackInfo {
@@ -856,6 +859,16 @@ export async function finishPendingOverwrite(): Promise<void> {
     return;
   }
   await undoJournal.withoutJournal(async () => writeOverwritePrefs(row));
+}
+
+/**
+ * 启动时删掉满 30 天的回滚副本：里面是一整份旧训练，「重置」之后还一直留在手机里，和界面写的「留 7 天」对不上。
+ * 比 7 天宽，是给时钟短时间调快留的余地（见 rollbackFresh）。时间读不出来的不删
+ */
+export async function sweepOldRollback(): Promise<void> {
+  const row = await findRollbackRow();
+  if (!row || !(Date.now() - new Date(row.createdAt).getTime() > ROLLBACK_DELETE_AGE_MS)) return;
+  await undoJournal.withoutJournal(() => db.delete(ROLLBACK_STORE, ROLLBACK_ID));
 }
 
 /** 启动时接在 finishPendingOverwrite 之后：跟行一起落库的墓碑还没落到 localStorage 就补上（见 fitlogTombstones） */

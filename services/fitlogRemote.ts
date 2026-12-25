@@ -1,6 +1,5 @@
 import { db } from './db';
 import { undoJournal } from './undoJournal';
-import { FITLOG_SOLO_USER_ID } from './fitlogSolo';
 import { RECORD_TABLES, type FitlogRemoteSnapshot, type FitlogSyncedPrefs } from './fitlogSnapshotTypes';
 import {
   filterByTombstones,
@@ -25,7 +24,7 @@ import { defaultProfile } from '../src/utils/loadable';
 import { getDataEnv, isOffline, statePath } from './appEnv';
 import { migratePrefs } from '../src/utils/prefsMigration';
 import { PREF_KEYS, PREF_STAMP_KEYS } from './prefKeys';
-import { DEFAULT_EXERCISES } from '../src/constants/exercises';
+import { builtinsFor } from '../src/utils/builtinLibrary';
 import { mergeOverride } from '../src/utils/exerciseOverride';
 import { buildNameIndex } from '../src/utils/nameIndex';
 import { weightOnlyCardio } from '../src/utils/metricDefaults';
@@ -590,7 +589,6 @@ export function writePrefsToLocalStorage(raw: FitlogSyncedPrefs): void {
  * 返回写过库没有：单机版启动只在写过时才重读（各 Provider 挂载时已经读过一遍）。
  */
 export async function migrateLocalData(): Promise<boolean> {
-  const userId = FITLOG_SOLO_USER_ID;
   let wrote = false;
   const [rawW, allG] = await Promise.all([db.getAll<WorkoutSession>('workouts'), db.getAll<Goal>('goals')]);
 
@@ -604,7 +602,7 @@ export async function migrateLocalData(): Promise<boolean> {
 
   const timed: WorkoutSession[] = [];
   for (const workout of allW) {
-    if (workout.userId !== userId || !Array.isArray(workout.exercises)) continue;
+    if (!Array.isArray(workout.exercises)) continue;
     const t = new Date(workout.date).getTime();
     if (!workout.date || Number.isNaN(t)) continue;
     if (!workout.exercises.some(ex => !ex?.exerciseTime)) continue;
@@ -634,7 +632,8 @@ export function pinWeightOnlyCardio(workouts: WorkoutSession[], cardio: string[]
   const p = readPrefsFromLocalStorage();
   const overrides = p.exerciseOverrides ?? {};
   const configs = p.exerciseMetricConfigs ?? {};
-  const index = buildNameIndex(DEFAULT_EXERCISES, p.customExercises ?? [], overrides);
+  const customs = p.customExercises ?? [];
+  const index = buildNameIndex(builtinsFor(customs, overrides), customs, overrides);
   const names = weightOnlyCardio(workouts, configs, cardio, name => {
     const def = index.get(name.trim());
     return def && mergeOverride(def, overrides[def.id]).category === 'CARDIO' ? def.id : null;
@@ -644,26 +643,6 @@ export function pinWeightOnlyCardio(workouts: WorkoutSession[], cardio: string[]
   // 自动写的：从备份合并时让位给备份里配过的
   storage.setItem(PREF_KEYS.metricAuto, JSON.stringify([...new Set([...(p.metricAutoKeys ?? []), ...names])]));
   storage.setItem(PREF_STAMP_KEYS.metrics, String(Date.now()));
-  return true;
-}
-
-/** 返回写过库没有（同 migrateLocalData） */
-export async function migrateRecordsToSoloUserId(): Promise<boolean> {
-  const solo = FITLOG_SOLO_USER_ID;
-  const stale = <T extends { id: string; userId?: string }>(items: T[]) =>
-    items.filter(item => item.userId && item.userId !== 'u_guest' && item.userId !== solo);
-  // 整表读放在 withoutJournal 外面：它包着的那段时间全局都不记撤销，启动时用户的第一下改动会漏记
-  const fixes: [string, { id: string; userId?: string }[]][] = [
-    ['workouts', stale(await db.getAll<WorkoutSession>('workouts'))],
-    ['goals', stale(await db.getAll<Goal>('goals'))],
-    ['weightLogs', stale(await db.getAll<WeightEntry>('weightLogs'))],
-    ['custom_metrics', stale(await db.getAll<Measurement>('custom_metrics'))],
-  ];
-  if (!fixes.some(([, items]) => items.length)) return false;
-  // 数据迁移不是用户动作，不进撤销日志
-  await undoJournal.withoutJournal(async () => {
-    for (const [store, items] of fixes) for (const item of items) await db.save(store, { ...item, userId: solo });
-  });
   return true;
 }
 

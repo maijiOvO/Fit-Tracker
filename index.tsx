@@ -13,6 +13,7 @@ import {
   buildBackupFile,
   finishPendingOverwrite,
   finishPendingTombstones,
+  sweepOldRollback,
   parseBackupFile,
 } from './services/fitlogBackup';
 import { installFontGuard } from './src/utils/fontGuard';
@@ -169,7 +170,10 @@ function finishPendingThenMount(): void {
     .finally(() => {
       clearTimeout(bail);
       go();
-    });
+    })
+    // 不挡开屏：要把整份副本读出来看日期
+    .then(sweepOldRollback)
+    .catch(err => console.error('[fitlog] 清理过期的回滚副本失败:', err));
 }
 
 if (webviewBlocked) {

@@ -5,7 +5,6 @@ import {
   mergeChangesLocal,
   putRemoteSnapshot,
   writeSnapshotLocally,
-  migrateRecordsToSoloUserId,
   isRemoteConfigured,
   readPrefsFromLocalStorage,
   RemoteError,
@@ -93,7 +92,6 @@ export async function pullAndMergeFitlogRemoteDetailed(): Promise<PullOutcome> {
   if (!isRemoteConfigured()) return { kind: 'not-configured' };
   if (inflight) return { kind: 'locked' };
   inflight = (async (): Promise<PullOutcome> => {
-    await migrateRecordsToSoloUserId();
     const remote = await fetchRemoteSnapshotResult();
     if (remote.status === 'empty') return { kind: 'remote-empty' };
     if (remote.status === 'failed') return { kind: 'failed', reason: remote.reason };
@@ -145,7 +143,6 @@ export async function pushFitlogRemoteSnapshot(): Promise<void> {
     }
   }
   const startedAt = Date.now();
-  await migrateRecordsToSoloUserId();
   const snap = await collectLocalSnapshot();
   await putRemoteSnapshot(snap);
   pullOk = true;

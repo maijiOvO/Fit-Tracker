@@ -630,6 +630,18 @@ await t('回滚副本过期只读成没有、不删；时间回到期限内又�
   assert.equal((await S.readRollback())?.workouts, 1);
 });
 
+// 防：「重置」之后旧训练一直留在手机里；反过来删得太早，撤销就没了
+await t('启动清理回滚副本：满 30 天才删；没到的、时间读不出来的留着', async () => {
+  const left = async createdAt => {
+    await S.db.save('backups', { id: 'pre-import', createdAt, snapshot: { workouts: [SEED[0]] } });
+    await S.sweepOldRollback();
+    return (await S.db.getAll('backups')).length;
+  };
+  assert.equal(await left(iso(29)), 1);
+  assert.equal(await left('not-a-date'), 1);
+  assert.equal(await left(iso(31)), 0);
+});
+
 // 防：手动导出的文件名用 UTC 日期，多伦多晚上 8 点后导出的写成第二天
 await t('手动导出文件名按本地日期', () => {
   const tz = process.env.TZ;

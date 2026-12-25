@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 诊断日志写不写盘，见 DiagLog.init -->
+    <bool name="diag_log">false</bool>
+</resources>

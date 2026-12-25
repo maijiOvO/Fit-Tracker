@@ -43,14 +43,12 @@ await t('读训练：缺的动作 / 组补成空的、行一条不少，能接�
 // 防：单机版启动只在迁移写过库时才重读，迁移把「写过」报成没写，界面就停在迁移前的数据直到下次启动
 await t('启动迁移：写过库返回 true、库里已改好；再跑一次没东西可改返回 false、库不变', async () => {
   const noTime = { ...SEED[0], id: 'w_notime', exercises: SEED[0].exercises.map(({ exerciseTime: _t, ...e }) => e) };
-  const other = { ...SEED[1], id: 'w_other', userId: 'u_someone_else' };
+  // 登录时代的账号 id：没人读它，也不能因此漏补
+  const other = { ...noTime, id: 'w_other', userId: 'u_someone_else' };
   for (const w of [noTime, other]) await D.db.save('workouts', w);
-  assert.equal(await D.migrateRecordsToSoloUserId(), true);
   assert.equal(await D.migrateLocalData(), true);
   const after = new Map((await D.db.getAll('workouts')).map(w => [w.id, w]));
-  assert.equal(after.get('w_other').userId, 'u_solo');
-  assert.ok(after.get('w_notime').exercises.every(e => e.exerciseTime));
-  assert.equal(await D.migrateRecordsToSoloUserId(), false);
+  for (const id of ['w_notime', 'w_other']) assert.ok(after.get(id).exercises.every(e => e.exerciseTime), id);
   assert.equal(await D.migrateLocalData(), false);
   assert.deepEqual(new Map((await D.db.getAll('workouts')).map(w => [w.id, w])), after);
 });
@@ -142,7 +140,7 @@ await t('改已存的一场里的一张卡：盖新的更新时间，另一台�
   assert.equal(await R.patchSession('没有这场', cut), false);
 });
 
-await t('启动迁移 userId：读整表的时候不压住撤销日志，这段时间里用户的改动照样能撤（上架审查 C19）', async () => {
+await t('启动迁移：读整表的时候不压住撤销日志，这段时间里用户的改动照样能撤（上架审查 C19）', async () => {
   const J = D.undoJournal;
   J.clear();
   await D.db.save('workouts', { id: 'w_solo', userId: 'u_solo', exercises: [] });
@@ -151,7 +149,7 @@ await t('启动迁移 userId：读整表的时候不压住撤销日志，这段�
   const gate = new Promise(r => (open = r));
   D.db.getAll = async n => (await gate, getAll.call(D.db, n));
   try {
-    const mig = D.migrateRecordsToSoloUserId();
+    const mig = D.migrateLocalData();
     await new Promise(r => setTimeout(r));
     J.beginStep('改单位');
     D.storage.setItem('fitlog_unit', 'lbs');

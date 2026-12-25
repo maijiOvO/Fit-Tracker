@@ -10,7 +10,6 @@ import { storage } from '../../services/appStorage';
 import {
   isRemoteConfigured,
   migrateLocalData,
-  migrateRecordsToSoloUserId,
   pinWeightOnlyCardio,
   readPrefsFromLocalStorage,
   RemoteError,
@@ -131,7 +130,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
       try {
         await db.init();
         // 启动期有没有写过库：单机版没写过就不必重放首选项、重读三张表 —— 各 Provider 挂载时已经读过
-        let wrote = await migrateRecordsToSoloUserId();
+        let wrote = false;
         // 上次馆改名写到一半被杀：续完（首选项和训练两半都会被下面重读）。失败就留着标记下次再续，不拖住启动
         try {
           if (await resumeGymRenames()) {
