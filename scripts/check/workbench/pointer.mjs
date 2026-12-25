@@ -13,31 +13,6 @@ t('一路往下：指针跟着做完走，默认选中指针下面那组', () =>
   assert.equal(W.nextPendingRow(exs).setId, 'A3');
 });
 
-t('做了一半去做别的：那张卡挪到当前卡下面，当前卡剩下的组落在指针上面', () => {
-  let exs = [ex('A', [[50, 10], [50, 10], [50, 10]]), ex('B', [[20, 12]]), ex('C', [[30, 15], [30, 15]])];
-  exs = tap(exs, 'A1').exs;
-  exs = tap(exs, 'C1').exs;
-  assert.equal(read(exs), 'A1[D] A2[D] A3[D] C1[D] | C2[p] B1[p]');
-});
-
-t('还没开始就去做别的：那张卡挪到最前面', () => {
-  let exs = [ex('A', [[50, 10], [50, 10]]), ex('B', [[20, 12], [20, 12]])];
-  exs = tap(exs, 'B1').exs;
-  assert.equal(read(exs), 'B1[D] | B2[p] A1[p] A2[p]');
-});
-
-t('往回点：指针落回那一组正下方，它后面的全部退到指针下面，卡片不挪', () => {
-  // 防的错：往回点只选中、指针留在原处（2026-11-23 之前的规则），读数和指针对不上
-  let exs = [ex('A', [[30, 15], [30, 15], [30, 15]]), ex('B', [[60, 15], [60, 15], [60, 15]])];
-  exs = tap(exs, 'A1').exs;
-  exs = tap(exs, 'B1').exs;
-  assert.equal(W.doneCount(exs), 4);
-  const r = tap(exs, 'A2');
-  assert.equal(r.outcome, 'moved');
-  assert.equal(read(r.exs), 'A1[D] A2[D] | A3[p] B1[p] B2[p] B3[p]');
-  assert.equal(W.doneCount(r.exs), 2);
-});
-
 t('拖指针：缝上面的一律算练过（全零的也算），下面的一律退回', () => {
   let exs = [ex('A', [[50, 10], [0, 0], [50, 10]])];
   exs = W.movePointerTo(exs, 'A', 3);
@@ -63,6 +38,10 @@ t('拖指针到别的卡的最底：跨卡经过的全做完（含改过数的�
 
 t('点组号：同一张卡里点下面的组，经过的都算练过（全零的也算）、指针落在它正下方', () => {
   let exs = [ex('A', [[50, 10], [0, 0], [55, 8], [60, 6]]), ex('B', [[20, 12]])];
+  // 防的错：点全零的那组没反应、弹「还没填数」（2026-11-23 起指针只是位置，不看有没有数）
+  const zero = tap(tap(exs, 'A1').exs, 'A2');
+  assert.equal(zero.outcome, 'moved');
+  assert.equal(read(zero.exs), 'A1[D] A2[D] | A3[p] A4[p] B1[p]');
   const r = tap(exs, 'A3');
   assert.equal(r.outcome, 'moved');
   exs = r.exs;
@@ -133,25 +112,21 @@ t('点组号：改过数的组做完再退回，仍认得改过（不再被前�
   assert.equal(exs[0].sets[1].touched, undefined, 'an untouched draft stays untouched after done → revert');
 });
 
-t('点组号：全零的组照样能点，指针落到它下面', () => {
-  // 防的错：全零的组点了没反应、弹「还没填数」（2026-11-23 起指针只是位置，不看有没有数）
-  let exs = [ex('A', [[50, 10], [0, 0], [50, 10]])];
-  exs = tap(exs, 'A1').exs;
-  const r = tap(exs, 'A2');
-  assert.equal(r.outcome, 'moved');
-  assert.equal(read(r.exs), 'A1[D] A2[D] | A3[p]');
-});
-
 t('点组号：点别的卡 → 那张卡挪到当前卡下面、指针到被点的组；往回点不挪卡；还没开始就挪到最前', () => {
   let exs = [ex('A', [[50, 10], [50, 10], [50, 10]]), ex('B', [[20, 12]]), ex('C', [[30, 15], [30, 15], [30, 15]])];
   exs = tap(exs, 'A1').exs;
+  assert.equal(read(tap(exs, 'C1').exs), 'A1[D] A2[D] A3[D] C1[D] | C2[p] C3[p] B1[p]');
   exs = tap(exs, 'C2').exs;
   assert.equal(read(exs), 'A1[D] A2[D] A3[D] C1[D] C2[D] | C3[p] B1[p]');
+  assert.equal(W.doneCount(exs), 5);
+  // 防的错：往回点只选中、指针留在原处（2026-11-23 之前的规则），读数和指针对不上
   const r = tap(exs, 'A2');
+  assert.equal(W.doneCount(r.exs), 2);
   assert.equal(r.outcome, 'moved');
   assert.equal(read(r.exs), 'A1[D] A2[D] | A3[p] C1[p] C2[p] C3[p] B1[p]');
 
   let fresh = [ex('A', [[50, 10], [50, 10]]), ex('B', [[20, 12], [20, 12]])];
+  assert.equal(read(tap(fresh, 'B1').exs), 'B1[D] | B2[p] A1[p] A2[p]');
   fresh = tap(fresh, 'B2').exs;
   assert.equal(read(fresh), 'B1[D] B2[D] | A1[p] A2[p]');
 });

@@ -144,16 +144,6 @@ t('改不是最新做完的组：同一组里的递减链照样保持差值，�
 });
 
 // ── 改值只改这一组、入册口径、记录项开关 ──────────────────────────────
-t('递减档：改某一档的次数、重量，别的组的同一档都不变', () => {
-  const r = exs => W.flatRows(exs)[0];
-  let exs = [ex('A', [[60, 8], [60, 8]])];
-  exs[0].sets.forEach((st, i) => (st.subSets = [{ id: `d${i}`, weight: 50, reps: 8 }]));
-  const s0 = exs[0].sets[0];
-  exs = W.applySetUpdate(exs, r(exs), { subSets: [{ ...s0.subSets[0], reps: 6 }] });
-  assert.deepEqual(exs[0].sets.map(s => s.subSets[0].reps), [6, 8]);
-  exs = W.applySetUpdate(exs, r(exs), { subSets: [{ ...exs[0].sets[0].subSets[0], weight: 45 }] });
-  assert.deepEqual(exs[0].sets.map(s => s.subSets[0].weight), [45, 50]);
-});
 
 t('改回上次：重量改离默认值才给目标；默认值＝上次的数按今天的馆取整；换算零头、切单位后的同一个重量不算改过', () => {
   // 防的错：没改过也亮「改回上次」（切到 lb 后 60 kg 显示成 132.28）；或改回的是没取整的原数
@@ -334,6 +324,14 @@ t('改值只改这一组（2026-11-23 用户定）：重量、次数、时长、
   exs[0].sets.forEach(st => (st.bodyweightMode = 'assisted'));
   exs = W.applySetUpdate(exs, r(exs), { bodyweightMode: 'weighted' });
   assert.deepEqual(exs[0].sets.map(s => s.bodyweightMode), ['weighted', 'assisted']);
+  // 递减档的次数、重量：别的组的同一档不变
+  exs = [ex('A', [[60, 8], [60, 8]])];
+  exs[0].sets.forEach((st, i) => (st.subSets = [{ id: `d${i}`, weight: 50, reps: 8 }]));
+  const s0 = exs[0].sets[0];
+  exs = W.applySetUpdate(exs, r(exs), { subSets: [{ ...s0.subSets[0], reps: 6 }] });
+  assert.deepEqual(exs[0].sets.map(s => s.subSets[0].reps), [6, 8]);
+  exs = W.applySetUpdate(exs, r(exs), { subSets: [{ ...exs[0].sets[0].subSets[0], weight: 45 }] });
+  assert.deepEqual(exs[0].sets.map(s => s.subSets[0].weight), [45, 50]);
 });
 
 t('改值带 snapFor：被母组带着平移的递减档吸到能挂的，被改的那组照原样，别的组不动', () => {
