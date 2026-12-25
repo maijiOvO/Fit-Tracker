@@ -6411,4 +6411,120 @@ t('组合捏合：相向 / 相背过门槛各出一次，斜着也认；一指�
   assert.deepEqual(run([[P(1, 100, 100)], [P(1, 100, 150)], closing(0), closing(50), [], closing(0), closing(50)]).fires, ['in']);
 });
 
+// ── 训练页 hook 的底稿口径（useWorkoutMutations / useGymSwitch 当普通函数跑）────────────────────────
+// 上面测的是各个纯函数；「调用处漏传一个条件」（同馆、热身、只看那天之前）只有真的走一遍 hook 才看得见，出过四次。
+const hookDir = mkdtempSync(join(tmpdir(), 'logic-hooks-'));
+const hookOut = join(hookDir, 'hooks.mjs');
+const anyExport = expr => `module.exports = Object.create(new Proxy({}, { get: (_, k) => (k === '__esModule' ? true : ${expr}) }));`;
+const HOOK_STUBS = {
+  ctx: anyExport("() => { const v = globalThis.__hookRig.ctx[String(k)]; if (!v) throw new Error('context used: ' + String(k)); return v; }"),
+  // 每次「渲染」从头数格子；effect 不跑
+  react: anyExport("k === 'useState' || k === 'useRef' ? v => globalThis.__hookRig[k](v) : k === 'useMemo' ? f => f() : k === 'useCallback' ? f => f : () => {}"),
+};
+await build({
+  stdin: {
+    contents: "export { useWorkoutMutations } from './src/hooks/useWorkoutMutations.ts'; export { useGymSwitch } from './src/hooks/useGymSwitch.ts';",
+    resolveDir: ROOT,
+    loader: 'ts',
+  },
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  outfile: hookOut,
+  logLevel: 'silent',
+  define: { 'import.meta.env': '{}' },
+  plugins: [{
+    name: 'stub-hooks',
+    setup(b) {
+      b.onResolve({ filter: /contexts\// }, () => ({ path: 'ctx', namespace: 'hook-stub' }));
+      b.onResolve({ filter: /^react$/ }, () => ({ path: 'react', namespace: 'hook-stub' }));
+      b.onLoad({ filter: /.*/, namespace: 'hook-stub' }, a => ({ contents: HOOK_STUBS[a.path], loader: 'js' }));
+    },
+  }],
+});
+const HK = await import(pathToFileURL(hookOut).href);
+rmSync(hookDir, { recursive: true, force: true });
+
+/** 动作库：推胸机 / 划船机 / 夹胸机是插销（按馆），卧推是杠铃（不按馆）。历史里的做法 gone 是删掉了的 */
+const HOOK_DEFS = [
+  { id: 'press', name: { cn: '推胸机', en: 'Press' }, variants: [{ id: 'narrow', name: '窄握' }, { id: 'left', name: '左' }, { id: 'right', name: '右' }] },
+  { id: 'row', name: { cn: '划船机', en: 'Row' } },
+  { id: 'fly', name: { cn: '夹胸机', en: 'Fly' } },
+  { id: 'bench', name: { cn: '卧推', en: 'Bench' }, barbell: true },
+].map(d => ({ category: 'STRENGTH', bodyPart: 'subChest', tags: [], variants: [], ...d }));
+/** 工作台上是 bench、历史是 workouts（新的在前）的一套 hook。editing＝编辑旧训练；editingId 可以换成编辑组合的那种 id */
+function hookRig({ workouts, bench, editing = false, editingId = bench.id }) {
+  const slots = [];
+  let at = 0;
+  const rig = {
+    bench,
+    toasts: [],
+    useState: init => {
+      const i = at++;
+      slots[i] ??= { v: typeof init === 'function' ? init() : init };
+      return [slots[i].v, v => (slots[i].v = typeof v === 'function' ? v(slots[i].v) : v)];
+    },
+    useRef: init => (slots[at++] ??= { current: init }),
+  };
+  const defOf = name => HOOK_DEFS.find(d => d.name.cn === name);
+  const setCurrentWorkout = v => (rig.bench = typeof v === 'function' ? v(rig.bench) : v);
+  rig.ctx = {
+    useExercisePrefs: {
+      findExerciseDef: defOf, variantsOf: name => defOf(name)?.variants ?? [], resolveName: s => s, exerciseOverrides: {}, exerciseMetricConfigs: {},
+      variantIdOf: e => e.variantId || undefined,
+      liftKey: e => (e.variantId ? `${e.name}（${e.variantName ?? e.variantId}）` : e.name),
+      getActiveMetrics: () => ['weight', 'reps'], signedLoadOf: () => false, mergeAliasOf: () => undefined, isDeletedName: () => false,
+      seedMetricsIfUnset() {}, barOf: () => undefined,
+      attrsOf: d => (d.barbell ? { equipment: 'tagBarbell', resistance: 'plates' } : { equipment: 'tagMachine', resistance: 'stack' }),
+    },
+    useUserSettingsContext: { unit: 'kg', lang: L.Language.CN, appPrefs: { gyms: {}, gymOverrides: {}, gymKinds: {}, gymTares: {}, gymRigs: {}, gymRigPick: {}, gymAddons: {}, gymAddonPick: {} } },
+    useUiOverlay: { toast: m => rig.toasts.push(m), confirm: async () => true, confirmDelete: async () => true },
+    useScheduleContext: { schedules: [] },
+    useWorkoutContext: {
+      workouts, get currentWorkout() { return rig.bench; }, setCurrentWorkout, whenHydrated: async () => {}, getLiveWorkbench: () => null,
+      createNewWorkout: () => ({ id: 'copy', date: ago(0), startTime: ago(0), exercises: [] }), setDraftWorkoutId() {}, replaceWorkbench: setCurrentWorkout,
+    },
+  };
+  /** 重新「渲染」一次再取 hook */
+  const render = use => {
+    globalThis.__hookRig = rig;
+    at = 0;
+    return use();
+  };
+  const mutations = () => render(() => HK.useWorkoutMutations({ setActiveTab() {}, getPreviousTab: () => 'dashboard', whenBooted: async () => {} }));
+  if (editing) mutations().setEditingWorkoutId(editingId);
+  return {
+    get bench() { return rig.bench; },
+    toasts: rig.toasts,
+    mutations,
+    add: (name, opts) => mutations().addExerciseToWorkout(defOf(name), opts),
+    copy: async (id, gym) => (await mutations().handleCopyWorkoutToToday(id)).make(gym),
+    gymTo: gym => render(HK.useGymSwitch).switchGym(rig.bench, editing ? 'edit' : 'live', gym),
+  };
+}
+const hCard = (id, name, kgs, extra = {}) => ({ id, name, category: 'STRENGTH', sets: kgs.map((kg, i) => ({ id: `${id}_${i}`, weight: kg, reps: 10, plateUnit: 'kg' })), ...extra });
+const hPast = (id, days, gym, exercises) => ({ id, date: ago(days), startTime: ago(days), finishedAt: ago(days), gym, exercises });
+const hBench = (exercises, extra = {}) => ({ id: 'now', date: ago(0), startTime: ago(0), gym: 'A', exercises, ...extra });
+const kgsOf = e => e.sets.map(s => s.weight);
+const srcOf = e => [e.prefillFrom, e.prefillGym, e.prefillIds];
+/** 没动过的底稿卡：按 kgs 铺、出处写 from 那一场 */
+const hDraft = (id, name, kgs, from, extra = {}) => {
+  const c = hCard(id, name, kgs, { ...(from ? { prefillFrom: from.date, prefillGym: from.gym, prefillIds: ['old'] } : {}), ...extra });
+  return { ...c, sets: c.sets.map(s => ({ ...s, ghost: true, draftAuto: true, prefillRef: { kg: s.weight, unit: 'kg' } })) };
+};
+
+await tj('复制为今天 · 做法已删的卡回到标准：标准上一次有几张卡就都抄；来源排了两张的一一对应，不各铺全部组', async () => {
+  // 防的错：只抄标准上一次的第一张卡，并过场 / 排了两行的那几组丢了
+  const std = hPast('std', 5, 'A', [hCard('p1', '推胸机', [40, 45]), hCard('p2', '推胸机', [50])]);
+  const gone = (id, kg) => hCard(id, '推胸机', [kg], { variantId: 'gone', variantName: '旧' });
+  const one = hPast('one', 2, 'A', [gone('g1', 80)]);
+  const two = hPast('two', 1, 'A', [gone('g2', 80), gone('g3', 85)]);
+  const rig = hookRig({ workouts: [two, one, std], bench: hBench([]) });
+  const [solo] = (await rig.copy('one', 'A')).exercises;
+  assert.deepEqual([kgsOf(solo), srcOf(solo)], [[40, 45, 50], [std.date, 'A', ['p1', 'p2']]]);
+  const pair = (await rig.copy('two', 'A')).exercises;
+  assert.deepEqual(pair.map(kgsOf), [[40, 45], [50]]);
+  assert.deepEqual(pair.map(e => e.prefillIds), [['p1'], ['p2']]);
+});
+
 console.log(`\nlogic-check: ${n} passed`);

@@ -944,6 +944,10 @@ export function useWorkoutMutations({
       return groupMap.get(g);
     };
     const base = workoutCtx.createNewWorkout();
+    const goneVariant = (e: Exercise) => {
+      const v = variantIdOf(e);
+      return !!v && !variantsOf(e.name).some(x => x.id === v);
+    };
     const exercises: Exercise[] = normalizeGroups((src.exercises || [])
       .map((ex, i) => {
         // 和新卡同一个口径（utils/liftIdentity.cardSourceFor）：旧名是并入别名就换成目标现名、做法写明；
@@ -951,11 +955,14 @@ export function useWorkoutMutations({
         const alias = mergeAliasOf(ex.name);
         const name = alias ? resolveName(ex.name) : ex.name;
         const vid = variantIdOf(ex);
-        const live = !!vid && variantsOf(ex.name).some(v => v.id === vid);
+        const live = !!vid && !goneVariant(ex);
         const std = vid && !live ? findLast(ex.name, '', undefined, preferGymFor(ex.name, undefined, gym), undefined, !!ex.warm) : null;
         const signed = signedLoadOf(live ? { name, variantId: vid } : name);
         const copied = toGhostSets(signedSetsOf(ex), `${stamp}_${i}`, getActiveMetrics(ex.name), signed);
         const from = std ? std.workout : src;
+        // 标准的上一次有几张卡：来源里只有这一张要改抄就全抄，有几张就一一对应（sourceCards）
+        const slot = planSlot(src.exercises, i, resolveName, e => (goneVariant(e) ? 'gone' : ''));
+        const cards = std ? sourceCards(std, slot.index, slot.count) : [ex];
         return {
           id: `exercise_${stamp}_${i}`,
           name,
@@ -963,13 +970,13 @@ export function useWorkoutMutations({
           ...(ex.bodyPart ? { bodyPart: ex.bodyPart } : {}),
           tags: ex.tags ?? [],
           sets: std
-            ? toGhostSets(signedSetsOf(std.ex), `${stamp}_${i}`, getActiveMetrics(ex.name), signed)
+            ? toGhostSets(cards.flatMap(e => signedSetsOf(e) ?? []), `${stamp}_${i}`, getActiveMetrics(ex.name), signed)
             : vid && !live
               ? copied.map(st => ({ ...st, checkWeight: true }))
               : copied,
           ...(live ? { variantId: vid, variantName: ex.variantName || variantsOf(ex.name).find(v => v.id === vid)?.name } : {}),
           exerciseTime: new Date().toISOString(),
-          ...(from.date ? { prefillFrom: from.date, prefillIds: [std ? std.ex.id : ex.id] } : {}),
+          ...(from.date ? { prefillFrom: from.date, prefillIds: cards.map(e => e.id) } : {}),
           // 来源那一场的馆：和今天不是一个馆时眉批写明（「换馆重量」A）
           ...(from.date && from.gym ? { prefillGym: from.gym } : {}),
           ...(ex.altGroup ? { altGroup: regroup(ex.altGroup) } : {}),
