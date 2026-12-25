@@ -35,6 +35,7 @@ import { DASHBOARD_VIEW_KEY, GRANULARITY_STORAGE_KEY } from '../utils/timelineFo
 import { useLocalDataHealth } from '../hooks/useLocalDataHealth';
 import { LocalLossCard, LocalReadErrorCard } from './data/LocalDataCards';
 import { OnboardingTip, useTips } from './OnboardingTip';
+import { MiniSeg } from './MiniSeg';
 import { doneCount } from '../utils/workbench';
 
 
@@ -377,24 +378,20 @@ const Dashboard: React.FC<DashboardProps> = ({
         </button>
         {/* 天 / 周 / 月 / 年只管「按时间」，和标签同一行：列表前少叠一层控件 */}
         {view === 'timeline' && workouts.length > 0 && (
-          <div className="ml-auto shrink-0 self-center flex gap-0.5 p-0.5 bg-inset rounded-control" role="group" data-testid="timeline-granularity">
-            {([
+          <MiniSeg
+            className="ml-auto shrink-0 self-center"
+            opts={([
               ['day', '天', 'D'],
               ['week', '周', 'W'],
               ['month', '月', 'M'],
               ['year', '年', 'Y'],
-            ] as const).map(([g, cn, en]) => (
-              <button
-                key={g}
-                type="button"
-                onClick={() => setGranularity(g)}
-                aria-pressed={g === granularity}
-                className={`tap-44 w-8 min-h-[30px] rounded-chip text-xs font-bold ${g === granularity ? 'seg-on' : 'text-secondary'}`}
-              >
-                {isCn ? cn : en}
-              </button>
-            ))}
-          </div>
+            ] as const).map(([v, cn, en]) => ({ v, label: isCn ? cn : en }))}
+            value={granularity}
+            onPick={setGranularity}
+            keyClass="w-8 min-h-[30px] font-bold"
+            off="text-secondary"
+            testId="timeline-granularity"
+          />
         )}
       </div>
 

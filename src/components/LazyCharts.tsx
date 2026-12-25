@@ -182,6 +182,34 @@ function Readout({
   );
 }
 
+/** 两张图的横轴、纵轴。只返回属性、不包成组件：recharts 按子元素的类型认坐标轴 */
+const timeAxisProps = (win: TimeWindow, isCn: boolean, p: ReturnType<typeof chartPalette>) => {
+  const { ticks, format } = calendarTicks(win, isCn);
+  return {
+    dataKey: 'ts',
+    type: 'number',
+    scale: 'time',
+    domain: [win.start, win.end],
+    ticks,
+    tickFormatter: format,
+    fontSize: 11,
+    tickMargin: 8,
+    tick: { fill: p.tick },
+    axisLine: { stroke: p.axis },
+    tickLine: false,
+  } as const;
+};
+const valueAxisProps = (axis: { domain: [number, number]; ticks: number[] }, format: (v: number) => string, p: ReturnType<typeof chartPalette>) => ({
+  domain: axis.domain,
+  ticks: axis.ticks,
+  tickFormatter: format,
+  fontSize: 11,
+  tick: { fill: p.tick },
+  axisLine: false,
+  tickLine: false,
+  width: PLOT_INSET.left,
+});
+
 /** 点在纵轴的上半截？ */
 const inUpperHalf = (v: number, domain: [number, number]) => (v - domain[0]) * 2 > domain[1] - domain[0];
 
@@ -236,7 +264,6 @@ export function LiftTrendChart({ lift, metric, label, win, bounds, onWindow, lan
   const stair = hasBest(lift, metric, dir);
   const values = data.flatMap(d => (d.val == null ? (stair ? [d.best] : []) : stair ? [d.val, d.best] : [d.val]));
   const yAxis = values.length ? niceAxis(values, shownStep(metric)) : null;
-  const { ticks, format } = calendarTicks(win, isCn);
   const lastIndex = data.length - 1;
   const lastValIndex = data.reduce((at, d, i) => (d.val == null ? at : i), -1);
   const valEndLabel = makeEndLabel(lastValIndex, p.accent, p.tooltipText, v => formatShown(metric, v));
@@ -279,29 +306,8 @@ export function LiftTrendChart({ lift, metric, label, win, bounds, onWindow, lan
         <ResponsiveContainer width="100%" height="100%">
           {/* accessibilityLayer 关掉：它让整张图能拿焦点，点一下读数就套上一圈焦点框；它管的键盘读数靠的 Tooltip 这里也没有 */}
           <ComposedChart data={data} accessibilityLayer={false} margin={{ top: 16, right: PLOT_INSET.right, left: 0, bottom: 0 }}>
-            <XAxis
-              dataKey="ts"
-              type="number"
-              scale="time"
-              domain={[win.start, win.end]}
-              ticks={ticks}
-              tickFormatter={format}
-              fontSize={11}
-              tickMargin={8}
-              tick={{ fill: p.tick }}
-              axisLine={{ stroke: p.axis }}
-              tickLine={false}
-            />
-            <YAxis
-              domain={yAxis.domain}
-              ticks={yAxis.ticks}
-              tickFormatter={(v: number) => formatShown(metric, v)}
-              fontSize={11}
-              tick={{ fill: p.tick }}
-              axisLine={false}
-              tickLine={false}
-              width={PLOT_INSET.left}
-            />
+            <XAxis {...timeAxisProps(win, isCn, p)} />
+            <YAxis {...valueAxisProps(yAxis, v => formatShown(metric, v), p)} />
             {picked && <ReferenceLine x={picked.ts} stroke={p.axis} strokeWidth={1} />}
             {stair && (
               <Line
@@ -379,7 +385,6 @@ export function BodyTrendChart({ points, mean, win, bounds, onWindow, lang, unit
   // 目标离得太远（比这段数据自己的高低差还远）就不画线：为了容下它，整条曲线会被压成一条平线
   const showTarget = target != null && target >= lo - Math.max(hi - lo, 1) && target <= hi + Math.max(hi - lo, 1);
   const yAxis = vals.length ? niceAxis(showTarget ? [...vals, target] : vals, 0.1) : null;
-  const { ticks, format } = calendarTicks(win, isCn);
   const endLabel = makeEndLabel(lastIndex, p.accent, p.tooltipText, v => trimNum(v));
   // 目标线上那行字放哪：竖向写在线朝图里面的一侧（线在下半截就写在线上方，不压时间轴的刻度）；
   // 横向放在曲线离目标线更远的那一头，不和曲线、线尾读数叠在一起
@@ -412,29 +417,8 @@ export function BodyTrendChart({ points, mean, win, bounds, onWindow, lang, unit
         <ResponsiveContainer width="100%" height="100%">
           {/* accessibilityLayer 关掉：理由同动作那张 */}
           <ComposedChart data={data} accessibilityLayer={false} margin={{ top: 16, right: PLOT_INSET.right, left: 0, bottom: 0 }}>
-            <XAxis
-              dataKey="ts"
-              type="number"
-              scale="time"
-              domain={[win.start, win.end]}
-              ticks={ticks}
-              tickFormatter={format}
-              fontSize={11}
-              tickMargin={8}
-              tick={{ fill: p.tick }}
-              axisLine={{ stroke: p.axis }}
-              tickLine={false}
-            />
-            <YAxis
-              domain={yAxis.domain}
-              ticks={yAxis.ticks}
-              tickFormatter={(v: number) => trimNum(v)}
-              fontSize={11}
-              tick={{ fill: p.tick }}
-              axisLine={false}
-              tickLine={false}
-              width={PLOT_INSET.left}
-            />
+            <XAxis {...timeAxisProps(win, isCn, p)} />
+            <YAxis {...valueAxisProps(yAxis, v => trimNum(v), p)} />
             {showTarget && (
               <ReferenceLine
                 y={target}

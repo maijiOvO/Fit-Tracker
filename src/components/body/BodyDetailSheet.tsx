@@ -6,14 +6,15 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Language, Measurement, WeightEntry } from '../../../types';
-import { storage } from '../../../services/appStorage';
 import { useGoalsContext } from '../../contexts/GoalsContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { goalEta, metricPoints, seriesTarget, signed1, stepDeltas, trailingMean, weightPoints, windowStats } from '../../utils/bodySeries';
 import { clockText, shortDate } from '../../utils/dateUtils';
 import { formatBodyWeight, plural, unitText, kgToShown, r1 } from '../../utils/format';
-import { BODY_RANGES, type BodyRange, SPAN_WEEK, type TimeWindow, placeWindow, presetWindow, windowBounds } from '../../utils/chartWindow';
-import { agoHead, rangeLabel, trimNum } from '../../utils/liftDisplay';
+import { BODY_RANGES, SPAN_WEEK, rangeLabel } from '../../utils/chartWindow';
+import { agoHead, trimNum } from '../../utils/liftDisplay';
+import { useChartWindow } from '../../hooks/useChartWindow';
+import { MiniSeg } from '../MiniSeg';
 import { Modal } from '../Modal';
 import { UnitKey } from '../UnitKey';
 import { OnboardingTip } from '../OnboardingTip';
@@ -66,22 +67,7 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
   const shown = lastRef.current;
   const metric = shown === 'weight' ? null : shown.metric;
 
-  const [range, setRange] = useState<BodyRange>(() => {
-    const saved = storage.getItem(RANGE_KEY);
-    return saved && (BODY_RANGES as string[]).includes(saved) ? (saved as BodyRange) : '3m';
-  });
-  useEffect(() => {
-    storage.setItem(RANGE_KEY, range);
-  }, [range]);
-  /** 在图上拖动 / 捏合出来的窗口；null＝按档位。有它时档位都不亮 */
-  const [free, setFree] = useState<TimeWindow | null>(null);
-  // 每次打开从档位看起：上次拖到哪是那一次的事
   const open = !!detail;
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setFree(null);
-  }
 
   const view = useMemo(() => {
     if (metric === null) {
@@ -136,11 +122,15 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
   const latest = view.points[view.points.length - 1];
   // 「现在」在打开时、记录变了时各取一次：每次重画都取的话窗口一直在挪，均线白算
   const now = useMemo(() => Date.now(), [open, view.points]);
-  const bounds = useMemo(() => windowBounds(view.points[0]?.ts ?? now, now, SPAN_WEEK), [view.points, now]);
-  // 拖出来的窗口每次都按现在的范围摆一遍：换了一项、删了最早几条之后不会留在没有数据的地方
-  const win = useMemo(() => (free ? placeWindow(free.end - free.start, free.start, 0, bounds) : presetWindow(range, bounds)), [free, range, bounds]);
-  // 已经在「全部」上再拖 / 再张开，窗口没变：档位照亮着
-  const onWindow = (w: TimeWindow) => (w.start !== win.start || w.end !== win.end) && setFree(w);
+  const { win, bounds, range, choose, onWindow } = useChartWindow({
+    storageKey: RANGE_KEY,
+    ranges: BODY_RANGES,
+    fallback: '3m',
+    firstTs: view.points[0]?.ts ?? now,
+    now,
+    minSpan: SPAN_WEEK,
+    resetKey: open,
+  });
   const stats = latest ? windowStats(view.points, win.start, win.end) : null;
   const mean = useMemo(() => trailingMean(view.points, win.start, win.end), [view.points, win]);
   const dash = '—';
@@ -197,26 +187,14 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
         </div>
       )}
 
-      <div className="flex gap-0.5 bg-inset rounded-control p-0.5 mt-5" role="group">
-        {BODY_RANGES.map(r => {
-          const on = !free && r === range;
-          return (
-            <button
-              key={r}
-              type="button"
-              onClick={() => {
-                setRange(r);
-                setFree(null);
-              }}
-              className={`tap-44 flex-1 px-1 py-1 rounded-chip text-xs font-semibold tabular-nums ${on ? 'seg-on' : 'text-tertiary'}`}
-              aria-pressed={on}
-              data-testid={`body-range-${r}`}
-            >
-              {rangeLabel(r, isCn)}
-            </button>
-          );
-        })}
-      </div>
+      <MiniSeg
+        className="mt-5"
+        opts={BODY_RANGES.map(v => ({ v, label: rangeLabel(v, isCn), testId: `body-range-${v}` }))}
+        value={range}
+        onPick={choose}
+        keyClass="flex-1 px-1 py-1 font-semibold tabular-nums"
+        off="text-tertiary"
+      />
 
       {/* 图上现在是哪一段：拖动 / 捏合之后档位都不亮，靠这一行知道看的是什么时候 */}
       <p className="text-micro text-tertiary tabular-nums mt-3" data-testid="body-window">

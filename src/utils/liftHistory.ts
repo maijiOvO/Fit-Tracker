@@ -381,9 +381,6 @@ export function trendPoints(sessions: LiftSession[], metric: string, dir: Metric
   return out;
 }
 
-/** 动作趋势图的档位；各档多长在 utils/chartWindow */
-export type ChartRange = '3m' | '6m' | '1y' | 'all';
-
 // ---------------------------------------------------------------------------
 // 特别关注
 // ---------------------------------------------------------------------------

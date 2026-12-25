@@ -22,8 +22,24 @@ export const SPAN_WEEK = 7 * DAY;
 export const SPAN_MONTH = 30 * DAY;
 
 export type BodyRange = '1w' | '1m' | '3m' | '6m' | '1y' | 'all';
-export const BODY_RANGES: BodyRange[] = ['1w', '1m', '3m', '6m', '1y', 'all'];
+export const BODY_RANGES = ['1w', '1m', '3m', '6m', '1y', 'all'] as const;
+/** 动作图不要最短的两档：最窄就是一个月（SPAN_MONTH） */
+export const LIFT_RANGES = ['3m', '6m', '1y', 'all'] as const;
 const RANGE_DAYS: Record<Exclude<BodyRange, 'all'>, number> = { '1w': 7, '1m': 30, '3m': 91, '6m': 183, '1y': 365 };
+
+/** 动作图没选过档位时：历史不到半年看全部，再长先看半年 */
+export const autoLiftRange = (firstTs: number, now: number): '6m' | 'all' => (now - firstTs > RANGE_DAYS['6m'] * DAY ? '6m' : 'all');
+
+/** 档位上的字 */
+export const rangeLabel = (r: BodyRange, isCn: boolean) =>
+  ({
+    '1w': isCn ? '1周' : '1W',
+    '1m': isCn ? '1月' : '1M',
+    '3m': isCn ? '3月' : '3M',
+    '6m': isCn ? '6月' : '6M',
+    '1y': isCn ? '1年' : '1Y',
+    all: isCn ? '全部' : 'All',
+  })[r];
 
 /** 能看到的最大范围：第一条稍往前一点到现在；记录的时间还不到最窄宽度时也给足最窄宽度 */
 export function windowBounds(firstTs: number, now: number, minSpan: number): WindowLimits {

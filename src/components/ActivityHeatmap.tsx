@@ -25,6 +25,7 @@ import { heatmapCells, heatmapMonthRows, heatmapWeekRows, heatScaleStep, weekStr
 import { haptic, H } from '../utils/haptics';
 import { usePinch } from '../hooks/usePinch';
 import { useToday } from '../hooks/useToday';
+import { MiniSeg } from './MiniSeg';
 
 interface Props {
   days: HeatmapDay[];
@@ -180,20 +181,15 @@ export const ActivityHeatmap: React.FC<Props> = ({ days, lang, onJump, prDays })
       <div className="flex items-center gap-2 mb-3 px-1">
         <Activity size={13} className="text-accent" strokeWidth={1.75} />
         <h3 className="text-label font-medium text-secondary">{isCn ? '训练活跃度' : 'Activity'}</h3>
-        <div className="ml-auto shrink-0 flex gap-0.5 p-0.5 bg-inset rounded-control" role="group" data-testid="heatmap-scale">
-          {SCALES.map(([s, cn, en]) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => pickScale(s)}
-              aria-pressed={s === scale}
-              data-testid={`heatmap-scale-${s}`}
-              className={`tap-44 w-8 min-h-[30px] rounded-chip text-xs font-bold ${s === scale ? 'seg-on' : 'text-secondary'}`}
-            >
-              {isCn ? cn : en}
-            </button>
-          ))}
-        </div>
+        <MiniSeg
+          className="ml-auto shrink-0"
+          opts={SCALES.map(([v, cn, en]) => ({ v, label: isCn ? cn : en, testId: `heatmap-scale-${v}` }))}
+          value={scale}
+          onPick={pickScale}
+          keyClass="w-8 min-h-[30px] font-bold"
+          off="text-secondary"
+          testId="heatmap-scale"
+        />
       </div>
 
       {/* 眉批式摘要：只读信息不配拥有边框（§6.3） */}

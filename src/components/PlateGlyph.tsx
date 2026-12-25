@@ -32,6 +32,7 @@ import { STACK_PITCH } from '../utils/scrubFeel';
 import { RIG_NUM_MAX, SHORT_BAR_MAX, loadCapD } from '../utils/load';
 import { NameEdit } from './NameEdit';
 import { r2, unitText } from '../utils/format';
+import { GymSeg, UnitSeg } from './GymSeg';
 import { trimNum } from '../utils/liftDisplay';
 import { loadWord, signedLoadText } from '../utils/setWrite';
 
@@ -611,20 +612,12 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
               </small>
             )}
           </span>
-          <span className="gym-seg" role="group" data-testid="gym-kind">
-            {(['pin', 'loaded'] as const).map(k => (
-              <button
-                key={k}
-                type="button"
-                className={`min-h-[36px] px-3 text-small font-semibold ${kind === k ? 'seg-on' : 'text-secondary'}`}
-                aria-pressed={kind === k}
-                onClick={() => machine.onKind(k)}
-                data-testid={`gym-kind-${k}`}
-              >
-                {k === 'pin' ? (isCn ? '插销' : 'Pin stack') : isCn ? '挂片' : 'Plate-loaded'}
-              </button>
-            ))}
-          </span>
+          <GymSeg<LoadKind>
+            opts={(['pin', 'loaded'] as const).map(k => ({ v: k, label: k === 'pin' ? (isCn ? '插销' : 'Pin stack') : isCn ? '挂片' : 'Plate-loaded', testId: `gym-kind-${k}` }))}
+            value={kind}
+            onPick={k => machine.onKind(k as 'pin' | 'loaded')}
+            testId="gym-kind"
+          />
         </div>
       )}
       {machine.onUnit && (
@@ -633,20 +626,7 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
             {isCn ? '这台的片子' : "This machine's plates"}
             <small className="block text-label text-tertiary">{isCn ? '格子和卡上的数都按它' : 'Steps and card numbers follow it'}</small>
           </span>
-          <span className="gym-seg" role="group" data-testid="gym-machine-unit">
-            {(['kg', 'lbs'] as const).map(x => (
-              <button
-                key={x}
-                type="button"
-                className={`min-h-[36px] px-3 text-small font-semibold ${unit === x ? 'seg-on' : 'text-secondary'}`}
-                aria-pressed={unit === x}
-                onClick={() => machine.onUnit!(x)}
-                data-testid={`gym-machine-unit-${x}`}
-              >
-                {unitText(x)}
-              </button>
-            ))}
-          </span>
+          <UnitSeg value={unit} onPick={machine.onUnit} testId="gym-machine-unit" keyTestId="gym-machine-unit" />
         </div>
       )}
       {kind === 'pin' && machine.onStack && (
@@ -693,19 +673,12 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
                 {isCn ? '这个动作' : 'This exercise'}
                 <small className="block text-label text-tertiary">{isCn ? '用了格子更细，各组各挂各的' : 'Finer steps; each set hangs its own'}</small>
               </span>
-              <span className="gym-seg" role="group" data-testid="stack-addon-on">
-                {([false, true] as const).map(on => (
-                  <button
-                    key={String(on)}
-                    type="button"
-                    className={`min-h-[36px] px-3 text-small font-semibold ${!!ctx.addon?.on === on ? 'seg-on' : 'text-secondary'}`}
-                    aria-pressed={!!ctx.addon?.on === on}
-                    onClick={() => !!ctx.addon?.on !== on && machine.onAddonOn!(on)}
-                  >
-                    {on ? (isCn ? '用加片' : 'Use') : isCn ? '不用' : 'Off'}
-                  </button>
-                ))}
-              </span>
+              <GymSeg
+                opts={[{ v: false, label: isCn ? '不用' : 'Off' }, { v: true, label: isCn ? '用加片' : 'Use' }]}
+                value={!!ctx.addon?.on}
+                onPick={machine.onAddonOn}
+                testId="stack-addon-on"
+              />
             </div>
           )}
           {addEach > 0 && (
@@ -728,20 +701,15 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
       {kind === 'loaded' && machine.oneSide && (
         <div className="stack-stp">
           <span>{isCn ? '挂片' : 'Sides'}</span>
-          <span className="gym-seg" role="group" data-testid="gym-one-side">
-            {([false, true] as const).map(on => (
-              <button
-                key={String(on)}
-                type="button"
-                className={`min-h-[36px] px-3 text-small font-semibold ${oneSide === on ? 'seg-on' : 'text-secondary'}`}
-                aria-pressed={oneSide === on}
-                onClick={() => oneSide !== on && machine.oneSide!.onSet(on)}
-                data-testid={on ? 'gym-one-side-on' : 'gym-one-side-off'}
-              >
-                {on ? (isCn ? '单边' : 'One side') : isCn ? '两边' : 'Both sides'}
-              </button>
-            ))}
-          </span>
+          <GymSeg
+            opts={[
+              { v: false, label: isCn ? '两边' : 'Both sides', testId: 'gym-one-side-off' },
+              { v: true, label: isCn ? '单边' : 'One side', testId: 'gym-one-side-on' },
+            ]}
+            value={oneSide}
+            onPick={machine.oneSide.onSet}
+            testId="gym-one-side"
+          />
         </div>
       )}
       {kind === 'loaded' && machine.tare && (
@@ -767,20 +735,15 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
           {machine.tare.value != null && (
             <div className="stack-stp">
               <span>{isCn ? '自重' : 'Machine weight'}</span>
-              <span className="gym-seg" role="group" data-testid="gym-tare-counted">
-                {([false, true] as const).map(on => (
-                  <button
-                    key={String(on)}
-                    type="button"
-                    className={`min-h-[36px] px-3 text-small font-semibold ${machine.tare!.counted === on ? 'seg-on' : 'text-secondary'}`}
-                    aria-pressed={machine.tare!.counted === on}
-                    onClick={() => machine.tare!.onCounted(on)}
-                    data-testid={on ? 'gym-tare-counted-on' : 'gym-tare-counted-off'}
-                  >
-                    {on ? (isCn ? '算进记录' : 'Count it') : isCn ? '只做参考' : 'Reference only'}
-                  </button>
-                ))}
-              </span>
+              <GymSeg
+                opts={[
+                  { v: false, label: isCn ? '只做参考' : 'Reference only', testId: 'gym-tare-counted-off' },
+                  { v: true, label: isCn ? '算进记录' : 'Count it', testId: 'gym-tare-counted-on' },
+                ]}
+                value={machine.tare.counted}
+                onPick={machine.tare.onCounted}
+                testId="gym-tare-counted"
+              />
             </div>
           )}
           {/* 填了值之后下面的「只做参考 | 算进记录」自己说明白了，这句只在没填时有用 */}

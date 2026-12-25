@@ -12,6 +12,7 @@ import React, { useMemo, useState } from 'react';
 import { Check, Flame } from 'lucide-react';
 import { Modal } from './Modal';
 import { UnitKey } from './UnitKey';
+import { MiniSeg } from './MiniSeg';
 import { Language, WeightEntry } from '../../types';
 import { MAX_FEATURED } from '../../services/appPrefs';
 import {
@@ -162,19 +163,14 @@ export const FeaturedLifts: React.FC<FeaturedLiftsProps> = ({
       <div className="flex items-center justify-between gap-2">
         <span className="ui-section-label">{isCn ? '特别关注' : 'Spotlight'}</span>
         <span className="flex-1" />
-        <div className="flex gap-0.5 bg-inset rounded-control p-0.5" role="group" data-testid="featured-mode">
-          {(['weight', 'e1rm'] as const).map(m => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => onModeChange(m)}
-              aria-pressed={mode === m}
-              className={`tap-44 px-2 py-0.5 rounded-chip text-xs font-semibold ${mode === m ? 'seg-on' : 'text-tertiary'}`}
-            >
-              {m === 'weight' ? (isCn ? '最重' : 'Heaviest') : isCn ? '估算 1RM' : 'Est. 1RM'}
-            </button>
-          ))}
-        </div>
+        <MiniSeg
+          opts={[{ v: 'weight', label: isCn ? '最重' : 'Heaviest' }, { v: 'e1rm', label: isCn ? '估算 1RM' : 'Est. 1RM' }]}
+          value={mode}
+          onPick={onModeChange}
+          keyClass="px-2 py-0.5 font-semibold"
+          off="text-tertiary"
+          testId="featured-mode"
+        />
         <button
           type="button"
           onClick={() => setEditing(true)}

@@ -15,7 +15,6 @@ import { Exercise, Language } from '../../types';
 import { translations } from '../../translations';
 import {
   E1RM,
-  type ChartRange,
   type LiftSummary,
   chartMetricsFor,
   gymChoices,
@@ -27,31 +26,23 @@ import {
 } from '../utils/liftHistory';
 import { metricDirOf } from '../utils/exerciseConfig';
 import { usesSignedLoad } from '../utils/load';
-import { CHART_RANGES, formatLoad, formatMetric, formatSet, gymLabel, metricLabel, metricUnit, rangeLabel, toDisplay, trimNum, recordLabel } from '../utils/liftDisplay';
+import { formatLoad, formatMetric, formatSet, gymLabel, metricLabel, metricUnit, toDisplay, trimNum, recordLabel } from '../utils/liftDisplay';
 import { E1RM_MAX_REPS } from '../utils/prRecords';
 import { plural, unitText } from '../utils/format';
-import { storage } from '../../services/appStorage';
 import { clockText, shortDate } from '../utils/dateUtils';
 import { SetCapsule } from './SetCapsule';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 
-import { SPAN_MONTH, type TimeWindow, placeWindow, presetWindow, windowBounds } from '../utils/chartWindow';
+import { useChartWindow } from '../hooks/useChartWindow';
+import { LIFT_RANGES, SPAN_MONTH, autoLiftRange, rangeLabel } from '../utils/chartWindow';
+import { MiniSeg } from './MiniSeg';
 import { OnboardingTip } from './OnboardingTip';
 
 const LiftTrendChart = lazy(() => import('./LazyCharts').then(m => ({ default: m.LiftTrendChart })));
 
 const RANGE_STORAGE_KEY = 'fitlog_lift_chart_range';
-
-function savedRange(): ChartRange | null {
-  const saved = storage.getItem(RANGE_STORAGE_KEY);
-  return saved && (CHART_RANGES as string[]).includes(saved) ? (saved as ChartRange) : null;
-}
-
-/** 没选过范围时：历史不到半年看全部，再长先看半年 */
-const autoRange = (lift: LiftSummary): ChartRange =>
-  Date.now() - lift.sessions[0].ts > 183 * 86400000 ? '6m' : 'all';
 
 /**
  * 点「编辑这场」进编辑、改完回来（审查 B5）：详情接着开着，展开的那一场、滚到哪儿都和走之前一样。
@@ -66,6 +57,86 @@ let resumeAt: { key: string; expanded: string | null; scrollTop: number; gym: st
 export function dropResume(): void {
   resumeAt = null;
 }
+
+interface LiftTrendPanelProps {
+  /** 已经按馆筛过的 */
+  lift: LiftSummary;
+  metrics: string[];
+  metric: string;
+  labelOf: (metric: string) => string;
+  onMetricChange: (metric: string) => void;
+  /** 打开这个动作的时刻 */
+  now: number;
+  lang: Language;
+  unit: 'kg' | 'lbs';
+}
+
+/** 指标 + 档位 + 图。窗口的状态放在这里：在图上拖动时每一帧只重画这一块，不带着下面几百场一起重画 */
+const LiftTrendPanel: React.FC<LiftTrendPanelProps> = ({ lift, metrics, metric, labelOf, onMetricChange, now, lang, unit }) => {
+  const isCn = lang === Language.CN;
+  const firstTs = lift.sessions[0].ts;
+  const { win, bounds, range, choose, onWindow } = useChartWindow({
+    storageKey: RANGE_STORAGE_KEY,
+    ranges: LIFT_RANGES,
+    fallback: autoLiftRange(firstTs, now),
+    firstTs,
+    now,
+    minSpan: SPAN_MONTH,
+    resetKey: lift.key,
+  });
+  return (
+    <>
+      {/* 指标 + 时间范围 */}
+      <div className="flex items-center justify-between gap-2 mt-5 flex-wrap">
+        <div className="flex gap-1.5 flex-wrap">
+          {metrics.length > 1 &&
+            metrics.map(m => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => onMetricChange(m)}
+                className={`tap-44 px-2.5 py-1 rounded-chip text-xs font-medium ${
+                  m === metric ? 'bg-accent-soft text-accent' : 'text-secondary'
+                }`}
+              >
+                {labelOf(m)}
+              </button>
+            ))}
+        </div>
+        <MiniSeg
+          opts={LIFT_RANGES.map(v => ({ v, label: rangeLabel(v, isCn), testId: `lift-range-${v}` }))}
+          value={range}
+          onPick={choose}
+          keyClass="px-2 py-1 font-semibold tabular-nums"
+          off="text-tertiary"
+        />
+      </div>
+
+      {/* 图上现在是哪一段：拖动 / 捏合之后档位都不亮，靠这一行知道看的是什么时候 */}
+      <p className="text-micro text-tertiary tabular-nums mt-2" data-testid="lift-window">
+        {shortDate(win.start, isCn)} – {shortDate(win.end, isCn)}
+      </p>
+
+      <div className="mt-1.5">
+        <Suspense fallback={<div className="h-[220px]" />}>
+          <LiftTrendChart lift={lift} metric={metric} label={labelOf(metric)} win={win} bounds={bounds} onWindow={onWindow} lang={lang} unit={unit} />
+        </Suspense>
+        <p className="text-micro font-normal text-tertiary mt-1 leading-snug">
+          {hasBest(lift, metric, metricDirOf(metric))
+            ? isCn
+              ? '线：历史最好 · 点：每场最好 · 实心：破纪录'
+              : 'Line: all-time best · Dot: session best · Filled: PR'
+            : isCn
+              ? '点：每场'
+              : 'Dot: each session'}
+          {metric === E1RM && (isCn ? ` · 仅算 ${E1RM_MAX_REPS} 次以内` : ` · sets of ≤${E1RM_MAX_REPS} reps only`)}
+        </p>
+        {/* 排在图下面：点「知道了」收起时图不挪位置 */}
+        <OnboardingTip id="chartZoom" className="mt-2" />
+      </div>
+    </>
+  );
+};
 
 interface LiftDetailSheetProps {
   lift: LiftSummary | null;
@@ -102,9 +173,6 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
   useEffect(() => {
     if (lift) setShown(lift);
   }, [lift]);
-  const [chosenRange, setChosenRange] = useState<ChartRange | null>(savedRange);
-  /** 在图上拖动 / 捏合出来的窗口；null＝按档位。有它时档位都不亮。换一个动作、关掉再开都从档位看起 */
-  const [free, setFree] = useState<TimeWindow | null>(null);
   // 「现在」每个动作打开时取一次：每次重画都取的话，按档位算的窗口一直在挪
   const now = useMemo(() => Date.now(), [lift?.key]);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -113,7 +181,6 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
   useEffect(() => {
     setExpanded(null);
     setChosenGym(null);
-    setFree(null);
   }, [lift?.key]);
   const bodyRef = useRef<HTMLDivElement>(null);
   const scroller = () => bodyRef.current?.parentElement ?? null;
@@ -134,12 +201,6 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
     }));
   }, [lift?.key, expanded]);
 
-  const chooseRange = (r: ChartRange) => {
-    setChosenRange(r);
-    setFree(null);
-    storage.setItem(RANGE_STORAGE_KEY, r);
-  };
-
   const whole = lift ?? shown;
   // 按馆比的器械：纪录卡、阶梯线、逐场都只算选中的那个馆（审查 G4）；图上不加换馆记号（§12.11）
   const gyms = useMemo(() => (whole ? gymChoices(whole) : []), [whole]);
@@ -151,13 +212,6 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
   const newestFirst = useMemo(() => (l ? [...l.sessions].reverse() : []), [l]);
 
   if (!l) return null;
-  const range = chosenRange ?? autoRange(l);
-  // 最窄一个月：一个动作一周练一两次，再窄图上只剩一两场
-  const bounds = windowBounds(l.sessions[0].ts, now, SPAN_MONTH);
-  // 拖出来的窗口每次都按现在的范围摆一遍：换了馆、删了最早几场之后不会留在没有数据的地方
-  const win = free ? placeWindow(free.end - free.start, free.start, 0, bounds) : presetWindow(range, bounds);
-  // 已经在「全部」上再拖 / 再张开，窗口没变：档位照亮着
-  const onWindow = (w: TimeWindow) => (w.start !== win.start || w.end !== win.end) && setFree(w);
   // 没记速度、按距离 ÷ 时长推出来的那一项叫「均速」
   const labelOf = (m: string) => (m === 'speed' && !activeMetrics.includes('speed') ? (isCn ? '均速' : 'Avg speed') : metricLabel(m, lang));
 
@@ -249,64 +303,7 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
         </div>
       )}
 
-      {/* 指标 + 时间范围 */}
-      <div className="flex items-center justify-between gap-2 mt-5 flex-wrap">
-        <div className="flex gap-1.5 flex-wrap">
-          {metrics.length > 1 &&
-            metrics.map(m => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => onMetricChange(m)}
-                className={`tap-44 px-2.5 py-1 rounded-chip text-xs font-medium ${
-                  m === metric ? 'bg-accent-soft text-accent' : 'text-secondary'
-                }`}
-              >
-                {labelOf(m)}
-              </button>
-            ))}
-        </div>
-        <div className="flex gap-0.5 bg-inset rounded-control p-0.5" role="group">
-          {CHART_RANGES.map(r => {
-            const on = !free && r === range;
-            return (
-              <button
-                key={r}
-                type="button"
-                onClick={() => chooseRange(r)}
-                className={`tap-44 px-2 py-1 rounded-chip text-xs font-semibold tabular-nums ${on ? 'seg-on' : 'text-tertiary'}`}
-                aria-pressed={on}
-                data-testid={`lift-range-${r}`}
-              >
-                {rangeLabel(r, isCn)}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 图上现在是哪一段：拖动 / 捏合之后档位都不亮，靠这一行知道看的是什么时候 */}
-      <p className="text-micro text-tertiary tabular-nums mt-2" data-testid="lift-window">
-        {shortDate(win.start, isCn)} – {shortDate(win.end, isCn)}
-      </p>
-
-      <div className="mt-1.5">
-        <Suspense fallback={<div className="h-[220px]" />}>
-          <LiftTrendChart lift={l} metric={metric} label={labelOf(metric)} win={win} bounds={bounds} onWindow={onWindow} lang={lang} unit={unit} />
-        </Suspense>
-        <p className="text-micro font-normal text-tertiary mt-1 leading-snug">
-          {hasBest(l, metric, dir)
-            ? isCn
-              ? '线：历史最好 · 点：每场最好 · 实心：破纪录'
-              : 'Line: all-time best · Dot: session best · Filled: PR'
-            : isCn
-              ? '点：每场'
-              : 'Dot: each session'}
-          {metric === E1RM && (isCn ? ` · 仅算 ${E1RM_MAX_REPS} 次以内` : ` · sets of ≤${E1RM_MAX_REPS} reps only`)}
-        </p>
-        {/* 排在图下面：点「知道了」收起时图不挪位置 */}
-        <OnboardingTip id="chartZoom" className="mt-2" />
-      </div>
+      <LiftTrendPanel lift={l} metrics={metrics} metric={metric} labelOf={labelOf} onMetricChange={onMetricChange} now={now} lang={lang} unit={unit} />
 
       {/* 逐场 */}
       <h4 className="ui-section-label mt-6 mb-1">{translations.history[lang]}</h4>

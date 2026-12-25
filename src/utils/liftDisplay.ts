@@ -6,22 +6,8 @@ import { Language, type SetLog } from '../../types';
 import { translations } from '../../translations';
 import { digitsOf, distToDisplay, metricDirOf, metricUnitLabel } from './exerciseConfig';
 import { pad2, plural, unitText, kgToShown } from './format';
-import { E1RM, type ChartRange, type SetRef } from './liftHistory';
-import type { BodyRange } from './chartWindow';
+import { E1RM, type SetRef } from './liftHistory';
 import type { RecordKind } from './prRecords';
-
-/** 图表时间范围的四档与分段按钮文案（首页体重图 / 力量史同一套） */
-export const CHART_RANGES: ChartRange[] = ['3m', '6m', '1y', 'all'];
-/** 档位上的字：动作图用后四档，身体数据的图多「1周」「1月」两档 */
-export const rangeLabel = (r: BodyRange, isCn: boolean) =>
-  ({
-    '1w': isCn ? '1周' : '1W',
-    '1m': isCn ? '1月' : '1M',
-    '3m': isCn ? '3月' : '3M',
-    '6m': isCn ? '6月' : '6M',
-    '1y': isCn ? '1年' : '1Y',
-    all: isCn ? '全部' : 'All',
-  })[r];
 
 /** 数值智能去零：80 而不是 80.00；默认最多一位小数（§6.5） */
 export function trimNum(v: number, digits = 1): string {

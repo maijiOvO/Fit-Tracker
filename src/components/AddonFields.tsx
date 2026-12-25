@@ -10,6 +10,7 @@ import { haptic, H } from '../utils/haptics';
 import { ADDON_EACH_MAX, ADDON_MAX, addonKey, nextAddon } from '../utils/loadable';
 import type { PlateUnit } from '../utils/plates';
 import { ScrubNumber } from './ScrubNumber';
+import { GymSeg } from './GymSeg';
 
 /** 每块最轻 / 横拖一档（按它自己的单位）：1.25 这类小片要停得到 */
 const EACH_MIN = 0.1;
@@ -52,18 +53,11 @@ export const AddonEach: React.FC<{ value: number | null; u: PlateUnit; onEach: (
 );
 
 export const AddonCount: React.FC<{ count: number; onCount: (n: number) => void; isCn: boolean; testId: string }> = ({ count, onCount, isCn, testId }) => (
-  <span className="gym-seg" role="group" data-testid={testId}>
-    {Array.from({ length: ADDON_MAX }, (_, i) => i + 1).map(n => (
-      <button
-        key={n}
-        type="button"
-        className={`min-h-[36px] min-w-[40px] px-3 text-small font-semibold ${count === n ? 'seg-on' : 'text-secondary'}`}
-        aria-pressed={count === n}
-        aria-label={isCn ? `${n} 块` : `${n} plates`}
-        onClick={() => count !== n && onCount(n)}
-      >
-        {n}
-      </button>
-    ))}
-  </span>
+  <GymSeg
+    wide
+    opts={Array.from({ length: ADDON_MAX }, (_, i) => ({ v: i + 1, label: i + 1, aria: isCn ? `${i + 1} 块` : `${i + 1} plates` }))}
+    value={count}
+    onPick={onCount}
+    testId={testId}
+  />
 );

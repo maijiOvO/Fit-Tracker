@@ -36,6 +36,7 @@ import { convert, isStandardPlate, plateSpec, PLATE_SPECS, type PlateUnit } from
 import { GYM_INC_MAX, PLATE_MAX, RIG_NUM_MAX } from '../../utils/load';
 import { r2, unitText } from '../../utils/format';
 import { trimNum } from '../../utils/liftDisplay';
+import { GymSeg, UnitSeg } from '../GymSeg';
 
 /** 后加的档（旧档案没有这一项）按各自的默认 */
 
@@ -321,16 +322,6 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
     return { count: each.reduce((n, u) => n + u.count, 0), cable: each.some(u => u.cable) };
   };
   const presetFn = listStepFn(RIG_STEPS);
-  const segBtn = (on: boolean) => `min-h-[34px] px-3 text-label font-semibold ${on ? 'seg-on' : 'text-secondary'}`;
-  const unitSeg = (r: Rig, write: (patch: Partial<IncSpec>) => void) => (
-    <span className="gym-seg" role="group" data-testid="gym-rig-unit">
-      {(['kg', 'lbs'] as const).map(x => (
-        <button key={x} type="button" className={segBtn(r.u === x)} aria-pressed={r.u === x} onClick={() => r.u !== x && write(rigInUnit(r, x))}>
-          {unitText(x)}
-        </button>
-      ))}
-    </span>
-  );
   const num = (label: string, value: number | null, onCommit: (n: number | null) => void, u: PlateUnit, testId: string, opts: { allowEmpty?: boolean; placeholder?: string; max?: number } = {}) => (
     <div className="gym-row">
       <span className="text-label text-secondary">{label}</span>
@@ -395,7 +386,7 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
                     {nameRow(r, n => save(stacks.map(x => (x.id === r.id ? withName(x, n) : x))))}
                     <div className="gym-row">
                       <span className="text-label text-secondary">{isCn ? '单位' : 'Unit'}</span>
-                      {unitSeg(r, write)}
+                      <UnitSeg small value={r.u} onPick={x => write(rigInUnit(r, x))} testId="gym-rig-unit" />
                     </div>
                     {num(isCn ? '最轻一格' : 'Lightest', r.s && r.s > 0 ? r.s : r.v, v => v !== null && v > 0 && write({ s: r2(v) }), r.u, 'gym-rig-start')}
                     {num(isCn ? '每格' : 'Step', r.v, v => v !== null && v > 0 && write({ v: r2(v), ...(r.s && r.s > 0 ? {} : { s: r.v }) }), r.u, 'gym-rig-step')}
@@ -431,7 +422,15 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
                     {nameRow(r, n => rename(r.id, n))}
                     <div className="gym-row">
                       <span className="text-label text-secondary">{isCn ? '单位' : 'Unit'}</span>
-                      {unitSeg(r, patch => write(r.id, { v: patch.v, u: patch.u, ...(patch.was ? { was: patch.was } : {}) }))}
+                      <UnitSeg
+                        small
+                        value={r.u}
+                        onPick={x => {
+                          const { v, u, was } = rigInUnit(r, x);
+                          write(r.id, { v, u, ...(was ? { was } : {}) });
+                        }}
+                        testId="gym-rig-unit"
+                      />
                     </div>
                     {num(isCn ? '每档' : 'Step', r.v, v => v !== null && v > 0 && write(r.id, { v: r2(v) }), r.u, 'gym-rig-step')}
                   </div>
@@ -587,8 +586,6 @@ function GymProfileForm({
   /** 单位和片子不一样的档。可以是有意的（kg 馆里一台 lb 的龙门架），所以只标出来、不拦 */
   const offKeys = INC_KEYS.filter(k => p[k].u !== p.plateUnit);
 
-  const seg = (on: boolean) =>
-    `min-h-[34px] px-3 text-label font-semibold ${on ? 'seg-on' : 'text-secondary'}`;
   const inc = (key: IncKey, label: string) => (
     <div className="gym-field">
       <div className="gym-row">
@@ -605,10 +602,7 @@ function GymProfileForm({
           ariaLabel={label}
         />
         <button type="button" onClick={() => stepInc(key, 1)} aria-label={isCn ? '重一点' : 'Bigger'}>＋</button>
-        <span className="gym-seg" role="group">
-          <button type="button" className={seg(p[key].u === 'kg')} aria-pressed={p[key].u === 'kg'} onClick={() => setIncUnit(key, 'kg')}>kg</button>
-          <button type="button" className={seg(p[key].u === 'lbs')} aria-pressed={p[key].u === 'lbs'} onClick={() => setIncUnit(key, 'lbs')}>lb</button>
-        </span>
+        <UnitSeg small value={p[key].u} onPick={u => setIncUnit(key, u)} />
       </div>
       </div>
       {(key === 'cable' || key === 'machine') && (
@@ -638,15 +632,6 @@ function GymProfileForm({
     const rowLabel: Record<IncKey, string> = isCn
       ? { cable: '龙门架', machine: '固定器械', dumbbell: '哑铃', kettlebell: '壶铃', fixedBar: '固定杠铃' }
       : { cable: 'Cable machine', machine: 'Machines', dumbbell: 'Dumbbells', kettlebell: 'Kettlebells', fixedBar: 'Fixed barbells' };
-    const unitSeg = (u: PlateUnit, set: (x: PlateUnit) => void, testId: string) => (
-      <span className="gym-seg" role="group" data-testid={testId}>
-        {(['kg', 'lbs'] as const).map(x => (
-          <button key={x} type="button" className={seg(u === x)} aria-pressed={u === x} onClick={() => set(x)} data-testid={`${testId}-${x}`}>
-            {unitText(x)}
-          </button>
-        ))}
-      </span>
-    );
     return (
       <div className="gym-form" data-testid="gym-profile-review">
         <p className="text-small text-primary font-semibold">{isCn ? `核对「${gymName}」每类器材的单位` : `Check the unit of each kind of gear at ${gymName}`}</p>
@@ -658,7 +643,7 @@ function GymProfileForm({
             {isCn ? '杠铃片' : 'Plates'}
             <small className="block text-micro text-tertiary">{p.plates.map(fmt).join(' · ')}</small>
           </span>
-          {unitSeg(p.plateUnit, setUnit, 'gym-review-plates')}
+          <UnitSeg small value={p.plateUnit} onPick={setUnit} testId="gym-review-plates" keyTestId="gym-review-plates" />
         </div>
         {INC_KEYS.map(k => {
           const c = p[k];
@@ -672,7 +657,7 @@ function GymProfileForm({
                   {off && (isCn ? ' · 和片子的单位不一样' : ' · differs from the plates')}
                 </small>
               </span>
-              {unitSeg(c.u, u => setIncUnit(k, u), `gym-review-unit-${k}`)}
+              <UnitSeg small value={c.u} onPick={u => setIncUnit(k, u)} testId={`gym-review-unit-${k}`} keyTestId={`gym-review-unit-${k}`} />
             </div>
           );
         })}
@@ -770,14 +755,12 @@ function GymProfileForm({
       )}
       <div className="gym-row">
         <span className="text-label text-secondary">{isCn ? '片子' : 'Plates'}</span>
-        <span className="gym-seg" role="group">
-          <button type="button" className={seg(p.plateUnit === 'kg')} aria-pressed={p.plateUnit === 'kg'} onClick={() => setUnit('kg')}>
-            {isCn ? '公斤片' : 'kg plates'}
-          </button>
-          <button type="button" className={seg(p.plateUnit === 'lbs')} aria-pressed={p.plateUnit === 'lbs'} onClick={() => setUnit('lbs')}>
-            {isCn ? '磅片' : 'lb plates'}
-          </button>
-        </span>
+        <GymSeg
+          small
+          opts={[{ v: 'kg', label: isCn ? '公斤片' : 'kg plates' }, { v: 'lbs', label: isCn ? '磅片' : 'lb plates' }]}
+          value={p.plateUnit}
+          onPick={setUnit}
+        />
       </div>
       {first && (
         <button type="button" className="tap-44 self-start text-label font-semibold text-secondary" aria-expanded={more} onClick={() => setMore(!more)} data-testid="gym-more">
@@ -841,10 +824,7 @@ function GymProfileForm({
               className="ui-input"
             />
           </div>
-          <span className="gym-seg flex-none" role="group" aria-label={isCn ? '这片自己的单位' : 'This plate is in'}>
-            <button type="button" className={seg(cu === 'kg')} aria-pressed={cu === 'kg'} onClick={() => setCu('kg')}>kg</button>
-            <button type="button" className={seg(cu === 'lbs')} aria-pressed={cu === 'lbs'} onClick={() => setCu('lbs')} data-testid="gym-custom-unit-lbs">lb</button>
-          </span>
+          <UnitSeg small className="flex-none" label={isCn ? '这片自己的单位' : 'This plate is in'} value={cu} onPick={setCu} />
           <button
             type="button"
             disabled={customIn === null}
