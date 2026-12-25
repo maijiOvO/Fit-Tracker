@@ -176,7 +176,7 @@ export function useEditSession({ setActiveTab, getPreviousTab, onEnterEditWorkou
         editModeRef.current = { id: hit.draft.id, original: editOriginalRef.current, stash: benchStashRef.current };
         undoJournal.rebaseSource('editMode', prevMode);
       } catch (err) {
-        console.error('[useWorkoutMutations] 接回编辑草稿失败:', err);
+        console.error('[useEditSession] 接回编辑草稿失败:', err);
       }
     })();
   }, []);
@@ -316,3 +316,5 @@ export function useEditSession({ setActiveTab, getPreviousTab, onEnterEditWorkou
     mapBenches,
   };
 }
+
+export type EditSession = ReturnType<typeof useEditSession>;

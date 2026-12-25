@@ -1,5 +1,5 @@
 /**
- * 计划 ⇄ 工作台。计划编辑页就是训练页（useWorkoutMutations 的计划模式借用工作台），卡片和计划行在这里互相转。
+ * 计划 ⇄ 工作台。计划编辑页就是训练页（hooks/usePlanBench，借用工作台），卡片和计划行在这里互相转。
  *
  * 计划行存两种（types.ScheduledExercise）：
  *   - 排计划时改过的卡：存逐组目标（sets），开练照它铺；

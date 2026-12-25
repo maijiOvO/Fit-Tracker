@@ -62,7 +62,7 @@ export function equipmentsOf(ex: ExerciseDefinition): string[] {
 }
 
 /**
- * 行上小灰字「上次 …」那一场：和点这一行铺的底稿同一场（useWorkoutMutations 加动作 = findLastIn，
+ * 行上小灰字「上次 …」那一场：和点这一行铺的底稿同一场（useBenchCards 加动作 = findLastIn，
  * 母行不分做法、做法行只认那个做法；preferGym 由调用方按器械类本馆优先给，同 lastFinder；
  * 补加旧训练 / 补录时 before＝那一场的时间，同底稿只看那天之前的，审查 C102）。
  * 返回那一场在逐场数据里的样子（最重一组）和它的做法 —— 母行据此写出做法名（审查 C1）。

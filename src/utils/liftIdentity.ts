@@ -210,7 +210,7 @@ export function canonicalLiftIdIn(
  *     底稿先找这个旧动作自己的上一次，再找这个做法的；
  *   - 上一条的做法已经不在做法表里（被删，或是命名空间 id）：按标准铺，底稿改抄标准的上一次。
  * 底稿先按做法 id 找；这个做法还没练过，就借这个动作最近一次的（不分做法），标 borrowed（2026-12-07 用户定：
- * 换做法不用从头试重量）。借来的只当底稿的数：卡的做法不跟它走，组上标「确认一下重量」（useWorkoutMutations.buildExercise）。
+ * 换做法不用从头试重量）。借来的只当底稿的数：卡的做法不跟它走，组上标「确认一下重量」（useCardPrefill.buildExercise）。
  */
 export function cardSourceFor(o: {
   name: string;

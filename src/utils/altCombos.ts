@@ -321,7 +321,7 @@ export function hideAltCombosOf(list: List, members: AltMember[], name: string |
   return out;
 }
 
-/** 起过名的动作组合：选动作列表「组合」栏的一行，点它整组加（useWorkoutMutations.addComboToWorkout） */
+/** 起过名的动作组合：选动作列表「组合」栏的一行，点它整组加（useBenchCards.addComboToWorkout） */
 export interface NamedCombo {
   key: string;
   name: string;

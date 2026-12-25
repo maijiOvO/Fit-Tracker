@@ -40,7 +40,7 @@ interface VariantModalProps {
   onClose: () => void;
   /** 只管理，不选（动作库入口） */
   manage?: boolean;
-  /** 删掉一个做法时：工作台上正用着它的卡当场回到标准（useWorkoutMutations.releaseVariant） */
+  /** 删掉一个做法时：工作台上正用着它的卡当场回到标准（useBenchCards.releaseVariant） */
   onVariantRemoved: (exerciseName: string, variantId: string) => void;
 }
 

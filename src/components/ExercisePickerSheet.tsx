@@ -167,7 +167,7 @@ interface PickerBench {
 export interface PickerHost {
   /** preset：弹层眼下停的部位 / 细分 / 有氧栏、只筛了一样的器材（「新建动作」照它预填，审查 A16 / C5） */
   onCreateCustomExercise: (prefilledName?: string, preset?: NewExercisePreset) => void;
-  /** 删掉一个做法时：工作台上正用着它的卡当场回到标准（useWorkoutMutations.releaseVariant） */
+  /** 删掉一个做法时：工作台上正用着它的卡当场回到标准（useBenchCards.releaseVariant） */
   onVariantRemoved: (exerciseName: string, variantId: string) => void;
   onOpenNote: (name: string) => void;
   onOpenMetrics: (name: string) => void;

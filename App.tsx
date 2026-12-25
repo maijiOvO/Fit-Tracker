@@ -5,10 +5,9 @@
  * 现已被拆分到：
  *   - src/contexts/ExercisePrefsContext       动作偏好（标签 / 自定义动作 / 备注 / 维度 / 星标 / 覆盖）
  *   - src/hooks/useFitlogSync                 启动初始化 + 远端同步
- *   - src/hooks/useWorkoutMutations           训练增删改 + 计划训练联动
+ *   - src/hooks/useWorkoutMutations           训练增删改 + 计划训练联动（编辑态、排计划、放卡、铺底稿各一个 hook）
+ *   - src/hooks/usePrPool                     训练页判 PB 用的历史索引
  *   - src/hooks/useMeasurementLog             身体指标整项改名 / 删除
- *   - src/hooks/useAvatarUpload               头像上传
- *   - src/hooks/useExportData                 数据导出
  *   - src/hooks/useResetAccount               一键重置账户
  *   - src/components/modals/*                 全部 Modal UI（14 个）
  *   - src/components/AppHeader                顶部导航
