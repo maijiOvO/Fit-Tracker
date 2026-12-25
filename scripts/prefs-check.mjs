@@ -4,71 +4,25 @@
  *
  * prefs 的同步是逐 key 枚举的：readPrefsFromLocalStorage / writePrefsToLocalStorage / mergeFitlogPrefs 三处，
  * 漏掉一处就在同步时静默丢数据，e2e 摸不到（假的成功信号：全绿 ≠ 测到了）。
- * 这里用 esbuild 把模块打成临时 ESM，配一个内存版 localStorage 直接跑断言。
  * 哨兵在 scripts/prefsSentinel.ts（tsc 保证每个 key 都填了）。
  *
  * 用法：node scripts/prefs-check.mjs
  */
-import { build } from 'esbuild';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
+import { beforeEachCase, bundle, finish, mem, t } from './check/harness.mjs';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const dir = mkdtempSync(join(tmpdir(), 'prefs-check-'));
-const out = join(dir, 'prefs.mjs');
-await build({
-  stdin: {
-    contents: [
-      "export * from './services/fitlogRemote.ts';",
-      "export * from './services/appPrefs.ts';",
-      "export * from './scripts/prefsSentinel.ts';",
-      "export { rigInUnit } from './src/utils/loadable.ts';",
-      "export { planMerge } from './src/utils/exerciseMerge.ts';",
-    ].join('\n'),
-    resolveDir: ROOT,
-    loader: 'ts',
-  },
-  bundle: true,
-  format: 'esm',
-  platform: 'node',
-  outfile: out,
-  logLevel: 'silent',
-  // 模块顶层读 import.meta.env（API 地址、构建模式）；这里只测纯逻辑，给空的
-  define: { 'import.meta.env': '{}' },
-});
-
-/** 内存版 localStorage（appStorage 走的就是全局 localStorage） */
-const mem = new Map();
-globalThis.localStorage = {
-  getItem: k => (mem.has(k) ? mem.get(k) : null),
-  setItem: (k, v) => mem.set(k, String(v)),
-  removeItem: k => mem.delete(k),
-  clear: () => mem.clear(),
-  key: i => [...mem.keys()][i] ?? null,
-  get length() {
-    return mem.size;
-  },
-};
-
-const P = await import(pathToFileURL(out).href);
-rmSync(dir, { recursive: true, force: true });
-
-let n = 0;
-const t = (name, fn) => {
-  mem.clear();
-  fn();
-  n++;
-  console.log(`  ✓ ${name}`);
-};
+const P = await bundle([
+  "export * from './services/fitlogRemote.ts';",
+  "export * from './services/appPrefs.ts';",
+  "export * from './scripts/prefsSentinel.ts';",
+  "export { rigInUnit } from './src/utils/loadable.ts';",
+  "export { planMerge } from './src/utils/exerciseMerge.ts';",
+]);
+beforeEachCase(() => mem.clear());
 
 const S = P.PREFS_SENTINEL;
 /** 一份「空的」本机 prefs：没打过任何时间戳 */
 const empty = () => P.readPrefsFromLocalStorage();
-
-console.log('prefs-check');
 
 // v2.0 的馆档案没有壶铃、固定杠铃两档，v2.1 没有固定杠铃：少补一处就是 undefined 去取整，± 按不动
 t('读馆档案：旧档案缺的、坏了的壶铃 / 固定杠铃两档按这个馆的片子单位补默认，设过的照用', () => {
@@ -506,4 +460,4 @@ t('11-30 前挂在形式上的加片（Rig.a）读进来折成馆的加片 + 各
   assert.deepEqual(moved.gymAddonPick, { 'G|curl|': '', 'G2|curl|': 1 });
 });
 
-console.log(`== ${n} passed ==`);
+await finish('prefs-check');
