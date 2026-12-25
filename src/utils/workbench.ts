@@ -33,9 +33,12 @@ import { isValueKey, setHasValue, setIsDraft } from './setValues';
 
 const isPending = (s: SetLog): boolean => !!s.ghost;
 
+/** 这张卡有没有做完的组 */
+export const cardHasDone = (ex: Pick<Exercise, 'sets'>): boolean => (ex.sets ?? []).some(s => !s.ghost);
+
 /** 一场里有没有真正做完的组（全是底稿 / 跳过的不算数据） */
 export function hasDoneSets(w: Pick<WorkoutSession, 'exercises'>): boolean {
-  return (w.exercises ?? []).some(ex => (ex.sets ?? []).some(s => !s.ghost));
+  return (w.exercises ?? []).some(cardHasDone);
 }
 
 /**
@@ -50,7 +53,7 @@ export function timelineHeadNames(w: Pick<WorkoutSession, 'exercises'>, keyOf: (
 
 /** 一场里有没有做完的正式组：只做了热身卡的那场不算一次训练（频次目标数的是这个，2026-12-07 用户定） */
 export function hasWorkSets(w: Pick<WorkoutSession, 'exercises'>): boolean {
-  return (w.exercises ?? []).some(ex => !ex.warm && (ex.sets ?? []).some(s => !s.ghost));
+  return (w.exercises ?? []).some(ex => !ex.warm && cardHasDone(ex));
 }
 
 export interface WorkbenchCard {

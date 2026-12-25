@@ -35,6 +35,7 @@ import { DASHBOARD_VIEW_KEY, GRANULARITY_STORAGE_KEY } from '../utils/timelineFo
 import { useLocalDataHealth } from '../hooks/useLocalDataHealth';
 import { LocalLossCard, LocalReadErrorCard } from './data/LocalDataCards';
 import { OnboardingTip, useTips } from './OnboardingTip';
+import { doneCount } from '../utils/workbench';
 
 
 type DashboardView = 'timeline' | 'pr';
@@ -228,9 +229,7 @@ const Dashboard: React.FC<DashboardProps> = ({
     );
   }
 
-  const inProgressDone = inProgress
-    ? inProgress.exercises.reduce((n, ex) => n + ex.sets.filter(s => !s.ghost).length, 0)
-    : 0;
+  const inProgressDone = inProgress ? doneCount(inProgress.exercises) : 0;
 
   return (
     <div className="space-y-5 anim-tab-enter">

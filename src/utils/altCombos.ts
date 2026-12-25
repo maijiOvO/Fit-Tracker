@@ -4,13 +4,12 @@
  * 进清单的只有起了名字的组合（2026-12-08 用户定：名字＝要留；临时并的组不留）。没名字的在结束训练时问一次（unsavedCombos）。
  * 条目怎么存、怎么跨设备合并见 services/appPrefs.ts。
  */
-import { isFinished } from './workbench';
+import { cardHasDone, isFinished } from './workbench';
 import { isAltCombo, type AltComboEntry, type AltMember } from '../../services/appPrefs';
 import type { Exercise, ScheduledWorkout, WorkoutSession } from '../../types';
 import type { LastHit } from './prefillSource';
 
 type Card = Pick<Exercise, 'name' | 'variantId' | 'variantName'>;
-type GroupCard = Card & Pick<Exercise, 'altName'>;
 type List = Record<string, AltComboEntry>;
 
 const keyOf = (m: AltMember) => (m.variantId === undefined ? m.name : `${m.name}\u0001${m.variantId}`);
@@ -48,6 +47,13 @@ function comboMembers(
  */
 export const cardMembers = (cards: Card[], resolveName: (n: string) => string, variantIdOf: (ex: Card) => string | undefined) =>
   comboMembers(cards.map(c => ({ ...c, variantId: variantIdOf(c) ?? '' })), resolveName, variantIdOf);
+
+/** 按动作组合归拢（组 id → 成员，按卡序）。哪些卡算数各处不同（热身、起没起名），由 keep 说 */
+function altGroupsOf<C extends Pick<Exercise, 'altGroup'>>(cards: C[] | undefined, keep: (c: C) => boolean): Map<string, C[]> {
+  const out = new Map<string, C[]>();
+  for (const c of cards ?? []) if (c.altGroup && keep(c)) out.set(c.altGroup, [...(out.get(c.altGroup) ?? []), c]);
+  return out;
+}
 
 /** 两组成员是不是同一种搭配：个数一样，逐个对得上（名字一样；两边都写了做法的做法也一样）。和先后无关 */
 function sameMembers(a: AltMember[], b: AltMember[]): boolean {
@@ -95,11 +101,8 @@ export function collectAltCombos(
     })
     .sort((a, b) => a.at - b.at);
   for (const { w, at } of finished) {
-    const groups = new Map<string, GroupCard[]>();
-    for (const e of w.exercises ?? []) {
-      if (e.altGroup && e.sets?.some(s => !s.ghost)) groups.set(e.altGroup, [...(groups.get(e.altGroup) ?? []), e]);
-    }
-    for (const cards of groups.values()) {
+    // 热身区里起了名的也收（unsavedCombos 不问热身区的，但名字＝要留）
+    for (const cards of altGroupsOf(w.exercises, cardHasDone).values()) {
       const named = cards.find(c => typeof c.altName === 'string' && c.altName.trim())?.altName;
       const [sig, entry] = comboEntry(cardMembers(cards, resolveName, variantIdOf), at, named);
       // 读首选项那一层不认的条目不收（不够两个成员、脏的训练行带来的空名字 / 不是字符串的做法 id）：
@@ -206,11 +209,7 @@ export function comboTrainedAt(
   const out = new Map<string, number>();
   for (const w of workouts) {
     const at = Date.parse(w.date);
-    const groups = new Map<string, GroupCard[]>();
-    for (const e of w.exercises ?? []) {
-      if (e.altGroup && e.sets?.some(s => !s.ghost)) groups.set(e.altGroup, [...(groups.get(e.altGroup) ?? []), e]);
-    }
-    for (const cards of groups.values()) {
+    for (const cards of altGroupsOf(w.exercises, cardHasDone).values()) {
       const named = cards.find(c => typeof c.altName === 'string' && c.altName.trim())?.altName;
       const members = cardMembers(cards, resolveName, variantIdOf);
       for (const x of items) {
@@ -240,9 +239,7 @@ export function comboNameClash(
 
 /** 这一场里起了名的框：还没进列表，名字一样占着（查重和列表那些拼起来用） */
 export function frameItems(cards: Exercise[], resolveName: (n: string) => string, variantIdOf: (ex: Card) => string | undefined): ComboItem[] {
-  const groups = new Map<string, Exercise[]>();
-  for (const e of cards) if (e.altGroup && e.altName?.trim()) groups.set(e.altGroup, [...(groups.get(e.altGroup) ?? []), e]);
-  return [...groups].map(([gid, g]) => ({ key: gid, entry: { members: cardMembers(g, resolveName, variantIdOf), at: 0, name: g[0].altName!.trim() } }));
+  return [...altGroupsOf(cards, c => !!c.altName?.trim())].map(([gid, g]) => ({ key: gid, entry: { members: cardMembers(g, resolveName, variantIdOf), at: 0, name: g[0].altName!.trim() } }));
 }
 
 /**
@@ -302,11 +299,7 @@ export function unsavedCombos(
   resolveName: (n: string) => string,
   variantIdOf: (ex: Card) => string | undefined,
 ): { gid: string; members: AltMember[] }[] {
-  const groups = new Map<string, Exercise[]>();
-  for (const e of cards) {
-    if (e.altGroup && !e.warm && e.sets?.some(s => !s.ghost)) groups.set(e.altGroup, [...(groups.get(e.altGroup) ?? []), e]);
-  }
-  return [...groups].flatMap(([gid, g]) => {
+  return [...altGroupsOf(cards, c => !c.warm && cardHasDone(c))].flatMap(([gid, g]) => {
     if (g.some(c => c.altName?.trim())) return [];
     const members = cardMembers(g, resolveName, variantIdOf);
     return members.length < 2 || items.some(x => sameMembers(x.entry.members, members)) ? [] : [{ gid, members }];
@@ -330,20 +323,18 @@ export function hideAltCombosOf(list: List, members: AltMember[], name: string |
 }
 
 /**
- * 组合铺成选动作那边认的样子（键：动作名；每个名字下最近的在前）。选动作列表按组合收回来列进「组合」栏，点一行整组加。
+ * 组合铺成选动作那边认的样子，先后同 items；选动作列表把它们列进「组合」栏，点一行整组加。
  * 成员是只有名字和做法的空卡（没有组、没有类型）：底稿和类型由调用方按它最近一次的记录、按动作库去取。
- * 同名组（左 ⇄ 右）在这个名字下只列一次，挂在排在前面的那个成员上。
  * 只列起了名字的（2026-12-08 用户定）；动作库里删掉了的成员跳过，剩不到两个就不列。
  */
 export function altCombosFromItems(
   items: ComboItem[],
   isDeleted: (name: string) => boolean,
-): Map<string, LastHit[]> {
-  const out = new Map<string, LastHit[]>();
-  for (const { key: sig, entry } of items) {
-    if (!entry.name) continue;
+): LastHit[] {
+  return items.flatMap(({ key: sig, entry }) => {
+    if (!entry.name) return [];
     const members = entry.members.filter(m => !isDeleted(m.name));
-    if (members.length < 2) continue;
+    if (members.length < 2) return [];
     const exercises = members.map(
       (m, i): Exercise => ({
         id: `${sig}#${i}`,
@@ -357,14 +348,8 @@ export function altCombosFromItems(
       }),
     );
     const workout = { id: `combo:${sig}`, date: new Date(entry.at).toISOString(), exercises } as WorkoutSession;
-    const listed = new Set<string>();
-    exercises.forEach(ex => {
-      if (listed.has(ex.name)) return;
-      listed.add(ex.name);
-      out.set(ex.name, [...(out.get(ex.name) ?? []), { ex, workout }]);
-    });
-  }
-  return out;
+    return [{ ex: exercises[0], workout }];
+  });
 }
 
 /** 删一条：留一条 gone 的压住旧历史（见 collectAltCombos）。清单里没有这条就原样返回 */

@@ -8,7 +8,7 @@
 import type { Exercise, ExerciseCategory, WorkoutSession } from '../../types';
 import { translations } from '../../translations';
 import { INITIAL_METRICS, STANDARD_METRICS } from '../constants/exercises';
-import { setHasValue } from './setValues';
+import { hasNumber, setHasValue } from './setValues';
 
 /** 没配置时的回落值：有氧跟首选项「有氧默认记录」，其余重量 × 次数。改它会重读所有没配置的动作的历史 */
 export function fallbackMetricsOf(category: ExerciseCategory | '' | undefined, cardio: string[]): string[] {
@@ -78,11 +78,7 @@ export function weightOnlyCardio(workouts: WorkoutSession[], configs: Record<str
 }
 
 /** 这张卡的组上记过这一项的数 */
-const recorded = (e: Exercise, key: string): boolean =>
-  (e.sets ?? []).some(s => {
-    const v = (s as unknown as Record<string, unknown>)[key];
-    return typeof v === 'number' && Number.isFinite(v) && v !== 0;
-  });
+const recorded = (e: Exercise, key: string): boolean => (e.sets ?? []).some(s => hasNumber(s, key));
 
 /**
  * 这个自定义记录项还有没有人用：别的动作开着它，或者任何一场的组上记过数。都没有＝在 exceptName 上关掉后定义也该删，

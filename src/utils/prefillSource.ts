@@ -10,7 +10,7 @@
 import type { Exercise, SetLog, WorkoutSession } from '../../types';
 import { customBeats, customOf, prRuleFor, prSetsOf, type PRRule, type PRSet } from './prRecords';
 import { setIsDraft } from './setValues';
-import { memberKeys } from './workbench';
+import { cardHasDone, memberKeys } from './workbench';
 
 export interface LastHit {
   ex: Exercise;
@@ -54,11 +54,11 @@ export function findLastIn(
     for (const we of w.exercises) {
       if (resolveName(we.name) !== target || !!we.warm !== !!warm) continue;
       if (variantId !== null && variantId !== undefined && (variantIdOf(we) || undefined) !== (variantId || undefined)) continue;
-      if (!we.sets?.some(s => !s.ghost)) continue;
+      if (!cardHasDone(we)) continue;
       // 不分做法（variantId null）时也只收和命中那张同做法的：两种做法的数不能铺进一张卡
       const vid = variantIdOf(we) || undefined;
       const exs = w.exercises.filter(
-        e => resolveName(e.name) === target && !!e.warm === !!warm && (variantIdOf(e) || undefined) === vid && e.sets?.some(s => !s.ghost),
+        e => resolveName(e.name) === target && !!e.warm === !!warm && (variantIdOf(e) || undefined) === vid && cardHasDone(e),
       );
       const hit = { ex: we, workout: w, exs };
       if (!preferGym || w.gym === preferGym) return hit;
@@ -102,7 +102,7 @@ export function findLastAltGroup(workouts: WorkoutSession[], resolveName: (n: st
     for (const e of w.exercises) if (e.altGroup) size.set(e.altGroup, (size.get(e.altGroup) ?? 0) + 1);
     // 几个组都算得上时，取先出现的那个组（组的先后按它第一张卡），组里取第一张
     for (const [g, n] of size) {
-      const ex = n < 2 ? undefined : w.exercises.find(e => e.altGroup === g && resolveName(e.name) === name && e.sets?.some(s => !s.ghost));
+      const ex = n < 2 ? undefined : w.exercises.find(e => e.altGroup === g && resolveName(e.name) === name && cardHasDone(e));
       if (ex) return { ex, workout: w };
     }
   }
@@ -189,7 +189,7 @@ export function planRowPicks(
     if (grouped && r!.dupName) variantId = variantIdOf(r!.card) ?? '';
     else if (count(n) > 1) {
       const last = lastOf(names[i]);
-      const cards = last ? last.workout.exercises.filter(e => resolveName(e.name) === n && !e.warm && e.sets?.some(s => !s.ghost)) : [];
+      const cards = last ? last.workout.exercises.filter(e => resolveName(e.name) === n && !e.warm && cardHasDone(e)) : [];
       if (cards.length) variantId = variantIdOf(pickOf(cards, nth[i])) ?? '';
     }
     return { ...(variantId !== undefined ? { variantId } : {}), ...(grouped ? { group: r!.key } : {}) };

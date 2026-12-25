@@ -251,8 +251,8 @@ interface ExercisePickerSheetProps {
    * warm：点的是「热身」栏里的行，加进这一场的热身区
    */
   onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, warm: boolean) => void;
-  /** 起过名的动作组合，按成员名铺开（altCombosFromItems）：竖栏最下面的「组合」栏列的就是它们。只有训练页传 */
-  altCombos?: Map<string, LastHit[]>;
+  /** 起过名的动作组合（altCombosFromItems）：竖栏最下面的「组合」栏列的就是它们。只有训练页传 */
+  altCombos?: LastHit[];
   /** 补加旧训练 / 补录：行上的「上次」只看这个时间之前的（同点行铺的底稿）；只有训练页传 */
   before?: string;
   /** 普通态里换了部位（部位标签，如 subChest）：训练名没手动改过时跟着改 */
@@ -680,19 +680,13 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
    * 整理态、往现成的组里加、只选一个时没有这一栏。
    */
   const groups = useMemo<Group[]>(() => {
-    if (!altCombos?.size || arranging || targetLabel || pickOne) return exGroups;
+    if (!altCombos?.length || arranging || targetLabel || pickOne) return exGroups;
     const defOf = new Map<string, ExerciseDefinition>(merged.map(ex => [resolveName(ex.name[lang]), ex]));
-    const seen = new Set<string>();
-    const all: ComboRow[] = [];
-    for (const [name, list] of altCombos) {
-      const def = defOf.get(name);
-      if (!def) continue;
-      for (const c of list) {
-        if (seen.has(c.workout.id)) continue;
-        seen.add(c.workout.id);
-        all.push({ c, def, defs: c.workout.exercises.flatMap(e => { const d = defOf.get(e.name); return d ? [d] : []; }) });
-      }
-    }
+    // 「自己」是第一个在库里的成员，其余跟着整组带进来
+    const all = altCombos.flatMap((c): ComboRow[] => {
+      const inLib = c.workout.exercises.flatMap(ex => { const def = defOf.get(ex.name); return def ? [{ ex, def }] : []; });
+      return inLib.length ? [{ c: { ...c, ex: inLib[0].ex }, def: inLib[0].def, defs: inLib.map(x => x.def) }] : [];
+    });
     const nq = normalizeSearch(q);
     const found = new Set(results.map(r => r.ex.id));
     const combos = all

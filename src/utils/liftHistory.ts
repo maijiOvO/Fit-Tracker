@@ -11,6 +11,7 @@ import type { MetricDir } from '../../services/appPrefs';
 import { metricDirOf } from './exerciseConfig';
 import { signedKg } from './load';
 import { createRecordTracker, e1rmOf, prRuleFor, prSetsOf, setSpeedKmh, type PRRule, type RecordKind } from './prRecords';
+import { cardHasDone } from './workbench';
 
 /** 估算 1RM 的伪指标键。不在 activeMetrics 里，只在图表 / 纪录里出现 */
 export const E1RM = 'e1rm';
@@ -123,7 +124,7 @@ export function sessionMetricSet(s: LiftSession, metric: string): SetRef | null 
 }
 
 function buildSession(w: WorkoutSession, all: Exercise[], signed: boolean, tracksReps: boolean): LiftSession | null {
-  const cards = all.filter(c => (c.sets ?? []).some((s: any) => !s.ghost));
+  const cards = all.filter(cardHasDone);
   if (!cards.length) return null;
   const ex = cards[0];
   const sets = cards.flatMap(c => (c.sets ?? []).filter((s: any) => !s.ghost));

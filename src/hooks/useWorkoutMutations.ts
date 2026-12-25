@@ -413,6 +413,12 @@ export function useWorkoutMutations({
     [mapEditOriginal, mapStashedBench, setCurrentWorkout],
   );
 
+  /** 离开训练页：回到来之前的那一页；就是从训练页来的回首页 */
+  const leaveBench = useCallback(() => {
+    const prev = getPreviousTab();
+    setActiveTab(prev === 'new' ? 'dashboard' : prev);
+  }, [getPreviousTab, setActiveTab]);
+
   /** 离开编辑态（保存完 / 放弃）：进来前在练的那场同步放回工作台，回到进来前的页面。keepDraft：没保存的草稿槽留着，下次启动照常接回 */
   const exitEditing = useCallback((keepDraft = false) => {
     // effect 也会删；这里直接删，缩短「刚放弃就被杀」草稿又复活的窗口。排计划不用这个槽，退出时不碰（见启动接回）
@@ -423,8 +429,7 @@ export function useWorkoutMutations({
     workoutCtx.setDraftWorkoutId(null, undefined);
     editOriginalRef.current = null;
     setEditingWorkoutId(null);
-    const prev = getPreviousTab();
-    setActiveTab(prev === 'new' ? 'dashboard' : prev);
+    leaveBench();
     if (stash) {
       workoutCtx.replaceWorkbench(stash);
       // 编辑期间它可能已经闲置过期（库里那份已被收尾）：照回前台的口径再判一次，过期就收掉、不放回在练
@@ -434,7 +439,7 @@ export function useWorkoutMutations({
     // 冷启动接回之前就进了编辑：没有换下来的那场，照旧从库里接回
     workoutCtx.replaceWorkbench(workoutCtx.createNewWorkout());
     void workoutCtx.refreshFromDb().then(() => workoutCtx.restoreInProgress());
-  }, [getPreviousTab, setActiveTab, workoutCtx]);
+  }, [leaveBench, workoutCtx]);
 
   /** 出错页的「回首页」：在编辑旧训练、排计划就先退出编辑，首页才认得出在练的是哪一场。没保存的改动不丢 */
   const leaveToHome = useCallback(() => {
@@ -745,8 +750,7 @@ export function useWorkoutMutations({
     // 进行中的训练按返回＝只离开页面，工作台原样留着（workbench-not-restored）：
     // 想翻一眼时间线 / PR 是常事，回来点「回到训练」接着练。不再问「确定要返回吗」。
     if (!editingWorkoutId) {
-      const prev = getPreviousTab();
-      setActiveTab(prev === 'new' ? 'dashboard' : prev);
+      leaveBench();
       void workoutCtx.refreshFromDb();
       return;
     }
@@ -768,7 +772,7 @@ export function useWorkoutMutations({
       if (!ok || editOriginalRef.current !== orig) return;
     }
     exitEditing();
-  }, [confirm, editingWorkoutId, exitEditing, getPreviousTab, hasUnsavedChanges, isCn, planDraftKey, setActiveTab, workoutCtx]);
+  }, [confirm, editingWorkoutId, exitEditing, hasUnsavedChanges, isCn, leaveBench, planDraftKey, workoutCtx]);
 
   const handleDeleteWorkout = useCallback(
     async (workoutId: string) => {
@@ -1003,7 +1007,7 @@ export function useWorkoutMutations({
     async (workoutId: string): Promise<StartPlan | null> => {
       const src = workouts.find(x => x.id === workoutId);
       if (!src) return null;
-      if (!(src.exercises ?? []).some(ex => (ex.sets ?? []).some(s => !s.ghost))) {
+      if (!hasDoneSets(src)) {
         toast(isCn ? '这场没有可复制的组' : 'Nothing to copy from this workout', 'info');
         return null;
       }
@@ -1075,13 +1079,17 @@ export function useWorkoutMutations({
       // 就照样排成动作组合（planRowPicks 只给对到至少两张旧卡的行）。
       // 这里不看「起没起名」：只把计划里本来就列着的几行框起来，不多带动作进来
       // 做法已经删了就不指定，按上一次（cardSourceFor 退回标准）
-      const picks = planRowPicks(
-        plan.map(pe => pe.name),
-        workouts,
-        resolveName,
-        variantIdOf,
-        n => findLast(n, null, undefined, preferGymFor(n, undefined, g)),
-      ).map((p, i) => {
+      // 每行都写了做法（现在存的计划都是）就用不上推的，省得把历史扫一遍。要么整份跳过、要么整份推：第几个同名行、几行成一组都得看全
+      const guessed: ReturnType<typeof planRowPicks> = plan.every(pe => pe.variantId !== undefined)
+        ? plan.map(() => ({}))
+        : planRowPicks(
+            plan.map(pe => pe.name),
+            workouts,
+            resolveName,
+            variantIdOf,
+            n => findLast(n, null, undefined, preferGymFor(n, undefined, g)),
+          );
+      const picks = guessed.map((p, i) => {
         const pe = plan[i];
         // 没写做法的行（旧客户端存的、清单里收录的成员）做法照历史推；行上带着组的照行上的组
         const group = pe.altGroup ? `plan|${pe.altGroup}` : undefined;

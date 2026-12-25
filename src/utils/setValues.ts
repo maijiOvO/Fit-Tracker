@@ -53,11 +53,15 @@ export const setActedOn = (s: SetLog): boolean => !s.ghost || rowEdited(s);
  */
 export const setIsDraft = (s: SetLog): boolean => !setActedOn(s) && !s.added && !s.fromPlan && !s.prefillRef?.plan;
 
-/** 有没有填数：任一值字段是非 0 的有限数（自定义项可以是负数），或某个递减档有重量 / 次数 */
+/** 这一组的这一项记着数：非 0 的有限数（自定义项可以是负数） */
+export function hasNumber(s: SetLog, key: string): boolean {
+  const v = (s as unknown as Record<string, unknown>)[key];
+  return typeof v === 'number' && Number.isFinite(v) && v !== 0;
+}
+
+/** 有没有填数：任一值字段记着数，或某个递减档有重量 / 次数 */
 export function setHasValue(s: SetLog): boolean {
-  const rec = s as unknown as Record<string, unknown>;
-  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v !== 0;
-  return Object.keys(rec).some(k => isValueKey(k) && num(rec[k])) || (s.subSets ?? []).some(sub => Number(sub.weight) > 0 || Number(sub.reps) > 0);
+  return Object.keys(s).some(k => isValueKey(k) && hasNumber(s, k)) || (s.subSets ?? []).some(sub => Number(sub.weight) > 0 || Number(sub.reps) > 0);
 }
 
 /**

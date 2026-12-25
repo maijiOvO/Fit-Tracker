@@ -3,7 +3,7 @@
  * 纯函数，hook 只管写库。
  */
 import type { Exercise, WorkoutSession } from '../../types';
-import { buildCards, hasDoneSets, insertDoneCards, warmFirst } from './workbench';
+import { buildCards, cardHasDone, hasDoneSets, insertDoneCards, warmFirst } from './workbench';
 import { MAX_MIN } from './sessionDuration';
 import { isBackdated } from './sessionDate';
 
@@ -116,7 +116,7 @@ export function absorbIntoResumed(
   const { finishedAt: _fa, status: _st, ...rest } = w;
   const base = w.exercises ?? [];
   const added = newCards(base, live.exercises ?? []);
-  const started = new Set(buildCards(added).filter(c => added.some(e => c.exIds.includes(e.id) && e.sets.some(s => !s.ghost))).flatMap(c => c.exIds));
+  const started = new Set(buildCards(added).filter(c => added.some(e => c.exIds.includes(e.id) && cardHasDone(e))).flatMap(c => c.exIds));
   const exercises = [...insertDoneCards(base, added.filter(e => started.has(e.id))), ...added.filter(e => !started.has(e.id))];
   return { ...rest, ...carriedFields(w, live), exercises: warmFirst(exercises), updatedAt: now };
 }
