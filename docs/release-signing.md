@@ -225,8 +225,9 @@ INSTALL_FAILED_UPDATE_INCOMPATIBLE:
   Existing package com.myron.fittracker signatures do not match newer version
 ```
 
-`adb uninstall com.myron.fittracker` 再装即可。训练记录在 NAS 上，
-重装后会自己拉回来。只存在本机、不进同步的东西会丢：
+要先 `adb uninstall com.myron.fittracker` 再装。**卸载会清掉 App 在这台手机上的全部数据**，
+先在 App 里导出「完整备份（JSON）」存到 App 外面，确认打得开再卸（`scripts/phoneAdb.ps1` 撞上签名不一致时也会先停下来提醒）。
+训练记录在 NAS 上，重装后会自己拉回来。只存在本机、不进同步的东西会丢：
 
 - **自动备份的文件夹授权和备份状态**：重装后要到首选项「数据 › 自动备份」重新选文件夹，不选就不再自动备份
 - 外观和手感：主题、强调色、动效、振动、滑动手感

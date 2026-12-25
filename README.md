@@ -112,7 +112,7 @@ npm run remote-detail    # dump the remote snapshot — same --prod rule
 
 Three layers, cheapest first:
 
-- `npm run check` — six pure-rule scripts (type scale, workout pointer model, prefs, logic, data, boot), then the typecheck. About ten seconds, no browser.
+- `npm run check` — six pure-rule scripts (type scale, workout pointer model, prefs, logic, data, boot), then the typecheck. About ten seconds, no browser. The workout, logic and data cases live in `scripts/check/<suite>/<topic>.mjs`; run single topics with `node scripts/logic-check.mjs records goals` (likewise `workbench-check.mjs`, `data-check.mjs`).
 - `npm run e2e` — runs `check`, then the Playwright key paths against a running dev server (`http://localhost:3000` by default, `E2E_BASE` to change it). The remote is mocked; any request that escapes to a real backend is aborted and fails the run.
 - [`docs/manual-check.md`](docs/manual-check.md) — feel, look and animation on a real phone, which scripts cannot judge.
 
