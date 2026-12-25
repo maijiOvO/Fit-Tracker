@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, requireFromRoot, parseArgs, outDir } from './_paths.mjs';
+import { DEFAULT_API_BASE_URL, readEnv } from '../fitlogEnvArgs.mjs';
 
 const { pos: [baseA, baseB], opts } = parseArgs(process.argv.slice(2), {
   positional: 2, usage: 'usage: node scripts/diff/ui-diff.mjs <baseA> <baseB> [--api url] [--out dir]', flags: { api: '', out: '' },
@@ -51,6 +52,7 @@ const normText = s => String(s)
   .replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, '<ISO>')
   .replace(/(?<!\d)1\d{12}(?!\d)/g, '<TS>')
   .replace(/<TS>_[a-z0-9]{3,8}/g, '<TS>_<RND>')
+  .replace(/<TS>-[a-z0-9]{6,}/g, '<TS>-<RND>')
   .replace(/alt_[a-z0-9]+/g, '<ALT>')
   .replace(/\d+\s*(分钟前|小时前|秒前|min ago|h ago|s ago|minutes? ago|hours? ago)/g, '<AGO>')
   .replace(/\b\d{1,2}:\d{2}\b/g, '<HM>');
@@ -71,7 +73,7 @@ async function snapshot(page, label) {
       shape.push(`${el.tagName.toLowerCase()}${t ? '#' + t : ''}${cls ? '.' + cls : ''}`);
     }
     const ls = {};
-    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls[k] = localStorage.getItem(k); }
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.endsWith('fitlog_tap_log')) continue; /* 按住毫秒数和落盘时机每次都不同 */ ls[k] = localStorage.getItem(k); }
     let db = null;
     try { db = await window.__fitlog?.backup?.build?.(); } catch (e) { db = { __err: String(e?.message ?? e) }; }
     return { text, shape, ls, db };
@@ -111,7 +113,6 @@ async function run(browser, base, tag) {
   const nav = re => page.locator('nav button', { hasText: re }).first();
   // 底部 sheet 关掉后不卸载，只是 translate 出屏（外层 aria-hidden）—— Playwright 仍算 visible，所以按位置 / aria-hidden 判「已关」
   const sheetClosed = id => page.waitForFunction(id => { const el = document.querySelector(`[data-testid="${id}"]`); if (!el) return true; return el.getBoundingClientRect().top >= innerHeight - 1 || el.closest('[aria-hidden="true"]') !== null; }, id, { timeout: 8_000 });
-  const dlgAccept = async () => { const dlg = page.locator('[role="dialog"]'); await dlg.waitFor({ state: 'visible', timeout: 5_000 }); await dlg.locator('button').filter({ hasText: /^(确定|OK|保存|Save|结束训练|End Workout|放弃|Discard|删除|Delete)$/ }).last().click(); await dlg.waitFor({ state: 'detached', timeout: 5_000 }); };
 
   await step('boot：首页（种子已拉取合并）', async () => {
     await page.goto(base, { waitUntil: 'domcontentloaded' });
@@ -137,7 +138,7 @@ async function run(browser, base, tag) {
   await step('计划页：目标子页', async () => { await page.locator('[data-testid="plan-subview-goals"]').click(); });
   await step('我的', async () => { await nav(/我的|Profile|Me/).click(); await page.locator('[data-testid="prefs-entry"]').waitFor({ timeout: 5_000 }); });
   await step('我的：首选项', async () => { await page.locator('[data-testid="prefs-entry"]').click(); await page.locator('[data-testid="prefs-sheet"]').waitFor({ timeout: 5_000 }); });
-  await step('我的：首选项 → 切 lbs 单位', async () => { await page.locator('[data-testid="prefs-unit"] button', { hasText: /^lbs$/ }).first().click(); });
+  await step('我的：首选项 → 切 lbs 单位', async () => { await page.locator('[data-testid="prefs-unit"] button', { hasText: /^lb$/ }).first().click(); });
   await step('我的：切回 kg、关首选项', async () => { await page.locator('[data-testid="prefs-unit"] button', { hasText: /^kg$/ }).first().click(); await page.locator('[data-testid="prefs-sheet-close"]').click(); await sheetClosed('prefs-sheet'); });
   await step('开练（选馆）', async () => {
     await nav(/个人记录|PR Hub|Dashboard|首页/).click();
@@ -172,7 +173,7 @@ async function run(browser, base, tag) {
     const nums = page.locator('.ledger-row .set-num, .ledger-row [data-testid^="set-num"], .ledger-row button').filter({ hasText: /^2$/ });
     if (await nums.count()) await nums.first().click();
   });
-  await step('结束训练 → 刊末页', async () => { await page.locator('[data-testid="finish-button"]').click(); await dlgAccept(); await page.locator('[data-testid="workout-colophon"]').waitFor({ timeout: 5_000 }); });
+  await step('结束训练 → 刊末页', async () => { await page.locator('[data-testid="finish-button"]').click(); await page.locator('[data-testid="workout-colophon"]').waitFor({ timeout: 5_000 }); await page.waitForTimeout(2_000); /* 等数字滚完 */ });
   await step('收刊末页 → 首页', async () => { await page.locator('[data-testid="workout-colophon"]').click(); await page.locator('[data-testid="workout-colophon"]').waitFor({ state: 'detached', timeout: 5_000 }); await nav(/个人记录|PR Hub|Dashboard|首页/).click(); });
   await step('全局撤销（那场回到工作台）', async () => { await page.locator('header [data-testid="global-undo"]').click(); await page.locator('[data-testid="finish-button"]').waitFor({ timeout: 5_000 }); });
   await step('重做', async () => { const redo = page.locator('header [data-testid="undo-redo"], header [data-testid="global-redo"]').first(); if (await redo.isVisible().catch(() => false)) await redo.click(); await page.waitForTimeout(400); });
