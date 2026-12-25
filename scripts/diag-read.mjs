@@ -25,7 +25,7 @@ const lines = readFileSync(file, 'utf8').split(/\r?\n/).map(l => l.match(LINE)).
 const segs = [];
 let cur = null;
 const open = (at, kind) => {
-  cur = { at, kind, frame: null, noFrame: false, probes: [], sent: 0, touchSent: 0, touchFrames: [], snaps: [], heals: [], unsticks: [], vols: 0, touches: 0, ups: 0, cancels: 0, backs: 0, events: [], firstTouch: null, openAtPause };
+  cur = { at, kind, frame: null, noFrame: false, probes: [], sent: 0, touchSent: 0, touchFrames: [], snaps: [], heals: [], unsticks: [], stale: 0, vols: 0, touches: 0, ups: 0, cancels: 0, backs: 0, events: [], firstTouch: null, openAtPause };
   openAtPause = false;
   cur.snaps.push(...preSnaps);
   paused = false;
@@ -73,6 +73,7 @@ for (const { at, msg } of lines) {
     if (cur.firstTouch === null) cur.firstTouch = +m[1];
   } else if (msg === 'key back') cur.backs++;
   else if (msg === 'key vol') cur.vols++;
+  else if (msg.startsWith('stale touch ')) cur.stale++;
   else if ((m = msg.match(/^unstick (.*)$/))) cur.unsticks.push(m[1]);
   // 重画之后的下一张截图就是它的结果
   else if ((m = msg.match(/^heal (\d) (\w+)$/))) cur.heals.push({ how: m[2], next: cur.snaps.length });
@@ -136,6 +137,7 @@ function judge(s, next) {
       const steps = s.unsticks.filter(u => /^\d/.test(u)).map(u => u.replace(/ dd=\d+$/, ''));
       why.push(`点不动：连着 ${dead} 下短按没出 click${steps.length ? `；自救 ${steps.join(' → ')}${ok ? '，之后 click 回来了' : /recreate$/.test(steps.at(-1)) ? '' : '，之后没见 click 回来'}` : '，没触发自救'}`);
     }
+    if (s.stale) why.push(`残留触点：${s.stale} 次手指全抬起后，网页还认为有触点按着`);
     if (s.vols) why.push(`你按了 ${s.vols} 次音量键标记灰屏`);
     if (s.openAtPause) why.push(s.openAtPause === 'closed' ? '上次进后台时手指还按着，原生层当场补了取消' : '上次进后台时手指还按着、没收到抬起 / 取消');
     if (next?.kind === 'cold') why.push('这段之后没有正常进后台，下一条就是冷启动');

@@ -139,6 +139,8 @@ cd android; .\gradlew.bat :app:assembleSoloDebug --console=plain
 ```
 
 这是**验证专用的例外**——要发出去的包仍然只走 `npm run apk:solo`（闸门都在那条路上）。
+装它会顶掉正式签名的 personal 包（签名不一致，先 `adb uninstall com.myron.fittracker`），
+验完记得按清单第 7 步装回去。卸载会删掉手机里这个 App 的数据，所以默认用下面的独立测试包。
 
 **独立测试包（不顶掉正式 App）**：设环境变量 `FITLOG_TEST_PKG=1` 再打 debug 包，applicationId 变成
 `com.myron.fittracker.backuptest`，和正式 App 并存、数据完全分开 —— 卸载重装、灌假数据都碰不到真实记录。
@@ -151,8 +153,6 @@ $env:JAVA_HOME = 'D:\tools\Android_studio\install\jbr'; $env:FITLOG_TEST_PKG = '
 验完 `adb uninstall com.myron.fittracker.backuptest`，并删掉它在公共目录留下的文件。
 小米手机每次 USB 安装都要在手机上点「继续安装」，没人点会报 `INSTALL_FAILED_USER_RESTRICTED`。
 worktree 里打包还要先从主仓拷 `android/local.properties`（否则 `SDK location not found`）。
-装它会顶掉正式签名的 personal 包（签名不一致，先 `adb uninstall com.myron.fittracker`），
-验完记得按清单第 7 步装回去。
 
 solo 构建**不挂 `window.__fitlog` 探针**（`isOffline()` 时不挂），要读数据只能直接开
 IndexedDB `FitLogDB-solo`。备份往返已于 2026-09-16 端到端验过，做法见知识库

@@ -12,7 +12,7 @@ param(
     [string]$App = 'com.myron.fittracker'  # 虚拟屏里开哪个包；测试包是 com.myron.fittracker.backuptest
 )
 
-$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+. "$PSScriptRoot\phoneAdb.ps1"
 $port = 5555
 
 $ip = (& tailscale ip -4 $Phone 2>$null | Select-Object -First 1)
@@ -36,8 +36,7 @@ if (Test-Port) { & $adb connect $target | Out-Null }
 
 if (-not (Test-Online)) {
     # 端口不通：要么手机没开 tailscale，要么重启过、网络调试关了。后者只能靠 USB 重新打开。
-    $usb = & $adb devices | Select-String -Pattern "\tdevice$" | Where-Object { $_ -notmatch ':\d+\s' }
-    if (-not $usb) {
+    if (-not (Get-UsbSerials)) {
         Write-Host "[X] 连不上 $target，也没有插着线的设备。" -ForegroundColor Red
         Write-Host "    1) 手机上打开 Tailscale 并确认已连接" -ForegroundColor Yellow
         Write-Host "    2) 手机重启过的话：插一次线，再跑一遍本脚本" -ForegroundColor Yellow
@@ -53,7 +52,7 @@ if (-not (Test-Online)) {
         Write-Host "[X] 已切到网络调试，但 $target 还是连不上：手机上的 Tailscale 开着吗？" -ForegroundColor Red
         exit 1
     }
-    Write-Host "[!] 现在可以拔线。不拔的话 adb 会看到两台设备，装机脚本会报 more than one device。" -ForegroundColor Yellow
+    Write-Host "[!] 现在可以拔线。不拔也行，装机脚本会优先走线。" -ForegroundColor Yellow
 }
 
 Write-Host "[OK] 已连上 $target（$Phone）" -ForegroundColor Green

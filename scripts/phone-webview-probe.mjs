@@ -39,8 +39,11 @@ const LIST_TIMEOUT_MS = 8000;
 const EVAL_TIMEOUT_MS = 15000;
 const ADB = path.join(process.env.LOCALAPPDATA ?? '', 'Android', 'Sdk', 'platform-tools', 'adb.exe');
 
+/** 选中的那台设备；选好之后每次调用都带 -s，线和无线同时连着时才不会报 more than one device */
+let serial = '';
+
 function adb(...args) {
-  return execFileSync(ADB, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  return execFileSync(ADB, serial ? ['-s', serial, ...args] : args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
 function adbQuiet(...args) {
@@ -58,12 +61,20 @@ if (!existsSync(ADB)) {
   console.error(`[X] 找不到 adb：${ADB}`);
   process.exit(1);
 }
-const devices = adbQuiet('devices').split('\n').filter((l) => /\tdevice$/.test(l));
+// 和 scripts/phoneAdb.ps1 的 Get-AdbTarget 同一条规则：两个取证脚本看的得是同一台
+const online = [...adbQuiet('devices').matchAll(/^(\S+)\tdevice\r?$/gm)].map((m) => m[1]);
+const usb = online.filter((s) => !/:\d+$/.test(s));
+const devices = usb.length ? usb : online;
 if (devices.length === 0) {
   console.error('[X] 没有已连接的设备。插线，并在手机上点「允许 USB 调试」。');
   process.exit(1);
 }
-console.log(`[OK] 设备：${devices[0].trim()}`);
+if (devices.length > 1) {
+  console.error(`[X] 连着 ${devices.length} 台设备（${devices.join('，')}），不知道该用哪台。断开多余的再跑。`);
+  process.exit(1);
+}
+serial = devices[0];
+console.log(`[OK] 设备：${serial}`);
 
 const pid = adbQuiet('shell', 'pidof', PKG);
 if (!pid) {

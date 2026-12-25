@@ -12,6 +12,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { memIndexedDB } from '../memIndexedDB.mjs';
+import { installMemLocalStorage } from '../memLocalStorage.mjs';
 import { requireFromRoot, parseArgs, tree, outDir } from './_paths.mjs';
 
 const { pos: [treeA, treeB], opts } = parseArgs(process.argv.slice(2), {
@@ -114,15 +115,7 @@ function mulberry32(seed) {
 let rnd = mulberry32(SEED);
 Math.random = () => rnd();
 
-const mem = new Map();
-globalThis.localStorage = {
-  getItem: k => (mem.has(k) ? mem.get(k) : null),
-  setItem: (k, v) => mem.set(k, String(v)),
-  removeItem: k => mem.delete(k),
-  clear: () => mem.clear(),
-  key: i => [...mem.keys()][i] ?? null,
-  get length() { return mem.size; },
-};
+const mem = installMemLocalStorage();
 const idb = memIndexedDB();
 globalThis.indexedDB = idb.indexedDB;
 globalThis.window = globalThis;

@@ -94,20 +94,10 @@ if (-not (Test-Path $storePath -PathType Leaf)) { Fail "key.properties 指向的
 Ok "签名配置就绪: $($props['storeFile']) (alias: $($props['keyAlias']))"
 
 # -- JAVA_HOME ---------------------------------------------------
-if (-not $env:JAVA_HOME -or -not (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
-    $candidates = @(
-        "D:\tools\Android_studio\install\jbr",
-        "C:\Program Files\Android\Android Studio\jbr",
-        "$env:LOCALAPPDATA\Programs\Android Studio\jbr"
-    )
-    $found = $candidates | Where-Object { Test-Path "$_\bin\java.exe" } | Select-Object -First 1
-    if (-not $found) { Fail "找不到 JDK" "设置 JAVA_HOME，或改本脚本的 candidates 列表" }
-    $env:JAVA_HOME = $found
-}
-Write-Host "[i] JAVA_HOME = $env:JAVA_HOME" -ForegroundColor DarkGray
+. "$PSScriptRoot\gradleDaemon.ps1"
+Use-JavaHome
 
 # -- 构建 --------------------------------------------------------
-. "$PSScriptRoot\gradleDaemon.ps1"
 Start-GradleDaemonDetached (Join-Path $repo 'android')
 Push-Location 'android'
 try {

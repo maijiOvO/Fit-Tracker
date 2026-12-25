@@ -16,13 +16,13 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+. "$PSScriptRoot\phoneAdb.ps1"
 $port = 3000
 
 # ── 设备 ───────────────────────────────────────────────────
 # live 模式没设备毫无意义，这里不像 deploy 那样容忍缺设备。
-$devices = & $adb devices | Select-String -Pattern "\tdevice$"
-if (-not $devices) {
+$target = Get-AdbTarget
+if (-not $target) {
     Write-Host "[X] 没有已连接的设备。插线，并在手机上点「允许 USB 调试」。" -ForegroundColor Red
     exit 1
 }
@@ -30,7 +30,7 @@ if (-not $devices) {
 # ── 反向隧道 ───────────────────────────────────────────────
 # 手机的 localhost:3000 → 本机 localhost:3000。
 # 拔线就没了，插回来必须重建 —— 所以有 -TunnelOnly。
-& $adb reverse "tcp:$port" "tcp:$port" | Out-Null
+& $adb -s $target reverse "tcp:$port" "tcp:$port" | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-Host "[X] adb reverse 失败" -ForegroundColor Red; exit 1 }
 Write-Host "[OK] 隧道已建：手机 localhost:$port -> 本机 localhost:$port" -ForegroundColor Green
 
@@ -54,21 +54,8 @@ if ($TunnelOnly) {
 }
 
 # ── JAVA_HOME ──────────────────────────────────────────────
-# 这台机器没独立装 JDK，用 Android Studio 自带的那个（JDK 21）。
-if (-not $env:JAVA_HOME -or -not (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
-    $candidates = @(
-        "D:\tools\Android_studio\install\jbr",
-        "C:\Program Files\Android\Android Studio\jbr",
-        "$env:LOCALAPPDATA\Programs\Android Studio\jbr"
-    )
-    $found = $candidates | Where-Object { Test-Path "$_\bin\java.exe" } | Select-Object -First 1
-    if (-not $found) {
-        Write-Host "[X] 找不到 JDK。设置 JAVA_HOME，或改本脚本的 candidates 列表。" -ForegroundColor Red
-        exit 1
-    }
-    $env:JAVA_HOME = $found
-}
-Write-Host "[i] JAVA_HOME = $env:JAVA_HOME" -ForegroundColor DarkGray
+. "$PSScriptRoot\gradleDaemon.ps1"
+Use-JavaHome
 
 # ── 同步（带 live 门控）────────────────────────────────────
 # 不跑 npm run build：live 模式下 assets/public 里的东西根本不会被读，
@@ -102,7 +89,6 @@ try {
 # 只打 personal：单机版没有联网权限，连不上 dev server。独立包名见 android/app/build.gradle 的 FITLOG_TEST_PKG
 Write-Host "`n[2/3] gradlew assemblePersonalDebug..." -ForegroundColor Cyan
 $env:FITLOG_TEST_PKG = '1'
-. "$PSScriptRoot\gradleDaemon.ps1"
 Start-GradleDaemonDetached (Join-Path $root 'android')
 Push-Location android
 try {
@@ -133,12 +119,8 @@ if (-not $inApk.server -or $inApk.server.url -ne "http://localhost:$port") {
     exit 1
 }
 Write-Host "`n[3/3] 安装到设备..." -ForegroundColor Cyan
-& $adb install -r $apk
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "[!] 安装失败。测试包签名不一致时先卸掉它（不碰正式版）：adb uninstall $pkg" -ForegroundColor Yellow
-    exit 1
-}
-& $adb shell monkey -p $pkg -c android.intent.category.LAUNCHER 1 | Out-Null
+if (-not (Install-PhoneApk $target $apk $pkg)) { exit 1 }
+& $adb -s $target shell monkey -p $pkg -c android.intent.category.LAUNCHER 1 | Out-Null
 
 Write-Host "`n[OK] live 模式装好了。" -ForegroundColor Green
 Write-Host "     改代码 -> 手机上自动刷新，不用再跑这个脚本。" -ForegroundColor Green
