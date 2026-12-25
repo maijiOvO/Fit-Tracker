@@ -6606,4 +6606,26 @@ await tj('底稿 · 每个入口都带全条件：同一个馆优先、热身只
   }
 });
 
+/** 点「组合」栏的一行：members 是 [名字, 做法]，做法不写＝不分做法 */
+function addCombo(rig, members) {
+  const ex = members.map(([name, variantId], i) => ({ id: `m${i}`, name, category: '', sets: [], altGroup: 'sig', altName: '推', ...(variantId === undefined ? {} : { variantId }) }));
+  const def = m => HOOK_DEFS.find(d => d.name.cn === m.name);
+  const self = ex.find(m => !rig.bench.exercises.some(e => e.name === m.name)) ?? ex[0];
+  const gone = self.variantId && !def(self).variants.some(v => v.id === self.variantId);
+  return rig.mutations().addExerciseToWorkout(def(self), { variantId: gone ? undefined : self.variantId, altFrom: { ex: self, workout: { id: 'combo:x', date: ago(0), exercises: ex } } });
+}
+await tj('整组加入 · 每个成员都用组合里写明的做法，不看它排第几；没写做法的、做法已删的按上一次', async () => {
+  // 防的错：只有第一个成员按组合里的做法建，其余的按各自上一次的 —— 「划船 ⇄ 窄握推胸」加进来是「划船 ⇄ 标准推胸」
+  const past = [hPast('w1', 1, 'A', [hCard('p1', '推胸机', [70])]), hPast('w2', 5, 'A', [hCard('p2', '推胸机', [40], { variantId: 'narrow' })])];
+  const rows = (...members) => {
+    const rig = hookRig({ workouts: past, bench: hBench([]) });
+    addCombo(rig, members);
+    return rig.bench.exercises.map(e => [e.name, e.variantId ?? '', kgsOf(e)[0]]);
+  };
+  assert.deepEqual(rows(['划船机'], ['推胸机', 'narrow']), [['划船机', '', 0], ['推胸机', 'narrow', 40]]);
+  assert.deepEqual(rows(['推胸机', 'narrow'], ['划船机']), [['推胸机', 'narrow', 40], ['划船机', '', 0]]);
+  assert.deepEqual(rows(['划船机'], ['推胸机']), [['划船机', '', 0], ['推胸机', '', 70]]);
+  assert.deepEqual(rows(['划船机'], ['推胸机', 'gone']), [['划船机', '', 0], ['推胸机', '', 70]]);
+});
+
 console.log(`\nlogic-check: ${n} passed`);

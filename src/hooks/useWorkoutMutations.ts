@@ -1520,7 +1520,9 @@ export function useWorkoutMutations({
             continue;
           }
           // 搭档的底稿抄它自己最近一次的数；没练过（清单里手动搭的）就是一行空的待做。清单成员不带类型，按动作库的来
-          const mSrc = pickSource({ name: m.name, variantId: vid ?? undefined }, scope);
+          // 组合里写明的做法和「自己」那张一样照用；动作库里删了的就不指定
+          const own = m.variantId && !variantsOf(m.name).some(v => v.id === m.variantId) ? undefined : m.variantId;
+          const mSrc = pickSource({ name: m.name, variantId: vid ?? own }, scope);
           const p = buildExercise(mSrc.name, findExerciseDef(mName)?.category || 'STRENGTH', mSrc.last, exerciseTime, mSrc.variantId ? { id: mSrc.variantId } : undefined, currentWorkout.gym);
           ordered.push(p);
           order.push(p.id);
@@ -1553,7 +1555,7 @@ export function useWorkoutMutations({
       // 添加动作后立即触发 persist
       return newEx.id;
     },
-    [buildExercise, comboFullMsg, currentWorkout.date, currentWorkout.exercises, currentWorkout.gym, currentWorkout.id, mode, exerciseMetricConfigs, findExerciseDef, isCn, lang, liftKey, pickSource, resolveName, seedMetricsIfUnset, setCurrentWorkout, toast, variantIdOf, workouts],
+    [buildExercise, comboFullMsg, currentWorkout.date, currentWorkout.exercises, currentWorkout.gym, currentWorkout.id, mode, exerciseMetricConfigs, findExerciseDef, isCn, lang, liftKey, pickSource, resolveName, seedMetricsIfUnset, setCurrentWorkout, toast, variantIdOf, variantsOf, workouts],
   );
 
   /**
