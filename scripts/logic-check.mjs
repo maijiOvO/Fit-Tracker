@@ -6527,4 +6527,83 @@ await tj('复制为今天 · 做法已删的卡回到标准：标准上一次有
   assert.deepEqual(pair.map(e => e.prefillIds), [['p1'], ['p2']]);
 });
 
+await tj('底稿 · 各入口故意不同的地方：复制抄点的那场、换馆来源没变只取整、换做法留住做过的行、拖过热身线不借别区的数', async () => {
+  // 防的错：把几处铺底稿合成一份时，把这些有意的差别一起抹平
+  const newer = hPast('newer', 1, 'A', [hCard('n1', '推胸机', [70])]);
+  const older = hPast('older', 9, 'A', [hCard('o1', '推胸机', [40, 45]), hCard('o2', '推胸机', [50])]);
+  const inB = hPast('inB', 4, 'B', [hCard('b1', '推胸机', [60]), hCard('b2', '推胸机', [65]), hCard('b3', '卧推', [90])]);
+  // 复制：照点的那一场、一张对一张，不是最近一次，也不合并
+  const copied = (await hookRig({ workouts: [newer, inB, older], bench: hBench([]) }).copy('older', 'A')).exercises;
+  assert.deepEqual(copied.map(e => [kgsOf(e), ...srcOf(e)]), [[[40, 45], older.date, 'A', ['o1']], [[50], older.date, 'A', ['o2']]]);
+  // 复制：做法删了、标准也没练过，留着复制来的数，标「确认一下重量」
+  const lone = hPast('lone', 2, 'A', [hCard('l1', '推胸机', [80], { variantId: 'gone' })]);
+  const [kept] = (await hookRig({ workouts: [lone], bench: hBench([]) }).copy('lone', 'A')).exercises;
+  assert.deepEqual([kgsOf(kept), kept.sets[0].checkWeight, kept.variantId, kept.prefillFrom], [[80], true, undefined, lone.date]);
+
+  // 换馆：器械按新馆重挑、两张一一对应；真重量的不重挑；来源没变的只重新取整
+  const swap = hookRig({
+    workouts: [newer, inB, older],
+    bench: hBench([hDraft('d1', '推胸机', [70], newer), hDraft('d2', '推胸机', [70], newer), hDraft('d3', '卧推', [100], newer)]),
+  }).gymTo('B').exercises;
+  assert.deepEqual(swap.map(e => [kgsOf(e), e.prefillFrom, e.prefillIds]), [[[60], inB.date, ['b1']], [[65], inB.date, ['b2']], [[100], newer.date, ['old']]]);
+  const same = hookRig({ workouts: [inB], bench: hBench([hDraft('d1', '推胸机', [62], inB)]) }).gymTo('B').exercises[0];
+  assert.deepEqual([kgsOf(same), same.sets[0].id, same.prefillIds], [[62], 'd1_0', ['old']], '同一场：行还是原来的行，不重抄成 60');
+  // 换馆：做过一组的卡不重挑
+  const begun = hDraft('d1', '推胸机', [70, 70], newer);
+  delete begun.sets[0].ghost;
+  assert.equal(hookRig({ workouts: [inB], bench: hBench([begun]) }).gymTo('B').exercises[0].prefillFrom, newer.date);
+
+  // 换做法：做过的行留在原位，其余换成新做法同位置的那组，不接上多出来的
+  const narrow = hPast('nar', 3, 'A', [hCard('v1', '推胸机', [20, 25, 30], { variantId: 'narrow' })]);
+  const variant = (workouts, card, vid) => {
+    const rig = hookRig({ workouts, bench: hBench([card]) });
+    rig.mutations().switchExerciseVariant(card.id, vid);
+    return rig.bench.exercises[0];
+  };
+  const mixed = variant([narrow], begun, 'narrow');
+  assert.deepEqual([kgsOf(mixed), !!mixed.sets[0].ghost, srcOf(mixed)], [[70, 25], false, [narrow.date, 'A', ['v1']]]);
+  // 新做法没练过、一组都没动：借这个动作最近一次的，标「确认一下重量」、不留「上次」参考
+  const lent = variant([newer], hDraft('d1', '推胸机', [30], older), 'narrow');
+  assert.deepEqual([kgsOf(lent), lent.sets[0].checkWeight, lent.sets[0].prefillRef, lent.prefillFrom], [[70], true, undefined, newer.date]);
+  // 新做法没练过、已经做了一组：不借，剩下的留着，出处也不动
+  const stay = variant([inB], begun, 'narrow');
+  assert.deepEqual([kgsOf(stay), stay.sets[1].checkWeight, stay.prefillFrom], [[70, 70], true, newer.date]);
+
+  // 拖过热身线：那个区没练过这个做法就是空行，不借正式组、也不借别的做法
+  const drag = hookRig({
+    workouts: [newer, hPast('w', 5, 'A', [hCard('w1', '推胸机', [15], { variantId: 'narrow', warm: true })])],
+    bench: hBench([hDraft('h1', '划船机', [10], older, { warm: true }), hDraft('d1', '推胸机', [70], newer)]),
+  });
+  drag.mutations().moveCard(2, 0, false); // 位置条：划船机、分界线、推胸机
+  const moved = drag.bench.exercises.find(e => e.id === 'd1');
+  assert.deepEqual([moved.warm, kgsOf(moved), srcOf(moved)], [true, [0], [undefined, undefined, undefined]]);
+});
+
+await tj('底稿 · 每个入口都带全条件：同一个馆优先、热身只抄热身、改旧训练只看那天之前', async () => {
+  // 防的错：哪个入口漏传一个条件（换做法、复制漏过热身，换馆漏过日期，复制漏过本馆）
+  const at = (id, days, gym, kg, warmKg, v) =>
+    hPast(id, days, gym, [hCard(`${id}w`, '推胸机', [warmKg], { warm: true, ...(v ? { variantId: v } : {}) }), hCard(`${id}m`, '推胸机', [kg], v ? { variantId: v } : {})]);
+  const past = [at('later', 1, 'A', 95, 35), at('laterN', 1, 'A', 90, 30, 'narrow'), at('other', 5, 'B', 85, 25), at('otherN', 5, 'B', 80, 20, 'narrow'), at('mine', 8, 'A', 60, 15), at('mineN', 8, 'A', 55, 10, 'narrow')];
+  const old = { id: 'edit', date: ago(3), startTime: ago(3), finishedAt: ago(3) };
+  const rigOf = (exercises, gym = 'A') => hookRig({ workouts: past, bench: hBench(exercises, { ...old, gym }), editing: true });
+  for (const warm of [false, true]) {
+    const zone = warm ? { warm: true } : {};
+    const draft = (extra = {}) => hDraft('d1', '推胸机', [1], null, { ...zone, ...extra });
+    const added = rigOf([]);
+    added.add('推胸机', { variantId: '', warm });
+    assert.deepEqual(kgsOf(added.bench.exercises[0]), [warm ? 15 : 60], '加动作');
+    const switched = rigOf([draft()]);
+    switched.mutations().switchExerciseVariant('d1', 'narrow');
+    assert.deepEqual(kgsOf(switched.bench.exercises[0]), [warm ? 10 : 55], '换做法');
+    assert.deepEqual(kgsOf(rigOf([draft()], 'B').gymTo('A').exercises[0]), [warm ? 15 : 60], '换馆');
+    const dragged = rigOf([hDraft('x', '划船机', [1], null, { warm: true }), hDraft('d1', '推胸机', [1], null, warm ? {} : { warm: true })]);
+    dragged.mutations().moveCard(warm ? 2 : 1, warm ? 0 : 2, false);
+    assert.deepEqual(kgsOf(dragged.bench.exercises.find(e => e.id === 'd1')), [warm ? 15 : 60], '拖过热身线');
+    // 复制为今天：抄到今天，没有「那天之前」
+    const src = hPast('src', 6, 'B', [hCard('s1', '推胸机', [77], { ...zone, variantId: 'gone' })]);
+    const [c] = (await hookRig({ workouts: [at('b0', 0.5, 'B', 85, 25), ...past, src], bench: hBench([]) }).copy('src', 'A')).exercises;
+    assert.deepEqual(kgsOf(c), [warm ? 35 : 95], '复制为今天');
+  }
+});
+
 console.log(`\nlogic-check: ${n} passed`);
