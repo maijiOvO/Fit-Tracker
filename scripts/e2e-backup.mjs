@@ -33,7 +33,7 @@ export const BACKUP_STEPS = [
   // 组件测不了这层接线，只能在这里测
   ['crash-undo-restore', []],
   // 开库失败：首页显示「读不出本机数据」和重试，顶栏有红签，不是新用户的空状态（上架审查 C14）；读失败回落成空状态这条接线只能在这里测
-  ['read-failure-not-empty', []],
+  ['read-failure-not-empty'],
   // 第一次练完的引导（审查 navigation-overlays#1）：等刊末页收了才弹。原来它挂在刊末页底下、却登记在返回键栈顶，
   // 在刊末页上按返回会把它静默关掉、写下「问过了」，唯一一次开启自动备份的引导就没了。跨组件的时序，下层测不到。自己一个 context
   ['first-finish-prompt', []],
