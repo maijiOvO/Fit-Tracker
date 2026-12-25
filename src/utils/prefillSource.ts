@@ -15,7 +15,7 @@ import { signedSetsOf } from './load';
 import { customBeats, customOf, prRuleFor, prSetsOf, type PRRule, type PRSet } from './prRecords';
 import { historyCutoff } from './sessionDate';
 import { setIsDraft, toGhostSets } from './setValues';
-import { cardHasDone, memberKeys } from './workbench';
+import { cardHasDone } from './workbench';
 
 export interface LastHit {
   ex: Exercise;
@@ -185,41 +185,6 @@ export function findLastAltGroup(workouts: WorkoutSession[], resolveName: (n: st
     }
   }
   return null;
-}
-
-/**
- * 整组加进来：旧组的每个成员按那场的顺序，self＝新加的这张卡占的位置（旧组里和 picked 同一成员的那张；
- * picked 的做法不在组里就占 altHit.ex 的位置）。byVariant＝这个成员的名字在组里重复（左右分记），
- * 搭档的「本场已有」、底稿和做法都要按做法认，否则「左 ⇄ 右」连带进来塌成「左 ⇄ 左」（审查 C103）。
- */
-export function altPartners(
-  altHit: LastHit,
-  picked: Exercise,
-  resolveName: (n: string) => string,
-  labelOf: (ex: Exercise) => string,
-): { member: Exercise; self: boolean; byVariant: boolean }[] {
-  const members = groupOf(altHit);
-  const names = members.map(m => resolveName(m.name));
-  const keys = memberKeys(members, m => resolveName(m.name), labelOf);
-  const pn = resolveName(picked.name);
-  const pk = names.indexOf(pn) !== names.lastIndexOf(pn) ? labelOf(picked) : pn;
-  const self = members[keys.indexOf(pk)] ?? altHit.ex;
-  return members.map((m, i) => ({ member: m, self: m === self, byVariant: names.indexOf(names[i]) !== names.lastIndexOf(names[i]) }));
-}
-
-/**
- * 没指定做法、加进来的是同名组（左 ⇄ 右）时新卡该用的做法：组里第一个同名成员的（'' ＝标准）。
- * 不能照母行的惯例按上一次的做法：上一次练的是标准，标准不在组里，altPartners 让它占了「左」的位置，建出「标准 ⇄ 右」。
- * 这个名字在组里不重复：undefined（不指定，照旧按上一次）。
- */
-export function altSelfVariant(
-  altHit: LastHit,
-  name: string,
-  resolveName: (n: string) => string,
-  variantIdOf: (ex: Exercise) => string | undefined,
-): string | undefined {
-  const same = groupOf(altHit).filter(m => resolveName(m.name) === name);
-  return same.length > 1 ? (variantIdOf(same[0]) ?? '') : undefined;
 }
 
 /**

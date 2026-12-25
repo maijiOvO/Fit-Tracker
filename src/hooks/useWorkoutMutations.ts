@@ -7,7 +7,7 @@ import { Exercise, Language, ScheduledExercise, ScheduledWorkout, SetLog, Workou
 import { focusScheduleDay } from '../utils/scheduleFocus';
 import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planWeight, planCardSets, planDateIso, startableRows, planDraftKeyOf, planIsTemplate, planRev, planSaveOf, planScheduleIdOf, type PlanEntry, planSlot, planVariantOf } from '../utils/planBench';
 import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
-import { comboItems, comboNameClash, comboTakenText, frameItems, unsavedCombos } from '../utils/altCombos';
+import { comboItems, comboNameClash, comboTakenText, frameItems, unsavedCombos, type NamedCombo } from '../utils/altCombos';
 import { fullDate, localYmd } from '../utils/dateUtils';
 import { plural } from '../utils/format';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
@@ -27,14 +27,14 @@ import { mergeOverride } from '../utils/exerciseOverride';
 import { ExerciseCategory } from '../constants/exercises';
 import { detectPRs, sessionSummary, PRHit, realSets } from '../utils/prDetect';
 import { isSignedLift, prRuleFor, prSetsOf } from '../utils/prRecords';
-import { benchEndedText, COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, hasWorkSets, isDefaultTitle, doneInGroups, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, templateDropFull, toRecorded, userTitle } from '../utils/workbench';
+import { benchEndedText, COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, hasWorkSets, isDefaultTitle, doneInGroups, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeCards, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, templateDropFull, toRecorded, userTitle } from '../utils/workbench';
 import { setIsDraft } from '../utils/setValues';
 import { useNotSaved } from './useSave';
 import { useLoadRounder, roundPrefill, snapForNewVariant, useCardUnit } from './useLoadRounder';
 import { plateUnitOf } from '../utils/plates';
 import { useGymScopedPR } from './useLoadKind';
 import { cleanPlanExercise, linkPlanRow, signedSetsOf, usesSignedLoad } from '../utils/load';
-import { altPartners, altSelfVariant, draftFrom, findLastIn, isPristineDraftCard, lastFinder, planRowPicks, scopeOf, sourceCards, vsLastSession, withSource, type LastHit, type PrefillScope, type PrefillSource, type VsSet } from '../utils/prefillSource';
+import { draftFrom, findLastIn, isPristineDraftCard, lastFinder, planRowPicks, scopeOf, sourceCards, vsLastSession, withSource, type LastHit, type PrefillScope, type PrefillSource, type VsSet } from '../utils/prefillSource';
 import { sessionDurationMin } from '../utils/sessionDuration';
 import { cardSourceFor, switchedCardIdentity } from '../utils/liftIdentity';
 import { canResumeFinished, FINISH_BENCH_PREFIX, historyCutoff, redateEdited, redateLiveSession, resumeSource, sessionsBefore, type FinishBenchRow } from '../utils/sessionDate';
@@ -62,12 +62,10 @@ interface AddExerciseOpts {
   altGroup?: string | null;
   /** 直接用这个做法（细分格里点的是某个做法的小卡） */
   variantId?: string;
-  /** 加进热身区（从弹层的「热身」栏点的）：底稿抄上一次的热身卡，不连带组合 */
+  /** 加进热身区（从弹层的「热身」栏点的）：底稿抄上一次的热身卡 */
   warm?: boolean;
-  /** 选动作列表「组合」栏里点的那个组合：整组加进来，ex 是组里当「自己」的那个成员。不传＝只加这一张 */
-  altFrom?: LastHit;
-  /** 真的新建了卡片才回调：本次建出的全部 id（含组合里的其他成员） */
-  onCreated?: (ids: string[]) => void;
+  /** 真的新建了卡片才回调 */
+  onCreated?: () => void;
 }
 
 interface UseWorkoutMutationsParams {
@@ -181,6 +179,8 @@ export interface UseWorkoutMutationsResult {
    * 添加动作到当前训练
    */
   addExerciseToWorkout: (ex: PickedExercise, opts?: AddExerciseOpts) => string;
+  /** 整组加入（选动作列表「组合」栏点一行）。返回要滚过去的那张卡的 id；'' ＝一张都没加 */
+  addComboToWorkout: (combo: NamedCombo) => string;
   /** 拖动排序落定：from / to 是位置条的行号，拖过分界线就换区。byRow＝按动作排的那条（workbench.moveRow，能进出动作组合），否则按卡排（workbench.moveCard） */
   moveCard: (from: number, to: number, byRow: boolean) => void;
 }
@@ -1417,12 +1417,62 @@ export function useWorkoutMutations({
 
   const comboFullMsg = isCn ? `一个动作组合最多 ${COMBO_MAX} 个动作` : `A combo holds up to ${COMBO_MAX} exercises`;
 
+  /**
+   * 工作台上要加的一张新卡，还没放上去。底稿预填（§12.6）：上次的每一组以 ghost 行躺进来 —— 点组号照抄、改哪格记哪格，没描实的结束时整行丢弃。
+   * 指定了做法就找这个做法上次的那几组；它还没练过就借这个动作最近一次的，标「确认一下重量」（cardSourceFor）。
+   * 找上一次的范围（scopeOf）：跳过这一场自己（它也存在 workouts 里），旧训练、补录的场只抄那之前的。
+   */
+  const newCard = useCallback(
+    (card: Pick<Exercise, 'name' | 'variantId' | 'warm'>, category: string | undefined): Exercise => {
+      const src = pickSource(card, scopeOf(currentWorkout, mode));
+      const built = buildExercise(
+        src.name,
+        category || 'STRENGTH',
+        src.last,
+        // 旧训练和补录的场：动作时间落在那一场的时刻上，不是现在
+        historyCutoff(currentWorkout, mode) ?? new Date().toISOString(),
+        src.variantId ? { id: src.variantId } : undefined,
+        currentWorkout.gym,
+      );
+      return card.warm ? { ...built, warm: true } : built;
+    },
+    [buildExercise, currentWorkout.date, currentWorkout.gym, currentWorkout.id, currentWorkout.startTime, mode, pickSource],
+  );
+  /**
+   * 第一次加进来（没配置过记录项、哪个做法都没记过）：有氧按首选项「有氧默认记录」，平板支撑这类计时动作和自由类记时长（initialMetricsOf）。
+   * 记过的不动 —— 划船机被当器械记成 65×12 的那种必须保持重量 × 次数（审查 cardio-default-metrics）。
+   * 记没记过看全部训练，不像底稿那样跳过这一场、只看 before 之前（seedMetricsOf）。
+   * 记过之后的几个口子各自落定：改类型（saveExerciseAttrs）、改有氧默认（pinCardioMetrics）、导入（mergeImportSeeds）。
+   */
+  const seedFirstMetrics = useCallback(
+    (def: Pick<PickedExercise, 'id' | 'category'>, name: string) => {
+      const initial = seedMetricsOf(def, name, [...workouts, currentWorkout], resolveName, exerciseMetricConfigs, appPrefsNow().cardioMetrics);
+      if (initial) seedMetricsIfUnset(name, initial);
+    },
+    [currentWorkout, exerciseMetricConfigs, resolveName, seedMetricsIfUnset, workouts],
+  );
+  /** 把卡放上工作台（placeCards）。首次添加动作、没有 id，说明是全新的训练：先分配 id */
+  const putOnBench = useCallback(
+    (cards: Exercise[]) =>
+      setCurrentWorkout((p: WorkoutSession) => {
+        const base = p.id ? p : { ...p, id: Date.now().toString(), startTime: p.startTime || new Date().toISOString() };
+        const placed = placeCards(base.exercises || [], cards, mode === 'edit');
+        return { ...base, exercises: mode === 'edit' ? doneInGroups(placed) : placed };
+      }),
+    [mode, setCurrentWorkout],
+  );
+  /** 编辑动作组合：成员不带 altGroup（整台非热身的卡就是这个组合），上限在这里数。再加 n 张放不下就说一声 */
+  const templateFull = useCallback(
+    (n: number) => {
+      if (mode !== 'combo' || (currentWorkout.exercises ?? []).filter(e => !e.warm).length + n <= COMBO_MAX) return false;
+      toast(comboFullMsg, 'info');
+      return true;
+    },
+    [comboFullMsg, currentWorkout.exercises, mode, toast],
+  );
+
   const addExerciseToWorkout = useCallback(
     (ex: PickedExercise, opts: AddExerciseOpts = {}) => {
-      // 旧训练和补录的场：动作时间落在那一场的时刻上，不是现在
-      const before = historyCutoff(currentWorkout, mode);
-      const exerciseTime = before ?? new Date().toISOString();
-
       const exerciseName = ex.name[lang];
       const resolvedTarget = resolveName(exerciseName);
       // 点的是某个做法：按名字 + 做法认（左右分记的「右」能加进有「左」的组，审查 gap-4#2）；点母行照旧按名字
@@ -1458,104 +1508,53 @@ export function useWorkoutMutations({
         }
       }
 
-      /**
-       * 底稿预填（§12.6）：上次的每一组以 ghost 行躺进来 —— 点组号照抄、改哪格记哪格，没描实的结束时整行丢弃。
-       * 指定了做法就找这个做法上次的那几组；它还没练过就借这个动作最近一次的，标「确认一下重量」（cardSourceFor）。
-       */
-      // 跳过今天这一场自己：工作台上的这场也存在 workouts 里，不能把今天刚做的抄成今天的底稿
-      // 同一个馆的上一次优先（器械的数各馆不通用）；本馆没练过才抄别的馆的，眉批写明在哪个馆
-      // 给旧训练补加动作、补录的场：只抄那一场之前练的（之后的数那天还没有）
-      // 整组加进来只有一条路：选动作列表「组合」栏点的那一行（altFrom）。往现成的组里加、热身卡不带
-      const altHit = opts.altGroup || opts.warm ? null : opts.altFrom ?? null;
-      // 组合行没指定做法、组里又是左 ⇄ 右这种同名成员：做法跟组里的成员，不按上一次的（altSelfVariant）
-      const pickVid = opts.variantId ?? (altHit ? altSelfVariant(altHit, resolvedTarget, resolveName, variantIdOf) : undefined);
-      const scope = scopeOf(currentWorkout, mode);
-      const src = pickSource({ name: exerciseName, variantId: pickVid, warm: opts.warm }, scope);
-      /**
-       * 第一次加进来（没配置过记录项、哪个做法都没记过）：有氧按首选项「有氧默认记录」，平板支撑这类计时动作和自由类记时长（initialMetricsOf）。
-       * 记过的不动 —— 划船机被当器械记成 65×12 的那种必须保持重量 × 次数（审查 cardio-default-metrics）。
-       * 记没记过看全部训练，不像底稿那样跳过这一场、只看 before 之前（seedMetricsOf）。
-       * 记过之后的几个口子各自落定：改类型（saveExerciseAttrs）、改有氧默认（pinCardioMetrics）、导入（mergeImportSeeds）。
-       */
-      const initial = seedMetricsOf(ex, exerciseName, [...workouts, currentWorkout], resolveName, exerciseMetricConfigs, appPrefsNow().cardioMetrics);
-      if (initial) seedMetricsIfUnset(exerciseName, initial);
-      const built = buildExercise(
-        src.name,
-        ex.category || 'STRENGTH',
-        src.last,
-        exerciseTime,
-        src.variantId ? { id: src.variantId } : undefined,
-        currentWorkout.gym,
-      );
-      const newEx: Exercise = opts.warm ? { ...built, warm: true } : built;
-
-      /**
-       * 上次是在动作组合里练的：同组的其他动作一起带进来（本场已有的并进来），按轮换排（用户定：底稿按干净的轮换重排）。
-       */
-      const joinIds: string[] = [];
-      let gid: string | undefined = opts.altGroup ?? undefined;
-      // 成员顺序照清单里那一条（轮换的先后）：新卡占它在组里的位置。同名成员（左右分记）按做法认，各抄各自最近的数（审查 C103）
-      const slots = altHit ? altPartners(altHit, newEx, resolveName, liftKey) : [];
-      const ordered: Exercise[] = [];
-      /** 组里各成员的卡 id，按清单里的先后（新建的和并进来的都在） */
-      const order: string[] = [];
-      if (slots.length > 1) {
-        gid = newGroupId();
-        for (const { member: m, self, byVariant } of slots) {
-          if (self) {
-            ordered.push(newEx);
-            order.push(newEx.id);
-            continue;
-          }
-          const mName = resolveName(m.name);
-          const vid = byVariant ? (variantIdOf(m) ?? '') : null;
-          // 本场已有的单卡并进这个组。热身卡不算：并进来整组会跟着它进热身区，正式的那张也建不出来；
-          // 已经在别的组里的也不算：再点一次组合行是再加一整组（点几下加几张），不是只多出一张「自己」
-          const inSession = (currentWorkout.exercises ?? []).find(
-            e => !e.warm && !e.altGroup && resolveName(e.name) === mName && (vid === null || (variantIdOf(e) ?? '') === vid),
-          );
-          if (inSession) {
-            joinIds.push(inSession.id);
-            order.push(inSession.id);
-            continue;
-          }
-          // 搭档的底稿抄它自己最近一次的数；没练过（清单里手动搭的）就是一行空的待做。清单成员不带类型，按动作库的来
-          // 组合里写明的做法和「自己」那张一样照用；动作库里删了的就不指定
-          const own = m.variantId && !variantsOf(m.name).some(v => v.id === m.variantId) ? undefined : m.variantId;
-          const mSrc = pickSource({ name: m.name, variantId: vid ?? own }, scope);
-          const p = buildExercise(mSrc.name, findExerciseDef(mName)?.category || 'STRENGTH', mSrc.last, exerciseTime, mSrc.variantId ? { id: mSrc.variantId } : undefined, currentWorkout.gym);
-          ordered.push(p);
-          order.push(p.id);
-        }
-      }
-      // 连带进来的整组带上清单里那一条的名字；往现成的组里加的由 normalizeGroups 补
-      const altName = ordered.length ? altHit?.ex.altName : undefined;
-      // 编辑一个动作组合时整张工作台就是这个组合：连带进来的成员照样加，不另成组
-      const inCombo = mode === 'combo';
-      const fresh = (ordered.length ? ordered : [newEx]).map(e => (gid && !inCombo ? { ...e, altGroup: gid, ...(altName ? { altName } : {}) } : e));
-      // 模板工作台的成员不带 altGroup（整台非热身的卡就是这个组合），上限在这里数
-      if (inCombo && !opts.warm && (currentWorkout.exercises ?? []).filter(e => !e.warm).length + fresh.length > COMBO_MAX) {
-        toast(comboFullMsg, 'info');
-        return '';
-      }
-
-      opts.onCreated?.(fresh.map(e => e.id));
-      setCurrentWorkout((p: WorkoutSession) => {
-        // 首次添加动作：如果没有 id，说明是全新的训练，先分配 id
-        const needsId = !p.id;
-        const workoutId = needsId ? Date.now().toString() : p.id;
-        const base = needsId
-          ? { ...p, id: workoutId, startTime: p.startTime || new Date().toISOString() }
-          : p;
-        // 追加到末尾（训练内按添加顺序排列；配合弹层关闭后的定位高亮）；本场已有的搭档并进来时整组落在它那里
-        const placed = placeNewGroup(base.exercises || [], fresh, inCombo ? [] : joinIds, order, mode === 'edit');
-        return { ...base, exercises: mode === 'edit' ? doneInGroups(placed) : placed };
-      });
-
-      // 添加动作后立即触发 persist
-      return newEx.id;
+      const card = newCard({ name: exerciseName, variantId: opts.variantId, warm: opts.warm }, ex.category);
+      seedFirstMetrics(ex, exerciseName);
+      // 编辑一个动作组合时整张工作台就是这个组合，不另成组
+      const placed = opts.altGroup && mode !== 'combo' ? { ...card, altGroup: opts.altGroup } : card;
+      if (!opts.warm && templateFull(1)) return '';
+      opts.onCreated?.();
+      putOnBench([placed]);
+      return placed.id;
     },
-    [buildExercise, comboFullMsg, currentWorkout.date, currentWorkout.exercises, currentWorkout.gym, currentWorkout.id, mode, exerciseMetricConfigs, findExerciseDef, isCn, lang, liftKey, pickSource, resolveName, seedMetricsIfUnset, setCurrentWorkout, toast, variantIdOf, variantsOf, workouts],
+    [comboFullMsg, currentWorkout.exercises, mode, isCn, lang, liftKey, newCard, putOnBench, resolveName, seedFirstMetrics, setCurrentWorkout, templateFull, toast, variantIdOf],
+  );
+
+  /**
+   * 整组加入：逐个成员看，本场有它的正式单卡就并进来，没有就新建一张，都是一个新的组，先后照组合里的。
+   * 热身卡不并（整组会跟着它进热身区），已经在别的组里的也不并（再点一次是再加一整组，点几下加几张）。
+   * 编辑动作组合时整台就是这个组合：已有的不动，缺的补上，不另成组。
+   */
+  const addComboToWorkout = useCallback(
+    (combo: NamedCombo) => {
+      const bench = currentWorkout.exercises ?? [];
+      const names = combo.members.map(m => resolveName(m.name));
+      const has = (n: string) => bench.some(e => resolveName(e.name) === n);
+      const tag = { altGroup: newGroupId(), altName: combo.name };
+      const built = new Set<string>();
+      const cards = combo.members.map((m, i) => {
+        // 组里同名的（左右分记）只能靠做法分：按名字认会塌成「左 ⇄ 左」（审查 C103）
+        const dup = names.indexOf(names[i]) !== names.lastIndexOf(names[i]);
+        // 组合里写明的做法照用；动作库里删了的就不指定，按上一次
+        const vid = dup ? (variantIdOf(m) ?? '') : m.variantId && !variantsOf(m.name).some(v => v.id === m.variantId) ? undefined : m.variantId;
+        const single = bench.find(e => !e.warm && !e.altGroup && resolveName(e.name) === names[i] && (!dup || (variantIdOf(e) ?? '') === vid));
+        if (single) return { ...single, ...tag };
+        const raw = findExerciseDef(m.name);
+        const def = raw && mergeOverride(raw, exerciseOverrides[raw.id]);
+        const card = newCard({ name: m.name, variantId: vid }, def?.category);
+        // 默认记录项只给本场没出现过的第一个成员写
+        if (def && names.findIndex(n => !has(n)) === i) seedFirstMetrics(def, m.name);
+        built.add(card.id);
+        return { ...card, ...tag };
+      });
+      const fresh = cards.filter(c => built.has(c.id));
+      if (mode === 'combo') {
+        if (!fresh.length || templateFull(fresh.length)) return '';
+        putOnBench(fresh.map(({ altGroup: _g, altName: _n, ...c }) => c));
+      } else putOnBench(cards);
+      return (fresh[0] ?? cards[0]).id;
+    },
+    [currentWorkout.exercises, exerciseOverrides, findExerciseDef, mode, newCard, putOnBench, resolveName, seedFirstMetrics, templateFull, variantIdOf, variantsOf],
   );
 
   /**
@@ -1723,6 +1722,7 @@ export function useWorkoutMutations({
     pendingScrollToPicker,
     setPendingScrollToPicker,
     addExerciseToWorkout,
+    addComboToWorkout,
     moveCard,
     deleteExercises,
   };

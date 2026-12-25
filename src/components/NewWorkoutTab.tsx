@@ -65,8 +65,7 @@ import { usesSignedLoad } from '../utils/load';
 import { reRoundPending, useCardUnit, useLoadRounder } from '../hooks/useLoadRounder';
 import { haptic, H } from '../utils/haptics';
 import { ExercisePickerSheet, type NewExercisePreset } from './ExercisePickerSheet';
-import { type LastHit } from '../utils/prefillSource';
-import { altCombosFromItems, cardMembers, comboNameClash, frameItems } from '../utils/altCombos';
+import { cardMembers, comboNameClash, frameItems, namedCombos, type NamedCombo } from '../utils/altCombos';
 import { useComboItems } from '../hooks/useAltComboCollector';
 import { historyCutoff } from '../utils/sessionDate';
 import { dateFormat, isToday, localYmd, monthDay } from '../utils/dateUtils';
@@ -146,7 +145,8 @@ interface NewWorkoutTabProps {
   addedCounts: Record<string, number>;
   /** 本次弹层会话累计添加数 */
   sessionAdded: number;
-  onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, warm: boolean) => void;
+  onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, warm: boolean) => void;
+  onPickCombo: (combo: NamedCombo) => void;
   /** 拖动排序落定（位置条行号）：byRow＝按动作排的那条（workbench.moveRow），否则按卡排（workbench.moveCard） */
   onMoveCard: (from: number, to: number, byRow: boolean) => void;
   onCreateCustomExercise: (prefilled?: string, preset?: NewExercisePreset) => void;
@@ -203,6 +203,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   addedCounts,
   sessionAdded,
   onPickExercise,
+  onPickCombo,
   onCreateCustomExercise,
   onSwitchVariant,
   onDeleteLibraryExercise,
@@ -225,9 +226,9 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   const historyBefore = historyCutoff(currentWorkout, mode);
   // 选动作列表「组合」栏：计划页「动作组合」那一份列表（comboItems）
   const comboList = useComboItems();
-  const altCombos = useMemo(
-    () => (pickerOpen ? altCombosFromItems(comboList, isDeletedName) : undefined),
-    [pickerOpen, comboList, isDeletedName],
+  const pickerCombos = useMemo(
+    () => (pickerOpen ? { list: namedCombos(comboList, isDeletedName), onAdd: onPickCombo } : undefined),
+    [pickerOpen, comboList, isDeletedName, onPickCombo],
   );
   const rounderFor = useLoadRounder();
   const cardUnit = useCardUnit();
@@ -1314,7 +1315,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
         addedCounts={addedCounts}
         sessionAdded={sessionAdded}
         onPickExercise={onPickExercise}
-        altCombos={altCombos}
+        combos={pickerCombos}
         before={historyBefore}
         onPartChange={bodyPart => {
           // B3：开场点错部位没退路 —— 训练名还是「练胸」这种自动填的，就跟着弹层里换的部位改。

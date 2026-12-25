@@ -29,7 +29,8 @@ import React, {
 
 import { Exercise, ExerciseDefinition, Language, type ScheduledWorkout, WorkoutSession, Measurement, WeightEntry } from './types';
 import type { GymProfile } from './src/utils/loadable';
-import { prefillSourceLookup, type LastHit } from './src/utils/prefillSource';
+import { prefillSourceLookup } from './src/utils/prefillSource';
+import type { NamedCombo } from './src/utils/altCombos';
 import { isRemoteConfigured } from './services/fitlogRemote';
 import { switchDataEnv } from './services/fitlogRemoteSync';
 
@@ -332,6 +333,7 @@ const AppWithAuthShell: React.FC = () => {
     pendingScrollToPicker,
     setPendingScrollToPicker,
     addExerciseToWorkout,
+    addComboToWorkout,
     moveCard,
     switchExerciseVariant,
     releaseVariant,
@@ -915,23 +917,25 @@ const AppWithAuthShell: React.FC = () => {
 
   // ============== 训练页弹层：pick / 开关 / 徽标数据 ==============
   const handlePickFromSheet = useCallback(
-    (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, warm: boolean) => {
+    (ex: ExerciseDefinition, variantId: string | undefined, warm: boolean) => {
       // 点一下加一张，再点再加一张（2026-11-29 用户定：加错了删掉就是，不拦、不当成取消）
-      let created = 0;
-      const newId = addExerciseToWorkout(ex, {
+      lastAddedExerciseIdRef.current = addExerciseToWorkout(ex, {
         altGroup: pickerTargetGroup,
         variantId,
         // 往动作组合里加的跟着那个组所在的区
         warm: warm && !pickerTargetGroup,
-        altFrom,
-        onCreated: ids => {
-          created = ids.length;
-        },
+        onCreated: () => setSheetSessionAdded(n => n + 1),
       });
-      lastAddedExerciseIdRef.current = newId;
-      if (created) setSheetSessionAdded(n => n + 1);
     },
     [addExerciseToWorkout, pickerTargetGroup],
+  );
+  const handlePickCombo = useCallback(
+    (combo: NamedCombo) => {
+      const id = addComboToWorkout(combo);
+      lastAddedExerciseIdRef.current = id;
+      if (id) setSheetSessionAdded(n => n + 1);
+    },
+    [addComboToWorkout],
   );
 
   const handlePickerSheetOpenChange = useCallback((open: boolean, focusPart?: string | null, targetGroup?: string | null) => {
@@ -1228,6 +1232,7 @@ const AppWithAuthShell: React.FC = () => {
             addedCounts={sheetAddedCounts}
             sessionAdded={sheetSessionAdded}
             onPickExercise={handlePickFromSheet}
+            onPickCombo={handlePickCombo}
             onCreateCustomExercise={(name, preset) => openCreateCustomExerciseModal(name, undefined, preset)}
             onDeleteLibraryExercise={id => prefs.deleteLibraryExercise(id)}
             onSwitchVariant={switchExerciseVariant}

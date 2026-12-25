@@ -923,10 +923,6 @@ let groupSeq = 0;
 export const newGroupId = () => `alt_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}_${(groupSeq++).toString(36)}`;
 
 /**
- * 动作组合成员按什么认（简称、菜单、判重、连带搭档）：组里同名的（§12.10 左右分记＝同一动作的两个做法）用 labelOf（调用方传 liftKey，带做法），
- * 不同名的照旧只用名字 —— 一律带做法会把「哑铃卧推（宽握）⇄哑铃飞鸟」的简称从「卧推」改成「宽握」（审查 gap-4#2）。
- */
-/**
  * 一个动作组合最多几个成员（2026-12-08 用户定：十几个动作的腹肌循环要放得下）。只拦「往里加」：
  * 已经超过的旧组合照常打开、照常练，不拆不截。
  */
@@ -942,11 +938,6 @@ export const memberMark = (i: number): { letter: string; slot: number } => ({
   letter: String.fromCharCode(65 + i),
   slot: (i % MEMBER_COLORS) + 1,
 });
-
-export function memberKeys<T>(members: T[], nameOf: (m: T) => string, labelOf: (m: T) => string): string[] {
-  const names = members.map(nameOf);
-  return members.map((m, i) => (names.indexOf(names[i]) !== names.lastIndexOf(names[i]) ? labelOf(m) : names[i]));
-}
 
 /**
  * 把几个动作合成一个动作组合（已经在组里的沿用那个组）。成员挨着放在最靠前那个的位置，顺序按数组原顺序。
@@ -983,24 +974,25 @@ export function pairableCards(exs: Exercise[], exId: string): WorkbenchCard[] {
 }
 
 /**
- * 新建的卡落进本场（添加动作连带搭档）：fresh 已经带好组 id 和组名；本场已有的搭档（joinIds）并进这个组、跟着带上，
- * 成员按 order（清单里的先后，卡 id）排，整组放在最靠前那张已有搭档的位置。没有已有的搭档就追加在末尾。
- * 不能先规整再并：只有一张新卡时它的单人组会先被拆掉，组名跟着丢。往本场已有的组合里加、合完超过 COMBO_MAX＝原样返回（一张都不加）。
- * editing 同 groupExercises。
+ * 加进来的卡落进本场：cards 按组合里的先后，已经带好组 id 和组名；本场已有的（按卡 id 认）并进这个组，
+ * 整组放在最靠前那张已有的位置，一张已有的都没有就追加在末尾。只有一张、不带组 id 的就是加一张单卡。
+ * 往本场已有的组合里加、合完超过 COMBO_MAX＝原样返回（一张都不加）。editing 同 groupExercises。
  */
-export function placeNewGroup(exs: Exercise[], fresh: Exercise[], joinIds: string[], order: string[], editing = false): Exercise[] {
-  const join = new Set(joinIds);
-  const at = exs.findIndex(e => join.has(e.id));
-  const { altGroup, altName } = fresh[0];
-  // 往本场已有的组合里加才拦；清单里连带进来的一整组（新的组 id）是打开现成的组合，超限的旧条目照常带进来
+export function placeCards(exs: Exercise[], cards: Exercise[], editing = false): Exercise[] {
+  const { altGroup, altName } = cards[0];
+  const here = new Map(exs.map(e => [e.id, e]));
+  // 往本场已有的组合里加才拦；新的组 id 是打开清单里现成的组合，超限的旧条目照常带进来
   const had = altGroup ? exs.filter(e => e.altGroup === altGroup).length : 0;
-  if (had && had + exs.filter(e => join.has(e.id) && e.altGroup !== altGroup).length + fresh.length > COMBO_MAX) return exs;
-  if (at < 0) return normalizeGroups([...exs, ...fresh]);
-  const members = [...exs.filter(e => join.has(e.id)).map(e => ({ ...(editing ? dropSeq(e) : e), altGroup, ...(altName ? { altName } : {}) })), ...fresh].sort(
-    (a, b) => order.indexOf(a.id) - order.indexOf(b.id),
-  );
-  const rest = exs.filter(e => !join.has(e.id));
-  return normalizeGroups([...rest.slice(0, at), ...members, ...rest.slice(at)]);
+  if (had && had + cards.filter(c => here.get(c.id)?.altGroup !== altGroup).length > COMBO_MAX) return exs;
+  const ids = new Set(cards.map(c => c.id));
+  const at = exs.findIndex(e => ids.has(e.id));
+  // 已有的取本场此刻那张，只换组 id 和组名
+  const members = cards.map(c => {
+    const own = here.get(c.id);
+    return own ? { ...(editing ? dropSeq(own) : own), altGroup, ...(altName ? { altName } : {}) } : c;
+  });
+  const rest = exs.filter(e => !ids.has(e.id));
+  return normalizeGroups(at < 0 ? [...rest, ...members] : [...rest.slice(0, at), ...members, ...rest.slice(at)]);
 }
 
 /** 给动作组合起名 / 改名；空的＝去掉名字 */

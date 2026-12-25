@@ -40,7 +40,7 @@ await build({
     contents: [
       "export * from './src/utils/weightSummary.ts';",
       "export { stampsInUnit } from './src/utils/prDetect.ts';",
-      "export { isPristineDraftCard, findLastIn, findLastAltGroup, altPartners, altSelfVariant, planRowPicks, vsLastSession, sourceCards, prefillSourceLookup, bestSetIn } from './src/utils/prefillSource.ts';",
+      "export { isPristineDraftCard, findLastIn, findLastAltGroup, planRowPicks, vsLastSession, sourceCards, prefillSourceLookup, bestSetIn } from './src/utils/prefillSource.ts';",
       "export { migrateCableTags } from './src/utils/cableTagMigration.ts';",
       "export { migrateWarmRegions } from './src/utils/warmRegionMigration.ts';",
       "export { partGroupOf, liftGroupOf, LIFT_GROUP_ORDER } from './src/utils/partGroup.ts';",
@@ -233,7 +233,6 @@ t('底稿来源：本馆优先，本馆没练过退回最近一次；没标馆�
 const lrFixture = () => {
   const id = s => s;
   const vOf = e => e.variantId;
-  const lbl = e => (e.variantName ? `${e.name}（${e.variantName}）` : e.name);
   const S = (w, r) => ({ id: `${w}x${r}`, weight: w, reps: r });
   const C = (cid, name, v, vn, sets, g) => ({ id: cid, name, category: 'STRENGTH', ...(v ? { variantId: v, variantName: vn } : {}), sets, ...(g ? { altGroup: g } : {}) });
   const W = (wid, days, exs) => ({ id: wid, gym: '', date: ago(days), exercises: exs });
@@ -242,34 +241,19 @@ const lrFixture = () => {
   const w_r = W('w_r', 2, [curl('r_solo', 'R', [S(15, 8)])]);
   const w_bf = W('w_bf', 5, [C('bf_b', '卧推', 'wide', '宽握', [S(30, 10)], 'g2'), C('bf_f', '哑铃飞鸟', '', '', [S(10, 12)], 'g2')]);
   const w_bench = W('w_bench', 1, [C('bench', '卧推', '', '', [S(60, 5)])]);
-  return { id, vOf, lbl, S, C, W, curl, w_lr, w_r, w_bf, w_bench };
+  return { id, vOf, S, C, W, curl, w_lr, w_r, w_bf, w_bench };
 };
 
-t('连带交替搭档：同名成员按做法占位，「左 ⇄ 右」不塌成「右 ⇄ 右」；不同名组照旧（审查 C103）', () => {
-  // 防的错：搭档只按名字认，点「右」时搭档也按名字找底稿、本场已有也按名字判，连带进来是「右 ⇄ 右」
-  const { id, vOf, lbl, w_lr, w_r, w_bf, w_bench } = lrFixture();
+t('左右分记：左、右各抄各自最近一次的数（审查 C103；整组加入的成员怎么认见文末「整组加入」）', () => {
+  const { id, vOf, w_lr, w_r, w_bf, w_bench } = lrFixture();
   const ws = [w_bench, w_r, w_bf, w_lr];
-  const hit = L.findLastAltGroup(ws, id, '哑铃弯举');
-  const shape = ps => ps.map(p => [p.member.id, p.self, p.byVariant]);
-  const R = { name: '哑铃弯举', variantId: 'R', variantName: '右' };
-  const Lf = { name: '哑铃弯举', variantId: 'L', variantName: '左' };
-  assert.deepEqual(shape(L.altPartners(hit, R, id, lbl)), [['lr_l', false, true], ['lr_r', true, true]]);
   assert.equal(L.findLastIn(ws, id, vOf, '哑铃弯举', 'L').ex.sets[0].weight, 12, '搭档「左」抄左自己的数');
   assert.equal(L.findLastIn(ws, id, vOf, '哑铃弯举', 'R').ex.sets[0].weight, 15, '交替之后单练过右：右抄 15');
-  assert.deepEqual(shape(L.altPartners(hit, Lf, id, lbl)), [['lr_l', true, true], ['lr_r', false, true]]);
-  const M = { name: '哑铃弯举', variantId: 'M', variantName: '中' };
-  assert.deepEqual(L.altPartners(hit, M, id, lbl).filter(p => p.self).map(p => p.member), [hit.ex], '做法不在组里：占 altHit.ex 的位置');
-  // 点母行（没指定做法）带同名组：新卡用组里第一个同名成员的做法。防的错：按上一次的做法建（上次练的是标准 / 中），
-  // 落进上面那条兜底，建出「中 ⇄ 右」，左没了，结束后清单还多收一条
-  assert.equal(L.altSelfVariant(hit, '哑铃弯举', id, vOf), 'L');
-  const bh = L.findLastAltGroup(ws, id, '卧推');
-  assert.equal(L.altSelfVariant(bh, '卧推', id, vOf), undefined, '不同名组：不指定，照旧按上一次');
-  assert.deepEqual(shape(L.altPartners(bh, { name: '卧推' }, id, lbl)), [['bf_b', true, false], ['bf_f', false, false]], '不同名组：标准卧推占宽握那张，飞鸟不按做法');
 });
 
 t('计划开练：同名两行对上次的左 / 右；「卧推、深蹲、卧推」不把两段卧推并成一组；单行和不同名组同现状（审查 gap-4#3）', () => {
   // 防的错：每行都取上一场第一张同名卡、同名的几行拿到同一个组键 —— 情形 A 开出来是「左 ⇄ 左」，情形 B 两段卧推被并成动作组合、计划顺序丢了
-  const { id, vOf, lbl, S, W, curl, w_lr, w_bf, w_bench } = lrFixture();
+  const { id, vOf, S, W, curl, w_lr, w_bf, w_bench } = lrFixture();
   const picks = (names, ws) => L.planRowPicks(names, ws, id, vOf, n => L.findLastIn(ws, id, vOf, n, null));
   const groupsOf = ps => ps.map(p => (p.group ? 'G' : '-')).join('');
   const lr = ['哑铃弯举', '哑铃弯举'];
@@ -5457,7 +5441,6 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
 {
   const id = n => n;
   const vid = e => e.variantId;
-  const lbl = e => (e.variantId ? `${e.name}（${e.variantName}）` : e.name);
   const set = { id: 's', reps: 5 };
   const card = (name, g, extra = {}) => ({ id: `${name}@${g}`, name, category: 'STRENGTH', sets: [set], altGroup: g, ...extra });
   const done = (wid, at, exercises) => ({ id: wid, date: at, finishedAt: at, status: 'completed', exercises });
@@ -5468,7 +5451,7 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
   const combo = (members, at, name) => ({
     [members.map(m => (m.variantId === undefined ? m.name : `${m.name}\u0001${m.variantId}`)).sort().join('\n')]: { members, at, ...(name ? { name } : {}) },
   });
-  const namesOf = hits => hits.map(c => c.workout.exercises.map(e => e.name + (e.variantId ? `/${e.variantId}` : '')).join('+'));
+  const namesOf = combos => combos.map(c => c.members.map(e => e.name + (e.variantId ? `/${e.variantId}` : '')).join('+'));
 
   t('动作组合清单 · 收录：只收起了名字的组合，跑两遍第二遍没变化；没名字的不新建条目；删过的不被更早的训练带回，之后起着名字又练了一次才回来', () => {
     // 防的错：临时并的组（没名字）结束后也进了列表；每次列表变化都重写清单（和自己的写入打转）；清单里删掉的下次启动又从历史里冒出来
@@ -5524,12 +5507,9 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
         [{ name: '哑铃弯举', variantId: 'vl', variantName: '左' }, { name: '哑铃弯举', variantId: 'vr', variantName: '右' }],
       ],
     );
-    const by = L.AC.altCombosFromItems(L.AC.comboItems([], list, id, vid), () => false);
-    assert.deepEqual(namesOf(by.filter(h => h.ex.name === '卧推')), ['卧推+飞鸟', '卧推/wide+飞鸟'], '最近的在前');
-    assert.deepEqual(namesOf(by.filter(h => h.ex.name === '哑铃弯举')), ['哑铃弯举/vl+哑铃弯举/vr'], '同名组只列一次');
-    const hit = by.find(h => h.ex.name === '哑铃弯举');
-    const slots = L.altPartners(hit, { name: '哑铃弯举', variantId: 'vr', variantName: '右' }, id, lbl);
-    assert.deepEqual(slots.map(s => [s.member.variantId, s.self, s.byVariant]), [['vl', false, true], ['vr', true, true]], '点「右」占右的位置，搭档是「左」');
+    const by = L.AC.namedCombos(L.AC.comboItems([], list, id, vid), () => false);
+    assert.deepEqual(namesOf(by.filter(c => c.members[0].name === '卧推')), ['卧推+飞鸟', '卧推/wide+飞鸟'], '最近的在前');
+    assert.deepEqual(namesOf(by.filter(c => c.members[0].name === '哑铃弯举')), ['哑铃弯举/vl+哑铃弯举/vr'], '同名组只列一次');
   });
 
   t('动作组合 · 连带只认起过名的；已删除的成员不当搭档，剩不到两个就不连带；开练跳过已删除的行', () => {
@@ -5541,7 +5521,7 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
       ...combo([{ name: '弯举' }, { name: '臂屈伸' }], 300, '手臂'),
     };
     const untitled = { id: 't1', status: 'template', updatedAt: '2026-11-01T00:00:00Z', exercises: [{ id: 'r0', name: '深蹲' }, { id: 'r1', name: '腿举' }] };
-    const by = L.AC.altCombosFromItems(L.AC.comboItems([untitled], list, id, vid), gone);
+    const by = L.AC.namedCombos(L.AC.comboItems([untitled], list, id, vid), gone);
     assert.deepEqual(namesOf(by), ['卧推+下压'], '删掉的成员不带；剩不到两个的、没名字的不列');
     const rows = [{ id: 'a', name: '卧推' }, { id: 'b', name: '臂屈伸', warm: true }, { id: 'c', name: '臂屈伸' }];
     assert.deepEqual(L.PB.startableRows(rows, gone), { rows: [rows[0]], skipped: ['臂屈伸'] });
@@ -5576,7 +5556,7 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
     // 防的错：起了名的组结束后清单里没名字，下次整组带进来又是没名字的十几个动作
     const named = L.AC.collectAltCombos({}, [done('wn', '2026-11-02T10:00:00Z', [card('卧推', 'g', { altName: '推胸组' }), card('飞鸟', 'g', { altName: '推胸组' })])], id, vid);
     assert.equal(Object.values(named)[0].name, '推胸组');
-    assert.deepEqual(L.AC.altCombosFromItems(L.AC.comboItems([], named, id, vid), () => false)[0].workout.exercises.map(e => e.altName), ['推胸组', '推胸组']);
+    assert.deepEqual(L.AC.namedCombos(L.AC.comboItems([], named, id, vid), () => false)[0].name, '推胸组');
     // 防的错：之后照旧模板 / 复制旧训练练了一场（组上没名字），清单里起的名字被抹掉
     const plain = L.AC.collectAltCombos(named, [done('wp', '2026-11-05T10:00:00Z', [card('飞鸟', 'g'), card('卧推', 'g')])], id, vid);
     assert.deepEqual(Object.values(plain)[0], { members: [S('飞鸟'), S('卧推')], at: ms('2026-11-05T10:00:00Z'), name: '推胸组' }, '没带名字的训练：先后跟这一场，名字留着');
@@ -5657,7 +5637,7 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
     const items = L.AC.comboItems([tpl], list, id, vid);
     assert.deepEqual(items.map(x => [x.tpl?.id ?? 'loose', x.entry.members.map(m => m.name).join('+')]), [['t1', '深蹲+腿举+腿弯举'], ['loose', '卧推+飞鸟']], '热身不算成员；同签名、同名的清单条目不另列');
     assert.equal(items[0].entry.at, ms('2026-11-08T00:00:00Z'), '最近＝照它练的最后一次');
-    assert.deepEqual(L.AC.altCombosFromItems(items, () => false).map(h => h.workout.exercises.map(e => e.name).join('+')), ['深蹲+腿举+腿弯举', '卧推+飞鸟'], '选动作时两种来源都能连带');
+    assert.deepEqual(L.AC.namedCombos(items, () => false).map(c => c.members.map(m => m.name).join('+')), ['深蹲+腿举+腿弯举', '卧推+飞鸟'], '选动作时两种来源都能连带');
     const hidden = L.AC.hideAltCombosOf(list, items[0].entry.members, '练腿日', ms('2026-11-09T00:00:00Z'));
     assert.deepEqual(L.AC.comboItems([], hidden, id, vid).map(x => x.entry.members.map(m => m.name).join('+')), ['卧推+飞鸟'], '删掉之后同签名、同名的都不列');
     const old = done('w', '2026-11-06T10:00:00Z', ['深蹲', '腿举', '腿弯举'].map(n => card(n, 'g', { altName: '练腿日' })));
@@ -5667,7 +5647,7 @@ t('计划往返：lb 馆的历史铺进编辑页原样，只改次数存下来�
     assert.equal(L.AC.comboItems([], L.AC.hideAltCombosOf(legacy, items[0].entry.members, '练腿日', 9), id, vid).length, 0);
     assert.equal(L.AC.collectAltCombos(hidden, [old], id, vid), null, '更早照它练的那场带不回来');
     assert.equal(L.AC.comboItems([], L.AC.hideAltCombosOf({}, [A, B, C], undefined, 5), id, vid).length, 0, '清单里本来没有这条也压得住');
-    assert.equal(L.AC.altCombosFromItems(L.AC.comboItems([{ ...tpl, exercises: [row('深蹲')] }], {}, id, vid), () => false).length, 0, '只有一个动作的没有可连带的');
+    assert.equal(L.AC.namedCombos(L.AC.comboItems([{ ...tpl, exercises: [row('深蹲')] }], {}, id, vid), () => false).length, 0, '只有一个动作的没有可连带的');
   });
 
   t('动作组合 · 照它练的不另收：名字被另一份占着、成员又有重合的（少做一个、换一个）只记它的最近；删掉它之后不借这几场回来', () => {
@@ -6607,13 +6587,8 @@ await tj('底稿 · 每个入口都带全条件：同一个馆优先、热身只
 });
 
 /** 点「组合」栏的一行：members 是 [名字, 做法]，做法不写＝不分做法 */
-function addCombo(rig, members) {
-  const ex = members.map(([name, variantId], i) => ({ id: `m${i}`, name, category: '', sets: [], altGroup: 'sig', altName: '推', ...(variantId === undefined ? {} : { variantId }) }));
-  const def = m => HOOK_DEFS.find(d => d.name.cn === m.name);
-  const self = ex.find(m => !rig.bench.exercises.some(e => e.name === m.name)) ?? ex[0];
-  const gone = self.variantId && !def(self).variants.some(v => v.id === self.variantId);
-  return rig.mutations().addExerciseToWorkout(def(self), { variantId: gone ? undefined : self.variantId, altFrom: { ex: self, workout: { id: 'combo:x', date: ago(0), exercises: ex } } });
-}
+const addCombo = (rig, members) =>
+  rig.mutations().addComboToWorkout({ key: 'x', name: '推', at: 0, members: members.map(([name, variantId]) => ({ name, ...(variantId === undefined ? {} : { variantId }) })) });
 await tj('整组加入 · 每个成员都用组合里写明的做法，不看它排第几；没写做法的、做法已删的按上一次', async () => {
   // 防的错：只有第一个成员按组合里的做法建，其余的按各自上一次的 —— 「划船 ⇄ 窄握推胸」加进来是「划船 ⇄ 标准推胸」
   const past = [hPast('w1', 1, 'A', [hCard('p1', '推胸机', [70])]), hPast('w2', 5, 'A', [hCard('p2', '推胸机', [40], { variantId: 'narrow' })])];
@@ -6626,6 +6601,57 @@ await tj('整组加入 · 每个成员都用组合里写明的做法，不看它
   assert.deepEqual(rows(['推胸机', 'narrow'], ['划船机']), [['推胸机', 'narrow', 40], ['划船机', '', 0]]);
   assert.deepEqual(rows(['划船机'], ['推胸机']), [['划船机', '', 0], ['推胸机', '', 70]]);
   assert.deepEqual(rows(['划船机'], ['推胸机', 'gone']), [['划船机', '', 0], ['推胸机', '', 70]]);
+});
+await tj('整组加入 · 成员本场都有时并现成的单卡、不多建一张；热身卡和别的组里的不并，再点一次是再加一整组', async () => {
+  // 防的错：每个成员本场都有过，就拿第一个成员当「自己」再建一张，单卡留在外面、组里多一张重复的
+  const rigOf = (exercises, extra) => hookRig({ workouts: [], bench: hBench(exercises), ...extra });
+  const shape = rig => {
+    const gids = [...new Set(rig.bench.exercises.map(e => e.altGroup).filter(Boolean))];
+    return rig.bench.exercises.map(e => `${e.id.startsWith('exercise_') ? '新' : e.id}${e.warm ? '*' : ''}${e.altGroup ? gids.indexOf(e.altGroup) + 1 : ''}`).join(' ');
+  };
+  const pair = [['推胸机'], ['划船机']];
+  const press = hDraft('p', '推胸机', [40]), row = hDraft('r', '划船机', [30]), other = hDraft('x', '卧推', [60]);
+  const both = rigOf([row, other, press]);
+  assert.ok(addCombo(both, pair));
+  assert.equal(shape(both), 'p1 r1 x', '照组合里的先后，整组落在最靠前那张的位置');
+  assert.deepEqual(both.bench.exercises.map(e => e.altName), ['推', '推', undefined]);
+  addCombo(both, pair);
+  assert.equal(shape(both), 'p1 r1 x 新2 新2', '再点一次');
+  const one = rigOf([press, other]);
+  addCombo(one, pair);
+  assert.equal(shape(one), 'p1 新1 x');
+  // 一个只在热身区、一个是单卡：热身的留在热身区，另建一张；单卡并进来
+  const warm = rigOf([{ ...row, warm: true }, press]);
+  addCombo(warm, pair);
+  assert.equal(shape(warm), 'r* p1 新1');
+  // 左右分记：同名成员按做法认
+  const left = rigOf([hDraft('l', '推胸机', [20], null, { variantId: 'left' })]);
+  addCombo(left, [['推胸机', 'left'], ['推胸机', 'right']]);
+  assert.equal(shape(left), 'l1 新1');
+  assert.deepEqual(left.bench.exercises.map(e => e.variantId), ['left', 'right']);
+  // 上一次练的是标准，也建出「左 ⇄ 右」、各抄各的数，不是「标准 ⇄ 右」（审查 C103）
+  const sides = hookRig({
+    workouts: [hPast('s', 1, 'A', [hCard('s0', '推胸机', [90])]), hPast('lr', 5, 'A', [hCard('sl', '推胸机', [15], { variantId: 'left' }), hCard('sr', '推胸机', [20], { variantId: 'right' })])],
+    bench: hBench([]),
+  });
+  addCombo(sides, [['推胸机', 'left'], ['推胸机', 'right']]);
+  assert.deepEqual(sides.bench.exercises.map(e => [e.variantId, ...kgsOf(e)]), [['left', 15], ['right', 20]]);
+  // 不同名的组：本场那张换了做法也认名字并进来
+  const other2 = rigOf([hDraft('n', '推胸机', [20], null, { variantId: 'narrow' })]);
+  addCombo(other2, [['推胸机', ''], ['划船机', '']]);
+  assert.equal(shape(other2), 'n1 新1');
+  // 编辑旧训练：加进组的都算做过的
+  const edit = rigOf([press, row], { editing: true });
+  addCombo(edit, pair);
+  assert.deepEqual([shape(edit), edit.bench.exercises.some(e => e.sets.some(s => s.ghost))], ['p1 r1', false]);
+  // 编辑动作组合：整台就是这个组合，已有的不动、缺的补上，不另成组；加完超过上限一张都不加
+  const template = rigOf([press], { editing: true, editingId: L.PB.planBenchId({ id: 't1', status: 'template' }) });
+  addCombo(template, pair);
+  assert.equal(shape(template), 'p 新');
+  const crowd = Array.from({ length: 15 }, (_, i) => hDraft(`c${i}`, '卧推', [60]));
+  const full = rigOf(crowd, { editing: true, editingId: L.PB.planBenchId({ id: 't1', status: 'template' }) });
+  assert.equal(addCombo(full, pair), '');
+  assert.deepEqual([full.bench.exercises.length, full.toasts.length], [15, 1]);
 });
 
 console.log(`\nlogic-check: ${n} passed`);

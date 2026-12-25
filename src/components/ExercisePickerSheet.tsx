@@ -42,7 +42,8 @@ import { useLongPress } from '../hooks/useLongPress';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { haptic, H } from '../utils/haptics';
 import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
-import { bestSetIn, type LastHit } from '../utils/prefillSource';
+import type { NamedCombo } from '../utils/altCombos';
+import { bestSetIn } from '../utils/prefillSource';
 import { LongPressAffordance } from './LongPressAffordance';
 import { ExerciseActionPanel } from './ExerciseActionPanel';
 import { EditPartsPanel } from './EditPartsPanel';
@@ -152,12 +153,11 @@ interface ExercisePickerSheetProps {
   /** 本次弹层会话累计添加数（App 维护，含新建动作路径） */
   sessionAdded: number;
   /**
-   * 点动作行＝只加这一张（altFrom 不传）；点「组合」栏里的一行＝整个组合加进来（altFrom＝那个组合，ex＝组里当「自己」的那个成员）。
-   * warm：点的是「热身」栏里的行，加进这一场的热身区
+   * 点动作行＝只加这一张。warm：点的是「热身」栏里的行，加进这一场的热身区
    */
-  onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, warm: boolean) => void;
-  /** 起过名的动作组合（altCombosFromItems）：竖栏最下面的「组合」栏列的就是它们。只有训练页传 */
-  altCombos?: LastHit[];
+  onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, warm: boolean) => void;
+  /** 起过名的动作组合（altCombos.namedCombos）：竖栏最下面的「组合」栏列的就是它们，点一行整组加。只有训练页传 */
+  combos?: { list: NamedCombo[]; onAdd: (combo: NamedCombo) => void };
   /** 补加旧训练 / 补录：行上的「上次」只看这个时间之前的（同点行铺的底稿）；只有训练页传 */
   before?: string;
   /** 普通态里换了部位（部位标签，如 subChest）：训练名没手动改过时跟着改 */
@@ -221,10 +221,9 @@ interface Group {
   /** 「组合」栏：列的是组合，不是动作（items 空着） */
   combos?: ComboRow[];
 }
-/** 「组合」栏的一行。def＝点它时当「自己」的那个成员（其余成员由添加入口按清单带进来）；defs＝动作库里找得到的全部成员 */
+/** 「组合」栏的一行。defs＝动作库里找得到的成员（按栏、按搜索筛选用） */
 interface ComboRow {
-  c: LastHit;
-  def: ExerciseDefinition;
+  c: NamedCombo;
   defs: ExerciseDefinition[];
 }
 
@@ -244,7 +243,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   addedCounts,
   sessionAdded,
   onPickExercise,
-  altCombos,
+  combos,
   before,
   onPartChange,
   onCreateCustomExercise,
@@ -559,24 +558,23 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
    * 整理态、往现成的组里加、只选一个时没有这一栏。
    */
   const groups = useMemo<Group[]>(() => {
-    if (!altCombos?.length || arranging || targetLabel || pickOne) return exGroups;
+    if (!combos?.list.length || arranging || targetLabel || pickOne) return exGroups;
     const defOf = new Map<string, ExerciseDefinition>(merged.map(ex => [resolveName(ex.name[lang]), ex]));
-    // 「自己」是第一个在库里的成员，其余跟着整组带进来
-    const all = altCombos.flatMap((c): ComboRow[] => {
-      const inLib = c.workout.exercises.flatMap(ex => { const def = defOf.get(ex.name); return def ? [{ ex, def }] : []; });
-      return inLib.length ? [{ c: { ...c, ex: inLib[0].ex }, def: inLib[0].def, defs: inLib.map(x => x.def) }] : [];
+    const all = combos.list.flatMap((c): ComboRow[] => {
+      const defs = c.members.flatMap(m => defOf.get(m.name) ?? []);
+      return defs.length ? [{ c, defs }] : [];
     });
     const nq = normalizeSearch(q);
     const found = new Set(results.map(r => r.ex.id));
-    const combos = all
+    const shown = all
       .filter(
         r =>
-          (q ? normalizeSearch(r.c.ex.altName ?? '').includes(nq) || r.defs.some(d => found.has(d.id)) : !axis || r.defs.some(d => matchAxis(d, axis))) &&
+          (q ? normalizeSearch(r.c.name).includes(nq) || r.defs.some(d => found.has(d.id)) : !axis || r.defs.some(d => matchAxis(d, axis))) &&
           (!equips.size || r.defs.some(d => matchEquips(d, equips))),
       )
-      .sort((a, b) => b.c.workout.date.localeCompare(a.c.workout.date));
-    return combos.length ? [...exGroups, { key: 'combo', title: isCn ? '组合' : 'Combos', items: [], combos }] : exGroups;
-  }, [exGroups, altCombos, arranging, targetLabel, pickOne, merged, resolveName, lang, q, results, axis, equips, isCn]);
+      .sort((a, b) => b.c.at - a.c.at);
+    return shown.length ? [...exGroups, { key: 'combo', title: isCn ? '组合' : 'Combos', items: [], combos: shown }] : exGroups;
+  }, [exGroups, combos, arranging, targetLabel, pickOne, merged, resolveName, lang, q, results, axis, equips, isCn]);
 
   // 普通态只列有动作的组；整理态细分空着也列（看得到才知道往哪归）。只选一个时没有热身栏（热身卡定不了目标）
   const visible = groups.filter(g => (g.items.length || g.combos || (arranging && g.region)) && !(pickOne && g.key === 'warm'));
@@ -635,19 +633,12 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     // '' ＝点的是默认做法那一行
     const pickKey = variantId === undefined ? ex.id : `${ex.id}::${variantId}`;
     if (!tapOnce(`${pickKey}${warm ? '|warm' : ''}`)) return;
-    onPickExercise(ex, variantId, undefined, warm);
+    onPickExercise(ex, variantId, warm);
     inkMark(rowRefs.current.get(pickKey));
   };
-  /**
-   * 点组合行：整组加进来。「自己」挑本场还没有的第一个成员 —— 本场已有的单卡由添加入口并进这个组，
-   * 拿它当「自己」会再建一张重复的。成员带的做法在动作库里删了就不指定（按上一次）
-   */
-  const pickCombo = ({ c, def, defs }: ComboRow, row: HTMLElement) => {
-    if (swallowed() || !tapOnce(`combo|${c.workout.id}`)) return;
-    const fresh = defs.find(d => !addedCounts[resolveName(d.name[lang]).toLowerCase()]) ?? def;
-    const self = c.workout.exercises.find(e => e.name === resolveName(fresh.name[lang])) ?? c.ex;
-    const vid = self.variantId;
-    onPickExercise(fresh, vid && !(fresh.variants ?? []).some(v => v.id === vid) ? undefined : vid, { ...c, ex: self }, false);
+  const pickCombo = (c: NamedCombo, row: HTMLElement) => {
+    if (swallowed() || !tapOnce(`combo|${c.key}`)) return;
+    combos?.onAdd(c);
     inkMark(row);
   };
 
@@ -784,20 +775,19 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   };
 
   /** 「组合」栏的一行：组合名 + 成员一行（太多截断）。同名成员（左右分记）写明做法 */
-  const renderCombo = (row: ComboRow) => {
-    const { c } = row;
-    const names = c.workout.exercises.map(e => e.name);
-    const label = (e: Exercise) => {
+  const renderCombo = ({ c }: ComboRow) => {
+    const names = c.members.map(e => e.name);
+    const label = (e: NamedCombo['members'][number]) => {
       if (names.indexOf(e.name) === names.lastIndexOf(e.name)) return e.name;
       const v = variantTag(e) || standardNameOf(e.name);
       return isCn ? `${e.name}（${v}）` : `${e.name} (${v})`;
     };
     return (
       <button
-        key={c.workout.id}
+        key={c.key}
         type="button"
         className="picker-row select-none"
-        onClick={e => pickCombo(row, e.currentTarget)}
+        onClick={e => pickCombo(c, e.currentTarget)}
         onContextMenu={e => e.preventDefault()}
         data-testid="picker-combo-row"
       >
@@ -805,8 +795,8 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
           <Layers size={15} className="text-tertiary" />
         </span>
         <span className="picker-row-mid">
-          <span className="picker-row-name">{c.ex.altName}</span>
-          <span className="picker-row-meta">{c.workout.exercises.map(label).join(' · ')}</span>
+          <span className="picker-row-name">{c.name}</span>
+          <span className="picker-row-meta">{c.members.map(label).join(' · ')}</span>
         </span>
         <span className="picker-row-add">
           <Plus size={18} strokeWidth={2} />
