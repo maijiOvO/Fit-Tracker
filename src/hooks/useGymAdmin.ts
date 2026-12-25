@@ -16,6 +16,7 @@ import { useScheduleContext } from '../contexts/ScheduleContext';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
+import { isPlanning, type BenchMode } from '../utils/benchMode';
 import { plural } from '../utils/format';
 import { movePrefillGym, renameGymOn } from '../utils/gyms';
 import { defaultProfile, type GymProfile } from '../utils/loadable';
@@ -28,14 +29,13 @@ export type GymRun = (gym: string | undefined, gyms?: Record<string, GymProfile>
 type SwitchGym = ReturnType<typeof useGymSwitch>['switchGym'];
 
 interface GymAdminParams {
-  editingWorkoutId: string | null;
-  planMode: boolean;
+  mode: BenchMode;
   replanAtGym: UseWorkoutMutationsResult['replanAtGym'];
   mapStashedBench: UseWorkoutMutationsResult['mapStashedBench'];
   switchGym: SwitchGym;
 }
 
-export function useGymAdmin({ editingWorkoutId, planMode, replanAtGym, mapStashedBench, switchGym }: GymAdminParams) {
+export function useGymAdmin({ mode, replanAtGym, mapStashedBench, switchGym }: GymAdminParams) {
   const workoutCtx = useWorkoutContext();
   const scheduleCtx = useScheduleContext();
   const { appPrefs, changeAppPrefs, unit, lang } = useUserSettingsContext();
@@ -54,7 +54,7 @@ export function useGymAdmin({ editingWorkoutId, planMode, replanAtGym, mapStashe
 
   /** 工作台这场怎么去一个馆：排计划按计划行重铺，训练里没做完的组重新取整。动首选项之前就要取（见 replanAtGym） */
   const benchMover = (bench: WorkoutSession): SwitchGym => {
-    if (!planMode) return (w, gym, gyms) => switchGymRef.current(w, gym, gyms);
+    if (!isPlanning(mode)) return (w, gym, gyms) => switchGymRef.current(w, gym, gyms);
     const relay = replanAtGym(bench);
     return (_w, gym, gyms) => relay(gym, gyms);
   };
@@ -96,7 +96,7 @@ export function useGymAdmin({ editingWorkoutId, planMode, replanAtGym, mapStashe
     };
     const stashId = mapStashedBench(w => leave(w, switchGymRef.current));
     setBench(leave(bench, move));
-    if (into) moveRows(name, into, editingWorkoutId ? stashId : bench.id, isCn ? `「${name}」已并入「${into}」` : `"${name}" merged into "${into}"`);
+    if (into) moveRows(name, into, mode === 'live' ? bench.id : stashId, isCn ? `「${name}」已并入「${into}」` : `"${name}" merged into "${into}"`);
     else toast(isCn ? `已删除「${name}」` : `Deleted "${name}"`, 'success');
   };
 
@@ -132,14 +132,14 @@ export function useGymAdmin({ editingWorkoutId, planMode, replanAtGym, mapStashe
     const useHere = isNew && !at.manage && !at.start;
     const here = bench.gym === (renamedFrom ?? name);
     setBench(useHere ? move(bench, name, gyms) : adopt(bench, move));
-    if (renamedFrom) moveRows(renamedFrom, name, editingWorkoutId ? stashId : bench.id, isCn ? `已改名为「${name}」` : `Renamed to "${name}"`);
+    if (renamedFrom) moveRows(renamedFrom, name, mode === 'live' ? bench.id : stashId, isCn ? `已改名为「${name}」` : `Renamed to "${name}"`);
 
     at.start?.(name, gyms);
     if (renamedFrom) return;
     // 首选项里改馆、又没有在练或在编辑的场：没有「这场」可说
-    const idle = at.manage && !editingWorkoutId && !workoutCtx.getLiveWorkbench();
+    const idle = at.manage && mode === 'live' && !workoutCtx.getLiveWorkbench();
     const saved = isCn ? `已存「${name}」` : `Saved "${name}"`;
-    if (at.start ? at.ask : planMode || idle || (isNew && at.manage)) toast(saved, 'success');
+    if (at.start ? at.ask : isPlanning(mode) || idle || (isNew && at.manage)) toast(saved, 'success');
     else if (isNew || at.start) toast(isCn ? `${saved}，这场按它算` : `${saved} — this workout uses it`, 'success');
     else if (here) toast(isCn ? `「${name}」改好了：没做完的组按新档案重新取整` : `"${name}" updated — unfinished sets re-rounded`, 'success');
     else toast(isCn ? `「${name}」改好了（今天不在这个馆，不影响这场）` : `"${name}" updated (not today's gym, this workout is unaffected)`, 'success');

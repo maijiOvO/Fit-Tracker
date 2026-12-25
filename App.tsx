@@ -45,6 +45,7 @@ import { notSavedText, useNotSaved } from './src/hooks/useSave';
 import { BENCH_EXPIRED_EVENT } from './src/contexts/WorkoutContext';
 import { writeDuration } from './src/utils/setWrite';
 import { ExercisePickerSheet } from './src/components/ExercisePickerSheet';
+import { isPlanning } from './src/utils/benchMode';
 import { usedGyms } from './src/utils/gyms';
 import { nameClashText, normalizeName, warmPartsFor } from './src/utils/nameIndex';
 import { sessionsBefore } from './src/utils/sessionDate';
@@ -330,8 +331,7 @@ const AppWithAuthShell: React.FC = () => {
     discardPlanEditing,
     comboDraftOf,
     saveAsTemplate,
-    planMode,
-    templateMode,
+    mode,
     resumeWorkout,
     pendingScrollToPicker,
     setPendingScrollToPicker,
@@ -680,7 +680,8 @@ const AppWithAuthShell: React.FC = () => {
   }, [activeTab, isCn, setActiveTab, toast]);
 
   /** 工作台里有一场进行中的训练（不是在编辑旧训练）：FAB 变「回到训练」，首页顶上一行「进行中」 */
-  const inProgress = !editingWorkoutId && !!currentWorkout.id && (currentWorkout.exercises?.length ?? 0) > 0;
+  const planMode = isPlanning(mode);
+  const inProgress = mode === 'live' && !!currentWorkout.id && (currentWorkout.exercises?.length ?? 0) > 0;
   // 训练页：进行中的那一场回到离开时的位置；编辑旧训练、新开一场没有「上次的位置」，从页顶起
   scrollKeyRef.current = activeTab !== 'new' ? activeTab : inProgress ? `new:${currentWorkout.id}` : null;
   // 只跟换页走：留在训练页里换了一场（id 变了）不动滚动条
@@ -756,9 +757,9 @@ const AppWithAuthShell: React.FC = () => {
   switchGymRef.current = switchGym;
 
   /** 排的是还没存过的一份：页底和返回框里写「丢弃」而不是「放弃修改」 */
-  const planNew = planMode && !!editingWorkoutId && planScheduleIdOf(planDraftKeyOf(editingWorkoutId)!) === null;
+  const planNew = planMode && planScheduleIdOf(planDraftKeyOf(editingWorkoutId)!) === null;
 
-  const gymAdmin = useGymAdmin({ editingWorkoutId, planMode, replanAtGym, mapStashedBench, switchGym });
+  const gymAdmin = useGymAdmin({ mode, replanAtGym, mapStashedBench, switchGym });
   const handleUnitToggle = useCallback(() => {
     switchUnit(unit === 'kg' ? 'lbs' : 'kg');
   }, [switchUnit, unit]);
@@ -1267,7 +1268,7 @@ const AppWithAuthShell: React.FC = () => {
             unit={unit}
             currentWorkout={currentWorkout}
             setCurrentWorkout={setCurrentWorkout}
-            editingWorkoutId={editingWorkoutId}
+            mode={mode}
             hasUnsavedChanges={hasUnsavedChanges}
             saving={saving}
             exerciseNotes={prefs.exerciseNotes}
@@ -1318,8 +1319,7 @@ const AppWithAuthShell: React.FC = () => {
             onChangeDate={() => setShowWorkoutDatePicker(true)}
             onChangeGym={() => setShowGymPicker(true)}
             planNew={planNew}
-            onDiscardPlan={planMode ? discardPlanEditing : undefined}
-            template={templateMode}
+            onDiscardPlan={discardPlanEditing}
             onDeleteExerciseFromSession={deleteExercises}
           />
         )}
@@ -1373,7 +1373,7 @@ const AppWithAuthShell: React.FC = () => {
 
       {planMode && planLeaveAsk && (
         <Panel
-          title={templateMode ? (isCn ? '这个组合还没保存' : 'This combo isn’t saved') : isCn ? '这份计划还没保存' : 'This plan isn’t saved'}
+          title={mode === 'combo' ? (isCn ? '这个组合还没保存' : 'This combo isn’t saved') : isCn ? '这份计划还没保存' : 'This plan isn’t saved'}
           onClose={() => answerPlanLeave('stay')}
           cancel={isCn ? '接着排' : 'Keep editing'}
           testId="plan-leave-panel"
@@ -1500,7 +1500,7 @@ const AppWithAuthShell: React.FC = () => {
         open={showGymPicker || !!gymStart || gymManageOpen}
         startMode={!!gymStart}
         manage={gymManageOpen}
-        ask={gymStart ? gymAsk.ask : planMode ? (templateMode ? 'combo' : 'plan') : undefined}
+        ask={gymStart ? gymAsk.ask : planMode ? (mode === 'combo' ? 'combo' : 'plan') : undefined}
         pinned={gymStart ? gymAsk.pinned : undefined}
         lang={lang}
         options={gymOptions}

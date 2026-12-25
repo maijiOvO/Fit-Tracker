@@ -1,5 +1,6 @@
 import type { Exercise, WorkoutSession } from '../../types';
 import { localYmd } from './dateUtils';
+import { isPlanning, type BenchMode } from './benchMode';
 import { MAX_MIN } from './sessionDuration';
 import { retitleForDate } from './workbench';
 import { setActedOn } from './setValues';
@@ -66,6 +67,10 @@ export function redateEdited(w: WorkoutSession, picked: Date, now: Date): Workou
  * 只有 redateLiveSession 会去掉（没分到 id 的空工作台除外）
  */
 export const isBackdated = (w: Pick<WorkoutSession, 'id' | 'startTime'>): boolean => !!w.id && !w.startTime;
+
+/** 底稿和「上次」只看哪一刻之前的：旧训练、补录的场只看它那天之前；排计划看全部（底稿就是现在最近的一次，和保存时重铺比的是同一份） */
+export const historyCutoff = (w: WorkoutSession, mode: BenchMode): string | undefined =>
+  !isPlanning(mode) && (mode === 'edit' || isBackdated(w)) ? w.date : undefined;
 
 /**
  * 选馆后隔多久才第一次动手，就把开练时刻改记成动手那一刻（上架审查 C87）。

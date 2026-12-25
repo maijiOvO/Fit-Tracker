@@ -37,7 +37,8 @@ import { cleanPlanExercise, linkPlanRow, signedSetsOf, usesSignedLoad } from '..
 import { altPartners, altSelfVariant, findLastIn, isPristineDraftCard, planRowPicks, sourceCards, vsLastSession, type LastHit, type VsSet } from '../utils/prefillSource';
 import { sessionDurationMin } from '../utils/sessionDuration';
 import { cardSourceFor, switchedCardIdentity } from '../utils/liftIdentity';
-import { canResumeFinished, FINISH_BENCH_PREFIX, isBackdated, redateEdited, redateLiveSession, resumeSource, sessionsBefore, type FinishBenchRow } from '../utils/sessionDate';
+import { canResumeFinished, FINISH_BENCH_PREFIX, historyCutoff, redateEdited, redateLiveSession, resumeSource, sessionsBefore, type FinishBenchRow } from '../utils/sessionDate';
+import { benchModeOf, type BenchMode } from '../utils/benchMode';
 import { ENV_SWITCHED_EVENT } from '../../services/fitlogRemoteSync';
 import { undoJournal } from '../../services/undoJournal';
 import type { GymProfile } from '../utils/loadable';
@@ -158,10 +159,7 @@ export interface UseWorkoutMutationsResult {
   comboDraftOf: (from: { plan: ScheduledWorkout } | { workoutId: string }) => ComboDraft | null;
   /** 存成一个动作组合：名字和行是确认面板里定下的。没存上返回 false（面板留着，起的名字还在） */
   saveAsTemplate: (src: { title?: string; notes?: string; gym?: string }, rows: ScheduledExercise[]) => Promise<boolean>;
-  /** 工作台上是计划草稿（editingWorkoutId 这时是计划工作台的 id，不是哪一场训练） */
-  planMode: boolean;
-  /** 计划模式里排的是模板（不属于哪一天） */
-  templateMode: boolean;
+  mode: BenchMode;
 
   /** 把一场已结束的训练接回工作台（时间线「继续这场」） */
   resumeWorkout: (w: WorkoutSession) => Promise<void>;
@@ -223,8 +221,7 @@ export function useWorkoutMutations({
    * 从工作台那一场的 id 读（utils/planBench.planBenchId）；编辑旧训练、正常训练都是 null。
    */
   const planDraftKey = planDraftKeyOf(editingWorkoutId);
-  /** 只看这一场日期之前的历史：编辑旧训练、补录的场。排计划不算（底稿就是「现在最近的一次」，和保存时重铺比的是同一份） */
-  const pastOnly = (w: WorkoutSession) => planDraftKey === null && (!!editingWorkoutId || isBackdated(w));
+  const mode = benchModeOf(editingWorkoutId);
   const [pendingScrollToPicker, setPendingScrollToPicker] = useState(false);
 
   /**
@@ -422,9 +419,9 @@ export function useWorkoutMutations({
 
   const changeWorkoutDate = useCallback(
     (date: Date) => {
-      setCurrentWorkout(p => (editingWorkoutId ? redateEdited(p, date, new Date()) : redateLiveSession(p, date)));
+      setCurrentWorkout(p => (mode === 'live' ? redateLiveSession(p, date) : redateEdited(p, date, new Date())));
     },
-    [editingWorkoutId, setCurrentWorkout],
+    [mode, setCurrentWorkout],
   );
 
   /**
@@ -651,7 +648,7 @@ export function useWorkoutMutations({
     // 编辑旧训练没改动：没东西可存
     if (editingWorkoutId && !hasUnsavedChanges) return;
     // 没起名、也没存过的动作组合：先问留不留（名字＝要留，收录只收起了名的）。排计划、编辑旧训练不问
-    if (planDraftKey === null && !editingWorkoutId) {
+    if (mode === 'live') {
       const ask = unsavedCombos(
         recordedExercises(currentWorkout.exercises ?? []),
         comboItems(scheduleCtx.templates, appPrefsNow().altCombos, resolveName, variantIdOf),
@@ -664,7 +661,7 @@ export function useWorkoutMutations({
       }
     }
     await finishWorkout();
-  }, [currentWorkout.exercises, editingWorkoutId, finishWorkout, hasUnsavedChanges, planDraftKey, resolveName, scheduleCtx.templates, variantIdOf]);
+  }, [currentWorkout.exercises, editingWorkoutId, finishWorkout, hasUnsavedChanges, mode, resolveName, scheduleCtx.templates, variantIdOf]);
 
   const closeComboAsk = useCallback(() => setComboAsk(null), []);
   /** 结束面板起名查重：存过的组合，加上这一场里已经起了名的框 */
@@ -1393,8 +1390,8 @@ export function useWorkoutMutations({
   const addExerciseToWorkout = useCallback(
     (ex: PickedExercise, opts: AddExerciseOpts = {}) => {
       // 旧训练和补录的场：动作时间落在那一场的时刻上，不是现在
-      const pastSession = pastOnly(currentWorkout);
-      const exerciseTime = pastSession ? currentWorkout.date : new Date().toISOString();
+      const before = historyCutoff(currentWorkout, mode);
+      const exerciseTime = before ?? new Date().toISOString();
 
       const exerciseName = ex.name[lang];
       const resolvedTarget = resolveName(exerciseName);
@@ -1437,7 +1434,6 @@ export function useWorkoutMutations({
       // 跳过今天这一场自己：工作台上的这场也存在 workouts 里，不能把今天刚做的抄成今天的底稿
       // 同一个馆的上一次优先（器械的数各馆不通用）；本馆没练过才抄别的馆的，眉批写明在哪个馆
       // 给旧训练补加动作、补录的场：只抄那一场之前练的（之后的数那天还没有）
-      const before = pastSession ? currentWorkout.date : undefined;
       // 整组加进来只有一条路：选动作列表「组合」栏点的那一行（altFrom）。往现成的组里加、热身卡不带
       const altHit = opts.altGroup || opts.warm ? null : opts.altFrom ?? null;
       // 组合行没指定做法、组里又是左 ⇄ 右这种同名成员：做法跟组里的成员，不按上一次的（altSelfVariant）
@@ -1508,9 +1504,9 @@ export function useWorkoutMutations({
       // 连带进来的整组带上清单里那一条的名字；往现成的组里加的由 normalizeGroups 补
       const altName = ordered.length ? altHit?.ex.altName : undefined;
       // 编辑一个动作组合时整张工作台就是这个组合：连带进来的成员照样加，不另成组
-      const inCombo = planDraftKey !== null && planIsTemplate(planDraftKey);
+      const inCombo = mode === 'combo';
       // 编辑旧训练时加进组合的成员是补记做过的（和编辑态 addSetTo 一样）：不是底稿行，否则进不了轮换、没有把手
-      const asDone = !!editingWorkoutId && planDraftKey === null;
+      const asDone = mode === 'edit';
       const fresh = (ordered.length ? ordered : [newEx]).map(e => (gid && !inCombo ? { ...(asDone ? logAsDone(e) : e), altGroup: gid, ...(altName ? { altName } : {}) } : e));
       // 模板工作台的成员不带 altGroup（整台非热身的卡就是这个组合），上限在这里数
       if (inCombo && !opts.warm && (currentWorkout.exercises ?? []).filter(e => !e.warm).length + fresh.length > COMBO_MAX) {
@@ -1533,7 +1529,7 @@ export function useWorkoutMutations({
       // 添加动作后立即触发 persist
       return newEx.id;
     },
-    [buildExercise, comboFullMsg, currentWorkout.date, currentWorkout.exercises, currentWorkout.gym, currentWorkout.id, editingWorkoutId, planDraftKey, exerciseMetricConfigs, findExerciseDef, isCn, lang, liftKey, pickSource, preferGymFor, resolveName, seedMetricsIfUnset, setCurrentWorkout, toast, variantIdOf, workouts],
+    [buildExercise, comboFullMsg, currentWorkout.date, currentWorkout.exercises, currentWorkout.gym, currentWorkout.id, mode, exerciseMetricConfigs, findExerciseDef, isCn, lang, liftKey, pickSource, preferGymFor, resolveName, seedMetricsIfUnset, setCurrentWorkout, toast, variantIdOf, workouts],
   );
 
   /**
@@ -1548,15 +1544,15 @@ export function useWorkoutMutations({
         return;
       }
       // 模板工作台里热身卡拖进正式区：整台非热身的卡就是这个组合，同样不超过上限
-      if (planDraftKey !== null && planIsTemplate(planDraftKey) && templateDropFull(currentWorkout.exercises ?? [], from, to, byRow)) {
+      if (mode === 'combo' && templateDropFull(currentWorkout.exercises ?? [], from, to, byRow)) {
         toast(comboFullMsg, 'info');
         return;
       }
       setCurrentWorkout((p: WorkoutSession) => {
         const list = p.exercises ?? [];
         const was = new Map(list.map(e => [e.id, !!e.warm]));
-        const before = pastOnly(p) ? p.date : undefined;
-        const exercises = (byRow ? moveRow(list, from, to, !!editingWorkoutId && planDraftKey === null) : moveCardIn(list, from, to)).map(e => {
+        const before = historyCutoff(p, mode);
+        const exercises = (byRow ? moveRow(list, from, to, mode === 'edit') : moveCardIn(list, from, to)).map(e => {
           if (was.get(e.id) === !!e.warm || !isPristineDraftCard(e.sets)) return e;
           const vid = variantIdOf(e);
           const hit = findLast(e.name, vid ?? '', p.id, preferGymFor(e.name, vid, p.gym), before, !!e.warm);
@@ -1573,7 +1569,7 @@ export function useWorkoutMutations({
         return { ...p, exercises };
       });
     },
-    [buildExercise, comboFullMsg, currentWorkout.exercises, editingWorkoutId, findLast, planDraftKey, preferGymFor, setCurrentWorkout, toast, variantIdOf],
+    [buildExercise, comboFullMsg, currentWorkout.exercises, mode, findLast, preferGymFor, setCurrentWorkout, toast, variantIdOf],
   );
 
   /**
@@ -1616,7 +1612,7 @@ export function useWorkoutMutations({
         let prefillGym: string | undefined = ex.prefillGym;
         let prefillIds: string[] | undefined = ex.prefillIds;
         const lastOf = (vid: string | null) =>
-          findLast(ex.name, vid, p.id, preferGymFor(ex.name, variantId, p.gym), pastOnly(p) ? p.date : undefined, !!ex.warm);
+          findLast(ex.name, vid, p.id, preferGymFor(ex.name, variantId, p.gym), historyCutoff(p, mode), !!ex.warm);
         const own = lastOf(variantId ?? '');
         // 新做法没练过、卡上全是底稿：借这个动作最近一次的（不分做法），标「确认一下重量」
         const lent = !own && !kept.length;
@@ -1658,7 +1654,7 @@ export function useWorkoutMutations({
         return { ...p, exercises: copy };
       });
     },
-    [findLast, mergeAliasOf, preferGymFor, resolveName, rounderFor, setCurrentWorkout, variantIdOf, variantsOf, signedLoadOf],
+    [findLast, mergeAliasOf, mode, preferGymFor, resolveName, rounderFor, setCurrentWorkout, variantIdOf, variantsOf, signedLoadOf],
   );
 
   return {
@@ -1691,8 +1687,7 @@ export function useWorkoutMutations({
     discardPlanEditing,
     comboDraftOf,
     saveAsTemplate,
-    planMode: planDraftKey !== null,
-    templateMode: planDraftKey !== null && planIsTemplate(planDraftKey),
+    mode,
     resumeWorkout,
     pendingScrollToPicker,
     setPendingScrollToPicker,

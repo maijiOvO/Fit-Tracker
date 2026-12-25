@@ -66,7 +66,7 @@ import { ExercisePickerSheet, type NewExercisePreset } from './ExercisePickerShe
 import { type LastHit } from '../utils/prefillSource';
 import { altCombosFromItems, cardMembers, comboNameClash, frameItems } from '../utils/altCombos';
 import { useComboItems } from '../hooks/useAltComboCollector';
-import { isBackdated } from '../utils/sessionDate';
+import { historyCutoff } from '../utils/sessionDate';
 import { isToday, localYmd, monthDay } from '../utils/dateUtils';
 import { planDateIso } from '../utils/planBench';
 import { isTypingTarget, nextKeyboardGuess } from '../utils/keyboardGuess';
@@ -74,6 +74,7 @@ import { BodyPartPicker, isPartTitle, partTitleFor } from './BodyPartPicker';
 import { OnboardingTip, useTips, type TipId } from './OnboardingTip';
 import { useCardReorder } from '../hooks/useCardReorder';
 import { ReorderStrip, type StripRow } from './ReorderStrip';
+import { isPlanning, type BenchMode } from '../utils/benchMode';
 import { NAME_MAX, plural, unitText } from '../utils/format';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { UndoRedoButtons } from './UndoRedoButtons';
@@ -94,7 +95,7 @@ interface NewWorkoutTabProps {
   currentWorkout: WorkoutSession;
   /** 要支持函数式更新：异步回来的改动必须按那一刻的最新状态改 */
   setCurrentWorkout: React.Dispatch<React.SetStateAction<WorkoutSession>>;
-  editingWorkoutId: string | null;
+  mode: BenchMode;
   hasUnsavedChanges: boolean;
   /** 正在写库：结束键不能再点 */
   saving: boolean;
@@ -158,14 +159,12 @@ interface NewWorkoutTabProps {
    */
   partPrechosenId: string | null;
   /**
-   * 排计划（给了就是计划模式，这时 editingWorkoutId 是计划工作台的 id）：放弃这次没保存的改动。
-   * 计划模式下组都是打算做的：点组号只选中、加的组保持待做、卡头只写排了几组；日期用能选将来的日期框，馆那一格放「放弃」。
+   * 排计划、编辑动作组合：放弃这次没保存的改动。
+   * 这时组都是打算做的：点组号只选中、加的组保持待做、卡头只写排了几组；日期用能选将来的日期框，馆那一格放「放弃」。
    */
-  onDiscardPlan: (() => void) | undefined;
+  onDiscardPlan: () => void;
   /** 进行中的训练「放弃这场」（记了组先确认） */
   onDiscardWorkout: () => void;
-  /** 计划模式里排的是模板：不属于哪一天，日期那一格不给 */
-  template: boolean;
 }
 
 export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
@@ -173,7 +172,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   unit,
   currentWorkout,
   setCurrentWorkout,
-  editingWorkoutId,
+  mode,
   hasUnsavedChanges,
   saving,
   exerciseNotes,
@@ -210,15 +209,16 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   partPrechosenId,
   onDiscardPlan,
   onDiscardWorkout,
-  template,
 }) => {
-  const planMode = !!onDiscardPlan;
+  const live = mode === 'live';
+  const planMode = isPlanning(mode);
+  /** 编辑动作组合：不属于哪一天，日期那一格不给 */
+  const template = mode === 'combo';
+  /** 编辑旧训练：补的组、并进组合的卡都是做过的 */
+  const editing = mode === 'edit';
   const isCn = lang === Language.CN;  const { signedLoadOf, variantIdOf, variantTag, isDeletedName } = useExercisePrefs();
-  // 训练中改过日期的场（补录）：和编辑旧训练一样，只看那一场之前的
-  const backdated = !editingWorkoutId && isBackdated(currentWorkout);
   // 补加旧训练 / 补录：选动作列表只看那一场之前的（交替搭配、行上的「上次」和点行铺的底稿同一个范围，审查 C102）
-  // 排计划不算：计划在将来，历史全都看
-  const historyBefore = (editingWorkoutId && !planMode) || backdated ? currentWorkout.date : undefined;
+  const historyBefore = historyCutoff(currentWorkout, mode);
   // 选动作列表「组合」栏：计划页「动作组合」那一份列表（comboItems）
   const comboList = useComboItems();
   const altCombos = useMemo(
@@ -288,7 +288,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     (pickedSetId && exs.flatMap(e => e.sets.filter(s => String(s.id) === pickedSetId).map(s => ({ exId: e.id, setId: String(s.id) }))).at(0)) || null;
   // 选中的组就是指针正上方那一组：撤销把指针挪走之后，留着的 pickedSetId 不再算选中（否则组号实心、指针却在别处）。
   // 编辑旧训练没有指针，点哪组选哪组
-  const pickedRow = pickedFound && (editingWorkoutId || isJustDone(exs, pickedFound)) ? pickedFound : null;
+  const pickedRow = pickedFound && (!live || isJustDone(exs, pickedFound)) ? pickedFound : null;
   const selectedSetId = pickedRow ? pickedSetId : null;
   const cards = buildCards(exs);
 
@@ -420,7 +420,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
       setPickedSetId(r.setId);
       return;
     }
-    const res = editingWorkoutId ? tapSetNumEditing(exs, r) : tapSetNumPure(exs, r);
+    const res = editing ? tapSetNumEditing(exs, r) : tapSetNumPure(exs, r);
     if (res.outcome === 'noop') return;
     haptic(H.tap);
     setPickedSetId(r.setId);
@@ -482,8 +482,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
       exercises: (w.exercises ?? []).map(e => {
         if (e.id !== exId) return e;
         // 编辑旧训练时加的组是补记做过的（审查 B3）：直接按做完，不用再点一下组号；新训练、排计划照旧从待做开始
-        const asDone = !!editingWorkoutId && !planMode;
-        const newSet = nextSetFrom(e.sets[e.sets.length - 1], `${Date.now()}`, getActiveMetrics(e.name), cardUnit(e, w.gym), !asDone);
+        const newSet = nextSetFrom(e.sets[e.sets.length - 1], `${Date.now()}`, getActiveMetrics(e.name), cardUnit(e, w.gym), !editing);
         return { ...e, sets: [...e.sets, newSet] };
       }),
     }));
@@ -538,7 +537,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
    */
   const needsBodyPart =
     exerciseCount === 0 &&
-    (!editingWorkoutId || (planMode && !template)) &&
+    (live || (planMode && !template)) &&
     !currentWorkout.title &&
     partChosenFor !== currentWorkout.id &&
     partPrechosenId !== currentWorkout.id;
@@ -585,21 +584,19 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     onReorder: (from, to) => {
       const row = exRows[from];
       if (row.kind !== 'ex') return;
-      const after = moveRow(exs, from, to, lineDone).find(e => e.id === row.exId);
+      const after = moveRow(exs, from, to, editing).find(e => e.id === row.exId);
       onMoveCard(from, to, true);
       if (after) revealCard(after.altGroup ? `g:${after.altGroup}` : after.id);
     },
   });
 
   /**
-   * 按组排：长按组行的把手「≡」拖动改先后。进行中的训练拖的是没练的组，编辑练完的训练全是练过的组、拖的就是它们（lineDone）。
+   * 按组排：长按组行的把手「≡」拖动改先后。进行中的训练拖的是没练的组，编辑练完的训练全是练过的组、拖的就是它们（editing）。
    * 拖的范围是按下去的那张卡：动作组合是整条线上的先后（workbench.moveLineRow），单个动作是这张卡里几组的先后（moveSetRow）。
    * 排计划时组合不存做的先后（canArrange），成员各按单卡拖。位置条只列这个范围里能拖的各组（dragScope，按下时记）。
    * 手势挂在动作卡外层（setDrag）：组行画在卡里或卡后面各段的占位里，事件都沿 React 树冒到这张卡。
    */
   const canArrange = !planMode;
-  // 计划模式的 editingWorkoutId 是计划工作台的 id，那里的组都是待做
-  const lineDone = !planMode && !!editingWorkoutId;
   /** 组合成员的字母和颜色：按它在组合里排第几个。编辑一个动作组合时整台非热身的卡就是成员（不带 altGroup） */
   const markOf = (ex: Exercise) => {
     const peers = ex.altGroup ? exs.filter(e => e.altGroup === ex.altGroup) : template && !ex.warm ? exs.filter(e => !e.warm) : null;
@@ -610,14 +607,14 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   const scopeRows = (scope: string | null): RowRef[] => {
     const ex = exs.find(e => e.id === scope);
     const rows = ex ? ex.sets.map(s => ({ exId: ex.id, setId: String(s.id) })) : flatRows(exs).filter(r => r.cardKey === scope);
-    return rows.filter(r => !findSet(exs, r)?.ghost === lineDone);
+    return rows.filter(r => !findSet(exs, r)?.ghost === editing);
   };
   const lineRows = scopeRows(dragScope);
   const setReorder = useCardReorder({
     count: lineRows.length,
     onReorder: (from, to) => {
       if (!dragScope) return;
-      setExs(list => (dragScope.startsWith('g:') ? moveLineRow(list, dragScope.slice(2), from, to, lineDone) : moveSetRow(list, dragScope, from, to, lineDone)));
+      setExs(list => (dragScope.startsWith('g:') ? moveLineRow(list, dragScope.slice(2), from, to, editing) : moveSetRow(list, dragScope, from, to, editing)));
     },
   });
   const pressingLine = setReorder.pressingIdx === null ? undefined : lineRows[setReorder.pressingIdx];
@@ -649,14 +646,13 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   });
   // 新手指引（规则 10）：一屏只出一条，排在要说的那张卡上面（不盖组行）；馆的那条排在卡列表最上面
   const { unseen: tipUnseen } = useTips();
-  const liveRun = !planMode && !editingWorkoutId;
-  const draggable = (e: Exercise) => e.sets.filter(st => !!st.ghost !== lineDone).length >= 2;
+  const draggable = (e: Exercise) => e.sets.filter(st => !!st.ghost !== editing).length >= 2;
   const tipCard = {
-    setNumber: liveRun ? exs.find(e => e.sets.some(st => st.ghost))?.id : undefined,
+    setNumber: live ? exs.find(e => e.sets.some(st => st.ghost))?.id : undefined,
     dragSet: !planMode ? exs.find(draggable)?.id : undefined,
   };
   const tipId: TipId | undefined =
-    liveRun && currentWorkout.gym && tipUnseen('gymIntro') ? 'gymIntro'
+    live && currentWorkout.gym && tipUnseen('gymIntro') ? 'gymIntro'
     : tipCard.setNumber && tipUnseen('setNumber') ? 'setNumber'
     : tipCard.dragSet && tipUnseen('dragSet') ? 'dragSet'
     : exs.length > 0 && tipUnseen('cardFold') ? 'cardFold'
@@ -746,7 +742,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   const headChip =
     'h-11 w-full inline-flex items-center justify-center rounded-card bg-card/60 border border-divider text-secondary hover:text-primary active:scale-press-sm transition-ui';
   // 今天只给日历图标；编辑旧训练或补录到别的日子写日期文字，那时第一列按文字撑宽（只有这时两行左列不齐）
-  const dateIsIcon = !editingWorkoutId && isToday(new Date(currentWorkout.date));
+  const dateIsIcon = live && isToday(new Date(currentWorkout.date));
   const dateText = isCn
     ? new Date(currentWorkout.date).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric', weekday: 'short' })
     : monthDay(new Date(currentWorkout.date), false);
@@ -755,9 +751,9 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
 
   // 结束键一行字、宽度固定在第四列。手机宽度下不带图标
   const finishText =
-    saving ? (editingWorkoutId ? (isCn ? '保存中' : 'Saving') : isCn ? '结束中' : 'Ending')
+    saving ? (live ? (isCn ? '结束中' : 'Ending') : isCn ? '保存中' : 'Saving')
     : planMode ? (template ? (isCn ? '保存组合' : 'Save') : isCn ? '保存计划' : 'Save plan')
-    : editingWorkoutId ? (isCn ? '保存修改' : 'Save') : isCn ? '结束训练' : 'End workout';
+    : editing ? (isCn ? '保存修改' : 'Save') : isCn ? '结束训练' : 'End workout';
 
   return (
     // ⚠️ anim-tab-enter 动的是 transform，而带 transform 的元素会成为
@@ -814,15 +810,15 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
             // 只有一种情况先问：有没起名、也没存过的动作组合（UnsavedCombosPanel，2026-12-08）
             onClick={onSave}
             // 编辑旧训练只看改没改：动作删光也能点，点了说去哪删整场（上架审查 C90）
-            disabled={saving || (editingWorkoutId ? !hasUnsavedChanges : !currentWorkout.exercises?.length)}
+            disabled={saving || (live ? !currentWorkout.exercises?.length : !hasUnsavedChanges)}
             data-testid="finish-button"
             aria-label={finishText}
             className={`h-11 px-2 rounded-card font-bold text-small whitespace-nowrap flex items-center justify-center gap-2 transition-ui active:scale-press-sm ${
               saving
                 ? 'bg-tertiary/30 text-tertiary cursor-not-allowed'
-                : (editingWorkoutId ? !hasUnsavedChanges : !currentWorkout.exercises?.length)
+                : (live ? !currentWorkout.exercises?.length : !hasUnsavedChanges)
                   ? 'bg-card/40 text-tertiary cursor-not-allowed'
-                  : editingWorkoutId
+                  : !live
                     ? 'bg-accent text-on-accent hover:opacity-90'
                     // 训练中的「结束训练」用次要样式：这一屏的主操作是底部「添加动作」，
                     // 两个实心按钮一上一下抢眼，结束反而比继续练更显眼（2026-10-22 界面审查）
@@ -831,7 +827,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
           >
             {saving ? (
               <div className="max-sm:hidden w-4 h-4 border-2 border-current/30 border-t-current rounded-full animate-spin" />
-            ) : editingWorkoutId ? (
+            ) : !live ? (
               <Check size={16} strokeWidth={3} className="max-sm:hidden" />
             ) : (
               <Flag size={16} strokeWidth={3} className="max-sm:hidden" />
@@ -902,13 +898,13 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
 
         {/* 编辑旧训练写明「编辑训练」（保存语义和训练中不一样）、改过了亮「已修改」；本机存不进时的警示也在这。都没有时整行不占位 */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label [&>*]:whitespace-nowrap empty:hidden">
-          {editingWorkoutId && (
+          {!live && (
             <span className="font-bold text-tertiary" data-testid={planMode ? 'plan-editor' : undefined}>
               {planMode ? (template ? (isCn ? '动作组合' : 'Combo') : isCn ? '训练计划' : 'Workout plan') : isCn ? '编辑训练' : 'Edit workout'}
             </span>
           )}
           {/* 只在草稿和原样真不一样时亮；新训练每一下都已自动保存，不挂这个 */}
-          {editingWorkoutId && hasUnsavedChanges && (
+          {!live && hasUnsavedChanges && (
             <span className="inline-flex items-center gap-1 text-warning" data-testid="edit-dirty">
               <span className="w-1.5 h-1.5 rounded-full bg-warning" />
               {isCn ? '已修改' : 'Edited'}
@@ -1086,7 +1082,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                   getActiveMetrics={getActiveMetrics}
                   resolveName={resolveName}
                   // 编辑旧训练不画书签：拖它往上会把后面的组退回待做，保存时整段被剥掉
-                  pointerGap={!editingWorkoutId && seam?.exId === ex.id ? seam.gap : null}
+                  pointerGap={live && seam?.exId === ex.id ? seam.gap : null}
                   onMovePointer={cardFn('movePointer', movePointer)}
                   selectedSetId={selectedSetId}
                   onNumTap={cardFn(at('numTap'), (setId: string) => tapSetNum({ exId: ex.id, setId }))}
@@ -1106,7 +1102,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                     at('joinAbove'),
                     prev?.group && mates.some(c => c.key === prev.key) ? () => setExs(list => groupExercises(list, [...prev.exIds, ex.id])) : undefined,
                   )}
-                  onLeaveGroup={cardFn(at('leave'), ex.altGroup ? () => setExs(list => removeFromGroup(list, ex.id, lineDone)) : undefined)}
+                  onLeaveGroup={cardFn(at('leave'), ex.altGroup ? () => setExs(list => removeFromGroup(list, ex.id, editing)) : undefined)}
                   onUpdateExercise={cardFn('updateExercise', (idx: number, updates: Partial<Exercise>) => {
                     setCurrentWorkout(w => {
                       const list = [...(w.exercises ?? [])];
@@ -1124,7 +1120,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                   }
                   rowDrag={keep(
                     at('rowDrag'),
-                    { pressingSetId: pressingLine?.exId === ex.id ? pressingLine.setId : null, drawMs: setReorder.drawMs, done: lineDone },
+                    { pressingSetId: pressingLine?.exId === ex.id ? pressingLine.setId : null, drawMs: setReorder.drawMs, done: editing },
                     (a, b) => a.pressingSetId === b.pressingSetId && a.drawMs === b.drawMs && a.done === b.done,
                   )}
                   onOpenTimePicker={cardFn('openTimePicker', onOpenTimePicker)}
@@ -1132,7 +1128,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                   // 两个都按输入缓存（App.tsx）：同样的输入回同一个对象，memo 比得住
                   lastSession={lastSessionFor(ex)}
                   // 编辑旧训练不判纪录（和结束训练时的 detectPRs 同一口径）
-                  prPool={editingWorkoutId ? null : prPoolFor(ex)}
+                  prPool={live ? prPoolFor(ex) : null}
                   hasHistory={hasHistoryFor(ex)}
                   onToggleNote={cardFn('toggleNote', onToggleNote)}
                   onOpenMetricModal={cardFn(at('metric'), (name: string, focus?: 'gym') => onOpenMetricModal(name, exIdx, focus))}
@@ -1186,10 +1182,10 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                     }
                     onRename={name => setExs(list => renameGroup(list, card.group!, name))}
                     onAddMember={() => onPickerOpenChange(true, null, card.group)}
-                    onSplit={() => setExs(list => splitGroup(list, card.group!, lineDone))}
+                    onSplit={() => setExs(list => splitGroup(list, card.group!, editing))}
                     onDeleteAll={() => onDeleteExerciseFromSession(members.map(m => exs.indexOf(m)))}
-                    alternating={isAlternating(exs, card.group, lineDone)}
-                    onArrange={canArrange ? alt => setExs(list => arrangeGroup(list, card.group!, alt, lineDone)) : undefined}
+                    alternating={isAlternating(exs, card.group, editing)}
+                    onArrange={canArrange ? alt => setExs(list => arrangeGroup(list, card.group!, alt, editing)) : undefined}
                     folded={folded}
                     onFold={on => foldAt(on, document.querySelector(`[data-card-key="${card.key}"]`))}
                     dragHandle={handleOf(card.key, reorder, slotOf(ci))}
@@ -1238,13 +1234,13 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
           ))}
 
         {/* 放弃这次没保存的排法（返回键是留着草稿、下次接着排）。没改动时不出 */}
-        {onDiscardPlan && hasUnsavedChanges && (
+        {planMode && hasUnsavedChanges && (
           <button type="button" onClick={onDiscardPlan} className="tap-44 w-full text-center text-small font-medium text-primary active:opacity-60" data-testid="plan-discard">
             {planNew ? (isCn ? '丢弃草稿' : 'Discard draft') : isCn ? '放弃修改' : 'Discard changes'}
           </button>
         )}
-        {/* 进行中的训练：同一个位置、同一种样式。编辑旧训练、排计划都有 editingWorkoutId，不出 */}
-        {!editingWorkoutId && !!currentWorkout.exercises?.length && (
+        {/* 进行中的训练：同一个位置、同一种样式。编辑旧训练、排计划不出 */}
+        {live && !!currentWorkout.exercises?.length && (
           <button type="button" onClick={onDiscardWorkout} className="tap-44 w-full text-center text-small font-medium text-primary active:opacity-60" data-testid="workout-discard">
             {isCn ? '放弃这场' : 'Discard workout'}
           </button>
