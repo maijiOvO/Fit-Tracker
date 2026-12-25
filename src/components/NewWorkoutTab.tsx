@@ -65,8 +65,7 @@ import { usesSignedLoad } from '../utils/load';
 import { reRoundPending, useCardUnit, useLoadRounder } from '../hooks/useLoadRounder';
 import { haptic, H } from '../utils/haptics';
 import { ExercisePickerSheet, type NewExercisePreset } from './ExercisePickerSheet';
-import { type LastHit } from '../utils/prefillSource';
-import { altCombosFromItems, cardMembers, comboNameClash, frameItems } from '../utils/altCombos';
+import { cardMembers, comboNameClash, frameItems, namedCombos, type NamedCombo } from '../utils/altCombos';
 import { useComboItems } from '../hooks/useAltComboCollector';
 import { historyCutoff } from '../utils/sessionDate';
 import { dateFormat, isToday, localYmd, monthDay } from '../utils/dateUtils';
@@ -146,13 +145,13 @@ interface NewWorkoutTabProps {
   addedCounts: Record<string, number>;
   /** 本次弹层会话累计添加数 */
   sessionAdded: number;
-  onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, warm: boolean) => void;
+  onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, warm: boolean) => void;
+  onPickCombo: (combo: NamedCombo) => void;
   /** 拖动排序落定（位置条行号）：byRow＝按动作排的那条（workbench.moveRow），否则按卡排（workbench.moveCard） */
   onMoveCard: (from: number, to: number, byRow: boolean) => void;
   onCreateCustomExercise: (prefilled?: string, preset?: NewExercisePreset) => void;
   /** 换练法（第 8 条） */
   onSwitchVariant: (exerciseId: string, variantId: string | undefined, name?: string) => void;
-  onDeleteLibraryExercise: (id: string) => void;
   /** 弹层关闭后需要滚动定位并高亮的动作卡 id */
   flashExerciseId: string | null;
   onFlashDone: () => void;
@@ -203,9 +202,9 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   addedCounts,
   sessionAdded,
   onPickExercise,
+  onPickCombo,
   onCreateCustomExercise,
   onSwitchVariant,
-  onDeleteLibraryExercise,
   flashExerciseId,
   onFlashDone,
   onMoveCard,
@@ -225,9 +224,9 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   const historyBefore = historyCutoff(currentWorkout, mode);
   // 选动作列表「组合」栏：计划页「动作组合」那一份列表（comboItems）
   const comboList = useComboItems();
-  const altCombos = useMemo(
-    () => (pickerOpen ? altCombosFromItems(comboList, isDeletedName) : undefined),
-    [pickerOpen, comboList, isDeletedName],
+  const pickerCombos = useMemo(
+    () => (pickerOpen ? { list: namedCombos(comboList, isDeletedName), onAdd: onPickCombo } : undefined),
+    [pickerOpen, comboList, isDeletedName, onPickCombo],
   );
   const rounderFor = useLoadRounder();
   const cardUnit = useCardUnit();
@@ -1307,32 +1306,30 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
       {/* 添加动作弹层（常驻挂载，open 控制显隐 → 筛选记忆） */}
       <ExercisePickerSheet
         open={pickerOpen}
-        gym={currentWorkout.gym}
-        focusPart={pickerFocusPart}
-        targetLabel={pickerTargetLabel}
         onClose={() => onPickerOpenChange(false)}
-        addedCounts={addedCounts}
-        sessionAdded={sessionAdded}
-        onPickExercise={onPickExercise}
-        altCombos={altCombos}
-        before={historyBefore}
-        onPartChange={bodyPart => {
-          // B3：开场点错部位没退路 —— 训练名还是「练胸」这种自动填的，就跟着弹层里换的部位改。
-          // 只在还一个动作都没加的时候（审查 A14）：加了胸的动作再去背那一栏找一个，是在找动作，不是改主意；
-          // 标题和「添加动作默认停的那一栏」（focusPart）一起改，两者不打架
-          const label = partTitleFor(bodyPart, lang);
-          if (!label) return;
-          setCurrentWorkout(w =>
-            (w.exercises?.length ?? 0) > 0 || !w.title || w.title === label || !isPartTitle(w.title, lang)
-              ? w
-              : { ...w, title: label, focusPart: bodyPart },
-          );
+        bench={{
+          gym: currentWorkout.gym,
+          focusPart: pickerFocusPart,
+          targetLabel: pickerTargetLabel,
+          addedCounts,
+          sessionAdded,
+          onPickExercise,
+          combos: pickerCombos,
+          before: historyBefore,
+          onPartChange: bodyPart => {
+            // B3：开场点错部位没退路 —— 训练名还是「练胸」这种自动填的，就跟着弹层里换的部位改。
+            // 只在还一个动作都没加的时候（审查 A14）：加了胸的动作再去背那一栏找一个，是在找动作，不是改主意；
+            // 标题和「添加动作默认停的那一栏」（focusPart）一起改，两者不打架
+            const label = partTitleFor(bodyPart, lang);
+            if (!label) return;
+            setCurrentWorkout(w =>
+              (w.exercises?.length ?? 0) > 0 || !w.title || w.title === label || !isPartTitle(w.title, lang)
+                ? w
+                : { ...w, title: label, focusPart: bodyPart },
+            );
+          },
         }}
-        onCreateCustomExercise={onCreateCustomExercise}
-        onDeleteExercise={onDeleteLibraryExercise}
-        onVariantRemoved={onVariantRemoved}
-        onOpenNote={onToggleNote}
-        onOpenMetrics={name => onOpenMetricModal(name)}
+        host={{ onCreateCustomExercise, onVariantRemoved, onOpenNote: onToggleNote, onOpenMetrics: onOpenMetricModal }}
       />
     </>
   );

@@ -19,7 +19,6 @@ import { ExercisePickerSheet } from './ExercisePickerSheet';
 import { shortDate } from '../utils/dateUtils';
 import { plural, unitText } from '../utils/format';
 
-const NO_ADDED: Record<string, number> = {};
 const noop = () => {};
 
 /**
@@ -59,6 +58,7 @@ export function GoalsTab({ lang }: { lang: Language }) {
       loose: lifts
         .filter(l => l.stableId.startsWith('name:') && goalMetricsFor(l, getActiveMetrics(l.baseName)).length > 0)
         .map(l => ({ id: l.stableId, name: l.key, lastTs: l.lastTs })),
+      onPick: (ex: ExerciseDefinition, variantId: string | undefined) => picked(liftKeyForPick(ex.id, variantId, lifts)),
       onPickLoose: picked,
     }),
     [lang, picker.current, lifts, getActiveMetrics, libraryLiftOf, resolveName],
@@ -207,20 +207,7 @@ export function GoalsTab({ lang }: { lang: Language }) {
           挂到 body：弹层是 fixed 的，不能落在带 transform 的祖先里；modal-2 压过目标表单 */}
       {form.n > 0 &&
         createPortal(
-          <ExercisePickerSheet
-            open={picker.open}
-            layer="modal-2"
-            pickOne={pickOne}
-            onClose={() => setPicker(p => ({ ...p, open: false }))}
-            onPickExercise={(ex, variantId) => picked(liftKeyForPick(ex.id, variantId, lifts))}
-            addedCounts={NO_ADDED}
-            sessionAdded={0}
-            onCreateCustomExercise={noop}
-            onDeleteExercise={noop}
-            onVariantRemoved={noop}
-            onOpenNote={noop}
-            onOpenMetrics={noop}
-          />,
+          <ExercisePickerSheet open={picker.open} pickOne={pickOne} onClose={() => setPicker(p => ({ ...p, open: false }))} />,
           document.body,
         )}
     </div>

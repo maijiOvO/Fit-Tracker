@@ -68,15 +68,15 @@ t('拖一个动作：拖进动作组合、组内换位、拖出组、跨组、�
   assert.equal('altGroup' in out[0] || 'altName' in out[0], false);
   assert.equal(ids(W.moveRow(exs, 4, 0)), 'B* X (AC) Y', '成员拖到线上面＝单独一张热身卡');
   // 两人组拖走一个：组拆掉，名字不留
-  // 连带搭档落进本场（placeNewGroup）。防的错：搭档本场已有一张单卡时，新卡的单人组先被拆掉再重组，组名丢了；
+  // 整组加入落进本场（placeCards）。防的错：成员本场已有一张单卡时，新卡的单人组先被拆掉再重组，组名丢了；
   // 三个成员时已有的那张排到最前，不照清单里的先后
   const tag = (id, name) => ({ ...one(id), altGroup: 'gn', ...(name ? { altName: name } : {}) });
-  const pair = W.placeNewGroup([one('X'), one('B'), one('Y')], [tag('A', '推胸组')], ['B'], ['A', 'B']);
+  const pair = W.placeCards([one('X'), one('B'), one('Y')], [tag('A', '推胸组'), tag('B', '推胸组')]);
   assert.deepEqual(pair.map(e => [e.id, e.altGroup, e.altName]), [['X', undefined, undefined], ['A', 'gn', '推胸组'], ['B', 'gn', '推胸组'], ['Y', undefined, undefined]]);
-  const trio = W.placeNewGroup([one('B'), one('Y')], [tag('A'), tag('C')], ['B'], ['A', 'B', 'C']);
+  const trio = W.placeCards([one('B'), one('Y')], [tag('A'), tag('B'), tag('C')]);
   assert.deepEqual(trio.map(e => e.id), ['A', 'B', 'C', 'Y'], '成员照清单里的先后，整组落在已有那张的位置');
-  assert.deepEqual(W.placeNewGroup([one('X')], [tag('A'), tag('C')], [], ['A', 'C']).map(e => e.id), ['X', 'A', 'C'], '没有已有的搭档：追加在末尾');
-  assert.deepEqual(W.placeNewGroup([one('X')], [one('A')], [], ['A']).map(e => [e.id, e.altGroup]), [['X', undefined], ['A', undefined]], '单独一张');
+  assert.deepEqual(W.placeCards([one('X')], [tag('A'), tag('C')]).map(e => e.id), ['X', 'A', 'C'], '没有已有的搭档：追加在末尾');
+  assert.deepEqual(W.placeCards([one('X')], [one('A')]).map(e => [e.id, e.altGroup]), [['X', undefined], ['A', undefined]], '单独一张');
   // 「和哪个交替做」的候选（pairableCards）：只列同一个区的别的卡。防的错：正式卡选了热身卡，整组（连做完的组）跟着进热身区
   const zones = [{ ...one('W'), warm: true }, { ...one('V'), warm: true }, ...W.groupExercises([one('A'), one('B'), one('Y')], ['A', 'B'])];
   assert.deepEqual(W.pairableCards(zones, 'Y').map(c => c.exIds.join('')), ['AB']);
@@ -293,10 +293,10 @@ t('动作组合成员上限：合完超过 COMBO_MAX 的并组 / 拖进 / 新建
   assert.equal(size(W.moveRow(full, 2, M + 3), gid), M - 1, '从满员的组合里拖出去照常');
   // 新建进组（添加动作）
   const tag = id => ({ ...one(id), altGroup: gid });
-  assert.equal(size(W.placeNewGroup(nearly, [tag('N')], [], []), gid), M);
-  assert.equal(W.placeNewGroup(full, [tag('N')], [], []), full, '满了再新建进组：原样返回');
+  assert.equal(size(W.placeCards(nearly, [tag('N')]), gid), M);
+  assert.equal(W.placeCards(full, [tag('N')]), full, '满了再新建进组：原样返回');
   const tagNew = id => ({ ...one(id), altGroup: 'gnew' });
-  assert.equal(size(W.placeNewGroup([one('X')], idsN(M + 1, 'n').map(tagNew), [], []), 'gnew'), M + 1, '清单里超限的旧条目整组带进来：照常');
+  assert.equal(size(W.placeCards([one('X')], idsN(M + 1, 'n').map(tagNew)), 'gnew'), M + 1, '清单里超限的旧条目整组带进来：照常');
   assert.equal(W.rowDropFull(full, M + 3, 3), true);
   assert.equal(W.rowDropFull(full, 3, 2), false);
   assert.deepEqual(W.pairableCards(full, 'Y').map(c => c.exIds.length), [], '满员的组合不在「和…组合」的候选里');
@@ -424,7 +424,7 @@ t('编辑旧训练时并进组合：点过组号的单卡接在线尾，不跳�
   const single = seq(ex('C', [[3, 3], [3, 3]]), 1, 2);
   assert.equal(line(W.groupExercises([...done, single], ['A', 'B', 'C'], true)), 'A1 B1 A2 B2 C1 C2');
   const fresh = { ...seq(ex('D', [[4, 4], [4, 4]])), altGroup: 'g9' };
-  assert.equal(line(W.placeNewGroup([single], [fresh], ['C'], ['D', 'C'], true)), 'D1 D2 C1 C2');
+  assert.equal(line(W.placeCards([single], [fresh, { ...single, altGroup: 'g9' }], true)), 'D1 D2 C1 C2');
   // 进行中的训练里号是真实先后，照留
   assert.ok(W.groupExercises([...done, single], ['A', 'B', 'C']).find(e => e.id === 'C').sets.every(s => s.seq));
 

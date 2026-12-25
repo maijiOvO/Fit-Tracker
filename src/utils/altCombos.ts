@@ -7,7 +7,6 @@
 import { cardHasDone, isFinished } from './workbench';
 import { isAltCombo, type AltComboEntry, type AltMember } from '../../services/appPrefs';
 import type { Exercise, ScheduledWorkout, WorkoutSession } from '../../types';
-import type { LastHit } from './prefillSource';
 
 type Card = Pick<Exercise, 'name' | 'variantId' | 'variantName'>;
 type List = Record<string, AltComboEntry>;
@@ -322,33 +321,19 @@ export function hideAltCombosOf(list: List, members: AltMember[], name: string |
   return out;
 }
 
-/**
- * 组合铺成选动作那边认的样子，先后同 items；选动作列表把它们列进「组合」栏，点一行整组加。
- * 成员是只有名字和做法的空卡（没有组、没有类型）：底稿和类型由调用方按它最近一次的记录、按动作库去取。
- * 只列起了名字的（2026-12-08 用户定）；动作库里删掉了的成员跳过，剩不到两个就不列。
- */
-export function altCombosFromItems(
-  items: ComboItem[],
-  isDeleted: (name: string) => boolean,
-): LastHit[] {
-  return items.flatMap(({ key: sig, entry }) => {
-    if (!entry.name) return [];
-    const members = entry.members.filter(m => !isDeleted(m.name));
-    if (members.length < 2) return [];
-    const exercises = members.map(
-      (m, i): Exercise => ({
-        id: `${sig}#${i}`,
-        name: m.name,
-        category: '',
-        sets: [],
-        altGroup: sig,
-        altName: entry.name,
-        ...(m.variantId === undefined ? {} : { variantId: m.variantId }),
-        ...(m.variantName ? { variantName: m.variantName } : {}),
-      }),
-    );
-    const workout = { id: `combo:${sig}`, date: new Date(entry.at).toISOString(), exercises } as WorkoutSession;
-    return [{ ex: exercises[0], workout }];
+/** 起过名的动作组合：选动作列表「组合」栏的一行，点它整组加（useWorkoutMutations.addComboToWorkout） */
+export interface NamedCombo {
+  key: string;
+  name: string;
+  at: number;
+  members: AltMember[];
+}
+
+/** 「组合」栏列哪些，先后同 items：只列起了名字的（2026-12-08 用户定）；动作库里删掉了的成员跳过，剩不到两个就不列 */
+export function namedCombos(items: ComboItem[], isDeleted: (name: string) => boolean): NamedCombo[] {
+  return items.flatMap(({ key, entry: { name, at, members } }) => {
+    const left = members.filter(m => !isDeleted(m.name));
+    return name && left.length >= 2 ? [{ key, name, at, members: left }] : [];
   });
 }
 

@@ -39,7 +39,6 @@ interface Props {
   onVariants: (name: string) => void;
   onNote: (name: string) => void;
   onMetrics: (name: string) => void;
-  onDelete: (id: string) => void;
   /** 并入候选：动作库里还在的动作（已合并覆盖层） */
   library: ExerciseDefinition[];
 }
@@ -56,7 +55,6 @@ export const ExerciseActionPanel: React.FC<Props> = ({
   onVariants,
   onNote,
   onMetrics,
-  onDelete,
   library,
 }) => {
   const {
@@ -66,6 +64,7 @@ export const ExerciseActionPanel: React.FC<Props> = ({
     partIds: parts,
     starredExercises,
     toggleStarExercise,
+    deleteLibraryExercise,
     renameExercise,
     mergeExerciseInto,
     saveExerciseAttrs,
@@ -185,7 +184,7 @@ export const ExerciseActionPanel: React.FC<Props> = ({
                   ? '以前的记录还在。要找回来：添加动作 →「整理」→「全部」最下面的「已删除」里点它。'
                   : 'Your history stays. To bring it back: Add exercise → Arrange → All, then tap it under "Deleted".',
               });
-              if (ok) then(() => onDelete(ex.id))();
+              if (ok) then(() => deleteLibraryExercise(ex.id))();
             }}
             aria-label={isCn ? '从动作库删除' : 'Delete from library'}
             className="w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-control bg-card border border-divider text-secondary"

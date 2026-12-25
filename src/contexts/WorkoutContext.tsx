@@ -128,16 +128,18 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   // 持有最新 currentWorkout 的 ref，避免闭包过期
   const currentWorkoutRef = useRef(currentWorkout);
   currentWorkoutRef.current = currentWorkout;
+  /** 整份换掉工作台：ref 同步写，换完紧接着读的（getLiveWorkbench、自动落盘）不用等下一次渲染。不经 restampStaleStart（见 setLiveWorkout） */
+  const setBench = useCallback((w: WorkoutSession) => {
+    currentWorkoutRef.current = w;
+    setCurrentWorkout(w);
+  }, []);
 
   // 全局撤销（services/undoJournal.ts）：工作台那一场是状态源 —— 编辑旧训练时它不进 workouts 表（只有不进撤销日志的草稿槽，见 EDIT_DRAFT_ID）
   useEffect(
     () =>
       undoJournal.registerSource('currentWorkout', {
         get: () => currentWorkoutRef.current,
-        set: v => {
-          currentWorkoutRef.current = v as WorkoutSession;
-          setCurrentWorkout(v as WorkoutSession);
-        },
+        set: v => setBench(v as WorkoutSession),
       }),
     [],
   );
@@ -202,8 +204,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   const replaceWorkbench = useCallback((next: WorkoutSession, bySystem?: boolean) => {
     if (next.id !== finishingIdRef.current) finishingIdRef.current = null;
     const prev = currentWorkoutRef.current;
-    currentWorkoutRef.current = next;
-    setCurrentWorkout(next);
+    setBench(next);
     if (bySystem) undoJournal.rebaseSource('currentWorkout', prev);
   }, []);
 
@@ -287,9 +288,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
         const last = saverRef.current!.lastChange(w.id) ?? lastChangeMs(w);
         if (isStale(last)) {
           const rec = await settleOne(w, last);
-          const empty = createEmptyWorkout();
-          currentWorkoutRef.current = empty;
-          setCurrentWorkout(empty);
+          setBench(createEmptyWorkout());
           benchSettled = { title: rec?.title ?? null };
           wrote = true;
         }
@@ -356,9 +355,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   useEffect(() => {
     const onSwitched = () => {
       envRef.current = getDataEnv();
-      const empty = createEmptyWorkout();
-      currentWorkoutRef.current = empty;
-      setCurrentWorkout(empty);
+      setBench(createEmptyWorkout());
       void restoreInProgress();
     };
     window.addEventListener(ENV_SWITCHED_EVENT, onSwitched);
@@ -459,15 +456,12 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
     // 删不掉也不算改写失败：原记录多半已被改写，槽对不上 editKey，启动时照样不接回（resumableEditDraft）
     await db.delete('backups', EDIT_DRAFT_ID).catch(() => {});
     storage.removeItem(PLAN_DRAFTS_KEY);
-    const empty = createEmptyWorkout();
-    currentWorkoutRef.current = empty;
-    setCurrentWorkout(empty);
+    setBench(createEmptyWorkout());
     return result;
   }, []);
 
   const keepWorkbenchWith = useCallback(async <T,>(overwrite: (live: WorkoutSession | undefined) => Promise<T>): Promise<T> => {
-    const w = currentWorkoutRef.current;
-    const live = shouldAutoPersist(w) ? w : undefined;
+    const live = liveWorkbench() ?? undefined;
     frozenRef.current = true;
     try {
       // 成功后不解冻：调用方紧接着整页重载，重载前那次落盘不该再写

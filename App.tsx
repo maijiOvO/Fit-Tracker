@@ -29,7 +29,8 @@ import React, {
 
 import { Exercise, ExerciseDefinition, Language, type ScheduledWorkout, WorkoutSession, Measurement, WeightEntry } from './types';
 import type { GymProfile } from './src/utils/loadable';
-import { prefillSourceLookup, type LastHit } from './src/utils/prefillSource';
+import { prefillSourceLookup } from './src/utils/prefillSource';
+import type { NamedCombo } from './src/utils/altCombos';
 import { isRemoteConfigured } from './services/fitlogRemote';
 import { switchDataEnv } from './services/fitlogRemoteSync';
 
@@ -41,7 +42,7 @@ import { benchEndedText, hasDoneSets } from './src/utils/workbench';
 import { notSavedText, useNotSaved } from './src/hooks/useSave';
 import { BENCH_EXPIRED_EVENT } from './src/contexts/WorkoutContext';
 import { writeDuration } from './src/utils/setWrite';
-import { ExercisePickerSheet } from './src/components/ExercisePickerSheet';
+import { ExercisePickerSheet, type NewExercisePreset, type PickerHost } from './src/components/ExercisePickerSheet';
 import { isPlanning } from './src/utils/benchMode';
 import { usedGyms } from './src/utils/gyms';
 import { nameClashText, normalizeName, warmPartsFor } from './src/utils/nameIndex';
@@ -56,7 +57,6 @@ import { TabNavigation } from './src/components/TabNavigation';
 import { bodyPartTagFor } from './src/components/BodyPartPicker';
 import { NewWorkoutTab } from './src/components/NewWorkoutTab';
 import { DateTimePicker } from './src/components/DateTimePicker';
-import type { NewExercisePreset } from './src/components/ExercisePickerSheet';
 import { SaveComboPanel } from './src/components/SaveComboPanel';
 import { UnsavedCombosPanel } from './src/components/UnsavedCombosPanel';
 import { knownGym, planBenchId, planDraftKeyOf, planScheduleIdOf, type ComboDraft, type PlanEntry } from './src/utils/planBench';
@@ -126,8 +126,6 @@ import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { handleHardwareBack } from './src/hooks/useBackClose';
 import { wantTimelineDay } from './src/utils/timelineFocus';
-
-const NO_ADDED_COUNTS: Record<string, number> = Object.create(null);
 
 // 懒加载 Tab 组件
 const Dashboard = lazy(() => import('./src/components/Dashboard'));
@@ -228,8 +226,6 @@ const AppWithAuthShell: React.FC = () => {
   const [pickerFocusPart, setPickerFocusPart] = useState<string | null>(null);
   /** 这次弹层是从动作组合「添加动作」打开的：选的动作加进这个组 */
   const [pickerTargetGroup, setPickerTargetGroup] = useState<string | null>(null);
-  /** FAB 印谱开练时先存在这里，等进页后 pendingScrollToPicker 那一拍打开弹层时再交出去 */
-  const pendingFocusPartRef = useRef<string | null>(null);
   // 这一场开练时选的部位：给「添加动作」当默认栏。放 ref：打开弹层的回调是稳定的（[] 依赖），直接读会拿到旧闭包
   const sessionFocusPartRef = useRef<string | null>(null);
   sessionFocusPartRef.current = currentWorkout.focusPart ?? null;
@@ -332,6 +328,7 @@ const AppWithAuthShell: React.FC = () => {
     pendingScrollToPicker,
     setPendingScrollToPicker,
     addExerciseToWorkout,
+    addComboToWorkout,
     moveCard,
     switchExerciseVariant,
     releaseVariant,
@@ -571,14 +568,8 @@ const AppWithAuthShell: React.FC = () => {
   useEffect(() => {
     if (activeTab === 'new' && pendingScrollToPicker) {
       const timer = setTimeout(() => {
-        // 打开就要复位动作组合目标和这次的添加数，同 handlePickerSheetOpenChange
-        setPickerTargetGroup(null);
-        setSheetSessionAdded(0);
-        lastAddedExerciseIdRef.current = null;
-        // FAB 印谱那条路留下部位；没留的 → 退回这一场开练时选的部位
-        setPickerFocusPart(pendingFocusPartRef.current ?? sessionFocusPartRef.current);
-        pendingFocusPartRef.current = null;
-        setPickerSheetOpen(true);
+        // 停在这一场开练时选的部位（focusPart）
+        handlePickerSheetOpenChange(true);
         setPendingScrollToPicker(false);
       }, 120);
       return () => clearTimeout(timer);
@@ -682,14 +673,19 @@ const AppWithAuthShell: React.FC = () => {
     [inProgress, workoutCtx, setActiveTab],
   );
 
+  /** 开空白一场（首页按钮和 FAB 同一条路）：先选馆，再新建一个带 id / startTime 的对象，别复用上一个 currentWorkout */
+  const startBlank = useCallback(
+    () => resumeOrStart(() => startAtGym(() => workoutCtx.createNewWorkout())),
+    [resumeOrStart, startAtGym, workoutCtx],
+  );
+
   const dashboardActions = useMemo(
     () => ({
       onResumeWorkout: () => resumeOrStart(() => {}),
       onEndInProgress: () => void handleFinish(),
       onDiscardInProgress: () => void handleDiscardWorkout(),
       onStartScheduledSession: (id: string) => void handleStartScheduledSession(id),
-      // 和 FAB 同一条路：先选馆，再新建一个带 id / startTime 的对象，别复用上一个 currentWorkout
-      onStartNewWorkout: () => resumeOrStart(() => startAtGym(() => workoutCtx.createNewWorkout())),
+      onStartNewWorkout: startBlank,
       onResumeFinishedWorkout: (id: string) => {
         const w = workouts.find(x => x.id === id);
         if (w) void resumeWorkout(w).catch(notSaved);
@@ -712,10 +708,9 @@ const AppWithAuthShell: React.FC = () => {
       handleStartScheduledSession,
       handleDeleteExerciseRecord,
       openNewWeight,
-      startAtGym,
+      startBlank,
       resumeWorkout,
       workouts,
-      workoutCtx,
       resumeOrStart,
       handleFinish,
       handleDiscardWorkout,
@@ -915,23 +910,25 @@ const AppWithAuthShell: React.FC = () => {
 
   // ============== 训练页弹层：pick / 开关 / 徽标数据 ==============
   const handlePickFromSheet = useCallback(
-    (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, warm: boolean) => {
+    (ex: ExerciseDefinition, variantId: string | undefined, warm: boolean) => {
       // 点一下加一张，再点再加一张（2026-11-29 用户定：加错了删掉就是，不拦、不当成取消）
-      let created = 0;
-      const newId = addExerciseToWorkout(ex, {
+      lastAddedExerciseIdRef.current = addExerciseToWorkout(ex, {
         altGroup: pickerTargetGroup,
         variantId,
         // 往动作组合里加的跟着那个组所在的区
         warm: warm && !pickerTargetGroup,
-        altFrom,
-        onCreated: ids => {
-          created = ids.length;
-        },
+        onCreated: () => setSheetSessionAdded(n => n + 1),
       });
-      lastAddedExerciseIdRef.current = newId;
-      if (created) setSheetSessionAdded(n => n + 1);
     },
     [addExerciseToWorkout, pickerTargetGroup],
+  );
+  const handlePickCombo = useCallback(
+    (combo: NamedCombo) => {
+      const id = addComboToWorkout(combo);
+      lastAddedExerciseIdRef.current = id;
+      if (id) setSheetSessionAdded(n => n + 1);
+    },
+    [addComboToWorkout],
   );
 
   const handlePickerSheetOpenChange = useCallback((open: boolean, focusPart?: string | null, targetGroup?: string | null) => {
@@ -1023,15 +1020,12 @@ const AppWithAuthShell: React.FC = () => {
   );
 
   /** 动作库的选动作弹层（不加进训练）要开的弹窗：新建的动作只进动作库 */
-  const libraryPickerHost = useMemo(
-    () => ({
-      onCreateCustomExercise: (name?: string, preset?: NewExercisePreset) => openCreateCustomExerciseModal(name, 'library', preset),
-      onDeleteExercise: (id: string) => prefs.deleteLibraryExercise(id),
-      onOpenNote: (name: string) => setNoteModalData({ name, note: prefs.exerciseNotes[name] || '' }),
-      onOpenMetrics: (name: string) => setShowMetricModal({ name }),
-    }),
-    [openCreateCustomExerciseModal, prefs],
-  );
+  const libraryPickerHost: PickerHost = {
+    onCreateCustomExercise: (name, preset) => openCreateCustomExerciseModal(name, 'library', preset),
+    onVariantRemoved: releaseVariant,
+    onOpenNote: name => setNoteModalData({ name, note: prefs.exerciseNotes[name] || '' }),
+    onOpenMetrics: name => setShowMetricModal({ name }),
+  };
 
   // =========================================================
   // Render
@@ -1228,8 +1222,8 @@ const AppWithAuthShell: React.FC = () => {
             addedCounts={sheetAddedCounts}
             sessionAdded={sheetSessionAdded}
             onPickExercise={handlePickFromSheet}
+            onPickCombo={handlePickCombo}
             onCreateCustomExercise={(name, preset) => openCreateCustomExerciseModal(name, undefined, preset)}
-            onDeleteLibraryExercise={id => prefs.deleteLibraryExercise(id)}
             onSwitchVariant={switchExerciseVariant}
             onMoveCard={moveCard}
             flashExerciseId={flashExerciseId}
@@ -1346,16 +1340,7 @@ const AppWithAuthShell: React.FC = () => {
       {comboAsk && <UnsavedCombosPanel isCn={isCn} combos={comboAsk} nameTaken={comboNameTaken} onFinish={names => void finishWithCombos(names)} onClose={closeComboAsk} fromWorkout={activeTab === 'new'} />}
 
       {libraryMounted && createPortal(
-        <ExercisePickerSheet
-          open={librarySheetOpen}
-          libraryOnly
-          onClose={() => setLibrarySheetOpen(false)}
-          addedCounts={NO_ADDED_COUNTS}
-          sessionAdded={0}
-          onPickExercise={() => {}}
-          onVariantRemoved={releaseVariant}
-          {...libraryPickerHost}
-        />,
+        <ExercisePickerSheet open={librarySheetOpen} onClose={() => setLibrarySheetOpen(false)} host={libraryPickerHost} />,
         document.body,
       )}
 
@@ -1466,12 +1451,10 @@ const AppWithAuthShell: React.FC = () => {
           onTabChange={setActiveTab}
           lang={lang}
           resume={inProgress}
-          onStartWorkout={() =>
-            // 有进行中的训练：FAB 就是「回到训练」（workbench-not-restored），过期了的先收尾再开新的（resumeOrStart）。
-            // 先选馆再开练（startAtGym）。进页后【不】自动弹添加动作弹层：空白页现在先问「今天练哪里」
-            // （BodyPartPicker），选完即作为训练名称，再进正常的添加动作流程。
-            resumeOrStart(() => startAtGym(() => workoutCtx.createNewWorkout()))
-          }
+          // 有进行中的训练：FAB 就是「回到训练」（workbench-not-restored），过期了的先收尾再开新的（resumeOrStart）。
+          // 进页后【不】自动弹添加动作弹层：空白页现在先问「今天练哪里」（BodyPartPicker），
+          // 选完即作为训练名称，再进正常的添加动作流程。
+          onStartWorkout={startBlank}
           onStartWorkoutWithPart={(partKey, title) => resumeOrStart(() => {
             // §12.4 印谱扇开：一笔完成「开练 + 选部位」。
             // 部位印 → 标题已定，进页后 120ms 自动弹动作弹层（pendingScrollToPicker）；
@@ -1481,12 +1464,9 @@ const AppWithAuthShell: React.FC = () => {
             startAtGym(
               () => ({ ...workoutCtx.createNewWorkout(), ...(title ? { title } : {}), ...(focus ? { focusPart: focus } : {}) }),
               w => {
+                // 选的是「胸」印 → 弹层打开时直接停在胸部那一栏（focusPart）
                 if (partKey === 'other') setPartPrechosenId(w.id);
-                if (partKey !== 'other') {
-                  // 选的是「胸」印 → 弹层打开时直接停在胸部那一栏
-                  pendingFocusPartRef.current = bodyPartTagFor(partKey);
-                  setPendingScrollToPicker(true);
-                }
+                else setPendingScrollToPicker(true);
               },
             );
           })}

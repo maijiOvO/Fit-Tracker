@@ -1039,7 +1039,7 @@ async function directed(M, probe, need) {
   await probe('零碎', () => {
     const lib = libOf(M), rule = { key: 'custom_甲', dir: 'down' };
     return [
-      M.D.localYmd(new RealDate(iso(2))), M.W.memberKeys(EXS, e => e.name, e => e.id), [0, 2].map(n => M.L.rigDeleteImpact({ count: n, cable: true }, true, true)), M.LH.featuredIds(LIFTS(M, lib), k => k, M.LH.BIG_THREE), M.PR.customOf({ ...PRSETS[0], custom: { custom_甲: 0 } }, rule), M.PR.customBeats(1, 2, rule),
+      M.D.localYmd(new RealDate(iso(2))), [0, 2].map(n => M.L.rigDeleteImpact({ count: n, cable: true }, true, true)), M.LH.featuredIds(LIFTS(M, lib), k => k, M.LH.BIG_THREE), M.PR.customOf({ ...PRSETS[0], custom: { custom_甲: 0 } }, rule), M.PR.customBeats(1, 2, rule),
       M.NI.byDisplayName({ 深蹲: 1, 硬拉: 2 }, n => `${n}!`, n => n === '硬拉'), M.NI.rawKeysIn({ 深蹲: 1, 硬拉: 2 }, '深蹲', nameOf, () => false), M.LI.switchedCardIdentity({ name: '深蹲' }, 'v1', () => undefined, nameOf), M.EM.mergeNamesOf({ ...DEF_D, aliases: ['悍马'] }), M.ML.sameUnit(' CM', 'cm'), M.PB.barePlanRow(PLANS[0].exercises[0]),
       M.FB.hasUserData(LOCAL), M.CI.decodeImportCsv(new TextEncoder().encode(STRONG)),
     ];

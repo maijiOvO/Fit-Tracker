@@ -7,7 +7,7 @@ import { L } from './_env.mjs';
 {
   const id = n => n;
   const vid = e => e.variantId;
-  const lbl = e => (e.variantId ? `${e.name}（${e.variantName}）` : e.name);
+
   const set = { id: 's', reps: 5 };
   const card = (name, g, extra = {}) => ({ id: `${name}@${g}`, name, category: 'STRENGTH', sets: [set], altGroup: g, ...extra });
   const done = (wid, at, exercises) => ({ id: wid, date: at, finishedAt: at, status: 'completed', exercises });
@@ -18,7 +18,7 @@ import { L } from './_env.mjs';
   const combo = (members, at, name) => ({
     [members.map(m => (m.variantId === undefined ? m.name : `${m.name}\u0001${m.variantId}`)).sort().join('\n')]: { members, at, ...(name ? { name } : {}) },
   });
-  const namesOf = hits => hits.map(c => c.workout.exercises.map(e => e.name + (e.variantId ? `/${e.variantId}` : '')).join('+'));
+  const namesOf = combos => combos.map(c => c.members.map(e => e.name + (e.variantId ? `/${e.variantId}` : '')).join('+'));
 
   t('动作组合清单 · 收录：只收起了名字的组合，跑两遍第二遍没变化；没名字的不新建条目；删过的不被更早的训练带回，之后起着名字又练了一次才回来', () => {
     // 防的错：临时并的组（没名字）结束后也进了列表；每次列表变化都重写清单（和自己的写入打转）；清单里删掉的下次启动又从历史里冒出来
@@ -74,12 +74,9 @@ import { L } from './_env.mjs';
         [{ name: '哑铃弯举', variantId: 'vl', variantName: '左' }, { name: '哑铃弯举', variantId: 'vr', variantName: '右' }],
       ],
     );
-    const by = L.AC.altCombosFromItems(L.AC.comboItems([], list, id, vid), () => false);
-    assert.deepEqual(namesOf(by.filter(h => h.ex.name === '卧推')), ['卧推+飞鸟', '卧推/wide+飞鸟'], '最近的在前');
-    assert.deepEqual(namesOf(by.filter(h => h.ex.name === '哑铃弯举')), ['哑铃弯举/vl+哑铃弯举/vr'], '同名组只列一次');
-    const hit = by.find(h => h.ex.name === '哑铃弯举');
-    const slots = L.altPartners(hit, { name: '哑铃弯举', variantId: 'vr', variantName: '右' }, id, lbl);
-    assert.deepEqual(slots.map(s => [s.member.variantId, s.self, s.byVariant]), [['vl', false, true], ['vr', true, true]], '点「右」占右的位置，搭档是「左」');
+    const by = L.AC.namedCombos(L.AC.comboItems([], list, id, vid), () => false);
+    assert.deepEqual(namesOf(by.filter(c => c.members[0].name === '卧推')), ['卧推+飞鸟', '卧推/wide+飞鸟'], '最近的在前');
+    assert.deepEqual(namesOf(by.filter(c => c.members[0].name === '哑铃弯举')), ['哑铃弯举/vl+哑铃弯举/vr'], '同名组只列一次');
   });
 
   t('动作组合 · 连带只认起过名的；已删除的成员不当搭档，剩不到两个就不连带；开练跳过已删除的行', () => {
@@ -91,7 +88,7 @@ import { L } from './_env.mjs';
       ...combo([{ name: '弯举' }, { name: '臂屈伸' }], 300, '手臂'),
     };
     const untitled = { id: 't1', status: 'template', updatedAt: '2026-11-01T00:00:00Z', exercises: [{ id: 'r0', name: '深蹲' }, { id: 'r1', name: '腿举' }] };
-    const by = L.AC.altCombosFromItems(L.AC.comboItems([untitled], list, id, vid), gone);
+    const by = L.AC.namedCombos(L.AC.comboItems([untitled], list, id, vid), gone);
     assert.deepEqual(namesOf(by), ['卧推+下压'], '删掉的成员不带；剩不到两个的、没名字的不列');
     const rows = [{ id: 'a', name: '卧推' }, { id: 'b', name: '臂屈伸', warm: true }, { id: 'c', name: '臂屈伸' }];
     assert.deepEqual(L.PB.startableRows(rows, gone), { rows: [rows[0]], skipped: ['臂屈伸'] });
@@ -126,7 +123,7 @@ import { L } from './_env.mjs';
     // 防的错：起了名的组结束后清单里没名字，下次整组带进来又是没名字的十几个动作
     const named = L.AC.collectAltCombos({}, [done('wn', '2026-11-02T10:00:00Z', [card('卧推', 'g', { altName: '推胸组' }), card('飞鸟', 'g', { altName: '推胸组' })])], id, vid);
     assert.equal(Object.values(named)[0].name, '推胸组');
-    assert.deepEqual(L.AC.altCombosFromItems(L.AC.comboItems([], named, id, vid), () => false)[0].workout.exercises.map(e => e.altName), ['推胸组', '推胸组']);
+    assert.deepEqual(L.AC.namedCombos(L.AC.comboItems([], named, id, vid), () => false)[0].name, '推胸组');
     // 防的错：之后照旧模板 / 复制旧训练练了一场（组上没名字），清单里起的名字被抹掉
     const plain = L.AC.collectAltCombos(named, [done('wp', '2026-11-05T10:00:00Z', [card('飞鸟', 'g'), card('卧推', 'g')])], id, vid);
     assert.deepEqual(Object.values(plain)[0], { members: [S('飞鸟'), S('卧推')], at: ms('2026-11-05T10:00:00Z'), name: '推胸组' }, '没带名字的训练：先后跟这一场，名字留着');
@@ -207,7 +204,7 @@ import { L } from './_env.mjs';
     const items = L.AC.comboItems([tpl], list, id, vid);
     assert.deepEqual(items.map(x => [x.tpl?.id ?? 'loose', x.entry.members.map(m => m.name).join('+')]), [['t1', '深蹲+腿举+腿弯举'], ['loose', '卧推+飞鸟']], '热身不算成员；同签名、同名的清单条目不另列');
     assert.equal(items[0].entry.at, ms('2026-11-08T00:00:00Z'), '最近＝照它练的最后一次');
-    assert.deepEqual(L.AC.altCombosFromItems(items, () => false).map(h => h.workout.exercises.map(e => e.name).join('+')), ['深蹲+腿举+腿弯举', '卧推+飞鸟'], '选动作时两种来源都能连带');
+    assert.deepEqual(L.AC.namedCombos(items, () => false).map(c => c.members.map(m => m.name).join('+')), ['深蹲+腿举+腿弯举', '卧推+飞鸟'], '选动作时两种来源都能连带');
     const hidden = L.AC.hideAltCombosOf(list, items[0].entry.members, '练腿日', ms('2026-11-09T00:00:00Z'));
     assert.deepEqual(L.AC.comboItems([], hidden, id, vid).map(x => x.entry.members.map(m => m.name).join('+')), ['卧推+飞鸟'], '删掉之后同签名、同名的都不列');
     const old = done('w', '2026-11-06T10:00:00Z', ['深蹲', '腿举', '腿弯举'].map(n => card(n, 'g', { altName: '练腿日' })));
@@ -217,7 +214,7 @@ import { L } from './_env.mjs';
     assert.equal(L.AC.comboItems([], L.AC.hideAltCombosOf(legacy, items[0].entry.members, '练腿日', 9), id, vid).length, 0);
     assert.equal(L.AC.collectAltCombos(hidden, [old], id, vid), null, '更早照它练的那场带不回来');
     assert.equal(L.AC.comboItems([], L.AC.hideAltCombosOf({}, [A, B, C], undefined, 5), id, vid).length, 0, '清单里本来没有这条也压得住');
-    assert.equal(L.AC.altCombosFromItems(L.AC.comboItems([{ ...tpl, exercises: [row('深蹲')] }], {}, id, vid), () => false).length, 0, '只有一个动作的没有可连带的');
+    assert.equal(L.AC.namedCombos(L.AC.comboItems([{ ...tpl, exercises: [row('深蹲')] }], {}, id, vid), () => false).length, 0, '只有一个动作的没有可连带的');
   });
 
   t('动作组合 · 照它练的不另收：名字被另一份占着、成员又有重合的（少做一个、换一个）只记它的最近；删掉它之后不借这几场回来', () => {

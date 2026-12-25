@@ -19,7 +19,7 @@ export const L = await bundle(
   [
     "export * from './src/utils/weightSummary.ts';",
     "export { stampsInUnit } from './src/utils/prDetect.ts';",
-    "export { isPristineDraftCard, findLastIn, findLastAltGroup, altPartners, altSelfVariant, planRowPicks, vsLastSession, sourceCards, prefillSourceLookup, bestSetIn } from './src/utils/prefillSource.ts';",
+    "export { isPristineDraftCard, findLastIn, findLastAltGroup, planRowPicks, vsLastSession, sourceCards, prefillSourceLookup, bestSetIn } from './src/utils/prefillSource.ts';",
     "export { migrateCableTags } from './src/utils/cableTagMigration.ts';",
     "export { migrateWarmRegions } from './src/utils/warmRegionMigration.ts';",
     "export { partGroupOf, liftGroupOf, LIFT_GROUP_ORDER } from './src/utils/partGroup.ts';",

@@ -51,7 +51,7 @@ t('底稿来源：本馆优先，本馆没练过退回最近一次；没标馆�
 const lrFixture = () => {
   const id = s => s;
   const vOf = e => e.variantId;
-  const lbl = e => (e.variantName ? `${e.name}（${e.variantName}）` : e.name);
+
   const S = (w, r) => ({ id: `${w}x${r}`, weight: w, reps: r });
   const C = (cid, name, v, vn, sets, g) => ({ id: cid, name, category: 'STRENGTH', ...(v ? { variantId: v, variantName: vn } : {}), sets, ...(g ? { altGroup: g } : {}) });
   const W = (wid, days, exs) => ({ id: wid, gym: '', date: ago(days), exercises: exs });
@@ -60,34 +60,21 @@ const lrFixture = () => {
   const w_r = W('w_r', 2, [curl('r_solo', 'R', [S(15, 8)])]);
   const w_bf = W('w_bf', 5, [C('bf_b', '卧推', 'wide', '宽握', [S(30, 10)], 'g2'), C('bf_f', '哑铃飞鸟', '', '', [S(10, 12)], 'g2')]);
   const w_bench = W('w_bench', 1, [C('bench', '卧推', '', '', [S(60, 5)])]);
-  return { id, vOf, lbl, S, C, W, curl, w_lr, w_r, w_bf, w_bench };
+  return { id, vOf, S, C, W, curl, w_lr, w_r, w_bf, w_bench };
 };
 
-t('连带交替搭档：同名成员按做法占位，「左 ⇄ 右」不塌成「右 ⇄ 右」；不同名组照旧（审查 C103）', () => {
-  // 防的错：搭档只按名字认，点「右」时搭档也按名字找底稿、本场已有也按名字判，连带进来是「右 ⇄ 右」
-  const { id, vOf, lbl, w_lr, w_r, w_bf, w_bench } = lrFixture();
+t('左右分记：左、右各抄各自最近一次的数（审查 C103；整组加入的成员怎么认见 hooks.mjs「整组加入」）', () => {
+  const { id, vOf, w_lr, w_r, w_bf, w_bench } = lrFixture();
   const ws = [w_bench, w_r, w_bf, w_lr];
-  const hit = L.findLastAltGroup(ws, id, '哑铃弯举');
-  const shape = ps => ps.map(p => [p.member.id, p.self, p.byVariant]);
-  const R = { name: '哑铃弯举', variantId: 'R', variantName: '右' };
-  const Lf = { name: '哑铃弯举', variantId: 'L', variantName: '左' };
-  assert.deepEqual(shape(L.altPartners(hit, R, id, lbl)), [['lr_l', false, true], ['lr_r', true, true]]);
+
   assert.equal(L.findLastIn(ws, id, vOf, '哑铃弯举', 'L').ex.sets[0].weight, 12, '搭档「左」抄左自己的数');
   assert.equal(L.findLastIn(ws, id, vOf, '哑铃弯举', 'R').ex.sets[0].weight, 15, '交替之后单练过右：右抄 15');
-  assert.deepEqual(shape(L.altPartners(hit, Lf, id, lbl)), [['lr_l', true, true], ['lr_r', false, true]]);
-  const M = { name: '哑铃弯举', variantId: 'M', variantName: '中' };
-  assert.deepEqual(L.altPartners(hit, M, id, lbl).filter(p => p.self).map(p => p.member), [hit.ex], '做法不在组里：占 altHit.ex 的位置');
-  // 点母行（没指定做法）带同名组：新卡用组里第一个同名成员的做法。防的错：按上一次的做法建（上次练的是标准 / 中），
-  // 落进上面那条兜底，建出「中 ⇄ 右」，左没了，结束后清单还多收一条
-  assert.equal(L.altSelfVariant(hit, '哑铃弯举', id, vOf), 'L');
-  const bh = L.findLastAltGroup(ws, id, '卧推');
-  assert.equal(L.altSelfVariant(bh, '卧推', id, vOf), undefined, '不同名组：不指定，照旧按上一次');
-  assert.deepEqual(shape(L.altPartners(bh, { name: '卧推' }, id, lbl)), [['bf_b', true, false], ['bf_f', false, false]], '不同名组：标准卧推占宽握那张，飞鸟不按做法');
+
 });
 
 t('计划开练：同名两行对上次的左 / 右；「卧推、深蹲、卧推」不把两段卧推并成一组；单行和不同名组同现状（审查 gap-4#3）', () => {
   // 防的错：每行都取上一场第一张同名卡、同名的几行拿到同一个组键 —— 情形 A 开出来是「左 ⇄ 左」，情形 B 两段卧推被并成动作组合、计划顺序丢了
-  const { id, vOf, lbl, S, W, curl, w_lr, w_bf, w_bench } = lrFixture();
+  const { id, vOf, S, W, curl, w_lr, w_bf, w_bench } = lrFixture();
   const picks = (names, ws) => L.planRowPicks(names, ws, id, vOf, n => L.findLastIn(ws, id, vOf, n, null));
   const groupsOf = ps => ps.map(p => (p.group ? 'G' : '-')).join('');
   const lr = ['哑铃弯举', '哑铃弯举'];
