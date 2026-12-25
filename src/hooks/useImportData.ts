@@ -10,15 +10,13 @@ import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import {
-  BackupParseError,
-  parseBackupFile,
   rollbackImport,
 } from '../../services/fitlogBackup';
 import { collectLocalSnapshot } from '../../services/fitlogRemote';
-import { backupParseErrorText, legacyNote, overwriteFailedText, overwriteNote, reloadWithFlash, skippedNote, undoImportWarning } from '../components/data/flash';
+import { legacyNote, overwriteFailedText, overwriteNote, reloadWithFlash, skippedNote, undoImportWarning } from '../components/data/flash';
 import { blockBack } from './useBackClose';
 import { useOverwriteBackup } from './useOverwriteBackup';
-import { pickFile } from '../../services/fitlogPickFile';
+import { pickBackup } from '../components/data/pickBackup';
 import { plural } from '../utils/format';
 
 export function useImportData(
@@ -32,17 +30,9 @@ export function useImportData(
     const lang = settingsCtx.lang;
     const isCn = lang === Language.CN;
 
-    const file = await pickFile('application/json,.json');
-    if (!file) return;
-
-    let parsed;
-    try {
-      parsed = parseBackupFile(await file.text());
-    } catch (error) {
-      toast(backupParseErrorText(error instanceof BackupParseError ? error.message : '', isCn), 'error');
-      return;
-    }
-
+    const got = await pickBackup(isCn, toast);
+    if (!got) return;
+    const { parsed } = got;
     const { counts } = parsed;
     const summary = isCn
       ? `备份包含 ${counts.workouts} 场训练、${counts.weightLogs} 条体重、${counts.goals} 个目标、${counts.scheduledWorkouts} 条计划。`

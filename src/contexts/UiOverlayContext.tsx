@@ -3,6 +3,7 @@
  * 替代 window.confirm / alert，移动端体验一致。
  */
 import React, {
+  useMemo,
   createContext,
   useCallback,
   useContext,
@@ -16,7 +17,7 @@ import { Modal, ModalFooter } from '../components/Modal';
 import { useBackClose } from '../hooks/useBackClose';
 import { isRepeatTap } from '../utils/tap';
 
-type ToastVariant = 'success' | 'error' | 'info';
+export type ToastVariant = 'success' | 'error' | 'info';
 
 interface ConfirmOptions {
   title?: string;
@@ -26,12 +27,13 @@ interface ConfirmOptions {
   danger?: boolean;
 }
 
+/** 停多久；底边剩余时间线（§5.3）按它走完 */
+const TOAST_MS = 3500;
+
 interface ToastItem {
   id: string;
   message: string;
   variant: ToastVariant;
-  /** 停留时长，喂给底边剩余时间线的 animation-duration（§5.3） */
-  durationMs: number;
 }
 
 /**
@@ -88,10 +90,9 @@ export const UiOverlayProvider: React.FC<UiOverlayProviderProps> = ({
 
   const toast = useCallback((message: string, variant: ToastVariant = 'info') => {
     const id = `toast-${++toastIdRef.current}`;
-    const durationMs = 3500;
     // 同一句还挂着就换成新的这条，不叠两条一样的
-    setToasts(prev => [...prev.filter(t => t.message !== message).slice(-4), { id, message, variant, durationMs }]);
-    window.setTimeout(() => dismissToast(id), durationMs);
+    setToasts(prev => [...prev.filter(t => t.message !== message).slice(-4), { id, message, variant }]);
+    window.setTimeout(() => dismissToast(id), TOAST_MS);
   }, [dismissToast]);
 
   // 最近一次按下的位置和时刻：确认框打开时记成「打开它的那一下」（X3-02）
@@ -140,6 +141,9 @@ export const UiOverlayProvider: React.FC<UiOverlayProviderProps> = ({
   // 安卓返回键＝取消（确认框总在最上面）
   useBackClose(!!confirmState, () => closeConfirm(false));
 
+  // 弹 / 收一条提示只重画这一层，不带着整个 App
+  const value = useMemo(() => ({ confirm, confirmDelete, toast, dismissToasts }), [confirm, confirmDelete, toast, dismissToasts]);
+
   // 旧值是 text-green-100 / text-red-100（浅色主题下几乎看不见的浅字）。
   // 语义色的 soft 底 + 同色实字，深浅两主题都过 AA（success 5.05/6.22，danger 6.43/5.76）。
   const variantStyles: Record<ToastVariant, string> = {
@@ -149,7 +153,7 @@ export const UiOverlayProvider: React.FC<UiOverlayProviderProps> = ({
   };
 
   return (
-    <UiOverlayContext.Provider value={{ confirm, confirmDelete, toast, dismissToasts }}>
+    <UiOverlayContext.Provider value={value}>
       {children}
 
       {/* 确认对话框。§6.6：danger 实心基本只在确认弹窗内（例外见 §6.6）——列表里的删除入口一律降级为墨色文字项。 */}
@@ -201,7 +205,7 @@ export const UiOverlayProvider: React.FC<UiOverlayProviderProps> = ({
               type="button"
               onClick={() => dismissToast(item.id)}
               className="tap-44 p-1 text-tertiary hover:text-primary flex-shrink-0"
-              aria-label="dismiss"
+              aria-label={isCn ? '关闭' : 'Dismiss'}
             >
               <X size={16} />
             </button>
@@ -211,7 +215,7 @@ export const UiOverlayProvider: React.FC<UiOverlayProviderProps> = ({
               aria-hidden
               data-testid="toast-countdown"
               className="toast-countdown"
-              style={{ animationDuration: `${item.durationMs}ms` }}
+              style={{ animationDuration: `${TOAST_MS}ms` }}
             />
           </div>
         ))}

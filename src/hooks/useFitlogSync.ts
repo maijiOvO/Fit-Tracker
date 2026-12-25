@@ -35,6 +35,7 @@ import { appPrefsNow, removeMetricDefsPatch } from '../../services/appPrefs';
 import { unusedCustomMetrics } from '../utils/metricDefaults';
 import type { WorkoutSession } from '../../types';
 import { PREF_KEYS } from '../../services/prefKeys';
+import { useDeferred } from './useDeferred';
 
 export type SyncStatus = 'idle' | 'syncing' | 'error';
 
@@ -89,13 +90,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
   }, []);
   const syncLockRef = useRef<boolean>(false);
   const didInitRef = useRef(false);
-  const bootedRef = useRef<{ promise: Promise<void>; resolve: () => void } | null>(null);
-  if (!bootedRef.current) {
-    let resolve = () => {};
-    const promise = new Promise<void>(r => (resolve = r));
-    bootedRef.current = { promise, resolve };
-  }
-  const whenBooted = useCallback(() => bootedRef.current!.promise, []);
+  const { wait: whenBooted, release: releaseBooted } = useDeferred();
 
   const loadLocalData = useCallback(
     async (): Promise<boolean> => {
@@ -205,7 +200,7 @@ export function useFitlogSync(): UseFitlogSyncResult {
         // 启动流程（拉取合并 → 应用 prefs → 重读本地库；单机版没写过库时后两步跳过）走完的标记，给 e2e 等「重开 App 落定了」用。
         // 不能拿「时间线卡片出来了」当信号：WorkoutContext 挂载时自己先从本地库读一遍，卡片比拉取合并早
         document.documentElement.dataset.fitlogBoot = 'done';
-        bootedRef.current!.resolve();
+        releaseBooted();
       }
     };
     void initApp();

@@ -18,6 +18,7 @@ import { PLAN_DRAFTS_KEY } from '../utils/planDrafts';
 import { restampStaleStart, settleStart } from '../utils/sessionDate';
 import { useUserSettingsContext } from './UserSettingsContext';
 import { Language } from '../../types';
+import { useDeferred } from '../hooks/useDeferred';
 
 function createEmptyWorkout(): WorkoutSession {
   const now = new Date().toISOString();
@@ -207,13 +208,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
   }, []);
 
   const [hydration, setHydration] = useState<'loading' | 'ready' | 'error'>('loading');
-  const hydratedRef = useRef<{ promise: Promise<void>; resolve: () => void } | null>(null);
-  if (!hydratedRef.current) {
-    let resolve = () => {};
-    const promise = new Promise<void>(r => (resolve = r));
-    hydratedRef.current = { promise, resolve };
-  }
-  const whenHydrated = useCallback(() => hydratedRef.current!.promise, []);
+  const { wait: whenHydrated, release: releaseHydrated } = useDeferred();
 
   /** 读成了返回 true。失败只打日志不抛：结束训练存成功之后刷新失败，不能报成「结束训练失败」 */
   const refreshFromDb = useCallback(async (): Promise<boolean> => {
@@ -321,7 +316,7 @@ export const WorkoutProvider: React.FC<{ children: ReactNode }> = ({ children })
       }
       setHydration(ok ? 'ready' : 'error');
       // 读不出也要放行：否则所有开练入口一直等下去
-      hydratedRef.current!.resolve();
+      releaseHydrated();
     })();
   }, [refreshFromDb, settleStale, restoreInProgress]);
 

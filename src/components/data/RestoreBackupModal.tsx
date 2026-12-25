@@ -22,7 +22,6 @@ import { Modal } from '../Modal';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { useUiOverlay } from '../../contexts/UiOverlayContext';
 import {
-  BackupParseError,
   lastWorkoutDate,
   localDataSummary,
   mergeBackup,
@@ -40,7 +39,7 @@ import {
   readText,
   type FolderRef,
 } from '../../../services/fitlogFolder';
-import { pickFile } from '../../../services/fitlogPickFile';
+import { pickBackup } from './pickBackup';
 import {
   adoptRestoreFolder,
   backupInFuture,
@@ -52,7 +51,7 @@ import {
   type BackupErrorCode,
   type ListedBackup,
 } from '../../../services/fitlogAutoBackup';
-import { backupErrorText, backupParseErrorText, legacyNote, overwriteFailedText, overwriteNote, reloadWithFlash, skippedNote } from './flash';
+import { backupErrorText, legacyNote, overwriteFailedText, overwriteNote, reloadWithFlash, skippedNote } from './flash';
 import { blockBack } from '../../hooks/useBackClose';
 import { useOverwriteBackup } from '../../hooks/useOverwriteBackup';
 import { dateTimeText, fullDate } from '../../utils/dateUtils';
@@ -182,20 +181,11 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
     }
   }, [scan]);
 
-  /**
-   * 选一个备份文件。必须在点击处理里第一时间调 pickFile，前面不能有 await：丢了用户激活，WebView 不弹选择器。
-   * 没选就留在原来那一步；解析不了就报原因，也留在原来那一步
-   */
+  /** 没选、或解析不了（已报原因）都留在原来那一步 */
   const chooseFile = async () => {
-    const picked = await pickFile('application/json,.json');
-    if (!picked) return;
-    let parsed: ParsedBackup;
-    try {
-      parsed = parseBackupFile(await picked.text());
-    } catch (e) {
-      toast(backupParseErrorText(e instanceof BackupParseError ? e.message : '', isCn), 'error');
-      return;
-    }
+    const got = await pickBackup(isCn, toast);
+    if (!got) return;
+    const { file: picked, parsed } = got;
     const file = { uri: `file:${picked.name}`, name: picked.name, size: picked.size, modified: picked.lastModified };
     const entry = summaryOf({ file, at: picked.lastModified, seq: 0, dev: false }, parsed, await localSnap.current!);
     setSource({ kind: 'file', name: picked.name });
