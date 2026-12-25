@@ -1340,6 +1340,30 @@ await t('合并时两边各一条同名自建动作：归成 id 较老的那条�
   }
 });
 
+// 防：现名只看覆盖层里写的那种语言，改过名的动作拿没跟着改的英文原名去配，被并进另一个动作
+await t('合并时归并同名自建动作：按现在显示的名字配，旧覆盖层只写了一种语言的不拿原名去撞；只差大小写空格的算同名', async () => {
+  const run = async (local, backup, overrides = {}) => {
+    mem.clear();
+    idb.reset();
+    S.writePrefsToLocalStorage(PREFS(200, { customExercises: [local], exerciseOverrides: overrides }));
+    await S.mergeBackup(S.parseBackupFile(JSON.stringify({ app: 'Fit Tracker', formatVersion: 2, exportedAt: iso(3), snapshot: snapP(PREFS(100, { customExercises: [backup] })) })));
+    return S.readPrefsFromLocalStorage().exerciseOverrides;
+  };
+  const renamed = await run(def('2000', '悍马推胸'), def('1000', '悍马推胸'), { 2000: { name: { cn: '曲肘夹胸' } } });
+  assert.ok(!renamed['2000'].mergedInto && !renamed['1000'], '已经改名的不该被并掉');
+  assert.equal((await run(def('2000', 'Hack Press'), def('1000', 'hack press ')))['2000']?.mergedInto, '1000');
+});
+
+// 防：「馆|动作|做法|one」四段的键没跟着换动作 id，单边挂片的设置丢了
+await t('合并时归并同名自建动作：单边挂片的设置（|one 的键）跟到留下的那条', async () => {
+  mem.clear();
+  idb.reset();
+  const inc = { v: 5, u: 'kg' };
+  S.writePrefsToLocalStorage(PREFS(200, { customExercises: [def('2000', '单边臀桥')], appPrefs: { gymOverrides: { '铁馆|2000||one': inc, '铁馆|2000|': inc } } }));
+  await S.mergeBackup(S.parseBackupFile(JSON.stringify({ app: 'Fit Tracker', formatVersion: 2, exportedAt: iso(3), snapshot: snapP(PREFS(100, { customExercises: [def('1000', '单边臀桥')] })) })));
+  assert.deepEqual(S.readPrefsFromLocalStorage().appPrefs.gymOverrides, { '铁馆|1000||one': inc, '铁馆|1000|': inc });
+});
+
 await t('撤销导入：之后补记的旧日期训练算进「会丢」，进行中那场不算、撤销后保留这期间记的组、回滚槽清掉（C62）', async () => {
   const live1 = W('w_live', 0, [[100, 5]]);
   await putAll(S, [live1]);

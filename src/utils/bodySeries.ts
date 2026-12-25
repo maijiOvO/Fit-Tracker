@@ -206,9 +206,6 @@ export function presetChoices(existing: readonly string[], isCn: boolean, unit: 
   }));
 }
 
-/** 「体重」不是一项指标：它有自己的记录和单位换算，建成指标就分成两份，首页和体重目标都读不到 */
-export const isWeightName = (name: string): boolean => ['体重', 'weight', 'body weight', 'bodyweight'].includes(name.trim().toLowerCase());
-
 /**
  * 表单里填的体重（显示单位，一位小数）→ kg。
  * anchorKg＝这一格里的数原本对应的精确值（编辑的那一条，或切单位前换出来的）：填的还是它在这个单位下的写法就认回它。

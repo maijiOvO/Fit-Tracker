@@ -4,6 +4,7 @@
 import React from 'react';
 import { Language } from '../../../types';
 import { translations } from '../../../translations';
+import { NAME_MAX } from '../../utils/format';
 import { Modal, ModalFooter } from '../Modal';
 
 interface RenameModalProps {
@@ -48,6 +49,7 @@ export const RenameModal: React.FC<RenameModalProps> = ({
     >
       <input
         className="ui-input"
+        maxLength={NAME_MAX}
         value={value}
         onChange={e => setValue(e.target.value)}
         placeholder={placeholder}

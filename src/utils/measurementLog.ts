@@ -59,12 +59,17 @@ export function canonicalMetricName(measurements: Measurement[], raw: string): s
 }
 
 /** 整项改名这一下要写的东西 */
+/** 「体重」不是一项指标：它有自己的记录和单位换算，建成指标就分成两份，首页和体重目标都读不到 */
+export const isWeightName = (name: string): boolean => ['体重', 'weight', 'body weight', 'bodyweight'].includes(name.trim().toLowerCase());
+
 export interface MetricRename {
   rows: Measurement[];
   /** 绑这一项的目标，改指新名字（和记录同一步写） */
   goals: Goal[];
   /** 新名字撞上已有的指标＝并进去，分不回来（界面据此先确认）；没撞上＝ null */
   merge: { into: string; fromCount: number; intoCount: number } | null;
+  /** 新名字是「体重」：不让改（界面据此说明），其余字段都是空的 */
+  refused?: true;
 }
 
 /**
@@ -75,6 +80,7 @@ export function metricRename(measurements: Measurement[], goals: Goal[], from: s
   const others = measurements.filter(m => m.name !== from);
   const to = canonicalMetricName(others, toRaw);
   if (!to || to === from) return { rows: [], goals: [], merge: null };
+  if (isWeightName(to)) return { rows: [], goals: [], merge: null, refused: true };
   const rows = measurements.filter(m => m.name === from).map(m => ({ ...m, name: to, updatedAt: nowIso }));
   const intoCount = others.filter(m => m.name === to).length;
   // 目标认指标不分大小写：写法对得上 from、又没有另一项正好叫它那个名字的，才算绑的这一项

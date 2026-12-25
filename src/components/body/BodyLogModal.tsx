@@ -13,11 +13,11 @@ import { scheduleDebouncedFitlogPush } from '../../../services/fitlogSyncSchedul
 import { useUiOverlay } from '../../contexts/UiOverlayContext';
 import { useSave } from '../../hooks/useSave';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
-import { bodyWeightKg, buildBodyBatch, isWeightName, presetChoices } from '../../utils/bodySeries';
+import { bodyWeightKg, buildBodyBatch, presetChoices } from '../../utils/bodySeries';
 import { localYmd } from '../../utils/dateUtils';
 import { NAME_MAX, formatBodyWeight, unitText } from '../../utils/format';
 import { bodyweightRangeD } from '../../utils/load';
-import { canonicalMetricName, latestByMetric } from '../../utils/measurementLog';
+import { canonicalMetricName, latestByMetric, isWeightName } from '../../utils/measurementLog';
 import { trimNum } from '../../utils/liftDisplay';
 import { Modal, ModalFooter } from '../Modal';
 import { ScrubNumber } from '../ScrubNumber';

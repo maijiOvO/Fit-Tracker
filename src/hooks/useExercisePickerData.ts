@@ -15,7 +15,7 @@ import { regionList, variantAttrs } from '../utils/exerciseAttrs';
 import type { Exercise, ExerciseDefinition, WorkoutSession } from '../../types';
 import type { LiftSession, LiftSummary } from '../utils/liftHistory';
 import { findLastIn } from '../utils/prefillSource';
-import { cardSourceFor } from '../utils/liftIdentity';
+import { cardSourceFor, variantHead } from '../utils/liftIdentity';
 import { mergeOverride } from '../utils/exerciseOverride';
 import { translations } from '../../translations';
 import {
@@ -239,7 +239,7 @@ export function useExercisePickerData({
         if (hit) return { ex, score, variant: { id: hit.id, name: hit.name } };
         // 并进来的旧名 → 它变成的那个做法
         for (const [alias, vid] of Object.entries(ex.variantAliases ?? {})) {
-          const v = (ex.variants ?? []).find(x => x.id === vid);
+          const v = (ex.variants ?? []).find(x => x.id === variantHead(vid));
           if (v && scoreEntry(buildSearchEntry(alias, alias, []), tokens) > 0) return { ex, score, variant: { id: v.id, name: v.name } };
         }
         return { ex, score };

@@ -144,8 +144,8 @@ interface NamePanelProps {
   initial: string;
   placeholder: string;
   isCn: boolean;
-  /** 返回 false = 没成（重名等，已 toast），面板留着 */
-  onCommit: (name: string) => boolean;
+  /** 返回 false = 没成（重名等，已 toast；或会合并、确认框里点了取消），面板留着 */
+  onCommit: (name: string) => boolean | Promise<boolean>;
   onClose: () => void;
   children?: React.ReactNode;
 }
@@ -158,11 +158,21 @@ interface NamePanelProps {
 const NamePanel: React.FC<NamePanelProps> = ({ testId, title, subtitle, initial, placeholder, isCn, onCommit, onClose, children }) => {
   const [draft, setDraft] = useState(initial);
   const dirty = !!draft.trim() && draft.trim() !== initial;
-  const commit = () => {
-    if (dirty && onCommit(draft.trim())) onClose();
+  const busy = useRef(false); // 确认框还开着：再点一下别又弹一个
+  const save = async () => {
+    if (busy.current) return false;
+    busy.current = true;
+    try {
+      return await onCommit(draft.trim());
+    } finally {
+      busy.current = false;
+    }
   };
-  const leave = () => {
-    if (dirty && !onCommit(draft.trim())) return;
+  const commit = async () => {
+    if (dirty && (await save())) onClose();
+  };
+  const leave = async () => {
+    if (dirty && !(await save())) return;
     onClose();
   };
   useBackClose(true, leave);

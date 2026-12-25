@@ -28,7 +28,7 @@ import { Modal, ModalFooter } from '../Modal';
 import { Seg } from '../prefsRows';
 import { ScrubNumber } from '../ScrubNumber';
 import { UnitKey } from '../UnitKey';
-import { unitText } from '../../utils/format';
+import { NAME_MAX, unitText } from '../../utils/format';
 
 const TYPE_LABEL = { weight: 'goalWeight', strength: 'goalStrength', frequency: 'goalFrequency', measure: 'goalMeasure' } as const;
 const TYPES = Object.keys(TYPE_LABEL) as (keyof typeof TYPE_LABEL)[];
@@ -233,7 +233,7 @@ export function GoalFormModal({
             onChange={e => setDraft({ ...draft, title: e.target.value })}
             placeholder={translations[PLACEHOLDER[draft.type as keyof typeof PLACEHOLDER] ?? 'goalLabelPlaceholderStrength'][lang]}
             aria-label={String(translations.goalName[lang])}
-            maxLength={40}
+            maxLength={NAME_MAX}
             enterKeyHint="done"
           />
         </div>

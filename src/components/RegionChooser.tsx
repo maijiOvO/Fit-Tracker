@@ -16,6 +16,7 @@ import { BODY_PARTS, BODY_REGIONS } from '../constants/exercises';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { movePrimary, toggleRegion } from '../utils/exerciseAttrs';
 import { ChevronRight, PlusCircle } from 'lucide-react';
+import { NAME_MAX } from '../utils/format';
 import { useNewInPlaceHint } from './OnboardingTip';
 
 interface RegionChooserProps {
@@ -120,6 +121,7 @@ export const RegionChooser: React.FC<RegionChooserProps> = ({ part, value, onCha
         <div className="flex gap-2 mt-2.5">
           <input
             className="ui-input flex-1 min-w-0"
+            maxLength={NAME_MAX}
             value={draft}
             onChange={e => setDraft(e.target.value)}
             onKeyDown={e => {

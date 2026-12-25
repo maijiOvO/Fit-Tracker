@@ -473,6 +473,12 @@ export function dropGymIn(raw: AppPrefs | undefined, name: string): ReturnType<t
   };
 }
 
+/** 「馆|定义 id|做法 id」拆开；tail：gymOverrides 的单边挂片档位多一段「|one」，其余是 ''。馆名不许带「|」（utils/gyms） */
+export function splitMachineKey(k: string): { gym: string; defId: string; variantId: string; tail: string } {
+  const [gym, defId = '', variantId = '', one] = k.split('|');
+  return { gym, defId, variantId, tail: one === undefined ? '' : `|${one}` };
+}
+
 /**
  * 并入动作时把源动作的馆设置复制到目标上（审查 C31）：键「馆|定义 id|做法 id」（gymOverrides 还有「…|one」）里的
  * 「|源 id|做法」换成 moves 给的「|目标 id|做法」，其余原样。只复制不移动：源键留着，拆回时自然恢复，不写反向迁移；
@@ -485,12 +491,9 @@ export function copyMachineKeysIn(
 ): Partial<Pick<AppPrefs, 'gymOverrides' | 'gymKinds' | 'gymNotes' | 'gymTares' | 'gymRigPick' | 'gymAddonPick'>> {
   const to = new Map(moves);
   const moved = (k: string): string | null => {
-    const i = k.indexOf('|');
-    if (i < 0) return null;
-    const one = k.endsWith('|one') && k.split('|').length === 4 ? '|one' : '';
-    const seg = k.slice(i, k.length - one.length);
-    const dst = to.get(seg);
-    return dst ? k.slice(0, i) + dst + one : null;
+    const { gym, defId, variantId, tail } = splitMachineKey(k);
+    const dst = to.get(`|${defId}|${variantId}`);
+    return dst ? gym + dst + tail : null;
   };
   const copy = <T,>(src: Record<string, T> | undefined) => {
     if (!src) return undefined;

@@ -21,6 +21,7 @@ import { Check, ChevronDown, PencilLine, Plus, Trash2, X } from 'lucide-react';
 import { Language } from '../../../types';
 import { ExerciseAttrFields } from '../ExerciseAttrFields';
 import { regionList, regionsPatch, variantAttrs } from '../../utils/exerciseAttrs';
+import { sameName } from '../../utils/exerciseMerge';
 import { mergeOverride } from '../../utils/exerciseOverride';
 import { Modal } from '../Modal';
 import { NAME_MAX } from '../../utils/format';
@@ -122,8 +123,8 @@ export const VariantModal: React.FC<VariantModalProps> = ({
     if (!manage) pick(id, name);
   };
   // 打的名字就是库里一个配件 / 一件器材的名字：按它建，不另生一个同名的手打做法
-  const gearNamed = (name: string) => equipmentIds.find(e => getTagName(e) === name);
-  const attNamed = (name: string) => attachmentIds.find(a => getTagName(a) === name);
+  const gearNamed = (name: string) => equipmentIds.find(e => sameName(getTagName(e), name));
+  const attNamed = (name: string) => attachmentIds.find(a => sameName(getTagName(a), name));
   const create = (name: string) => {
     const n = name.trim();
     const gear = gearNamed(n);
@@ -133,14 +134,14 @@ export const VariantModal: React.FC<VariantModalProps> = ({
   const takesAttachment = inherited.resistance === 'stack';
   const attChoices = attachmentIds.filter(a => {
     const n = getTagName(a);
-    return n && a !== inherited.attachment && !variants.some(v => v.name === n);
+    return n && a !== inherited.attachment && !variants.some(v => sameName(v.name, n));
   });
   // 还能选的器材：动作自己的那件、已经有同名做法的不列
   const gearChoices = equipmentIds.filter(e => {
     const n = getTagName(e);
-    return n && e.toLowerCase() !== inherited.equipment.toLowerCase() && !variants.some(v => v.name === n);
+    return n && e.toLowerCase() !== inherited.equipment.toLowerCase() && !variants.some(v => sameName(v.name, n));
   });
-  const suggestions = (isCn ? SUGGEST_CN : SUGGEST_EN).filter(n => !variants.some(v => v.name === n));
+  const suggestions = (isCn ? SUGGEST_CN : SUGGEST_EN).filter(n => !variants.some(v => sameName(v.name, n)));
 
   const stdName = standardNameOf(exerciseName);
   const row = (id: string | undefined, name: string) => {
@@ -193,8 +194,7 @@ export const VariantModal: React.FC<VariantModalProps> = ({
                   key={t.id ?? 'std'}
                   type="button"
                   onClick={() => {
-                    foldVariant(exerciseName, eid, t.id);
-                    setEditing(null);
+                    void foldVariant(exerciseName, eid, t.id).then(ok => ok && setEditing(null));
                   }}
                   className="min-h-[36px] px-3 rounded-control text-xs font-bold text-secondary border border-divider active:bg-card-hover"
                   data-testid="variant-fold-target"

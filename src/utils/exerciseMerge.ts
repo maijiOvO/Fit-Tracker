@@ -8,6 +8,7 @@
 import type { ExerciseDefinition, ExerciseVariant } from '../../types';
 import { mergeOverride } from './exerciseOverride';
 import { attrsPatch, regionList, regionsPatch, type Resistance } from './exerciseAttrs';
+import { foldedIdIn } from './liftIdentity';
 import { normalizeName, ownValue } from './nameIndex';
 
 export interface LibState {
@@ -74,8 +75,8 @@ function stripUndef<T extends object>(o: T): T {
   return out as T;
 }
 
-/** 做法名算不算同一个（和动作查重同一口径） */
-const sameName = (a: string, b: string): boolean => normalizeName(a) === normalizeName(b);
+/** 名字算不算同一个（动作、做法、器材、配件、细分同一口径：不分大小写和空格） */
+export const sameName = (a: string, b: string): boolean => normalizeName(a) === normalizeName(b);
 
 /** 默认做法没起名时叫的两个词：两种语言都占着 */
 export const isStandardWord = (name: string): boolean => sameName(name, '默认') || sameName(name, 'Default');
@@ -92,22 +93,18 @@ export function goneVariantsOf(builtins: ExerciseDefinition[], t: ExerciseDefini
 }
 
 /**
- * 新建做法：名字撞上墓碑里的做法就接回它（同名不止一条取最后删的那条），带回器材和细分；
- * 撞上被删的内置做法就把它放回表上（removedVariants 由 withVariantsIn 重算）。都没有才用 newId。
- * builtinRemoved：这个动作被删掉的内置做法，name 已补成当前语言的器材名。
+ * 新建做法：名字撞上删掉的（gone＝goneVariantsOf）就原样接回它，同名不止一条取最后删的那条；都没有才用 newId。
+ * 内置做法接回来名字仍是空的，跟着器材走。named：补好名字（比名字用）。
  */
 export function planAddVariant(
   own: ExerciseVariant[],
-  tombstones: ExerciseVariant[] | undefined,
-  builtinRemoved: ExerciseVariant[],
+  gone: ExerciseVariant[],
+  named: (list: ExerciseVariant[]) => ExerciseVariant[],
   name: string,
   newId: string,
 ): { list: ExerciseVariant[]; id: string } {
-  const back = [...(tombstones ?? [])].reverse().find(v => sameName(v.name, name));
-  if (back) return { list: [...own, back], id: back.id };
-  const builtin = builtinRemoved.find(v => sameName(v.name, name));
-  if (builtin) return { list: [...own, { ...builtin, name: '' }], id: builtin.id };
-  return { list: [...own, { id: newId, name }], id: newId };
+  const back = gone[named(gone).map(v => sameName(v.name, name)).lastIndexOf(true)] ?? { id: newId, name };
+  return { list: [...own, back], id: back.id };
 }
 
 /** 拆回若干个并入的动作：一次算完，目标的 variantAliases 去掉它们全部的名字 */
@@ -272,7 +269,8 @@ export function planRenameVariantsNamed(
 /**
  * 并入（2.5 整理用）：source 变成 target 的一个做法（带着 source 的细分和器材），source 从动作库消失。
  * 做法名：source 的名字去掉 target 的名字（「窄距高位下拉」并进「高位下拉」→「窄距」），去完是空的就用全名；
- * 跟 target 现有的做法重名就直接认那个做法，墓碑里有同名的就接回它。
+ * 跟 target 现有的做法重名就直接认那个做法，删掉的里有同名的就接回它；撞上默认做法的名字用 source 的全名（再撞就加号）——
+ * 不能落到默认上：别名必须指到一个做法 id，指到默认就认不出是并入来的，也拆不回去。
  * moves：馆设置要复制的键段（「|源 id|做法」→「|目标 id|做法」），和 liftIdentity.variantIdIn 的命名空间同一规则。
  */
 export function planMerge(
@@ -289,9 +287,15 @@ export function planMerge(
   const srcName = s.name[o.lang] || s.name.cn;
   const tgtName = t.name[o.lang] || t.name.cn;
   const stripped = srcName.split(tgtName).join('').replace(/^[\s·()（）-]+|[\s·()（）-]+$/g, '');
-  const vName = stripped || srcName;
-  const live = o.named(t.variants).find(v => v.name === vName);
-  const buried = live ? undefined : [...(t.deletedVariants ?? [])].reverse().find(v => v.name === vName);
+  const variants = o.named(t.variants);
+  const gone = goneVariantsOf(builtins, t);
+  const statusOf = (name: string) => variantNameStatus({ name, variants, deleted: o.named(gone), standardName: t.standardName });
+  const liveOf = (name: string) => variants.find(v => sameName(v.name, name));
+  let vName = stripped || srcName;
+  for (let i = 1; statusOf(vName).kind === 'taken' && !liveOf(vName); i++) vName = i === 1 ? srcName : `${srcName} ${i}`;
+  const live = liveOf(vName);
+  const status = statusOf(vName);
+  const buried = status.kind === 'deleted' ? gone.find(v => v.id === status.id) : undefined;
   const existing = live ?? buried;
   const vid = existing?.id ?? o.newId;
   const sameRegionPart = (s.bodyPart || '').toLowerCase() === (t.bodyPart || '').toLowerCase();
@@ -307,28 +311,58 @@ export function planMerge(
     // 器材：source 的跟 target 一样就跟动作走，不一样才写在做法上
     ...(ownAttrs ? attrsPatch(s.equipment!, s.resistance) : {}),
   });
-  // source 认得的全部名字（含曾用名、它自己并进来的旧名）都指向这个做法
-  const aliases = { ...(t.variantAliases ?? {}), ...Object.fromEntries(mergeNamesOf(s).map(n => [n, vid])) };
+  const known = new Set([...(t.variants ?? []), variant].map(v => v.id));
+  /** source 自己的做法并过去之后的 id：和 liftIdentity.variantIdIn 拼的一致 */
+  const nested = (id: string) => (known.has(id) ? id : `${vid}/${id}`);
+  // source 自己的名字（含曾用名）指向这个做法；早先并进 source 的旧名带上它们在 source 里的那个做法，不然两个动作的历史混成一项
+  const aliases = { ...(t.variantAliases ?? {}) };
+  for (const [n, id] of Object.entries(s.variantAliases ?? {})) {
+    const own = foldedIdIn(id, { folded: s.foldedVariants, redirects: s.variantRedirects });
+    aliases[n] = own ? nested(own) : vid;
+  }
+  for (const n of mergeNamesOf({ ...s, variantAliases: undefined })) aliases[n] = vid;
   let out = live ? st : withVariantsIn(builtins, st, targetId, [...(t.variants ?? []), variant]);
   out = writeDef(out, targetId, { variantAliases: aliases });
   out = { ...out, overrides: { ...out.overrides, [sourceId]: { ...(out.overrides[sourceId] || {}), mergedInto: targetId, hidden: true } } };
-  const known = new Set([...(t.variants ?? []), variant].map(v => v.id));
   const moves: [string, string][] = [
     [`|${sourceId}|`, `|${targetId}|${vid}`],
-    ...(s.variants ?? []).map((v): [string, string] => [
-      `|${sourceId}|${v.id}`,
-      known.has(v.id) ? `|${targetId}|${v.id}` : `|${targetId}|${vid}/${v.id}`,
-    ]),
+    ...(s.variants ?? []).map((v): [string, string] => [`|${sourceId}|${v.id}`, `|${targetId}|${nested(v.id)}`]),
   ];
-  return { state: out, moves, srcName, tgtName, variantName: variant.name };
+  return { state: out, moves, srcName, tgtName, variantName: o.named([variant])[0].name };
 }
+
+/**
+ * 两个动作当成同一个时归并做法表（改名撞上删掉的、备份合并）：lose 的做法里和 keep 的同名的
+ *（都没名字、按同一件器材 / 配件建的也算）记进 twins（lose 的 id → keep 的那条），其余在 add 里按原 id 接上。
+ * keep 已经认得的 id（在表上、并掉过）两边都不出现。同名的听谁的设置由调用方定。
+ */
+export function pairVariants(keep: ExerciseDefinition, lose: ExerciseDefinition): { add: ExerciseVariant[]; twins: Record<string, string> } {
+  const own = keep.variants ?? [];
+  const gear = (v: ExerciseVariant) => `${v.attachment ?? ''}|${v.equipment ?? ''}|${v.resistance ?? ''}`.toLowerCase();
+  const twinOf = (v: ExerciseVariant) =>
+    own.find(o => (v.name ? sameName(o.name, v.name) : !o.name && gear(o) !== '||' && gear(o) === gear(v)));
+  const add: ExerciseVariant[] = [];
+  const twins: Record<string, string> = {};
+  for (const v of lose.variants ?? []) {
+    if (knowsVariant(keep, v.id)) continue;
+    const twin = twinOf(v);
+    if (twin) twins[v.id] = twin.id;
+    else add.push(v);
+  }
+  return { add, twins };
+}
+
+/** 这个动作认得这个做法 id：在表上，或并掉过 */
+export const knowsVariant = (d: ExerciseDefinition, id: string): boolean =>
+  !!d.variants?.some(v => v.id === id) || !!d.foldedVariants?.includes(id) || !!ownValue(d.variantRedirects, id);
 
 /**
  * 改名撞上已删除的动作（B44）：把正在改名的 source 并进那个已隐藏的 target，当成同一个动作，不出做法标签。
  * 身份留 target 的（id、内置英文名）：摘掉 hidden；source 标 mergedInto 并隐藏，它的全部名字进 target 的曾用名，
  * 历史记录一条不改，按名字解析到 target，没写做法的记录落在 target 的标准做法上。
- * 设置以 source 为准：器材 / 阻力 / 部位 / 细分 / 配件盖掉 target 删除前的。
- * source 的做法带去 target：id 原样，target 已有同 id 的就认 target 的；source 的并入别名、折叠记账一并带上。
+ * 设置以 source 为准：器材 / 阻力 / 部位 / 细分 / 配件 / 负荷记法盖掉 target 删除前的；默认做法名、选的杠、热身用途 source 设过才盖。
+ * source 的做法带去 target：和 target 同名的合成一个（id 留 target 的、器材听 source 的），其余 id 原样；
+ * source 的并入别名、折叠记账一并带上。
  * moves：馆设置要复制的键段（「|源 id|…」→「|目标 id|…」）。target 没隐藏、或已并进别处时返回 null（不该走这条）。
  */
 export function planAbsorb(
@@ -344,8 +378,10 @@ export function planAbsorb(
   const tNames = [t.name.cn, t.name.en].map(n => normalizeName(n));
   const former = mergeNamesOf(s).filter(n => !tNames.includes(normalizeName(n)));
   const tIds = new Set((t.variants ?? []).map(v => v.id));
-  const carried = (s.variants ?? []).filter(v => !tIds.has(v.id));
-  let out = carried.length ? withVariantsIn(builtins, st, targetId, [...(t.variants ?? []), ...carried]) : st;
+  const { add, twins } = pairVariants(t, s);
+  const fromSource = new Map(Object.entries(twins).map(([sid, tid]) => [tid, s.variants!.find(v => v.id === sid)!]));
+  const table = [...(t.variants ?? []).map(v => (fromSource.has(v.id) ? { ...fromSource.get(v.id)!, id: v.id, name: v.name } : v)), ...add];
+  let out = add.length || fromSource.size ? withVariantsIn(builtins, st, targetId, table) : st;
   const after = mergedDef(builtins, out, targetId)!;
   const tombIds = new Set((after.deletedVariants ?? []).map(v => v.id));
   const tombs = [...(after.deletedVariants ?? []), ...(s.deletedVariants ?? []).filter(v => !tombIds.has(v.id) && !tIds.has(v.id))];
@@ -357,9 +393,17 @@ export function planAbsorb(
     ...regionsPatch(regionList(s)),
     attachment: s.attachment,
     aliases: [...new Set([...(after.aliases ?? []), ...former])],
-    variantAliases: { ...(after.variantAliases ?? {}), ...(s.variantAliases ?? {}) },
+    signedLoad: s.signedLoad,
+    // source 没起默认名时留 target 的，除非带过去的做法就叫那个名字
+    standardName: s.standardName ?? (add.some(v => sameName(v.name, t.standardName ?? '')) ? undefined : t.standardName),
+    bar: s.bar ?? t.bar,
+    ...(s.warmParts?.length ? { warmParts: s.warmParts, warmOnly: s.warmOnly } : {}),
+    variantAliases: {
+      ...(after.variantAliases ?? {}),
+      ...Object.fromEntries(Object.entries(s.variantAliases ?? {}).map(([n, id]) => [n, twins[id] ?? id])),
+    },
     foldedVariants: [...new Set([...(after.foldedVariants ?? []), ...(s.foldedVariants ?? [])])],
-    variantRedirects: { ...(after.variantRedirects ?? {}), ...(s.variantRedirects ?? {}) },
+    variantRedirects: { ...(after.variantRedirects ?? {}), ...(s.variantRedirects ?? {}), ...twins },
     deletedVariants: tombs,
   });
   const { hidden: _gone, ...tRest } = out.overrides[targetId] || {};
@@ -369,7 +413,7 @@ export function planAbsorb(
   overrides[sourceId] = { ...(overrides[sourceId] || {}), mergedInto: targetId, hidden: true };
   const moves: [string, string][] = [
     [`|${sourceId}|`, `|${targetId}|`],
-    ...(s.variants ?? []).map((v): [string, string] => [`|${sourceId}|${v.id}`, `|${targetId}|${v.id}`]),
+    ...(s.variants ?? []).map((v): [string, string] => [`|${sourceId}|${v.id}`, `|${targetId}|${twins[v.id] ?? v.id}`]),
   ];
   return { state: { ...out, overrides }, moves };
 }

@@ -87,7 +87,8 @@ export function useMeasurementLog(): UseMeasurementLogResult {
 
   const renameMetric = useCallback(
     async (from: string, to: string) => {
-      const { rows, goals: moved, merge } = metricRename(measurements, goals, from, to, new Date().toISOString());
+      const { rows, goals: moved, merge, refused } = metricRename(measurements, goals, from, to, new Date().toISOString());
+      if (refused) toast(isCn ? '体重单独记，指标不能叫这个名字' : 'Weight is tracked on its own; pick another name', 'error');
       if (rows.length === 0) return null;
       // 撞名＝两项并成一项，记录混在一起分不回来：先问（§12.5 例外）
       if (merge) {
@@ -110,7 +111,7 @@ export function useMeasurementLog(): UseMeasurementLogResult {
       scheduleDebouncedFitlogPush();
       return rows[0].name;
     },
-    [confirm, goals, isCn, measurements, refreshGoals, save, settingsCtx],
+    [confirm, goals, isCn, measurements, refreshGoals, save, settingsCtx, toast],
   );
 
   /**

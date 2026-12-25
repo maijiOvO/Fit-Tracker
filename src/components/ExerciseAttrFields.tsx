@@ -14,7 +14,7 @@
  */
 import React, { useState } from 'react';
 import { ChevronRight, Lock, PlusCircle } from 'lucide-react';
-import { ExerciseCategory, Language } from '../../types';
+import { ExerciseCategory, ExerciseDefinition, Language } from '../../types';
 import { translations } from '../../translations';
 import { BODY_PARTS } from '../constants/exercises';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
@@ -26,8 +26,10 @@ import {
   effectiveResistance,
   resistanceSelectable,
   type Resistance,
+  regionList,
 } from '../utils/exerciseAttrs';
 import { RegionChooser, hasRegionSection } from './RegionChooser';
+import { NAME_MAX } from '../utils/format';
 import { useNewInPlaceHint } from './OnboardingTip';
 
 export interface AttrValue {
@@ -41,6 +43,16 @@ export interface AttrValue {
   /** 配件：做法模式下 undefined = 跟动作走；'' = 不用 */
   attachment?: string;
 }
+
+/** 动作（叠过覆盖层的）自己的属性值 */
+export const attrValueOf = (d: ExerciseDefinition): AttrValue => ({
+  category: d.category || 'STRENGTH',
+  bodyPart: d.bodyPart || '',
+  regions: regionList(d),
+  equipment: d.equipment ?? '',
+  resistance: d.resistance,
+  attachment: d.attachment ?? '',
+});
 
 interface Props {
   lang: Language;
@@ -257,6 +269,7 @@ export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, var
                   <div className="flex gap-2">
                     <input
                       className="ui-input flex-1 min-w-0"
+                      maxLength={NAME_MAX}
                       value={newEquip.name}
                       onChange={e => setNewEquip({ ...newEquip, name: e.target.value })}
                       onKeyDown={e => {
@@ -339,6 +352,7 @@ export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, var
                 <div className="mt-2.5 flex gap-2">
                   <input
                     className="ui-input flex-1 min-w-0"
+                    maxLength={NAME_MAX}
                     value={newAtt}
                     onChange={e => setNewAtt(e.target.value)}
                     onKeyDown={e => {

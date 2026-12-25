@@ -24,8 +24,8 @@ import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { addMetricDefPatch, keyedPatch, METRIC_UNIT_MAX, removeMetricDefsPatch, type MetricDir } from '../../../services/appPrefs';
 import { mergeOverride } from '../../utils/exerciseOverride';
 import { customKeyInUse, customKeysIn, metricUsers, recordedNames, typedMetricKey } from '../../utils/metricDefaults';
-import { regionList, variantAttrs } from '../../utils/exerciseAttrs';
-import { ExerciseAttrFields, type AttrValue } from '../ExerciseAttrFields';
+import { variantAttrs } from '../../utils/exerciseAttrs';
+import { ExerciseAttrFields, attrValueOf, type AttrValue } from '../ExerciseAttrFields';
 import { hasRegionSection } from '../RegionChooser';
 import { NameEdit } from '../NameEdit';
 import { NAME_MAX } from '../../utils/format';
@@ -73,7 +73,6 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
     saveExerciseAttrs,
     setVariantAttrs,
     setAttachment,
-    clearSignedLoad,
     signedLoadOf,
     standardNameOf,
     renameExercise,
@@ -167,16 +166,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
     id ? variants.find(x => x.id === id)?.name ?? '' : standardNameOf(name);
 
   /* ── 动作本身的属性：第一层改类型 / 部位 / 细分，第二层「标准」改器材 / 阻力 ── */
-  const exAttrs: AttrValue | null = merged
-    ? {
-        category: merged.category || 'STRENGTH',
-        bodyPart: merged.bodyPart || '',
-        regions: regionList(merged),
-        equipment: merged.equipment ?? '',
-        resistance: merged.resistance,
-        attachment: merged.attachment ?? '',
-      }
-    : null;
+  const exAttrs = merged ? attrValueOf(merged) : null;
   const own = variantAttrs(v);
   const effective = merged ? attrsOf(merged, editingId) : null;
   const signedNow = name ? signedLoadOf({ name, variantId: editingId }) : false;
@@ -196,8 +186,6 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
     if (nv.equipment === exAttrs.equipment && nv.resistance === exAttrs.resistance) return;
     // 不改类型，用不着落定记录项
     saveExerciseAttrs(def.id, { ...exAttrs, equipment: nv.equipment, resistance: nv.resistance }, false);
-    // 改了动作的器材 / 阻力：旧的「负荷记法」开关作废，以后跟着阻力走
-    clearSignedLoad(name);
   };
   const saveVariant = (nv: AttrValue) => {
     if (!v) return;

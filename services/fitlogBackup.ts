@@ -20,9 +20,11 @@ import type {
   ScheduledWorkout,
   WeightEntry,
   WorkoutSession,
-  ExerciseVariant,
 } from '../types';
+import { knowsVariant, pairVariants } from '../src/utils/exerciseMerge';
+import { mergedName } from '../src/utils/exerciseOverride';
 import { foldedIdIn } from '../src/utils/liftIdentity';
+import { normalizeName } from '../src/utils/nameIndex';
 import type { FitlogRemoteSnapshot, FitlogSyncedPrefs, FitlogTombstones } from './fitlogSnapshotTypes';
 import {
   collectLocalSnapshot,
@@ -41,7 +43,7 @@ import { planImportWrite, type ImportSource } from './fitlogCsvImport';
 import { db } from './db';
 import { findInProgress, readActiveId } from './workbenchPersist';
 import { undoJournal } from './undoJournal';
-import { langOf, unitOf, type AppPrefs, type MetricDef } from './appPrefs';
+import { langOf, splitMachineKey, unitOf, type AppPrefs, type MetricDef } from './appPrefs';
 import { isOffline } from './appEnv';
 import { storage } from './appStorage';
 import { clearLocalLoss, recordLocalWorkouts } from './localCensus';
@@ -544,7 +546,7 @@ export async function mergeBackup(
 
 /**
  * 合并时两边各带来一条同名自建动作（上架审查 C34 #9）：按 id 取并集会两条并存，选动作时出两个「臀桥」，历史和设置各挂一半。
- * 只管这次合并带进来的撞名 —— 现名（覆盖层优先）中文或英文相同、都是自建、都没并入别处也没从动作库删掉、一条只在本机一条只在备份；
+ * 只管这次合并带进来的撞名 —— 现名（mergedName）中文或英文相同（口径同全站查重 normalizeName）、都是自建、都没并入别处也没从动作库删掉、一条只在本机一条只在备份；
  * 本机原有的重名不碰（真实数据里就有两条原名都叫「悍马卧推」的）。
  * 留 id 较老的那条（一般设置多、历史长），另一条标 mergedInto + hidden：名字解析把它的名字交给留下的那条，
  * 训练、备注、星标、记录项都按名字存，不用动。不走 mergeExerciseInto：它会建出同名做法，历史变成「臀桥（臀桥）」。
@@ -553,7 +555,10 @@ export async function mergeBackup(
  */
 export function dedupeSameNameCustoms(merged: FitlogRemoteSnapshot, localIds: Set<string>, backupIds: Set<string>): FitlogRemoteSnapshot {
   const over = merged.prefs.exerciseOverrides ?? {};
-  const names = (d: ExerciseDefinition) => [(over[d.id]?.name?.cn || d.name.cn || '').trim(), (over[d.id]?.name?.en || d.name.en || '').trim()];
+  const names = (d: ExerciseDefinition) => {
+    const n = mergedName(d, over[d.id]);
+    return [normalizeName(n.cn), normalizeName(n.en)];
+  };
   // 从动作库删掉的只打 hidden、定义还在：让它参与配对，较老的已删那条会赢，正在用的那条反被藏起来
   const live = merged.prefs.customExercises.filter(d => !over[d.id]?.mergedInto && !over[d.id]?.hidden);
   const onlyLocal = live.filter(d => localIds.has(d.id) && !backupIds.has(d.id));
@@ -586,13 +591,13 @@ export function dedupeSameNameCustoms(merged: FitlogRemoteSnapshot, localIds: Se
     if (!m) return m;
     const out: Record<string, T> = { ...m };
     const moves = Object.entries(m).flatMap(([k, v]) => {
-      const p = k.split('|');
-      const win = p.length === 3 ? loserOf.get(p[1]) : undefined;
+      const { gym, defId, variantId, tail } = splitMachineKey(k);
+      const win = loserOf.get(defId);
       if (!win) return [];
       // 做法并进了别的做法的，键跟到并入目标上（读的时候做法 id 就是目标的）
       const def = absorbed.get(win);
-      const vid = p[2] && (foldedIdIn(p[2], { folded: def?.foldedVariants, redirects: def?.variantRedirects }) ?? '');
-      return [{ k, v, nk: `${p[0]}|${win}|${vid}`, moved: vid !== p[2] }];
+      const vid = variantId && (foldedIdIn(variantId, { folded: def?.foldedVariants, redirects: def?.variantRedirects }) ?? '');
+      return [{ k, v, nk: `${gym}|${win}|${vid}${tail}`, moved: vid !== variantId }];
     });
     // 本来就在目标做法上的设置排前面，不让并掉那个做法的旧设置占了它的键
     for (const { k, v, nk } of moves.sort((a, b) => Number(a.moved) - Number(b.moved))) {
@@ -638,21 +643,12 @@ export function dedupeSameNameCustoms(merged: FitlogRemoteSnapshot, localIds: Se
  * 其余按 id 接上；输方并掉过的、删掉的、并进来的旧名、默认做法的名字一起带上。
  */
 function absorbVariants(win: ExerciseDefinition, lose: ExerciseDefinition): ExerciseDefinition {
-  const own = win.variants ?? [];
-  const ownRedirects = win.variantRedirects ?? {};
-  const taken = (id: string) =>
-    own.some(v => v.id === id) || !!win.foldedVariants?.includes(id) || Object.prototype.hasOwnProperty.call(ownRedirects, id);
-  const redirects = { ...ownRedirects };
-  const add: ExerciseVariant[] = [];
-  for (const v of lose.variants ?? []) {
-    if (taken(v.id)) continue;
-    const same = v.name ? own.find(o => o.name === v.name) : undefined;
-    if (same) redirects[v.id] = same.id;
-    else add.push(v);
-  }
+  const taken = (id: string) => knowsVariant(win, id);
+  const { add, twins } = pairVariants(win, lose);
+  const redirects = { ...(win.variantRedirects ?? {}), ...twins };
   for (const [from, to] of Object.entries(lose.variantRedirects ?? {})) if (!taken(from)) redirects[from] = to;
   const folded = [...new Set([...(win.foldedVariants ?? []), ...(lose.foldedVariants ?? []).filter(id => !taken(id))])];
-  const variants = [...own, ...add];
+  const variants = [...(win.variants ?? []), ...add];
   const deleted = [...(win.deletedVariants ?? [])];
   for (const v of lose.deletedVariants ?? []) if (!taken(v.id) && !deleted.some(d => d.id === v.id)) deleted.push(v);
   const aliases = { ...(lose.variantAliases ?? {}), ...(win.variantAliases ?? {}) };

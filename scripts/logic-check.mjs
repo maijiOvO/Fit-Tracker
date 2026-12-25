@@ -3525,7 +3525,7 @@ t('常见指标：建过的（两种语言的名字都算）不再给；长度�
   assert.deepEqual(cn[0], { name: '胸围', unit: 'cm' });
   const en = L.BS.presetChoices([], false, 'lbs');
   assert.deepEqual([en[0], en[1]], [{ name: 'Body fat', unit: '%' }, { name: 'Waist', unit: 'in' }]);
-  assert.deepEqual(['体重', ' Weight ', 'Bodyweight', '腰围'].map(L.BS.isWeightName), [true, true, true, false]);
+  assert.deepEqual(['体重', ' Weight ', 'Bodyweight', '腰围'].map(L.ML.isWeightName), [true, true, true, false]);
 });
 
 // 防：一次记几项时 id 相撞只存下一条；补记的日期各条不一致；lb 用户的体重按 kg 存进去
@@ -4201,8 +4201,8 @@ function identity(st, builtins = []) {
   };
   const label = ex => {
     const d = def(ex.name);
-    const s = source(ex.name);
-    return L.LI.variantLabelIn(ex, vid(ex), d ? m(d).variants ?? [] : [], d ? m(d).deletedVariants : undefined, s && [...(s.variants ?? []), ...(s.deletedVariants ?? [])]);
+    const chain = L.LI.mergedChainOf(source(ex.name), [...builtins, ...st.customs], st.overrides);
+    return L.LI.variantLabelIn(ex, vid(ex), d ? m(d).variants ?? [] : [], d ? m(d).deletedVariants : undefined, chain.flatMap(s => [...(s.variants ?? []), ...(s.deletedVariants ?? [])]));
   };
   const resolve = n => {
     const d = def(n);
@@ -4277,7 +4277,7 @@ t('整体并入：源动作早先并过的做法照样算一个（并回默认�
   const merged = mergeIn(st, 'S', 'T', 'v_m');
   check(merged, 'T', 'v_m', 'v_m/v_p');
   // 目标又整个并进第三个动作：记录名还是最早那个动作的，账也按它的算
-  check(mergeIn({ ...merged, customs: [...merged.customs, idDef('U', '卧推架卧推')] }, 'T', 'U', 'v_n'), 'U', 'v_n', 'v_n/v_p');
+  check(mergeIn({ ...merged, customs: [...merged.customs, idDef('U', '卧推架卧推')] }, 'T', 'U', 'v_n'), 'U', 'v_n/v_m', 'v_n/v_m/v_p');
 });
 
 t('并入：做法带走源动作生效的器材和阻力，跟目标一样才跟动作走', () => {
@@ -4320,7 +4320,7 @@ t('旧稳定键规范化：并入源「S|」「S|v_a」、连环并入、手填�
   chain = mergeIn(chain, '2', '1', 'vC');
   const IC = identity(chain);
   assert.equal(IC.canonical('3|'), IC.stableId({ name: '窄距高位下拉' }));
-  assert.equal(IC.canonical('3|'), '1|vC');
+  assert.equal(IC.canonical('3|'), '1|vC/vB');
   // 手填的「name:X」：后来补建成自建动作 X
   assert.equal(identity({ customs: [], overrides: {} }).canonical('name:哑铃耸肩'), 'name:哑铃耸肩');
   assert.equal(identity({ customs: [idDef('X', '哑铃耸肩')], overrides: {} }).canonical('name:哑铃耸肩'), 'X|');
@@ -4375,7 +4375,7 @@ t('做法并回默认：带这个 id 的记录按默认认、稳定键和默认�
   // 表上没有的做法：不动
   assert.equal(L.EM.planFoldVariant([], st0, 'T', 'v_x', 'x'), null);
   // 同名再建是一个新做法，不接回并掉的 id
-  assert.equal(L.EM.planAddVariant(T.variants, T.deletedVariants, [], '靠下', 'v_new').id, 'v_new');
+  assert.equal(L.EM.planAddVariant(T.variants, T.deletedVariants ?? [], l => l, '靠下', 'v_new').id, 'v_new');
 });
 // 防：同一根杆子起了两个名字，合并后旧记录还单独算一份（纪录、底稿、列表各一份）；被并的进墓碑、同名再建接回；连环合并认不到头；写成环卡死
 t('做法并进另一个做法：带它的记录按目标认、稳定键同一个；被并的不进墓碑；早先并进它的改指目标；环不卡死', () => {
@@ -4468,21 +4468,21 @@ t('删并入生成的做法：一次拆回全部来源（别名、mergedInto、h
 // 防 gap-6#7：删做法后同名重建得到新 id，liftKey / PR 按名字算、底稿 / 馆设置 / 稳定键按 id 算，两套口径分叉
 t('同名新建做法：接回墓碑里最后删的那条（带回器材）；改名改成墓碑里的名字被拒；删掉的内置做法同名新建就放回去', () => {
   const tomb = [{ id: 'v_older', name: '宽握' }, { id: 'v_old', name: '宽握', equipment: 'tagDumbbell' }];
-  const r = L.EM.planAddVariant([], tomb, [], '宽握', 'v_new');
+  const r = L.EM.planAddVariant([], tomb, l => l, '宽握', 'v_new');
   assert.equal(r.id, 'v_old');
   assert.equal(r.list[0].equipment, 'tagDumbbell');
-  assert.equal(L.EM.planAddVariant([], tomb, [], '窄握', 'v_new').id, 'v_new');
+  assert.equal(L.EM.planAddVariant([], tomb, l => l, '窄握', 'v_new').id, 'v_new');
   assert.equal(L.EM.variantNameStatus({ name: '宽握', variants: [], deleted: tomb }).kind, 'deleted');
   assert.equal(L.EM.variantNameStatus({ name: '窄握', variants: [], deleted: tomb }).kind, 'ok');
   // 删一个自己的做法 → 进墓碑；接回后墓碑里摘掉
   const st0 = { customs: [idDef('C', '划船', [{ id: 'v1', name: '宽握', equipment: 'tagCable' }])], overrides: {} };
   const del = L.EM.withVariantsIn([], st0, 'C', []);
   assert.deepEqual(del.customs[0].deletedVariants, [{ id: 'v1', name: '宽握', equipment: 'tagCable' }]);
-  const back = L.EM.planAddVariant([], del.customs[0].deletedVariants, [], '宽握', 'v_new');
+  const back = L.EM.planAddVariant([], del.customs[0].deletedVariants, l => l, '宽握', 'v_new');
   assert.equal(L.EM.withVariantsIn([], del, 'C', back.list).customs[0].deletedVariants, undefined);
   // 内置做法（罗马尼亚硬拉的哑铃）删掉后同名新建：放回原 id，removedVariants 摘掉
   const rdl = { customs: [], overrides: { romanian_deadlift: { variants: [], removedVariants: ['eq_db'] } } };
-  const add = L.EM.planAddVariant([], undefined, [{ id: 'eq_db', name: '哑铃', equipment: 'tagDumbbell' }], '哑铃', 'v_new');
+  const add = L.EM.planAddVariant([], [{ id: 'eq_db', name: '', equipment: 'tagDumbbell' }], l => l.map(v => ({ ...v, name: '哑铃' })), '哑铃', 'v_new');
   assert.equal(add.id, 'eq_db');
   const after = L.EM.withVariantsIn(L.DEFAULT_EXERCISES, rdl, 'romanian_deadlift', add.list);
   assert.equal(after.overrides.romanian_deadlift.removedVariants, undefined);
@@ -6130,6 +6130,73 @@ t('没动过的底稿卡（B38 B-02）：手加过组、来自计划的卡不算
   assert.equal(L.isPristineDraftCard([{ ...d('a'), prefillRef: { kg: 60, unit: 'kg', plan: true } }]), false);
 });
 
+// 防：A 并进 B 成做法、B 再并进 C，两个动作的历史混成一项（纪录、列表、底稿都分不开）
+t('连着并入两次：最里层动作和中间动作的记录各算各的，标签写全，旧稳定键、旧名开卡都跟着', () => {
+  let st = { customs: [idDef('C', '哑铃弯举'), idDef('B', '弯举'), idDef('A', '窄距弯举')], overrides: {} };
+  st = mergeIn(st, 'A', 'B', 'v_a');
+  st = mergeIn(st, 'B', 'C', 'v_b');
+  const I = identity(st);
+  assert.equal(I.vid({ name: '弯举' }), 'v_b');
+  assert.equal(I.vid({ name: '窄距弯举' }), 'v_b/v_a');
+  // 中间动作名下、写明那个做法的记录，和最里层动作自己的记录是同一项
+  assert.equal(I.vid({ name: '弯举', variantId: 'v_a', variantName: '窄距' }), 'v_b/v_a');
+  assert.match(I.label({ name: '窄距弯举' }), / · 窄距$/);
+  assert.equal(summariesOf(I, [oneSet('a', 1, { name: '窄距弯举' }, 30), oneSet('b', 2, { name: '弯举' }, 40)]).length, 2);
+  assert.equal(I.canonical('A|'), I.stableId({ name: '窄距弯举' }));
+  assert.equal(I.canonical('B|v_a'), I.stableId({ name: '窄距弯举' }));
+  // 计划里存的旧名开卡：做法表里没有带斜杠的 id，按前半段认，底稿仍抄它自己的上一次
+  const card = L.LI.cardSourceFor({
+    name: '窄距弯举', aliasOf: n => I.aliases(I.def(n))[n], resolveName: I.resolve, live: v => v === 'v_b',
+    findLast: v => (v === 'v_b/v_a' ? { ex: { name: '窄距弯举' } } : null), variantIdOf: I.vid,
+  });
+  assert.deepEqual([card.name, card.variantId, card.last?.ex.name, card.last?.borrowed], ['哑铃弯举', 'v_b', '窄距弯举', undefined]);
+  // 拆回第二次：恢复原样
+  assert.equal(identity(L.EM.planUnmerge([], st, ['B'])).stableId({ name: '窄距弯举' }), 'B|v_a');
+});
+
+// 防：并入时做法重名逐字比，只差大小写的、撞上默认名的、撞上删掉的内置做法的都会另建一个同名做法
+t('并入：同名做法不分大小写和空格；撞上默认做法的名字改用全名；撞上删掉的内置做法接回它', () => {
+  const lib = (tgt, src) => ({ customs: [{ ...idDef('T', '卧推'), ...tgt }, idDef('S', src)], overrides: {} });
+  const variantsAfter = st => mergeIn(st, 'S', 'T', 'v_new').customs[0].variants;
+  assert.deepEqual(variantsAfter(lib({ variants: [{ id: 'v1', name: 'Close Grip' }] }, 'close grip 卧推')).map(v => v.id), ['v1']);
+  assert.deepEqual(variantsAfter(lib({ standardName: '宽握' }, '宽握卧推')), [{ id: 'v_new', name: '宽握卧推' }]);
+  assert.deepEqual(variantsAfter(lib({}, '默认卧推')), [{ id: 'v_new', name: '默认卧推' }]);
+  const builtin = [idDef('T', '卧推', [{ id: 'eq_db', name: '', equipment: 'tagDumbbell' }])];
+  const named = l => (l ?? []).map(v => (v.name ? v : { ...v, name: '哑铃' }));
+  const st = { customs: [idDef('S', '哑铃卧推')], overrides: { T: { variants: [], removedVariants: ['eq_db'] } } };
+  const r = L.EM.planMerge(builtin, st, 'S', 'T', { lang: 'cn', named, newId: 'v_new' });
+  assert.equal(r.state.overrides.T.removedVariants, undefined, '接回之后不再算删掉的');
+  assert.deepEqual(r.state.overrides.T.variants, [{ id: 'eq_db', name: '', equipment: 'tagDumbbell' }]);
+  assert.equal(r.state.overrides.T.variantAliases['哑铃卧推'], 'eq_db');
+  assert.equal(r.variantName, '哑铃');
+});
+
+// 防：并掉的内置做法不算「删掉的」，同名新建要给新 id，不然新做法的记录又被认成默认的
+t('新建做法：撞上并回默认的内置做法给新 id；撞上删掉的内置做法接回它（名字留空，跟着器材走）', () => {
+  const builtin = [idDef('T', '卧推', [{ id: 'eq_db', name: '', equipment: 'tagDumbbell' }])];
+  const named = l => (l ?? []).map(v => (v.name ? v : { ...v, name: '哑铃' }));
+  const add = over => L.EM.planAddVariant([], L.EM.goneVariantsOf(builtin, L.mergeOverride(builtin[0], over)), named, '哑铃', 'v_new');
+  assert.deepEqual(add({ variants: [], removedVariants: ['eq_db'], foldedVariants: ['eq_db'] }), { list: [{ id: 'v_new', name: '哑铃' }], id: 'v_new' });
+  assert.deepEqual(add({ variants: [], removedVariants: ['eq_db'] }), { list: [{ id: 'eq_db', name: '', equipment: 'tagDumbbell' }], id: 'eq_db' });
+});
+
+// 防：器材并走、转成配件之后，旧的「负荷记法」开关还压着新阻力
+t('器材并入 / 转成配件：动作上旧的负荷记法开关一起摘掉，没用到这件器材的不动', () => {
+  const st = { customs: [{ ...idDef('X', '甲'), equipment: 'ct_b', signedLoad: true }, { ...idDef('Y', '乙'), equipment: 'tagCable', signedLoad: true }], overrides: {} };
+  const defs = [{ id: 'ct_b', category: 'equipment', resistance: 'stack' }];
+  const flags = s => s.customs.map(c => c.signedLoad);
+  assert.deepEqual(flags(L.EQ.planMergeEquipment([], st, 'ct_b', 'tagMachine', 'equipment', id => id, defs).state), [undefined, true]);
+  assert.deepEqual(flags(L.EQ.planEquipmentToAttachment(st, 'ct_b', 'tagCable', id => ({ equipment: id === 'X' ? 'ct_b' : 'tagCable' }), defs)), [undefined, true]);
+});
+
+// 防：身体指标改名绕过新建时的拦截，造出第二份体重
+t('身体指标改名：不能改成体重（中英、大小写、空格都认）；早先就叫体重的能改走', () => {
+  const ms = [{ id: '1', name: '腰围', unit: 'cm', value: 80, date: ago(1) }, { id: '2', name: '体重', unit: 'kg', value: 70, date: ago(1) }];
+  const to = (from, name) => L.ML.metricRename(ms, [], from, name, ago(0));
+  for (const n of ['体重', ' 体重 ', 'Weight', 'body weight']) assert.deepEqual([to('腰围', n).rows, to('腰围', n).refused], [[], true], n);
+  assert.equal(to('体重', '晨重').rows.length, 1);
+});
+
 // ── 改名撞上已删除的动作（B44）：当成同一个动作接回来 ─────────────────────────────
 const absorbSt = () => ({
   customs: [
@@ -6163,6 +6230,28 @@ t('改名撞已删除动作：设置以 A 为准（器材 / 阻力盖掉 B 旧�
   const mB = L.mergeOverride(state.customs.find(c => c.id === 'B'), state.overrides.B);
   assert.equal(mB.equipment, 'tagDumbbell');
   assert.equal(mB.resistance, undefined);
+});
+// 防：接回来时默认做法名、选的杠、热身用途丢了；两边同名的做法并排留成两个；旧的负荷记法开关从 B 带出来
+t('改名撞已删除动作：默认名 / 杠 / 热身用途跟 A 走，A 没设的留 B 的；同名做法合成一个；负荷记法只认 A 的', () => {
+  const st = absorbSt();
+  st.customs[0] = { ...st.customs[0], standardName: '平底', bar: 'smith', warmParts: ['subChest'], warmOnly: true, variants: [{ id: 'va', name: '宽握 ', equipment: 'tagMachine' }] };
+  st.customs[1] = { ...st.customs[1], standardName: '老名', bar: 'std', signedLoad: true };
+  const r = L.EM.planAbsorb([], st, 'A', 'B');
+  const mB = L.mergeOverride(r.state.customs.find(c => c.id === 'B'), r.state.overrides.B);
+  assert.deepEqual([mB.standardName, mB.bar, mB.warmParts, mB.warmOnly, mB.signedLoad], ['平底', 'smith', ['subChest'], true, undefined]);
+  assert.deepEqual(mB.variants, [{ id: 'vb', name: '宽握', equipment: 'tagMachine' }]);
+  assert.deepEqual(r.moves, [['|A|', '|B|'], ['|A|va', '|B|vb']]);
+  assert.equal(L.LI.variantIdOfDef({ name: '史密斯卧推', variantId: 'va' }, r.state.customs.find(c => c.id === 'B'), r.state.overrides.B), 'vb');
+  const plain = absorbSt();
+  plain.customs[1] = { ...plain.customs[1], standardName: '老名', bar: 'std' };
+  const b2 = L.EM.planAbsorb([], plain, 'A', 'B').state.customs.find(c => c.id === 'B');
+  assert.deepEqual([b2.standardName, b2.bar], ['老名', 'std']);
+});
+// 防：接回来以后绑着 A 的目标、特别关注找不到动作
+t('改名撞已删除动作：存着的 A 的旧稳定键换算到 B，带做法的也对', () => {
+  const I = identity(L.EM.planAbsorb([], absorbSt(), 'A', 'B').state);
+  assert.equal(I.canonical('A|'), 'B|');
+  assert.equal(I.canonical('A|va'), 'B|va');
 });
 t('改名撞已删除动作：B 没删除（或已并进别处）不走这条，返回 null（防修过头：撞活动作仍然拒绝）', () => {
   const st = absorbSt();

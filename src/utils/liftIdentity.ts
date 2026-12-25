@@ -19,7 +19,7 @@ import type { LastHit } from './prefillSource';
 const NS = '/';
 
 /** 命名空间 id 的前半段（并入做法）；普通 id 原样返回 */
-function variantHead(vid: string): string {
+export function variantHead(vid: string): string {
   const i = vid.indexOf(NS);
   return i < 0 ? vid : vid.slice(0, i);
 }
@@ -87,6 +87,24 @@ export function mergedSourcesByName(
   return out;
 }
 
+/**
+ * 整个并进来的旧动作（mergedSourcesByName 查到的），连同它一路并过的中间动作（A 并进 B、B 又并进 C → [A, B]）。
+ * 记录的做法 id 是「B 在 C 里的做法/A 在 B 里的做法/A 自己的做法」，每一段的名字在各自那层动作的做法表里。
+ */
+export function mergedChainOf(
+  source: ExerciseDefinition | undefined,
+  defs: readonly ExerciseDefinition[],
+  overrides: Record<string, Partial<ExerciseDefinition>>,
+): ExerciseDefinition[] {
+  const out: ExerciseDefinition[] = [];
+  for (let cur = source; cur && overrides[cur.id]?.mergedInto && !out.some(d => d.id === cur!.id); ) {
+    out.push(cur);
+    const next = defs.find(d => d.id === overrides[cur!.id].mergedInto);
+    cur = next && mergeOverride(next, overrides[next.id]);
+  }
+  return out;
+}
+
 /** 一个动作并掉的做法：folded 并回了默认，redirects 并进了另一个做法（ExerciseDefinition 上同名字段） */
 export interface VariantFold {
   folded?: readonly string[];
@@ -112,7 +130,7 @@ export function foldedIdIn(id: string, fold: VariantFold | undefined): string | 
 /**
  * 做法 id → 显示名。variants：现有的做法（已补好内置做法的名字）；deleted：做法墓碑。
  * 现有的优先，被删的取墓碑里删时的名字，再退回记录上当时的名字（老数据没有墓碑）。
- * 命名空间 id 显示「并入做法名 · 源做法名」。sourceVariants：源动作的做法表和墓碑，源做法名先从这里取
+ * 命名空间 id 显示「并入做法名 · 源做法名」。sourceVariants：源动作（连着并过几次的每一层，mergedChainOf）的做法表和墓碑，源做法名先从这里取
  * （源里并掉过的做法，记录上还是并掉前的名字），查不到退回记录上的名字。
  */
 export function variantLabelIn(
@@ -126,8 +144,9 @@ export function variantLabelIn(
   const nameOf = (id: string) => variants.find(v => v.id === id)?.name || deleted?.find(v => v.id === id)?.name || '';
   const head = variantHead(vid);
   if (head !== vid) {
-    const own = sourceVariants?.find(v => v.id === vid.slice(head.length + 1))?.name;
-    return [nameOf(head), own || ex.variantName || ''].filter(Boolean).join(' · ');
+    const own = vid.slice(head.length + 1).split(NS).map(id => sourceVariants?.find(v => v.id === id)?.name || '');
+    if (!own[own.length - 1]) own[own.length - 1] = ex.variantName || '';
+    return [nameOf(head), ...own].filter(Boolean).join(' · ');
   }
   return nameOf(vid) || ex.variantName || '';
 }
@@ -152,6 +171,7 @@ export function stableIdIn(defId: string | undefined, vid: string | undefined, l
  * 目标 / 特别关注里存的旧稳定键 → 现在的稳定键（审查 C30）。读时规范化，不改写存的值：
  *   - 「name:X」：X 后来进了动作库（补建成自建动作）→ 按 X 现算；
  *   - 「源 id|v」：源已并入别处 → 拿源的一个并入别名当记录名现算（连环并入沿链找目标，名字索引已经做了）；
+ *     改名接回删掉的动作（planAbsorb）留下的是曾用名不是并入别名，没有别名时拿一个还认得的名字；
  *   - 「id|v」：v 已并回默认 → 「id|」，并进了另一个做法 w → 「id|w」；
  *   - 其余原样。
  * mergedOf：已并入别处的动作的全部名字（没并入返回 undefined）；isAlias：这个名字现在是不是并入别名。
@@ -174,7 +194,7 @@ export function canonicalLiftIdIn(
   const i = key.indexOf('|');
   if (i < 0) return key;
   const names = o.mergedNamesOf(key.slice(0, i));
-  const n = names?.find(o.isAlias);
+  const n = names?.find(o.isAlias) ?? names?.find(o.known);
   const v = key.slice(i + 1);
   if (!n) {
     if (!v) return key;
@@ -186,7 +206,8 @@ export function canonicalLiftIdIn(
 
 /**
  * 新卡的名字、做法和底稿来源（审查 gap-2#1、gap-2#4）。加动作、计划开练、交替搭档、复制为今天同一个口径：
- *   - 名字是并入别名：卡名换成目标现名，做法显式写成别名推出的那个，底稿按这个做法找；
+ *   - 名字是并入别名：卡名换成目标现名，做法显式写成别名推出的那个（命名空间 id 取前半段，做法表里只有它），
+ *     底稿先找这个旧动作自己的上一次，再找这个做法的；
  *   - 上一条的做法已经不在做法表里（被删，或是命名空间 id）：按标准铺，底稿改抄标准的上一次。
  * 底稿先按做法 id 找；这个做法还没练过，就借这个动作最近一次的（不分做法），标 borrowed（2026-12-07 用户定：
  * 换做法不用从头试重量）。借来的只当底稿的数：卡的做法不跟它走，组上标「确认一下重量」（useWorkoutMutations.buildExercise）。
@@ -209,7 +230,10 @@ export function cardSourceFor(o: {
   const of = (vid: string, latest = any()): LastHit | null => o.findLast(vid) ?? (latest && { ...latest, borrowed: true });
   // 指定的做法（'' = 标准）不查表：弹层里刚建的做法这一刻还没进状态
   if (o.variantId !== undefined) return { name, ...(o.variantId ? { variantId: o.variantId } : {}), last: of(o.variantId) };
-  if (alias) return o.live(alias) ? { name, variantId: alias, last: of(alias) } : { name, last: of('') };
+  if (alias) {
+    const head = variantHead(alias);
+    return o.live(head) ? { name, variantId: head, last: o.findLast(alias) ?? of(head) } : { name, last: of('') };
+  }
   const last = any();
   const vid = last ? o.variantIdOf(last.ex) : undefined;
   if (vid && !o.live(vid)) return { name, last: of('', last) };

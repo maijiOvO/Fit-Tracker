@@ -236,7 +236,7 @@ export const EditPartsPanel: React.FC<Props> = ({ lang, startPart, countPart, co
               isCn={isCn}
               items={regionsOf(part).map(r => ({ id: r.id, name: getTagName(r.id), count: countRegion(r.id) }))}
               newLabel={isCn ? '新建细分' : 'New region'}
-              onRename={renameTag}
+              onRename={(id, name) => renameTag(id, name) === true}
               onReorder={(from, to) => reorderRegions(part, from, to)}
               onDelete={id => removeRegion(part, id)}
               onCreate={name => !!addRegionTag(part, name)}
@@ -265,7 +265,7 @@ export const EditPartsPanel: React.FC<Props> = ({ lang, startPart, countPart, co
             isCn={isCn}
             items={partIds.map(id => ({ id, name: getTagName(id), count: countPart(id), locked: BODY_PARTS.includes(id) }))}
             newLabel={isCn ? '新建部位' : 'New part'}
-            onRename={renameTag}
+            onRename={(id, name) => renameTag(id, name) === true}
             onReorder={(from, to) => reorderParts(partIds, from, to)}
             onDelete={id => void deleteTag(id)}
             // 名字当场建出来（失焦、点「完成」都不丢），先落在「未归类」，归属之后点那一格再选。

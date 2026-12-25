@@ -23,9 +23,8 @@ import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { useBackClose } from '../hooks/useBackClose';
 import { buildSearchEntry, scoreEntry, tokenize } from '../utils/exerciseSearch';
-import { regionList } from '../utils/exerciseAttrs';
 import { recordedNames } from '../utils/metricDefaults';
-import { ExerciseAttrFields, type AttrValue } from './ExerciseAttrFields';
+import { ExerciseAttrFields, attrValueOf, type AttrValue } from './ExerciseAttrFields';
 import { hasRegionSection } from './RegionChooser';
 import { NameEdit } from './NameEdit';
 
@@ -71,7 +70,6 @@ export const ExerciseActionPanel: React.FC<Props> = ({
     renameExercise,
     mergeExerciseInto,
     saveExerciseAttrs,
-    clearSignedLoad,
     setWarmUse,
     regionsOf,
     setAttachment,
@@ -106,14 +104,7 @@ export const ExerciseActionPanel: React.FC<Props> = ({
     if (renameExercise(ex.id, v)) toast(isCn ? '已保存' : 'Saved', 'success');
   };
 
-  const attrs: AttrValue = {
-    category: ex.category || 'STRENGTH',
-    bodyPart: ex.bodyPart || '',
-    regions: regionList(ex),
-    equipment: ex.equipment ?? '',
-    resistance: ex.resistance,
-    attachment: ex.attachment ?? '',
-  };
+  const attrs = attrValueOf(ex);
   const saveAttrs = (nv: AttrValue) => {
     // 配件只是说明挂的是什么：单独存，不碰器材 / 阻力 / 记录项
     if ((nv.attachment ?? '') !== attrs.attachment) {
@@ -126,8 +117,6 @@ export const ExerciseActionPanel: React.FC<Props> = ({
       { ...nv, regions: hasRegionSection(nv.bodyPart, nv.category, regionsOf) ? nv.regions : [] },
       recordedNames([...workouts, currentWorkout], resolveName).has(name),
     );
-    // 改了器材 / 阻力：旧的「负荷记法」开关作废，以后跟着阻力走（同动作设置）
-    if (nv.equipment !== attrs.equipment || nv.resistance !== attrs.resistance) clearSignedLoad(name);
   };
   const defaultWarmPart = effectivePart(ex) || focusPart || BODY_PARTS[0];
   const toggleUse = (k: 'train' | 'warm') => {

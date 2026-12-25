@@ -41,6 +41,13 @@ function mapVariants(layer: Layer, f: (v: ExerciseVariant, list: ExerciseVariant
   return changed ? { ...layer, ...(variants ? { variants } : {}), ...(deletedVariants ? { deletedVariants } : {}) } : layer;
 }
 
+/** 摘掉旧的「负荷记法」开关（只有动作这一层有）；没有的保持原引用 */
+function dropSignedLoad<T extends Layer | ExerciseVariant>(x: T): T {
+  if (!('signedLoad' in x)) return x;
+  const { signedLoad: _old, ...rest } = x;
+  return rest as T;
+}
+
 type Field = 'equipment' | 'attachment';
 type TagName = (id: string) => string;
 
@@ -116,10 +123,11 @@ export function planMergeEquipment(
     }
   }
 
+  // 换了器材，旧的「负荷记法」开关作废，以后跟着阻力走（同 saveExerciseAttrs）
   const point = <T extends Layer | ExerciseVariant>(x: T, resistance: Resistance | undefined): T => {
     if (field !== 'equipment') return { ...x, attachment: to };
     const keep = effectiveResistance(to, effectiveResistance(from, resistance, defs), defs);
-    return { ...x, equipment: to, tags: [to], ...(keep !== effectiveResistance(to, x.resistance, defs) ? { resistance: keep } : {}) };
+    return { ...dropSignedLoad(x), equipment: to, tags: [to], ...(keep !== effectiveResistance(to, x.resistance, defs) ? { resistance: keep } : {}) };
   };
   let state = mapLayers(st, (layer, defId) => {
     const next = mapVariants(layer, (v, list) => {
@@ -316,6 +324,6 @@ export function planEquipmentToAttachment(
       const keepsExercise = same(exAfter, host) && effectiveResistance(host, carried(v.resistance), defs) === exResistance;
       return keepsExercise ? { ...rest, attachment: id } : { ...rest, ...attrsPatch(host, carried(v.resistance)), attachment: id };
     });
-    return same(next.equipment, id) ? { ...next, ...attrsPatch(host, carried(ex.resistance)), attachment: id } : next;
+    return same(next.equipment, id) ? { ...dropSignedLoad(next), ...attrsPatch(host, carried(ex.resistance)), attachment: id } : next;
   });
 }
