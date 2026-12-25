@@ -43,6 +43,22 @@ t('目标迁移：lbs 的目标值换成 kg 并改标记，再迁一次不动；
   assert.equal(back.targetValue, a.targetValue);
   assert.ok(!('category' in back));
 });
+// 防两头：旧版写的空位子一直跟着快照和备份走；清过头，把用户在旧版里填的备注、点的「暂停」、更早的自用版记下的进度一起删了（没有别处存着，删了找不回）
+t('目标迁移：旧版一律写上的空位子摘掉；里面有值的、用户填过的备注和「活跃 / 暂停」原样留着', () => {
+  // v1.0.1–v2.3.0 App.handleAddGoal 写的就是这个形状
+  const old = {
+    id: 'g', userId: 'u', type: 'frequency', category: 'frequency', title: '一周三练', description: '', targetValue: 3, currentValue: 0, unit: 'times/week',
+    startDate: ago(30), targetDate: undefined, dataSource: 'manual', autoUpdateRule: undefined, progressHistory: [], isActive: true,
+    createdAt: ago(30), updatedAt: ago(3), completedAt: undefined, label: '一周三练', deadline: undefined,
+  };
+  const a = L.G.migrateGoal(old);
+  assert.deepEqual(Object.keys(a).sort(), ['createdAt', 'description', 'id', 'isActive', 'startDate', 'targetValue', 'title', 'type', 'unit', 'updatedAt', 'userId']);
+  assert.equal(L.G.migrateGoal(a), a);
+  const kept = { description: '膝盖好了再加', isActive: false, progressHistory: [{ date: ago(9), value: 2 }], targetDate: ago(-30), completedAt: ago(1), deadline: ago(-30) };
+  const b = L.G.migrateGoal({ ...old, ...kept });
+  for (const [k, v] of Object.entries(kept)) assert.deepEqual(b[k], v, k);
+  assert.equal(L.G.migrateGoal(b), b);
+});
 t('目标迁移：体重目标留下的 times/week 落成 kg；频次写 times/week；比次数的力量目标不换算；残留旧类型不动类型；坏的目标值置 0；没有 startDate 取 createdAt', () => {
   const base = { id: 'g', userId: 'u', title: 'x', targetValue: 75, createdAt: ago(9), updatedAt: ago(2) };
   assert.equal(L.G.migrateGoal({ ...base, type: 'weight', unit: 'times/week', startDate: ago(9) }).unit, 'kg');
