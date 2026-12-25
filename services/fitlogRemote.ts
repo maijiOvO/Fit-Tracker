@@ -457,7 +457,7 @@ export function mergeFitlogPrefs(
       (localNewer ? { ...(r ?? {}), ...(l ?? {}) } : { ...(l ?? {}), ...(r ?? {}) }) as T;
     const byId = <T extends { id: string }>(l: T[] | undefined, r: T[] | undefined): T[] =>
       localWins ? unionById(l ?? [], r ?? []) : unionById(r ?? [], l ?? []);
-    // 馆档案、器械形式、备注、空载、台子、选台 mergeAppPrefs 已经按键合并；只有「这个馆这个动作的一档」还是整块取新的
+    // 馆档案、器械形式、备注、器械自重、台子、选台 mergeAppPrefs 已经按键合并；只有「这个馆这个动作的一档」还是整块取新的
     const appLocalNewer = !(remote.appPrefs && (!localLs.appPrefs || (remote.appPrefsUpdatedMs ?? 0) > (localLs.appPrefsUpdatedMs ?? 0)));
     const appPrefs =
       app.appPrefs && (localLs.appPrefs?.gymOverrides || remote.appPrefs?.gymOverrides)

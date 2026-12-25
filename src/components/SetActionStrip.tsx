@@ -7,7 +7,7 @@
  * 代价是键离开了那一行，所以上面一行小字写清在改哪一组。
  *
  * 改值口径与组行完全一致：走 workbench.applySetUpdate（只改这一组），
- * 待做行记 touched（改值只改值，不描实）；算法在 utils/setStep。
+ * 待做行记 touched（改值不挪指针，这一组还在指针下面）；算法在 utils/setStep。
  */
 import React, { useContext } from 'react';
 import { Exercise, Language, SetLog } from '../../types';
@@ -27,7 +27,7 @@ interface Props {
   /** 当前语言的动作名 */
   name: string;
   activeMetrics: string[];
-  /** 顶栏的显示单位；有取整器时按 rounder.unit（器械有自己的单位就按它，口径同组行） */
+  /** 这张卡的单位（useCardUnit），口径同组行 */
   unit: 'kg' | 'lbs';
   lang: Language;
   /** 带正负的负荷：辅助为负、自重 0、负重为正，± 可以跨过 0 */

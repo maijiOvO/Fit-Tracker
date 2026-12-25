@@ -71,18 +71,18 @@ export function ledgerCols(metricCount: number): string {
   return `36px repeat(${metricCount}, minmax(0, 1fr)) calc(${grip}px * var(--ledger-tools, 1)) 44px`;
 }
 
-/**
- * 指标列对应的单位标签（按 metric 类型 + 当前单位制 + 语言返回）。
- * - 自定义 → 用户给它定的单位，没定不显示
- * - weight → kg / lbs，负重/辅助标记体现在符号上（备忘用途，不参与统计）
- * - duration → 不显示（值本身就是 h:m:s）
- *
- * 放这里而不是组件里：账本行要在数值右下角内嵌单位（§6.1 删掉了 10px 表头副行），
- * 而只读的历史视图也要显示，两边都得拿到它。
- */
 /** 这个指标往哪边算好：自建记录项看用户给它定的方向（没设过＝只记录不比），别的都是越大越好 */
 export const metricDirOf = (metric: string): MetricDir => (metric.startsWith('custom_') ? (appPrefsNow().metricDefs[metric]?.dir ?? 'none') : 'up');
 
+/**
+ * 指标列对应的单位标签（按 metric 类型 + 这张卡的单位 + 语言返回）。
+ * - 自定义 → 用户给它定的单位，没定不显示
+ * - weight → kg / lb；辅助 / 负重不记在单位上，组行另起一个词（setWrite.loadWord）
+ * - duration → 不显示（值本身就是 h:m:s）
+ *
+ * 放这里而不是组件里：账本行要在数值右下角内嵌单位（§6.1），
+ * 而只读的历史视图也要显示，两边都得拿到它。
+ */
 export function metricUnitLabel(
   metric: string,
   unit: 'kg' | 'lbs',
@@ -90,7 +90,6 @@ export function metricUnitLabel(
 ): string {
   switch (metric) {
     case 'weight':
-      // 辅助 / 负重不记在单位上（原来写 +kg / −kg）：组行另起一个词（setWrite.loadWord）
       return unitText(unit);
     case 'reps':
       return isCn ? '次' : 'reps';

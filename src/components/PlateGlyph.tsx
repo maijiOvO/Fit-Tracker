@@ -5,7 +5,7 @@
  * 全 App 只有这里能用片子的颜色（--plate-*）。
  *
  * 杠铃按真实尺寸画（mm → 容器宽度，CSS 容器查询单位）：杠长、握把段、套筒、片子直径与厚度
- * 都来自 src/utils/plates.ts。片子按「登记那一组时的单位」算（磅片在 kg 显示下标 20.4）。
+ * 都来自 src/utils/plates.ts。片子按这张卡的单位算（useLoadRounder.cardUnitOf）。
  *
  * 动效「上片」：外侧多出来的片从套筒外侧滑进来，拿掉的片往外滑走；
  * 共同的内层片不动（AnimatedStack 按前缀比对）。只动 transform / opacity。
@@ -159,7 +159,7 @@ function BarbellGlyph({
 
 /**
  * 「这台器械」在这个馆的设置（2026-10-21 用户定：都收进大图上方的小药丸，⋯ 菜单只留对动作的操作）：
- * 插销 / 挂片、配重片的最轻一格与每格、挂片器械的空载、哑铃 / 壶铃 / 辅助的每档。没标馆的训练不传。
+ * 插销 / 挂片、配重片的最轻一格与每格、挂片器械的自重、哑铃 / 壶铃 / 辅助的每档。没标馆的训练不传。
  */
 export interface MachineCtl {
   /** 库里是配重片或挂片式器械：可以在这个馆改成另一种 */
@@ -202,7 +202,7 @@ export interface MachineCtl {
   libKind?: 'pin' | 'loaded';
   /**
    * 2026-10-22 合并入口：这几行设置渲染进「动作设置」弹窗里「在 X」那一段（React portal），
-   * 小药丸打开那个弹窗（onOpen）。动作组合卡没有大图，自己把 MachineFace portal 进 slot。
+   * 小药丸打开那个弹窗（onOpen）。
    */
   slot?: HTMLElement | null;
   onOpen?: () => void;
@@ -502,7 +502,7 @@ export const RigName: React.FC<{ name: string; isCn: boolean; onName: (n: string
 
 /**
  * 「这台器械」的设置行：用哪一台 + 名字 + 删掉这一台 / 加重方式 / 这台的片子 / 最轻一格 · 每格 + 预设 / 单边 / 器械自重 / 每档。
- * 单卡的大图、动作组合卡（没有大图，只有这几行）都把它渲染进「动作设置」弹窗（slot），共用一份。
+ * 大图把它渲染进「动作设置」弹窗（slot）。
  * 状态都在 machine（useMachineSettings）里，这里只画。
  */
 export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: LoadKind; unit: PlateUnit; isCn: boolean; rounder: ExRounder; machine: MachineCtl }) {
@@ -770,12 +770,11 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
 
 /**
  * 重量大图（docs/design-plates.md §3「馆档案」，示意 docs/demos/gym-workbench.html）：
- *   - 单位就是片子：一律按当前单位、这个馆有的片画（做完时挂的是另一种片，组行上另有标注）
+ *   - 单位就是片子：按这张卡的单位、这个馆有的片画（做完时挂的是另一种片，组行上另有标注）
  *   - 记的数挂不整（手打的 61、换算来的 132.28）：图上画最接近的配法，说明写「按 61 kg 记 · 图上是最接近的配法」，
  *     再给上下两个能挂的重量，点一下改成它
- *   - 挂片式器械（史密斯、倒蹬…）照杠铃算，只算片子（没有空杠）
- * 没有取整器（纯数字的动作）不画：卡片只在有重量这一项时渲染它，那时取整器只在 plain 时为 null，
- * 原来那套「按标准片、登记单位」的旧画法走不到，2026-11-13 删掉（审查 B10）。
+ *   - 挂片式器械（史密斯、倒蹬…）照杠铃算，默认只算片子；这一台的自重选了「算进记录」才当空杠算进去
+ * 没有取整器（纯数字的动作）不画：卡片只在有重量这一项时渲染它，那时取整器只在 plain 时为 null。
  */
 export function LoadHero({
   kind,
@@ -801,7 +800,7 @@ export function LoadHero({
   isCn: boolean;
   /** 大图本身也是拖动区（2026-10-18 用户定）：和数字格同一套 useValueScrub，改的是选中那一组 */
   scrub?: HeroScrub;
-  /** 馆档案取整器（2026-10-18）：图按「这个馆的片子 + 当前单位」画 */
+  /** 馆档案取整器（2026-10-18）：图按「这个馆的片子 + 这张卡的单位」画 */
   rounder: ExRounder | null;
   onPick?: (displayValue: number, opts?: { holdFollow?: boolean }) => void;
   /** 点「改成能挂的」：这张卡里别的挂不整的组一起挪（ExerciseCard.snapHero）；不给就只改选中那组 */

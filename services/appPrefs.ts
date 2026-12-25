@@ -30,8 +30,8 @@ export interface AppPrefs {
   /**
    * 「杠铃片」馆档案（2026-10-18）：馆名 → 有哪些片、龙门架 / 器械 / 哑铃各一档多重。
    * 馆名就是训练上记的 WorkoutSession.gym（字面量）。整个对象跟 appPrefs 一起同步，不新增同步键。
+   * '' 是改名、并馆、删馆留下的墓碑（按馆名合并时压住另一台设备上的旧档案，读的时候丢掉）
    */
-  /** 馆档案；'' 是改名留下的墓碑（按馆名合并时压住另一台设备上的旧名，读的时候丢掉） */
   gyms?: Record<string, StoredGymProfile | ''>;
   /** 这个馆的这个动作（某个做法）单独设的一档：键「馆名|动作定义 id|做法 id」 */
   gymOverrides?: Record<string, IncSpec>;
@@ -54,7 +54,7 @@ export interface AppPrefs {
    * 按键合并（新的一边整张列表赢）；删光＝空数组，照样压住另一边的旧列表。
    */
   gymRigs?: Record<string, Rig[]>;
-  /** 这个动作在这个馆上次用的哪一台：键同 gymOverrides，值是台子 id；'' 是「回到馆默认」的墓碑 */
+  /** 这个动作在这个馆上次用的哪一台：键同 gymOverrides，值是台子 id，明确选回馆默认是 DEF_RIG（'~def'）；'' 是清掉的墓碑，读作没选过 */
   gymRigPick?: Record<string, string>;
   /** 这个馆的加片（2026-11-30，loadable.AddonSpec）：键「馆名|~addon」，全馆的配重片动作共用；'' 是清掉的墓碑 */
   gymAddons?: Record<string, AddonSpec | ''>;
@@ -95,7 +95,7 @@ export interface AppPrefs {
   seenTips?: Record<string, number>;
 }
 
-/** 清单里的一个成员。做法只在组里有同名成员时写（§12.10 左右分记，''＝标准）：不同名的搭档关系跟做法无关 */
+/** 清单里的一个成员。做法只在组里有同名成员时写（§12.10 左右分记，''＝默认做法）：不同名的搭档关系跟做法无关 */
 export interface AltMember {
   name: string;
   variantId?: string;
@@ -439,7 +439,7 @@ export function newRigPatch(
  * 存一个馆的档案（renamedFrom：这次顺手把它从这个名字改过来，2026-10-21 用户要的改名）。
  * 在**存储里的原表**上改：上下文里的馆表是洗过的、没有墓碑，拿它整张写回会把墓碑冲掉。
  * 改名时：档案挪到新名字、旧名字留墓碑 ''；这个馆每台器械的设置（键 `馆|动作|做法`）一起挪到新名字，
- * 一档多重整块取新的一边、直接改键；器械形式 / 本馆备注 / 空载 / 选的哪一台按键合并，旧键写墓碑压住另一台设备上的旧值；
+ * 一档多重整块取新的一边、直接改键；器械形式 / 本馆备注 / 器械自重 / 选的哪一台按键合并，旧键写墓碑压住另一台设备上的旧值；
  * 存的几台（键 `馆|~stack` / `馆|器材`，以及 2026-11-18 前的 `馆|器材|动作`）挪到新名字，旧键留空列表。
  * 纯函数（raw 由调用方给），prefs-check 直接测；历史训练上的馆名由调用方另改。
  * 前提：馆名不含半角「|」（gymNameIssue 拦），否则「A」改名会把「A|B」的设置当成自己的一起挪走。
@@ -569,7 +569,7 @@ export function mergeAppPrefs(
   const remoteWins = !!remote && (!local || remoteMs > localMs);
   const appPrefs: AppPrefs = remoteWins ? { ...(local ?? {}), ...remote } : { ...(remote ?? {}), ...local };
   // 馆档案按馆名合并（同名冲突新的一边赢）：appPrefs 整块按时间戳取一边，另一台设备只是切了下单位，
-  // 就会用它那张旧表把这边新加的馆整张盖掉（2026-10-18 审查）。馆档案没有删除；改名在旧名字上留墓碑 ''，
+  // 就会用它那张旧表把这边新加的馆整张盖掉（2026-10-18 审查）。改名、并馆、删馆在旧名字上留墓碑 ''，
   // 新的一边带着墓碑就压住另一边的旧档案（读的时候 cleanGyms 丢掉 ''）。
   // gymOverrides 有「恢复馆默认」（删键），并集会把删掉的复活，所以仍整块取新的一边。
   if (local?.gyms || remote?.gyms) {
@@ -577,7 +577,7 @@ export function mergeAppPrefs(
     const newer = remoteWins ? remote?.gyms : local?.gyms;
     appPrefs.gyms = { ...(older ?? {}), ...(newer ?? {}) };
   }
-  // 器械形式、本馆备注、空载同理按键合并（2026-10-20）；它们有删除，删除写成墓碑 ''，按键比时照样压住旧的一边。
+  // 器械形式、本馆备注、器械自重同理按键合并（2026-10-20）；它们有删除，删除写成墓碑 ''，按键比时照样压住旧的一边。
   // 存的几台、选的哪一台也一样（2026-11-10）：台子按「馆|器材」整张列表取新的一边，删光是空数组。
   // 自建记录项的定义同理（两台设备各定义了一个，不能互相盖掉）
   for (const f of [...GYM_TABLES, 'gymRigs', 'metricDefs', 'seenTips'] as const) {

@@ -56,7 +56,7 @@ export function weightScrubFor(
 
 /**
  * 横拖时浮在格子上方的量规（2026-11-18 用户反馈「不知道滑多少才是一格」）：三根刻度＝上一格 / 现在 / 下一格，
- * 两头写着到了那一格是多少；朱砂游标跟手从中间往一侧走，走到刻度＝落一格、弹回中间。
+ * 两头写着到了那一格是多少；强调色游标跟手从中间往一侧走，走到刻度＝落一格、弹回中间。
  * 放在格子上方是因为手指盖着格子和下面。游标位置读 useValueScrub 写在格子上的 --scrub-acc / --scrub-px。
  */
 const ScrubGauge: React.FC<{
@@ -105,11 +105,11 @@ interface SetCapsuleProps {
   set: SetLog;
   setIdx: number;
   activeMetrics: string[];
-  /** 负重/辅助标记，影响 weight 列的单位符号（+kg / −kg）。只读历史视图可不传。 */
+  /** 负重 / 辅助标记：重量格的单位上方写哪个词。只读历史视图可不传。 */
   loadMode?: LoadMode;
   /** 这一行是刚添加出来的 → 播「写下一组」入场（§5.3） */
   isNew?: boolean;
-  /** 顶栏的显示单位；有取整器时按 rounder.unit（器械有自己的单位就整张卡按它，D1） */
+  /** 顶栏的显示单位：没传 writeUnit 时按它写；和 writeUnit 不同时重量下面标换算 */
   unit: 'kg' | 'lbs';
   /** 训练页传这张卡的单位（useCardUnit）；只读的地方不传＝顶栏 */
   writeUnit?: 'kg' | 'lbs';
@@ -133,8 +133,8 @@ interface SetCapsuleProps {
    */
   onNumTap?: () => void;
   /**
-   * 带正负的负荷（变体第二层）：重量格按「辅助为负、自重 0、负重为正」记，±5 / 横拖可以跨过 0；
-   * 单位前的 + / − 可点，换号。传这张卡，不带正负的传 null（号怎么认见 setWrite.rowSign）
+   * 带正负的负荷（变体第二层）：重量格按「辅助为负、自重 0、负重为正」记，± / 横拖可以跨过 0；
+   * 单位上方的「辅助 / 负重」可点，换号。传这张卡，不带正负的传 null（号怎么认见 setWrite.rowSign）
    */
   signedCard: Exercise | null;
   /** 删一档递减：交给工作台做。只读历史视图不传（那里没有删的键） */
@@ -183,7 +183,6 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   // §11 坑 1：动画跑完必须摘掉入场类，否则它会盖住后续的反馈动画，
   // 且 fill:both 会把 height 钉死在 52px。
   const [entering, setEntering] = useState(isNew);
-  // 显式标注：解构默认值会被本项目的宽松 tsconfig 拓宽成 string
   const mode: LoadMode = loadMode ?? 'none';
   // 自带一份列宽：ExerciseCard 会在卡片上设同样的值（表头要用），
   // 但只读历史视图没有那个父级，行必须自己兜住。
@@ -203,7 +202,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
 
   /**
    * 带正负的负荷：号按组算（组上没写按动作实例），显示的是绝对值，单位上方写辅助 / 负重；
-   * 运算（±5、横拖、递减）在带符号的数上做，所以能从 −5 走到 0 再走到 +5。
+   * 运算（±、横拖、递减）在带符号的数上做，所以能从 −5 走到 0 再走到 +5。
    */
   const signed = !!signedCard;
   const setSign = rowSign(signedCard, set);
@@ -328,7 +327,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
     disabled: readOnly,
   });
 
-  /** 换号（点单位前的 + / −）：辅助 ⇄ 负重，绝对值不动 */
+  /** 换号（点单位上方的「辅助 / 负重」）：绝对值不动 */
   const flipSign = () => {
     if (!signed || !(Number(set.weight) > 0)) return;
     haptic(H.tap);
@@ -367,7 +366,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
   const refTag = ((): string => {
     const none = '';
     if (readOnly) return none;
-    // 做完的组不跟着切单位重算（2026-10-18 用户定）：挂的是另一种片就标出来，免得以为那个数是换算残留
+    // 做完的组不跟着换片子单位重算（2026-10-18 用户定）：挂的是另一种片就标出来，免得以为那个数是换算残留
     if (!set.ghost && (set.plateUnit === 'kg' || set.plateUnit === 'lbs') && set.plateUnit !== unit) {
       return isCn ? (set.plateUnit === 'lbs' ? '做完时挂的是磅片' : '做完时挂的是公斤片') : set.plateUnit === 'lbs' ? 'done on lb plates' : 'done on kg plates';
     }
@@ -498,9 +497,9 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
 
           /**
            * 显示串先算出来，因为它的**长度**要喂给 --ledger-chars。
-           * 26px 的等宽数字在 384px 手机上，两指标布局的输入框只有 88px 宽，
-           * 而 lbs 下 kg 换算出来的「154.32」是 6 个字符 = 93.6px，装不下（§6.1）。
-           * 带正负的负荷显示绝对值，号在单位前（+kg / −kg）。
+           * 384px 手机上两指标布局的输入框只有 88px 宽，lbs 下 kg 换算出来的「154.32」
+           * 有 6 个字符，按默认字号装不下（§6.1）。
+           * 带正负的负荷显示绝对值，单位上方写辅助 / 负重。
            */
           const raw = set[m as keyof typeof set];
           // 自建项的 0 是记下的数（清空存的是没有），要写出来
@@ -798,8 +797,8 @@ interface SubSetRowProps {
 /**
  * 子组（递减 / 递增）的一行。手势与母组逐项对齐：
  *   - 重量 / 次数格横向拖动改值（同一套档位；带正负的负荷可以拖过 0）
- *   - 删除单击（撤销看设置）
- * 提成组件是因为 useValueScrub / useLongPress 不能在 map 里调。
+ *   - 删除单击即删，不确认
+ * 提成组件是因为 useValueScrub 不能在 map 里调。
  */
 const SubSetRow: React.FC<SubSetRowProps> = ({
   sub,

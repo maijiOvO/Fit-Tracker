@@ -1,10 +1,8 @@
 /**
- * 场地（§12.11）—— 候选列表全部从历史训练现算，不落 prefs。
+ * 场地（§12.11）—— 用过的馆从历史训练现算，不另存一张馆名表（选馆列表再接上只建过档案的，见 GymPickerModal）。
  *
- * 理由见 types.ts 里 WorkoutSession.gym 的注释：prefs 的合并是逐 key 枚举的
- * （services/fitlogRemote.ts mergeFitlogPrefs），新增一个 key 要同时改四处，
- * 漏一处就是每次同步静默丢数据。场地这种低频、字面量、可从既有数据派生的东西
- * 不值得引入那个风险面。
+ * prefs 的合并是逐 key 枚举的（services/fitlogRemote.ts mergeFitlogPrefs），新增一个 key 要同时改四处，
+ * 漏一处就是每次同步静默丢数据。馆名可从既有数据派生，不值得引入那个风险面。
  */
 import { isFinished } from './workbench';
 import { WorkoutSession } from '../../types';

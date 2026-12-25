@@ -1,6 +1,6 @@
 /**
  * 按「今天这个馆的片子」给一个动作取整 —— docs/design-plates.md §3「馆档案」。
- * 格子按馆的片子单位算，进出按显示单位换算（2026-10-22，审查 A9）。
+ * 格子和进出的数都按这张卡的单位（cardUnitOf），顶栏单位不参与（没标馆又没记过片子的卡除外）。
  *
  * 把馆档案（AppPrefs.gyms）、这个馆这个动作单独设的一档（gymOverrides）、这个动作用的杠（barOf）、
  * 画法（useLoadInfoOf）、带符号负荷、有没有重量这一项，收成一个按动作取用的取整器。
@@ -231,7 +231,7 @@ export function withTare(r: ExRounder, tare: number | undefined): ExRounder {
   return makeRounder(r.info, r.unit, { ...r.ctx, tare }, r.signed);
 }
 
-/* ── 组级工具（纯函数，给工作台 / 底稿 / 切单位用） ── */
+/* ── 组级工具（纯函数，给工作台 / 底稿 / 换馆换台用） ── */
 
 type W = Pick<SetLog, 'weight' | 'bodyweightMode'>;
 
@@ -330,11 +330,11 @@ export function roundPrefill(sets: SetLog[], ex: Exercise, r: ExRounder | null, 
 }
 
 /**
- * 切单位 / 换馆（用户手动的）：没做完的组都换到新单位那套片子上取整 ——
+ * 换馆 / 换台（用户手动的）：没做完的组都换到新的片子和刻度上取整 ——
  * 没动过的底稿（draftAuto）从上一次的原值重算（135 lb → 60 kg → 再切回还是 135，不会越换越漂），
  * 被带着平移过的从当前值换算；手打过的照原样（2026-10-22）。做完的组不动（2026-10-18 用户定）。
  * gym 分两种来路：
- *   - 今天的馆（字符串或 undefined）：useGymSwitch 换馆、存今天这个馆的档案、开练切单位。同馆同片（keepOf）的
+ *   - 今天的馆（字符串或 undefined）：useGymSwitch 换馆、存今天这个馆的档案。同馆同片（keepOf）的
  *     纯底稿回到上一次的原数，并按新馆重写每组的 keep；
  *   - null：这一台的刻度变了（useMachineSettings 换台、改刻度 / 加重方式、单边、辅助一档）：照旧全部吸到新刻度，keep 记成 false。
  */

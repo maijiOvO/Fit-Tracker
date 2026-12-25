@@ -1,11 +1,10 @@
 /**
- * 「在 X 的这一台」（design-plates.md「换馆重量」）：这个馆这台器械的加重方式 / 每格 / 最轻一格 / 最重一格 / 加片 / 片子单位 / 单边 / 空载，
+ * 「在 X 的这一台」（design-plates.md「换馆重量」）：这个馆这台器械的加重方式 / 每格 / 最轻一格 / 最重一格 / 加片 / 片子单位 / 单边 / 器械自重，
  * 存 AppPrefs.gymRigs（键见 rigListKey，刻度）/ gymRigPick / gymKinds / gymTares（键：馆|动作|做法），
  * 改完把没做完、没改过的组吸到新刻度上：口径同换馆（reRoundPending，gym 传 null），没动过的底稿从上一次的原值重算，来回切不漂；
  * 同馆同片原样抄来的底稿也吸过去，之后不再回原数（prefillRef.keep 记成 false）；
  * 只有平移器械自重从当前值走（snapUntouched）。
- * 2026-11-02 从 ExerciseCard 抽出来：动作组合卡没有重量大图，以前只能先拆开再设（动作设置改版时记下的复议条件）。
- * 单卡传大图的 slot / onOpen 拼成 MachineCtl 给 LoadHero；动作组合只把 MachineFace portal 进动作设置弹窗。
+ * 和 slot / onOpen 拼成 MachineCtl 给大图（LoadHero），设置行由它渲染进动作设置弹窗。
  */
 import { useEffect, useRef } from 'react';
 import { KG_TO_LBS } from '../constants';

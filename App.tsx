@@ -1,19 +1,4 @@
-/**
- * App.tsx —— 顶层壳层
- *
- * 历史上这个文件曾承担了所有 UI 状态、模态框、副作用、数据迁移逻辑（3000+ 行）。
- * 现已被拆分到：
- *   - src/contexts/ExercisePrefsContext       动作偏好（标签 / 自定义动作 / 备注 / 维度 / 星标 / 覆盖）
- *   - src/hooks/useFitlogSync                 启动初始化 + 远端同步
- *   - src/hooks/useWorkoutMutations           训练增删改 + 计划训练联动（编辑态、排计划、放卡、铺底稿各一个 hook）
- *   - src/hooks/usePrPool                     训练页判 PB 用的历史索引
- *   - src/hooks/useMeasurementLog             身体指标整项改名 / 删除
- *   - src/hooks/useResetAccount               一键重置账户
- *   - src/components/modals/*                 全部 Modal UI（14 个）
- *   - src/components/AppHeader                顶部导航
- *
- * 本文件只保留：Provider 装配、Tab 路由、跨 Tab 共享的 UI 胶水。
- */
+/** 顶层壳层：Provider 装配、Tab 路由、跨 Tab 共享的 UI 胶水。规则和写库都在各自的 context / hook 里。 */
 import React, {
   Suspense,
   lazy,
@@ -212,7 +197,7 @@ const AppWithAuthShell: React.FC = () => {
   // 这一场开练时选的部位：给「添加动作」当默认栏。放 ref：打开弹层的回调是稳定的（[] 依赖），直接读会拿到旧闭包
   const sessionFocusPartRef = useRef<string | null>(null);
   sessionFocusPartRef.current = currentWorkout.focusPart ?? null;
-  /** §12.4：经由 FAB 印谱选了「制」的训练 id —— 进页不再问部位、聚焦标题 */
+  /** §12.4：经由 FAB 印谱选了「⋯」（其他）的训练 id —— 进页不再问部位、聚焦标题 */
   const [partPrechosenId, setPartPrechosenId] = useState<string | null>(null);
   const [sheetSessionAdded, setSheetSessionAdded] = useState(0);
   const [flashExerciseId, setFlashExerciseId] = useState<string | null>(null);
@@ -683,7 +668,7 @@ const AppWithAuthShell: React.FC = () => {
     ],
   );
 
-  // 手动切单位 / 换馆：工作台上没做完的组按新单位 / 新馆的片子重新取整（同步回来的单位不走这里）
+  // 手动换馆：工作台上没做完的组按新馆的片子重新取整。切顶栏单位只换显示，不走这里
   const { switchGym } = useGymSwitch();
   switchGymRef.current = switchGym;
 

@@ -65,10 +65,10 @@ export function canonicalMetricName(measurements: Measurement[], raw: string): s
   return measurements.find(m => m.name.toLowerCase() === lower)?.name ?? name;
 }
 
-/** 整项改名这一下要写的东西 */
 /** 「体重」不是一项指标：它有自己的记录和单位换算，建成指标就分成两份，首页和体重目标都读不到 */
 export const isWeightName = (name: string): boolean => ['体重', 'weight', 'body weight', 'bodyweight'].includes(name.trim().toLowerCase());
 
+/** 整项改名这一下要写的东西 */
 export interface MetricRename {
   rows: Measurement[];
   /** 绑这一项的目标，改指新名字（和记录同一步写） */
