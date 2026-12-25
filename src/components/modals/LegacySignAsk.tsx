@@ -14,7 +14,7 @@ import { useSave } from '../../hooks/useSave';
 import { signLegacySets } from '../../utils/load';
 import { loadWord } from '../../utils/setWrite';
 import { plural } from '../../utils/format';
-import { panelBtn } from '../ComboFrame';
+import { panelBtn } from '../Panel';
 import { Modal } from '../Modal';
 
 export const LegacySignAsk: React.FC<{

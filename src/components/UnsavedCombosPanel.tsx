@@ -6,7 +6,8 @@
 import React, { useRef, useState } from 'react';
 import { NAME_MAX } from '../utils/format';
 import type { AltMember } from '../../services/appPrefs';
-import { ComboNameTaken, Panel, panelBtn } from './ComboFrame';
+import { ComboNameTaken } from './ComboFrame';
+import { Panel, panelBtn } from './Panel';
 
 interface Props {
   isCn: boolean;

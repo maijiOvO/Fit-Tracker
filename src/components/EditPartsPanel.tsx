@@ -20,6 +20,7 @@ import { partGroupOf } from '../utils/partGroup';
 import { LongPressAffordance } from './LongPressAffordance';
 import { ReorderStrip } from './ReorderStrip';
 import { NameEdit } from './NameEdit';
+import { PanelShell } from './Panel';
 
 interface Props {
   lang: Language;
@@ -78,7 +79,7 @@ const EditList: React.FC<{
     </NameEdit>
   );
   return (
-    <div className="rounded-card border border-divider bg-card divide-y divide-divider overflow-hidden">
+    <div className="ui-list">
       <ReorderStrip strip={reorder.strip} rows={items.map(i => ({ kind: 'item' as const, label: i.name }))} />
       {head}
       {items.map((it, i) => (
@@ -172,17 +173,12 @@ export const EditPartsPanel: React.FC<Props> = ({ lang, startPart, countPart, co
   const hidden = part ? hiddenRegionsOf(part) : [];
 
   return (
-    <div
-      className="absolute inset-0 z-10 bg-scrim flex items-end sm:items-center justify-center anim-fade"
-      onClick={onClose}
-      data-testid="edit-parts"
-    >
-      <div
-        className="bg-inset border-t sm:border border-divider w-full sm:max-w-sm max-h-[88%] overflow-y-auto rounded-t-sheet sm:rounded-card p-4 space-y-2.5 shadow-overlay"
-        style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
-        onClick={e => e.stopPropagation()}
-      >
-        <p className="px-1 pb-1 flex items-center gap-1 text-small font-semibold text-primary">
+    <PanelShell
+      onClose={onClose}
+      closeLabel={isCn ? '完成' : 'Done'}
+      testId="edit-parts"
+      head={
+        <p className="px-2 pb-1 flex items-center gap-1 text-small font-semibold text-primary">
           {part && (
             <button
               type="button"
@@ -197,7 +193,8 @@ export const EditPartsPanel: React.FC<Props> = ({ lang, startPart, countPart, co
           {part ? getTagName(part) : isCn ? '编辑部位' : 'Edit parts'}
           {part && <span className="text-xs font-medium text-tertiary">{isCn ? '细分' : 'Regions'}</span>}
         </p>
-
+      }
+    >
         {grouping ? (
           // 自建部位必须归到一个内置部位下，按部位分组的地方（历史记录）才知道把它放哪
           <div className="space-y-2.5" data-testid="part-group-chooser">
@@ -296,15 +293,6 @@ export const EditPartsPanel: React.FC<Props> = ({ lang, startPart, countPart, co
             )}
           />
         )}
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-full min-h-[48px] px-4 rounded-card text-small font-bold text-secondary flex items-center justify-center active:bg-card-hover transition-colors"
-        >
-          {isCn ? '完成' : 'Done'}
-        </button>
-      </div>
-    </div>
+    </PanelShell>
   );
 };

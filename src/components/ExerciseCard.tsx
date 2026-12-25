@@ -33,8 +33,8 @@ import { heroFocus } from '../utils/scrubFeel';
 import { useBackClose } from '../hooks/useBackClose';
 import { useMenuDismiss } from '../hooks/useMenuDismiss';
 import { ExerciseHistorySheet } from './LiftDetailSheet';
+import { CardMenu, CardMenuItem, revealMenu } from './CardMenu';
 import { lastSetLine, metricLabel } from '../utils/liftDisplay';
-import { scrollBehavior } from '../utils/motion';
 
 
 /** 训练中标 PB 要的东西：这个动作以前做完的每一组（带那场的馆）+ 比法要的记录项 / 带号 / 器械 + 今天的馆 */
@@ -156,23 +156,6 @@ export const MemberChip: React.FC<{ letter: string; slot: number }> = ({ letter,
     {letter}
   </span>
 );
-
-/**
- * 卡片 ⋯ 菜单的 ref：一挂上就把整张菜单卷到吸顶页头和底栏之间。菜单往下展开，卡在屏幕下半截时后几项会落到底栏后面
- *（删除在最后一项，正好点不到）。两条栏量实际的（data-workbench-top / -bottom，底栏带不带操作条高度不一样）。
- * --menu-clear：菜单下面垫出底栏那么高（index.css .card-menu::after）——最后一张卡很矮时页面本来卷不了那么远。
- * 放在模块顶层：身份不变，只在挂上那一下跑，开着菜单时不跟人的滚动较劲。
- */
-export const revealMenu = (el: HTMLElement | null) => {
-  if (!el) return;
-  const top = (document.querySelector('[data-workbench-top]')?.getBoundingClientRect().bottom ?? 0) + 8;
-  const bottom = (document.querySelector('[data-workbench-bottom]')?.getBoundingClientRect().top ?? window.innerHeight) - 8;
-  el.style.setProperty('--menu-clear', `${window.innerHeight - bottom}px`);
-  const r = el.getBoundingClientRect();
-  // 菜单比两条栏之间还高：顶对齐，前几项先露出来
-  const dy = Math.min(r.bottom - bottom, r.top - top);
-  if (dy > 0) window.scrollBy({ top: dy, behavior: scrollBehavior() });
-};
 
 /**
  * 包了 memo（审查 F4）：录一组 / 拖一档只重渲染被改的那张卡。所以 props 里的回调要身份稳定（NewWorkoutTab.cardFn），
@@ -359,8 +342,11 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   // 父行与子组行共用同一份列宽，根治原先「表头 px-2 vs 行 p-3」的 4px 错位
   const cols = ledgerCols(activeMetrics.length);
 
-  const menuItem =
-    'w-full min-h-[44px] px-4 flex items-center gap-3 text-left text-body text-primary active:bg-card-hover';
+  /** 菜单项：先收菜单再做事 */
+  const pick = (fn: () => void) => () => {
+    setMenuOpen(false);
+    fn();
+  };
 
   // 组合里切了段：第一段之后的各段（见 props.segs）
   const tails = segs && segs.length > 1 ? segs.slice(1) : [];
@@ -490,137 +476,47 @@ export const ExerciseCard = React.memo(function ExerciseCard({
 
             {/* 条目按训练中用的频率排：备注、换做法、交替，再到历史、动作设置；改名走动作设置里的「名称」（2026-11-03 用户定，菜单里不再重复） */}
             {menuOpen && (
-              <div
-                role="menu"
-                ref={revealMenu}
-                className="card-menu anim-reveal absolute right-0 top-full z-20 mt-1 w-44 py-1 bg-card border border-divider rounded-card shadow-overlay"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={menuItem}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onToggleNote(exerciseName, gymKey ?? undefined);
-                  }}
-                >
-                  <StickyNote size={16} strokeWidth={1.75} className="text-tertiary" />
+              <CardMenu menuRef={revealMenu} className="card-menu right-0 top-full mt-1 w-44 text-body">
+                <CardMenuItem icon={StickyNote} onClick={pick(() => onToggleNote(exerciseName, gymKey ?? undefined))}>
                   {hasNote ? (isCn ? '编辑备注' : 'Edit note') : isCn ? '添加备注' : 'Add note'}
-                </button>
+                </CardMenuItem>
                 {hasDef && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={menuItem}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setVariantOpen(true);
-                    }}
-                  >
-                    <Shuffle size={16} strokeWidth={1.75} className="text-tertiary" />
+                  <CardMenuItem icon={Shuffle} onClick={pick(() => setVariantOpen(true))}>
                     {isCn ? '换做法' : 'Switch variant'}
-                  </button>
+                  </CardMenuItem>
                 )}
                 {onAlternateWithNext && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={menuItem}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onAlternateWithNext();
-                    }}
-                    data-testid="alternate-with-next"
-                  >
-                    <Repeat size={16} strokeWidth={1.75} className="text-tertiary" />
+                  <CardMenuItem icon={Repeat} onClick={pick(() => onAlternateWithNext())} testId="alternate-with-next">
                     {isCn ? '和…组合' : 'Combine with…'}
-                  </button>
+                  </CardMenuItem>
                 )}
                 {onJoinGroupAbove && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={menuItem}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onJoinGroupAbove();
-                    }}
-                  >
-                    <Repeat size={16} strokeWidth={1.75} className="text-tertiary" />
+                  <CardMenuItem icon={Repeat} onClick={pick(() => onJoinGroupAbove())}>
                     {isCn ? '加入上面的组合' : 'Join the combo above'}
-                  </button>
+                  </CardMenuItem>
                 )}
                 {onLeaveGroup && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={menuItem}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onLeaveGroup();
-                    }}
-                    data-testid="leave-combo"
-                  >
-                    <LogOut size={16} strokeWidth={1.75} className="text-tertiary" />
+                  <CardMenuItem icon={LogOut} onClick={pick(() => onLeaveGroup())} testId="leave-combo">
                     {isCn ? '移出组合' : 'Leave combo'}
-                  </button>
+                  </CardMenuItem>
                 )}
                 {hasHistory && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={menuItem}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setHistoryMounted(true);
-                      setHistoryOpen(true);
-                    }}
-                    data-testid="card-history"
-                  >
-                    <History size={16} strokeWidth={1.75} className="text-tertiary" />
+                  <CardMenuItem icon={History} onClick={pick(() => { setHistoryMounted(true); setHistoryOpen(true); })} testId="card-history">
                     {isCn ? '历史' : 'History'}
-                  </button>
+                  </CardMenuItem>
                 )}
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={menuItem}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenMetricModal(exerciseName);
-                  }}
-                >
-                  <SettingsIcon size={16} strokeWidth={1.75} className="text-tertiary" />
+                <CardMenuItem icon={SettingsIcon} onClick={pick(() => onOpenMetricModal(exerciseName))}>
                   {isCn ? '动作设置' : 'Exercise settings'}
-                </button>
+                </CardMenuItem>
                 {/* 整页收起 / 展开：两指捏合之外的入口，每张卡的菜单里都有（单手、鼠标、读屏） */}
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={menuItem}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onFold();
-                  }}
-                  data-testid="card-fold"
-                >
-                  {folded ? <ChevronsUpDown size={16} strokeWidth={1.75} className="text-tertiary" /> : <ChevronsDownUp size={16} strokeWidth={1.75} className="text-tertiary" />}
+                <CardMenuItem icon={folded ? ChevronsUpDown : ChevronsDownUp} onClick={pick(() => onFold())} testId="card-fold">
                   {folded ? (isCn ? '全部展开' : 'Expand all') : isCn ? '全部收起' : 'Collapse all'}
-                </button>
+                </CardMenuItem>
                 {/* §6.6：删除入口降级为墨色文字项，不靠颜色喊危险。单击即删、不弹确认，点错了用顶栏的全局撤销 */}
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={`${menuItem} border-t border-divider mt-1 pt-1`}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onDeleteExercise(exIdx);
-                  }}
-                >
-                  <Trash2 size={16} strokeWidth={1.75} className="text-tertiary" />
+                <CardMenuItem icon={Trash2} apart onClick={pick(() => onDeleteExercise(exIdx))}>
                   {isCn ? '删除动作' : 'Delete exercise'}
-                </button>
-              </div>
+                </CardMenuItem>
+              </CardMenu>
             )}
           </div>
         </div>

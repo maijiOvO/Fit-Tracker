@@ -25,23 +25,9 @@ import { useBackClose } from '../hooks/useBackClose';
 import { UnitKey } from './UnitKey';
 
 interface Props {
-  open: boolean;
+  /** null＝没开。组件一直挂着：返回键登记的先后不变，DataSafetyHost 靠它判断这一页开没开 */
+  data: ColophonState | null;
   lang: Language;
-  /** 期号：之前的训练总数 + 1；这场只热身（不算一次训练）时没有 */
-  issueNo: number | null;
-  title: string;
-  dateISO: string;
-  exerciseCount: number;
-  setCount: number;
-  /** 练了多少分钟；null 不显示这一项（补记的、忘了结束的） */
-  durationMin: number | null;
-  /** 总容量和 PB 牌上的数是 kg，这里按显示单位换 */
-  volumeKg: number;
-  stamps: PRHit[];
-  /** >2 枚时合并的「另 N 项刷新」 */
-  extraCount: number;
-  /** 没破纪录时：每个动作这场与上一场的最好一组 */
-  vsLast: ColophonState['vsLast'];
   onDone: () => void;
 }
 
@@ -55,28 +41,15 @@ function atLoad(s: PRHit, isCn: boolean, u: string): string {
   return s.atKg < 0 ? (isCn ? ` · 辅助 ${w} ${u}` : ` · assisted ${w} ${u}`) : ` · ${w} ${u}`;
 }
 
-export const WorkoutColophon: React.FC<Props> = ({
-  open,
-  lang,
-  issueNo,
-  title,
-  dateISO,
-  exerciseCount,
-  setCount,
-  durationMin,
-  volumeKg,
-  stamps: stampsKg,
-  extraCount,
-  vsLast,
-  onDone,
-}) => {
+export const WorkoutColophon: React.FC<Props> = ({ data, lang, onDone }) => {
+  const open = !!data;
   const isCn = lang === Language.CN;
   const { unit: wu } = useUserSettingsContext();
   const u = unitText(wu);
-  const stamps = stampsInUnit(stampsKg, wu);
-  const volume = kgToShown(volumeKg, wu);
+  const stamps = stampsInUnit(data?.stamps ?? [], wu);
+  const volume = kgToShown(data?.volumeKg ?? 0, wu);
   const hasPR = stamps.length > 0;
-  const hasLoad = Math.round(volume) > 0 || stamps.some(s => s.unitLabel || s.atKg) || vsLast.some(v => v.metrics.includes('weight'));
+  const hasLoad = Math.round(volume) > 0 || stamps.some(s => s.unitLabel || s.atKg) || !!data?.vsLast.some(v => v.metrics.includes('weight'));
   /** 在这页切过单位：是想看清数，不再自己收，总容量也不重新滚一遍 */
   const [held, setHeld] = useState(false);
   // 有氧的牌：数是存储单位（km、km/h、秒），按指标写（距离跟首选项换 mi，时长写 1:00 → 1:30）
@@ -118,7 +91,8 @@ export const WorkoutColophon: React.FC<Props> = ({
   // 安卓返回键＝收起这页（审查 B11）
   useBackClose(open, onDone);
 
-  if (!open) return null;
+  if (!data) return null;
+  const { issueNo, title, dateISO, exerciseCount, setCount, durationMin, extraCount, vsLast } = data;
 
   const dateText = dateFormat(isCn ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(dateISO));
 

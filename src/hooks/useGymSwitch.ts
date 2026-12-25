@@ -1,13 +1,8 @@
 /**
- * 手动切单位 / 换馆 / 改今天这个馆的档案 —— docs/design-plates.md §3「馆档案」。
+ * 换馆 / 改今天这个馆的档案 —— docs/design-plates.md §3「馆档案」。
  *
- * 切单位＝纯换算（2026-10-21 用户定，原来 10-18 是「单位就是片子」、切了就重新取整）：
- * 存的 kg 一个不动，只换显示单位，60 kg 就显示 132.28 lb。之后横划 / ± / 手改的那一组才按新单位的档位走（取整器照旧）。
- * 换馆才是换了一套片子：没做完的组按新馆的片子 / 档位重新取整（reRoundPending）；做完的不动。
- * 选一个设过档案的馆，单位跟着切到那个馆的片子单位。
- *
- * 只有用户亲手的这几下走这里。同步拉回来的单位、开发 / 生产切换带来的单位变化
- * 直接改 UserSettingsContext，不经过这里 —— 不能因为另一台设备切了单位就把今天的底稿改掉。
+ * 换馆＝换了一套片子：没做完的组按新馆的片子 / 档位重新取整（reRoundPending）；做完的不动。
+ * 切单位不走这里：只换显示，存的 kg 一个不动（UserSettingsContext.changeUnit）。
  *
  * 换馆还要重新挑底稿来源（2026-10-20「换馆重量」A）：全是没动过底稿的卡按新馆找上一次（本馆优先），
  * 挑出来的不是现在这一场就重铺；有做完 / 改过的组的卡只重新取整。
@@ -15,7 +10,6 @@
 import { useCallback } from 'react';
 import type { Exercise, WorkoutSession } from '../../types';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
-import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { reRoundPending, roundPrefill, useLoadRounder } from './useLoadRounder';
 import { planSlot } from '../utils/planBench';
@@ -26,11 +20,9 @@ import type { GymProfile } from '../utils/loadable';
 import { useGymScopedPR } from './useLoadKind';
 import type { BenchMode } from '../utils/benchMode';
 import { historyCutoff } from '../utils/sessionDate';
-import type { PlateUnit } from '../utils/plates';
 
 export function useGymSwitch() {
   const { workouts } = useWorkoutContext();
-  const { unit, changeUnit } = useUserSettingsContext();
   const { resolveName, variantIdOf, getActiveMetrics, signedLoadOf } = useExercisePrefs();
   const rounderFor = useLoadRounder();
   const gymScoped = useGymScopedPR();
@@ -73,15 +65,6 @@ export function useGymSwitch() {
     [rounderFor, workouts, resolveName, variantIdOf, gymScoped, signedLoadOf],
   );
 
-  /** 手动切单位（训练页头上的 kg / lbs、首选项里的单位）：只换显示，不动记录、不重新取整 */
-  const switchUnit = useCallback(
-    (next: PlateUnit) => {
-      if (next === unit) return;
-      changeUnit(next);
-    },
-    [changeUnit, unit],
-  );
-
   /**
    * 手动换馆：按新馆的片子 / 档位把没做完的组重新取整。顶栏单位不动——它只管读，卡按馆写（useLoadRounder.cardUnitOf）。
    * mode 说的是 w 这一场（放在一边的那场一直是 live）。gyms：刚存的档案（编辑完今天这个馆时传，context 还没刷新）。
@@ -99,5 +82,5 @@ export function useGymSwitch() {
     [reRound],
   );
 
-  return { switchUnit, switchGym };
+  return { switchGym };
 }

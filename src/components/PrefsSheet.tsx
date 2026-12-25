@@ -1,8 +1,7 @@
 /**
  * 首选项弹层（审查 2026-10-06 第一节第 3 点；demo 是 docs/demos/prefs-sheet.html，2026-10-26 用户拍板第二版结构）。
  *
- * 入口是「我的」页底部一行「首选项 ›」。外壳照 ExercisePickerSheet：整页高、顶部 22px 圆角、抓手、标题、右上 ×，
- * 整张弹层可下拉关闭（hooks/useSheetSwipeClose，和 Modal 的底部弹层同一份）。
+ * 入口是「我的」页底部一行「首选项 ›」。外壳、下拉关闭、返回键在 SheetShell（和添加动作弹层同一份）。
  *
  * 分五组：单位与记录 / 手感 / 外观与地区 / 数据 / 账户（只有能切数据环境时才有），按「这一项管什么」分。行的积木在 prefsRows.tsx。
  * 自动备份 / 导出 / 导入是弹层里的二级页（标题栏左侧返回，安卓返回键先回主页）。
@@ -12,7 +11,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronLeft, Moon, RefreshCw, Smartphone, Sun, X, AlertCircle } from 'lucide-react';
+import { Check, ChevronLeft, Moon, Smartphone, Sun, X } from 'lucide-react';
 import { Language } from '../../types';
 import { translations } from '../../translations';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
@@ -31,14 +30,14 @@ import { readRollback, type RollbackInfo } from '../../services/fitlogBackup';
 import type { SaveHow } from '../../services/fitlogSaveFile';
 import { localYmd } from '../utils/dateUtils';
 import type { SyncStatus } from '../hooks/useFitlogSync';
+import type { SyncState } from '../../services/fitlogRemoteSync';
+import { syncView } from './syncView';
 import { isRemoteConfigured } from '../../services/fitlogRemote';
 import { isSolo } from '../../services/appEnv';
-import { useGymSwitch } from '../hooks/useGymSwitch';
 import { BackupPage, BackupRow, ExportPage, ImportPage } from './data/DataSafetySection';
 import { Go, Group, Line, Seg, Stack, Toggle, type Opt } from './prefsRows';
 import { useBackClose } from '../hooks/useBackClose';
-import { useScrollLock } from '../hooks/useScrollLock';
-import { useSheetSwipeClose } from '../hooks/useSheetSwipeClose';
+import { SheetShell } from './SheetShell';
 import { plural, unitText } from '../utils/format';
 import { copyDiagLog, exportDiagLog, hasDiagLog } from '../../services/fitlogDiag';
 import { saveOutcomeText } from './data/flash';
@@ -48,7 +47,7 @@ interface PrefsSheetProps {
   open: boolean;
   onClose: () => void;
   syncStatus: SyncStatus;
-  pushState?: 'synced' | 'pending' | 'failed';
+  pushState: SyncState;
   dataBusy?: boolean;
   /** 本次启动里上一次完整同步成功的时刻 */
   lastSyncedAt: number | null;
@@ -133,14 +132,10 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
   devMode,
   onToggleDevMode,
 }) => {
-  const { lang, unit, appPrefs, changeAppPrefs } = useUserSettingsContext();
+  const { lang, unit, changeUnit, appPrefs, changeAppPrefs } = useUserSettingsContext();
   const [view, setView] = useState<View>('main');
-  // 安卓返回键关首选项（审查 B11）；在二级页时先回主页（后登记的在上面）
-  useBackClose(open, onClose);
-  useScrollLock(open);
+  // 在二级页时返回键先回主页（关首选项那一层由 SheetShell 登记，比它早）
   useBackClose(open && view !== 'main', () => setView('main'));
-  // 手动切单位只换显示：存的 kg 一个不动，工作台上的组也不重新取整（useGymSwitch，2026-10-21 起）
-  const { switchUnit } = useGymSwitch();
   const isCn = lang === Language.CN;
   const t = (cn: string, en: string) => (isCn ? cn : en);
   const { toast } = useUiOverlay();
@@ -183,10 +178,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
     return () => window.clearInterval(id);
   }, [open]);
 
-  // ===== 整张下拉关闭（和 Modal 的底部弹层同一份手势，hooks/useSheetSwipeClose） =====
-  const sheetRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const dragHandlers = useSheetSwipeClose(sheetRef, [bodyRef], open, onClose);
 
   useEffect(() => {
     if (open) setView('main');
@@ -245,58 +237,24 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
     const h = Math.floor(m / 60);
     return t(`${h} 小时前`, `${h} h ago`);
   };
-  const syncValue =
-    syncStatus === 'syncing' ? (
-      <span className="text-label font-semibold text-tertiary flex items-center gap-1.5 whitespace-nowrap">
-        <RefreshCw size={14} className="animate-spin" />
-        {t('同步中', 'Syncing')}
-      </span>
-    ) : syncStatus === 'error' || pushState === 'failed' ? (
-      <span className="text-label font-semibold text-danger flex items-center gap-1.5 whitespace-nowrap">
-        <AlertCircle size={14} />
-        {t('同步失败 · 只在本机', 'Sync failed · on this device only')}
-      </span>
-    ) : pushState === 'pending' ? (
-      // 有改动还没推上去（审查 B12：原来只要没报错就写「已同步」）
-      <span className="text-label font-semibold text-tertiary flex items-center gap-1.5 whitespace-nowrap">
-        <RefreshCw size={14} />
-        {t('待同步', 'Pending')}
-      </span>
-    ) : (
-      <span className="text-label font-semibold text-success flex items-center gap-1.5 whitespace-nowrap">
-        <Check size={14} strokeWidth={2.5} />
-        {lastSyncedAt ? `${t('已同步', 'Synced')} · ${ago(lastSyncedAt)}` : t('已同步', 'Synced')}
-      </span>
-    );
+  const sync = syncView(syncStatus, pushState);
+  const syncValue = (
+    <span className={`text-label font-semibold ${sync.tone} flex items-center gap-1.5 whitespace-nowrap`}>
+      <sync.Icon size={14} className={sync.spin ? 'animate-spin' : ''} strokeWidth={sync.Icon === Check ? 2.5 : 2} />
+      {t(sync.cn, sync.en)}
+      {sync.Icon === Check && lastSyncedAt ? ` · ${ago(lastSyncedAt)}` : ''}
+    </span>
+  );
 
   return createPortal(
-    <div className={`fixed inset-0 z-sheet ${open ? '' : 'pointer-events-none'}`} aria-hidden={!open}>
-      <div
-        className={`absolute inset-0 bg-scrim transition-opacity duration-base ease-paper ${open ? 'opacity-100' : 'opacity-0'}`}
-        onClick={onClose}
-      />
-      <section
-        ref={sheetRef}
-        className={`absolute inset-x-0 bottom-0 mx-auto max-w-2xl bg-base border-t border-divider rounded-t-sheet shadow-page flex flex-col transition-transform duration-[calc(var(--dur-page)*var(--move))] ease-paper ${
-          open ? 'translate-y-0' : 'translate-y-[103%]'
-        }`}
-        style={{ height: '92dvh' }}
-        role="dialog"
-        aria-label={t('首选项', 'Preferences')}
-        data-testid="prefs-sheet"
-      >
-        <div
-          className="flex-shrink-0 pt-2.5 pb-1.5 cursor-grab active:cursor-grabbing select-none"
-          style={{ touchAction: 'none' }}
-          {...dragHandlers}
-        >
-          <div className="w-12 h-1.5 rounded-full bg-divider mx-auto" />
-        </div>
-        <div
-          className="flex items-center gap-2.5 px-4 pt-1.5 pb-0.5 flex-shrink-0 select-none cursor-grab active:cursor-grabbing min-h-[52px]"
-          style={{ touchAction: 'none' }}
-          {...dragHandlers}
-        >
+    <SheetShell
+      open={open}
+      onClose={onClose}
+      layer="z-sheet"
+      scrollRefs={[bodyRef]}
+      panel={{ style: { height: '92dvh' }, role: 'dialog', 'aria-label': t('首选项', 'Preferences'), 'data-testid': 'prefs-sheet' }}
+      head={
+        <>
           {view !== 'main' && (
             <button
               type="button"
@@ -318,8 +276,9 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
           >
             <X size={21} />
           </button>
-        </div>
-
+        </>
+      }
+    >
         <div
           ref={bodyRef}
           className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar px-4 pt-2 space-y-8"
@@ -350,7 +309,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
             <>
               <Group title={t('单位与记录', 'Units & logging')}>
                 <Line name={t('重量单位', 'Weight unit')}>
-                  <Seg inline num opts={[{ v: 'kg', label: 'kg' }, { v: 'lbs', label: 'lb' }]} value={unit} onPick={v => switchUnit(v)} testId="prefs-unit" />
+                  <Seg inline num opts={[{ v: 'kg', label: 'kg' }, { v: 'lbs', label: 'lb' }]} value={unit} onPick={changeUnit} testId="prefs-unit" />
                 </Line>
                 <Line name={t('距离单位', 'Distance unit')}>
                   <Seg inline num opts={[{ v: 'km', label: 'km' }, { v: 'mi', label: 'mi' }]} value={appPrefs.distUnit} onPick={v => changeAppPrefs({ distUnit: v })} testId="prefs-dist-unit" />
@@ -594,8 +553,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
           {view === 'import' && <ImportPage onImportJson={onImportData} busy={dataBusy} />}
           {!isSolo() && view === 'taps' && <TapLogPage isCn={lang === Language.CN} />}
         </div>
-      </section>
-    </div>,
+    </SheetShell>,
     document.body,
   );
 };

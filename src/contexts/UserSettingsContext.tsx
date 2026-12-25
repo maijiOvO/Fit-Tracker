@@ -34,7 +34,6 @@ interface UserSettingsContextType {
 
   /** 从新到旧：第一条就是最近一次称重 */
   weightEntries: WeightEntry[];
-  deleteWeightEntry: (id: string) => Promise<void>;
 
   measurements: Measurement[];
   reloadFromIndexedDb: () => Promise<void>;
@@ -110,15 +109,11 @@ export const UserSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
     storage.setItem(PREF_KEYS.unit, newUnit);
   };
 
+  /** 只换显示，不动记录、不重新取整。首选项那排点已选中的也会叫到：同单位什么都不做，白打的时间戳会盖掉另一台设备的首选项 */
   const changeUnit = (newUnit: 'kg' | 'lbs') => {
+    if (newUnit === unit) return;
     setUnit(newUnit);
     recordAppPrefs({ unit: newUnit });
-    scheduleDebouncedFitlogPush();
-  };
-
-  const deleteWeightEntry = async (id: string) => {
-    await db.delete('weightLogs', id);
-    setWeightEntries((prev) => prev.filter((w) => w.id !== id));
     scheduleDebouncedFitlogPush();
   };
 
@@ -134,7 +129,6 @@ export const UserSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
         reloadAppPrefs,
         reloadLangUnit,
         weightEntries,
-        deleteWeightEntry,
         measurements,
         reloadFromIndexedDb,
       }}

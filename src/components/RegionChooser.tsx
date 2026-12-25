@@ -16,7 +16,7 @@ import { BODY_REGIONS } from '../constants/exercises';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { movePrimary, toggleRegion } from '../utils/exerciseAttrs';
 import { ChevronRight, PlusCircle } from 'lucide-react';
-import { NAME_MAX } from '../utils/format';
+import { NameRow } from './NameRow';
 import { useNewInPlaceHint } from './OnboardingTip';
 
 interface RegionChooserProps {
@@ -118,30 +118,17 @@ export const RegionChooser: React.FC<RegionChooserProps> = ({ part, value, onCha
         )}
       </div>
       {adding && (
-        <div className="flex gap-2 mt-2.5">
-          <input
-            className="ui-input flex-1 min-w-0"
-            maxLength={NAME_MAX}
+        <div className="mt-2.5">
+          <NameRow
             value={draft}
-            onChange={e => setDraft(e.target.value)}
-            onKeyDown={e => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                commit();
-              }
-            }}
+            onChange={setDraft}
+            onSubmit={commit}
+            action={isCn ? '添加' : 'Add'}
+            disabled={!draft.trim()}
+            label={isCn ? '新细分名称' : 'New region name'}
             placeholder={isCn ? '细分名称' : 'Region name'}
-            aria-label={isCn ? '新细分名称' : 'New region name'}
             autoFocus
           />
-          <button
-            type="button"
-            onClick={commit}
-            disabled={!draft.trim()}
-            className="flex-shrink-0 px-4 rounded-control bg-accent text-on-accent font-semibold disabled:opacity-40"
-          >
-            {isCn ? '添加' : 'Add'}
-          </button>
         </div>
       )}
       {/* 本部位选了两个以上：明着选哪个是主（原来只能靠「先点的那个」，界面上看不出来，2026-10-27） */}

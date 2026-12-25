@@ -27,6 +27,7 @@ import { recordedNames } from '../utils/metricDefaults';
 import { ExerciseAttrFields, attrValueOf, type AttrValue } from './ExerciseAttrFields';
 import { hasRegionSection } from './RegionChooser';
 import { NameEdit } from './NameEdit';
+import { PanelShell, panelBtn } from './Panel';
 import { isWarmOnly } from '../hooks/useExercisePickerData';
 
 interface Props {
@@ -43,8 +44,6 @@ interface Props {
   library: ExerciseDefinition[];
 }
 
-const btn =
-  'w-full min-h-[48px] px-4 rounded-card bg-card border border-divider text-small font-bold text-primary flex items-center gap-2.5 active:bg-card-hover transition-colors';
 const cap = 'px-2 pt-2 text-micro font-bold tracking-[0.2em] text-secondary';
 const chipCls = (on: boolean) =>
   `min-h-[38px] px-3 rounded-control text-xs font-bold transition-colors ${on ? 'bg-accent-soft text-accent' : 'bg-card text-secondary active:bg-card-hover'}`;
@@ -138,25 +137,22 @@ export const ExerciseActionPanel: React.FC<Props> = ({
   };
 
   return (
-    <div
-      className="absolute inset-0 z-10 bg-scrim flex items-end sm:items-center justify-center p-0 sm:p-6 anim-fade"
-      onPointerDownCapture={() => {
-        ghostRef.current = false;
+    <PanelShell
+      onClose={onClose}
+      closeLabel={isCn ? '完成' : 'Done'}
+      testId="row-action-menu"
+      capture={{
+        onPointerDownCapture: () => {
+          ghostRef.current = false;
+        },
+        onClickCapture: e => {
+          if (!ghostRef.current) return;
+          ghostRef.current = false;
+          e.stopPropagation();
+          e.preventDefault();
+        },
       }}
-      onClickCapture={e => {
-        if (!ghostRef.current) return;
-        ghostRef.current = false;
-        e.stopPropagation();
-        e.preventDefault();
-      }}
-      onClick={onClose}
-      data-testid="row-action-menu"
-    >
-      <div
-        className="bg-inset border-t sm:border border-divider w-full sm:max-w-sm max-h-[88%] overflow-y-auto rounded-t-sheet sm:rounded-card p-4 space-y-2 shadow-overlay"
-        style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
-        onClick={e => e.stopPropagation()}
-      >
+      head={
         <div className="flex items-center gap-2">
           <NameEdit isCn={isCn} className="flex-1">
             <input
@@ -198,7 +194,8 @@ export const ExerciseActionPanel: React.FC<Props> = ({
             <Trash2 size={18} strokeWidth={1.75} />
           </button>
         </div>
-
+      }
+    >
         <div className={cap}>{isCn ? '用途' : 'USE'}</div>
         <div className="grid grid-cols-2 gap-1 p-1 rounded-control bg-card border border-divider" data-testid="action-panel-use">
           {(['train', 'warm'] as const).map(k => {
@@ -240,12 +237,12 @@ export const ExerciseActionPanel: React.FC<Props> = ({
         />
 
         <div className="pt-2 space-y-2">
-          <button type="button" className={btn} onClick={then(() => onVariants(name))}>
+          <button type="button" className={panelBtn} onClick={then(() => onVariants(name))}>
             <Shuffle size={16} className="text-accent" />
             {isCn ? '做法' : 'Variants'}
           </button>
           {mergeQ === null ? (
-            <button type="button" className={btn} onClick={() => setMergeQ('')} data-testid="merge-open">
+            <button type="button" className={panelBtn} onClick={() => setMergeQ('')} data-testid="merge-open">
               <GitMerge size={16} className="text-accent" />
               {isCn ? '并入另一个动作…' : 'Merge into another…'}
             </button>
@@ -300,23 +297,15 @@ export const ExerciseActionPanel: React.FC<Props> = ({
               );
             })()
           )}
-          <button type="button" className={btn} onClick={then(() => onNote(name))}>
+          <button type="button" className={panelBtn} onClick={then(() => onNote(name))}>
             <FileText size={16} className="text-accent" />
             {isCn ? '备注' : 'Note'}
           </button>
-          <button type="button" className={btn} onClick={then(() => onMetrics(name))}>
+          <button type="button" className={panelBtn} onClick={then(() => onMetrics(name))}>
             <SettingsIcon size={16} className="text-accent" />
             {isCn ? '动作设置' : 'Exercise settings'}
           </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full min-h-[48px] px-4 rounded-card text-small font-bold text-secondary flex items-center justify-center active:bg-card-hover transition-colors"
-          >
-            {isCn ? '完成' : 'Done'}
-          </button>
         </div>
-      </div>
-    </div>
+    </PanelShell>
   );
 };

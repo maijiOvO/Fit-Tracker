@@ -24,7 +24,7 @@ import { regionList, regionsPatch, variantAttrs } from '../../utils/exerciseAttr
 import { sameName } from '../../utils/exerciseMerge';
 import { mergeOverride } from '../../utils/exerciseOverride';
 import { Modal } from '../Modal';
-import { NAME_MAX } from '../../utils/format';
+import { NameRow } from '../NameRow';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useUiOverlay } from '../../contexts/UiOverlayContext';
 import { useNewInPlaceHint } from '../OnboardingTip';
@@ -154,27 +154,16 @@ export const VariantModal: React.FC<VariantModalProps> = ({
       };
       return (
         <div key={eid || 'std'} className="space-y-2">
-          <div className="flex gap-2">
-            <input
-              className="ui-input flex-1 min-w-0"
-              maxLength={NAME_MAX}
-              value={editing.value}
-              onChange={e => setEditing({ id: eid, value: e.target.value })}
-              onKeyDown={e => {
-                if (e.key === 'Enter') save();
-              }}
-              aria-label={isCn ? '做法名称' : 'Variant name'}
-              data-testid="variant-rename-input"
-              autoFocus
-            />
-            <button
-              type="button"
-              disabled={!!eid && !editing.value.trim()}
-              onClick={save}
-              className="flex-shrink-0 px-4 rounded-control bg-accent text-on-accent font-semibold disabled:opacity-40"
-            >
-              {isCn ? '保存' : 'Save'}
-            </button>
+          <NameRow
+            value={editing.value}
+            onChange={value => setEditing({ id: eid, value })}
+            onSubmit={save}
+            action={isCn ? '保存' : 'Save'}
+            disabled={!!eid && !editing.value.trim()}
+            label={isCn ? '做法名称' : 'Variant name'}
+            autoFocus
+            testId="variant-rename-input"
+          >
             <button
               type="button"
               onClick={() => setEditing(null)}
@@ -184,7 +173,7 @@ export const VariantModal: React.FC<VariantModalProps> = ({
             >
               <X size={18} />
             </button>
-          </div>
+          </NameRow>
           {/* 并入：同一个东西起了两个名字时合成一个，被并的记录以后都算到目标名下 */}
           {!!eid && mergedSourcesOf(exerciseName, eid).length === 0 && (
             <div className="flex flex-wrap items-center gap-1.5" data-testid="variant-fold">
@@ -350,27 +339,15 @@ export const VariantModal: React.FC<VariantModalProps> = ({
         <h4 className="text-micro font-bold text-secondary uppercase tracking-[0.2em] mb-2 flex items-center gap-1.5">
           <Plus size={11} /> {isCn ? '新建做法' : 'New variant'}
         </h4>
-        <div className="flex gap-2">
-          <input
-            className="ui-input flex-1 min-w-0"
-            maxLength={NAME_MAX}
-            value={draft}
-            onChange={e => setDraft(e.target.value)}
-            onKeyDown={e => {
-              if (e.key === 'Enter') create(draft);
-            }}
-            placeholder={isCn ? '如：窄握·暂停' : 'e.g. Close grip, paused'}
-            aria-label={isCn ? '新做法名称' : 'New variant name'}
-          />
-          <button
-            type="button"
-            disabled={!draft.trim()}
-            onClick={() => create(draft)}
-            className="flex-shrink-0 px-4 rounded-control bg-accent text-on-accent font-semibold disabled:opacity-40"
-          >
-            {isCn ? '添加' : 'Add'}
-          </button>
-        </div>
+        <NameRow
+          value={draft}
+          onChange={setDraft}
+          onSubmit={() => create(draft)}
+          action={isCn ? '添加' : 'Add'}
+          disabled={!draft.trim()}
+          label={isCn ? '新做法名称' : 'New variant name'}
+          placeholder={isCn ? '如：窄握·暂停' : 'e.g. Close grip, paused'}
+        />
         {/* 新打的名字不是现成的配件 / 器材：可以就地建成配件 */}
         {takesAttachment && (attChoices.length > 0 || (!!draft.trim() && !attNamed(draft.trim()) && !gearNamed(draft.trim()))) && (
           <div className="flex flex-wrap gap-2 mt-2.5" data-testid="variant-attachment">

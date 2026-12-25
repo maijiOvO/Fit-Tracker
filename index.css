@@ -599,6 +599,11 @@ button {
     padding-bottom: calc(0.75rem - 1px);
   }
 
+  /* 一行一行的列表外壳（描边圆角 + 行间分隔线）。不并进 .ui-card：e2e 拿 .ui-card 找动作卡 */
+  .ui-list {
+    @apply rounded-card border border-divider bg-card divide-y divide-divider overflow-hidden;
+  }
+
   .ui-section-label {
     font-size: var(--fs-label);
     font-weight: 500;
@@ -1842,7 +1847,7 @@ button {
   pointer-events: none;
 }
 
-/* 卡片 ⋯ 菜单下面垫出底栏的高度（ExerciseCard.revealMenu 量了写进 --menu-clear）：看不见、点不到，只为页面能卷到那儿 */
+/* 卡片 ⋯ 菜单下面垫出底栏的高度（components/CardMenu 的 revealMenu 量了写进 --menu-clear）：看不见、点不到，只为页面能卷到那儿 */
 .card-menu::after {
   content: '';
   position: absolute;

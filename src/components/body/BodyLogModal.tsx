@@ -19,6 +19,7 @@ import { NAME_MAX, formatBodyWeight, unitText } from '../../utils/format';
 import { bodyweightRangeD } from '../../utils/load';
 import { canonicalMetricName, latestByMetric, isWeightName } from '../../utils/measurementLog';
 import { trimNum } from '../../utils/liftDisplay';
+import { DateField } from '../DateField';
 import { Modal, ModalFooter } from '../Modal';
 import { ScrubNumber } from '../ScrubNumber';
 import { UnitKey } from '../UnitKey';
@@ -150,19 +151,9 @@ export const BodyLogModal: React.FC<BodyLogModalProps> = ({ open, onClose }) => 
         />
       }
     >
-      <label className="block mb-3">
-        <span className="ui-section-label block mb-1">{isCn ? '日期' : 'Date'}</span>
-        <input
-          type="date"
-          className="ui-input font-mono"
-          value={date}
-          max={localYmd(new Date())}
-          onChange={e => setDate(e.target.value)}
-          data-testid="body-log-date"
-        />
-      </label>
+      <DateField isCn={isCn} value={date} onChange={setDate} testId="body-log-date" />
 
-      <div className="divide-y divide-divider">
+      <div className="mt-3 divide-y divide-divider">
         {row(WEIGHT, isCn ? '体重' : 'Weight', unitText(unit), lastWeight && formatBodyWeight(lastWeight.weight, unit), true)}
         {metrics.map(m => row(m.name, m.name, m.unit, trimNum(m.value), false))}
         {added.map(a => row(a.name, a.name, a.unit, undefined, false))}

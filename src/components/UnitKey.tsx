@@ -11,11 +11,17 @@ import { unitText } from '../utils/format';
 
 interface UnitKeyProps {
   className?: string;
+  /** 整串换掉外观（顶栏、训练页头各有自己的键样）：叠加的话同类工具类谁生效看样式表先后，不可靠 */
+  look?: string;
+  testId?: string;
   /** 切之前先叫，带上要切到的单位：表单里按旧单位填着的数在这里跟着换算（和切单位落在同一次渲染里） */
   onSwitch?: (next: 'kg' | 'lbs') => void;
 }
 
-export const UnitKey: React.FC<UnitKeyProps> = ({ className = '', onSwitch }) => {
+const LOOK =
+  'flex-shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[36px] px-2.5 rounded-control bg-card border border-divider text-xs font-semibold uppercase tracking-wider text-accent transition-ui active:scale-press-sm';
+
+export const UnitKey: React.FC<UnitKeyProps> = ({ className = '', look = LOOK, testId = 'unit-key', onSwitch }) => {
   const { lang, unit, changeUnit } = useUserSettingsContext();
   const isCn = lang === Language.CN;
   return (
@@ -28,8 +34,8 @@ export const UnitKey: React.FC<UnitKeyProps> = ({ className = '', onSwitch }) =>
       }}
       title={isCn ? '切换 kg / 磅显示' : 'Toggle kg / lb'}
       aria-label={isCn ? '切换重量单位' : 'Toggle weight unit'}
-      data-testid="unit-key"
-      className={`unit-key flex-shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[36px] px-2.5 rounded-control bg-card border border-divider text-xs font-semibold uppercase tracking-wider text-accent transition-ui active:scale-press-sm ${className}`}
+      data-testid={testId}
+      className={`${look} ${className}`}
     >
       {unitText(unit)}
     </button>

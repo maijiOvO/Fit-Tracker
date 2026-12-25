@@ -7,7 +7,7 @@ import { Exercise, Language, ScheduledExercise, ScheduledWorkout, SetLog, Workou
 import { focusScheduleDay } from '../utils/scheduleFocus';
 import { barePlanRow, benchToPlan, comboRows, looseRows, type ComboDraft, newPlanId, newTemplate, planBenchId, planBenchKey, planBodyParts, planWeight, planCardSets, planDateIso, startableRows, planDraftKeyOf, planIsTemplate, planRev, planSaveOf, planScheduleIdOf, type PlanEntry, planSlot, planVariantOf } from '../utils/planBench';
 import { readPlanDraft, writePlanDraft } from '../utils/planDrafts';
-import { comboItems, comboNameClash, frameItems, unsavedCombos } from '../utils/altCombos';
+import { comboItems, comboNameClash, comboTakenText, frameItems, unsavedCombos } from '../utils/altCombos';
 import { fullDate, localYmd } from '../utils/dateUtils';
 import { plural } from '../utils/format';
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
@@ -25,7 +25,7 @@ import { appPrefsNow } from '../../services/appPrefs';
 import { seedMetricsOf } from '../utils/metricDefaults';
 import { mergeOverride } from '../utils/exerciseOverride';
 import { ExerciseCategory } from '../constants/exercises';
-import { detectPRs, sessionSummary, PRHit } from '../utils/prDetect';
+import { detectPRs, sessionSummary, PRHit, realSets } from '../utils/prDetect';
 import { isSignedLift, prRuleFor, prSetsOf } from '../utils/prRecords';
 import { benchEndedText, COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, hasWorkSets, isDefaultTitle, doneInGroups, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, templateDropFull, toRecorded, userTitle } from '../utils/workbench';
 import { setIsDraft, toGhostSets } from '../utils/setValues';
@@ -778,14 +778,13 @@ export function useWorkoutMutations({
     async (workoutId: string) => {
       const w = workouts.find(x => x.id === workoutId);
       if (!w) return;
-      const dateLabel = dayLabel(w.date);
-      // 删整场训练一律先确认（design-ink-and-paper §12.5 通则 3 的例外名单），时间线长按菜单也不例外
-      const ok = await confirm({
-        message: isCn
-          ? `删除 ${dateLabel} 的整场训练？`
-          : `Delete the entire workout from ${dateLabel}?`,
-        danger: true,
-        confirmLabel: isCn ? '删除' : 'Delete',
+      const n = w.exercises.length;
+      const sets = w.exercises.reduce((k, ex) => k + realSets(ex).length, 0);
+      // 删整场训练一律先确认（design-ink-and-paper §12.5 通则 3 的例外名单），时间线长按菜单也不例外。
+      // 动作详情里删掉一场的最后一条也走这里，所以写明是整场
+      const ok = await confirmDelete({
+        name: [dayLabel(w.date), w.title?.trim()].filter(Boolean).join(' '),
+        impact: isCn ? `整场训练都会删掉：${n} 个动作、${sets} 组。` : `The entire workout goes: ${n} ${plural(n, 'exercise')}, ${sets} ${plural(sets, 'set')}.`,
       });
       if (!ok) return;
       try {
@@ -795,7 +794,7 @@ export function useWorkoutMutations({
         toast(isCn ? '删除失败' : 'Delete failed', 'error');
       }
     },
-    [confirm, dayLabel, deleteWorkout, isCn, toast, workouts],
+    [confirmDelete, dayLabel, deleteWorkout, isCn, toast, workouts],
   );
 
   /**
@@ -1272,7 +1271,7 @@ export function useWorkoutMutations({
         title,
         { key: existing?.id, was: existing?.title, members: comboItems([newTemplate({}, rows, '', now)], {}, resolveName, variantIdOf)[0].entry.members, saving: true },
       )) {
-        toast(isCn ? `已经有叫「${title}」的动作组合，换个名字` : `A combo named "${title}" already exists. Pick another name.`, 'error');
+        toast(comboTakenText(title, isCn), 'error');
         return;
       }
       const next: ScheduledWorkout = {

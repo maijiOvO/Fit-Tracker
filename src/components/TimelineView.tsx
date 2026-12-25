@@ -18,6 +18,7 @@ import { readFinishMarks } from '../../services/finishMarks';
 import { Exercise, Language, SetLog, WorkoutSession } from '../../types';
 import { useLongPress } from '../hooks/useLongPress';
 import { LongPressAffordance } from './LongPressAffordance';
+import { CardMenu, CardMenuItem } from './CardMenu';
 import { pad2, plural } from '../utils/format';
 import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
 import { clockText, dateFormat, localYmd, monthDay, startOfWeek, yearMonth } from '../utils/dateUtils';
@@ -284,9 +285,6 @@ const SessionCard: React.FC<SessionCardProps> = ({
    */
   const preview = timelineHeadNames(w, liftKey).join(' · ');
 
-  const menuItem =
-    'w-full min-h-[44px] px-4 flex items-center gap-3 text-left text-small text-primary active:bg-card-hover';
-
   return (
     <div
       data-testid={`timeline-session-${w.id}`}
@@ -404,79 +402,41 @@ const SessionCard: React.FC<SessionCardProps> = ({
 
       {/* 长按菜单：卡内 absolute，右上角浮出（同 ExerciseCard ⋯ 菜单的形态） */}
       {menuOpen && (
-        <div
-          ref={menuRef}
-          role="menu"
-          data-testid="timeline-session-menu"
-          className={`anim-reveal absolute right-3 ${menuSpot.up ? 'bottom-3' : 'top-3'} z-20 w-48 py-1 bg-card border border-divider rounded-card shadow-overlay`}
+        <CardMenu
+          menuRef={menuRef}
+          testId="timeline-session-menu"
+          className={`right-3 ${menuSpot.up ? 'bottom-3' : 'top-3'} w-48 text-small`}
           style={menuSpot.top === undefined ? undefined : { top: menuSpot.top }}
         >
           {resumable && (
-            <button
-              type="button"
-              role="menuitem"
-              className={menuItem}
-              onClick={() => runMenuAction(onResume)}
-              data-testid="timeline-resume"
-            >
-              <Play size={16} strokeWidth={1.75} className="text-tertiary" />
+            <CardMenuItem icon={Play} onClick={() => runMenuAction(onResume)} testId="timeline-resume">
               {isCN ? '继续这场' : 'Resume'}
-            </button>
+            </CardMenuItem>
           )}
-          <button
-            type="button"
-            role="menuitem"
-            className={menuItem}
-            onClick={() => runMenuAction(() => onEdit(undefined))}
-          >
-            <Edit2 size={16} strokeWidth={1.75} className="text-tertiary" />
+          <CardMenuItem icon={Edit2} onClick={() => runMenuAction(() => onEdit(undefined))}>
             {isCN ? '编辑这场' : 'Edit workout'}
-          </button>
+          </CardMenuItem>
           {/* 没有单独的「补记动作」：编辑页里本来就有「添加动作」，两项是同一件事（2026-12-08） */}
           {/* 「上次那套，再来一遍」：结构照抄，但每一组都以底稿铺下去（§12.6），
               点组号才描实 —— 复制不替用户上报他没做的事。 */}
-          <button
-            type="button"
-            role="menuitem"
-            className={menuItem}
-            onClick={() => runMenuAction(onCopy)}
-          >
-            <CopyPlus size={16} strokeWidth={1.75} className="text-tertiary" />
+          <CardMenuItem icon={CopyPlus} onClick={() => runMenuAction(onCopy)}>
             {isCN ? '复制为今天的训练' : 'Copy to today'}
-          </button>
+          </CardMenuItem>
           {/* 这一套以后还要练：只存排了哪些动作，不带这天的数（计划页「模板」子页） */}
-          <button
-            type="button"
-            role="menuitem"
-            className={menuItem}
-            onClick={() => runMenuAction(onTemplate)}
-          >
-            <BookmarkPlus size={16} strokeWidth={1.75} className="text-tertiary" />
+          <CardMenuItem icon={BookmarkPlus} onClick={() => runMenuAction(onTemplate)}>
             {isCN ? '存为动作组合' : 'Save as combo'}
-          </button>
+          </CardMenuItem>
           {/* 误结束拆场的事后补救：把这场并回紧邻的前一场。分不回来，先确认（规则 1）。 */}
           {canMerge && (
-            <button
-              type="button"
-              role="menuitem"
-              className={menuItem}
-              onClick={() => runMenuAction(onMerge)}
-            >
-              <Merge size={16} strokeWidth={1.75} className="text-tertiary" />
+            <CardMenuItem icon={Merge} onClick={() => runMenuAction(onMerge)}>
               {isCN ? '并入上一场' : 'Merge into previous'}
-            </button>
+            </CardMenuItem>
           )}
           {/* §6.6：删除入口是墨色文字项，不靠颜色喊危险；点了先弹确认框（删整场是少数留确认的操作） */}
-          <button
-            type="button"
-            role="menuitem"
-            className={`${menuItem} border-t border-divider mt-1 pt-1`}
-            onClick={() => runMenuAction(onDelete)}
-          >
-            <Trash2 size={16} strokeWidth={1.75} className="text-tertiary" />
+          <CardMenuItem icon={Trash2} apart onClick={() => runMenuAction(onDelete)}>
             {isCN ? '删除' : 'Delete'}
-          </button>
-        </div>
+          </CardMenuItem>
+        </CardMenu>
       )}
 
       {/* 展开详情 */}

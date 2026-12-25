@@ -6,8 +6,7 @@
  *   - src/contexts/ExercisePrefsContext       动作偏好（标签 / 自定义动作 / 备注 / 维度 / 星标 / 覆盖）
  *   - src/hooks/useFitlogSync                 启动初始化 + 远端同步
  *   - src/hooks/useWorkoutMutations           训练增删改 + 计划训练联动
- *   - src/hooks/useWeightLog                  体重日志
- *   - src/hooks/useMeasurementLog             身体指标
+ *   - src/hooks/useMeasurementLog             身体指标整项改名 / 删除
  *   - src/hooks/useAvatarUpload               头像上传
  *   - src/hooks/useExportData                 数据导出
  *   - src/hooks/useResetAccount               一键重置账户
@@ -28,7 +27,7 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 
-import { Exercise, ExerciseDefinition, Language, type ScheduledWorkout, WorkoutSession } from './types';
+import { Exercise, ExerciseDefinition, Language, type ScheduledWorkout, WorkoutSession, Measurement, WeightEntry } from './types';
 import type { GymProfile } from './src/utils/loadable';
 import { prefillSourceLookup, type LastHit } from './src/utils/prefillSource';
 import { isRemoteConfigured } from './services/fitlogRemote';
@@ -63,7 +62,7 @@ import { UnsavedCombosPanel } from './src/components/UnsavedCombosPanel';
 import { knownGym, planBenchId, planDraftKeyOf, planScheduleIdOf, type ComboDraft, type PlanEntry } from './src/utils/planBench';
 import { readPlanDraft } from './src/utils/planDrafts';
 import type { PlanKind } from './src/components/modals/GymPickerModal';
-import { Panel, panelBtn } from './src/components/ComboFrame';
+import { Panel, panelBtn } from './src/components/Panel';
 import { AppHeader } from './src/components/AppHeader';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { undoLabelOf, useUndoGestures } from './src/hooks/useUndoGestures';
@@ -75,11 +74,9 @@ import {
   AddCustomExerciseModal,
   DurationPickerModal,
   GymPickerModal,
-  MeasurementModal,
   MetricSettingsModal,
   NoteModal,
   ResetAccountModal,
-  WeightInputModal,
 } from './src/components/modals';
 import { LegacySignAsk } from './src/components/modals/LegacySignAsk';
 import type { NoteModalData } from './src/components/modals/NoteModal';
@@ -109,8 +106,8 @@ import { useTheme } from './src/hooks/useTheme';
 import { useFitlogSync } from './src/hooks/useFitlogSync';
 import { useAltComboCollector } from './src/hooks/useAltComboCollector';
 import { useWorkoutMutations, type ActiveTab } from './src/hooks/useWorkoutMutations';
-import { useWeightLog } from './src/hooks/useWeightLog';
 import { useMeasurementLog } from './src/hooks/useMeasurementLog';
+import { BodyEntryModal, type BodyEntryTarget } from './src/components/body/BodyEntryModal';
 import { BodyDetailSheet, type BodyDetailKey } from './src/components/body/BodyDetailSheet';
 import { BodyLogModal } from './src/components/body/BodyLogModal';
 import { useAvatarUpload } from './src/hooks/useAvatarUpload';
@@ -473,34 +470,12 @@ const AppWithAuthShell: React.FC = () => {
   );
 
 
-  const {
-    showWeightInput,
-    weightInputValue,
-    setWeightInputValue,
-    weightInputDate,
-    setWeightInputDate,
-    editingWeightId,
-    openNewWeight,
-    closeWeightInput,
-    handleLogWeight,
-    handleDeleteEditingWeight,
-    triggerEditWeight,
-    convertWeightInput,
-  } = useWeightLog();
-
-  const {
-    showMeasureModal,
-    editingMeasurementId,
-    measureForm,
-    setMeasureForm,
-    handleSaveMeasurement,
-    handleDeleteMeasurement,
-    triggerEditMeasurement,
-    renameMetric,
-    deleteMetric,
-    openAddMeasurementEntry,
-    closeMeasureModal,
-  } = useMeasurementLog();
+  const { renameMetric, deleteMetric } = useMeasurementLog();
+  /** 单条身体数据的弹窗：给哪一项记一条 / 改哪一条 */
+  const [bodyEntry, setBodyEntry] = useState<BodyEntryTarget | null>(null);
+  const openNewWeight = useCallback(() => setBodyEntry({ kind: 'weight' }), []);
+  const editWeight = useCallback((entry: WeightEntry) => setBodyEntry({ kind: 'weight', entry }), []);
+  const editMeasurement = useCallback((entry: Measurement) => setBodyEntry({ kind: 'metric', name: entry.name, entry }), []);
   /** 身体数据：开着哪一项的详情、一次记几项的弹层开没开（add＝展开「添加指标」） */
   const [bodyDetail, setBodyDetail] = useState<BodyDetailKey | null>(null);
   const [bodyLog, setBodyLog] = useState<false | 'log' | 'add'>(false);
@@ -753,16 +728,13 @@ const AppWithAuthShell: React.FC = () => {
   );
 
   // 手动切单位 / 换馆：工作台上没做完的组按新单位 / 新馆的片子重新取整（同步回来的单位不走这里）
-  const { switchUnit, switchGym } = useGymSwitch();
+  const { switchGym } = useGymSwitch();
   switchGymRef.current = switchGym;
 
   /** 排的是还没存过的一份：页底和返回框里写「丢弃」而不是「放弃修改」 */
   const planNew = planMode && planScheduleIdOf(planDraftKeyOf(editingWorkoutId)!) === null;
 
   const gymAdmin = useGymAdmin({ mode, replanAtGym, mapStashedBench, mapEditOriginal, switchGym });
-  const handleUnitToggle = useCallback(() => {
-    switchUnit(unit === 'kg' ? 'lbs' : 'kg');
-  }, [switchUnit, unit]);
 
   // ============== 动作设置：记录项恢复默认 ==============
   /** 一场里这个动作没做的组，清掉 keep 以外的记录项（setValues.pruneDraftToMetrics）；没变化回原对象 */
@@ -1066,27 +1038,12 @@ const AppWithAuthShell: React.FC = () => {
   // =========================================================
   return (
     <div className="min-h-screen bg-base text-primary font-sans selection:bg-accent/20">
-      <WeightInputModal
-        open={showWeightInput}
-        lang={lang}
-        unit={unit}
-        onSwitchUnit={convertWeightInput}
-        weightInputValue={weightInputValue}
-        setWeightInputValue={setWeightInputValue}
-        date={weightInputDate}
-        setDate={setWeightInputDate}
-        editingWeightId={editingWeightId}
-        onClose={closeWeightInput}
-        onSubmit={handleLogWeight}
-        onDelete={handleDeleteEditingWeight}
-      />
-
       <BodyDetailSheet
         detail={bodyDetail}
         onClose={closeBodyDetail}
-        onLog={d => (d === 'weight' ? openNewWeight() : openAddMeasurementEntry(d.metric))}
-        onEditWeight={triggerEditWeight}
-        onEditMeasurement={triggerEditMeasurement}
+        onLog={d => (d === 'weight' ? openNewWeight() : setBodyEntry({ kind: 'metric', name: d.metric }))}
+        onEditWeight={editWeight}
+        onEditMeasurement={editMeasurement}
         // 改了名详情跟到新名字上（并进另一项也是）
         onRenameMetric={async (from, to) => {
           const name = await renameMetric(from, to);
@@ -1096,16 +1053,7 @@ const AppWithAuthShell: React.FC = () => {
       />
       <BodyLogModal open={bodyLog} onClose={() => setBodyLog(false)} />
 
-      <MeasurementModal
-        open={showMeasureModal}
-        lang={lang}
-        editingMeasurementId={editingMeasurementId}
-        measureForm={measureForm}
-        setMeasureForm={setMeasureForm}
-        onClose={closeMeasureModal}
-        onSubmit={handleSaveMeasurement}
-        onDelete={handleDeleteMeasurement}
-      />
+      <BodyEntryModal target={bodyEntry} onClose={() => setBodyEntry(null)} />
 
       {/* 动作时间只调时分：改日期统一走「编辑这场 → 改日期」，整场一起平移（审查 C27） */}
       <DateTimePicker
@@ -1229,12 +1177,10 @@ const AppWithAuthShell: React.FC = () => {
       {activeTab !== 'new' && (
         <AppHeader
           lang={lang}
-          unit={unit}
           syncStatus={syncStatus}
           pushState={pushState}
           syncDisabled={syncStatus === 'syncing'}
           onSync={() => performFullSync()}
-          onToggleUnit={handleUnitToggle}
         />
       )}
 
@@ -1275,7 +1221,6 @@ const AppWithAuthShell: React.FC = () => {
             onBack={handleNewWorkoutBack}
             onSave={() => void handleFinish()}
             onDiscardWorkout={() => void handleDiscardWorkout()}
-            onToggleUnit={handleUnitToggle}
             pickerOpen={pickerSheetOpen}
             onPickerOpenChange={handlePickerSheetOpenChange}
             pickerFocusPart={pickerFocusPart}
@@ -1551,18 +1496,8 @@ const AppWithAuthShell: React.FC = () => {
       {/* 刊末页 —— §9：非 PR 日也必须有收尾。90% 的训练不刷 PR，
           只为 PR 设计仪式是原方案最大的功能性空白。 */}
       <WorkoutColophon
-        open={!!colophon}
+        data={colophon}
         lang={lang}
-        issueNo={colophon?.issueNo ?? 1}
-        title={colophon?.title ?? ''}
-        dateISO={colophon?.dateISO ?? new Date().toISOString()}
-        exerciseCount={colophon?.exerciseCount ?? 0}
-        setCount={colophon?.setCount ?? 0}
-        durationMin={colophon?.durationMin ?? null}
-        volumeKg={colophon?.volumeKg ?? 0}
-        stamps={colophon?.stamps ?? []}
-        extraCount={colophon?.extraCount ?? 0}
-        vsLast={colophon?.vsLast ?? []}
         onDone={dismissColophon}
       />
       {undoBusy && createPortal(<div className="fixed inset-0 z-undo-shield" data-undo-ignore data-testid="undo-shield" aria-hidden />, document.body)}

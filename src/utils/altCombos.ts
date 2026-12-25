@@ -392,3 +392,7 @@ export function restampAltCombos(before: List, after: List, at: number): List | 
   }
   return out === after ? null : out;
 }
+
+/** 起名撞上别的组合（规则 18）：输入框下面、保存计划的提示都是这一句 */
+export const comboTakenText = (name: string, isCn: boolean): string =>
+  isCn ? `已经有叫「${name}」的动作组合，换个名字` : `A combo named "${name}" already exists. Pick another name.`;

@@ -26,7 +26,8 @@ import {
 } from '../../types';
 import { translations } from '../../translations';
 import { ExerciseCard, MemberChip, type PRPool } from './ExerciseCard';
-import { ComboFrame, Panel, panelBtn } from './ComboFrame';
+import { ComboFrame } from './ComboFrame';
+import { Panel, panelBtn } from './Panel';
 import { cardFoldDefault, rememberCardFold } from '../utils/cardFold';
 import { usePinch } from '../hooks/usePinch';
 import {
@@ -76,13 +77,14 @@ import { OnboardingTip, useTips, type TipId } from './OnboardingTip';
 import { useCardReorder } from '../hooks/useCardReorder';
 import { ReorderStrip, type StripRow } from './ReorderStrip';
 import { isPlanning, type BenchMode } from '../utils/benchMode';
-import { NAME_MAX, plural, unitText } from '../utils/format';
+import { NAME_MAX, plural } from '../utils/format';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { UndoRedoButtons } from './UndoRedoButtons';
 import { LocalDataAlert } from './LocalDataAlert';
 import { nextSetFrom } from '../utils/setValues';
 import { SetActionStrip } from './SetActionStrip';
 import { NameEdit } from './NameEdit';
+import { UnitKey } from './UnitKey';
 import { scrollBehavior } from '../utils/motion';
 
 /**
@@ -107,7 +109,6 @@ interface NewWorkoutTabProps {
   onBack: () => void;
   onSave: () => void;
   /** kg ⇄ lbs 显示切换（训练页隐藏了全局 AppHeader，入口在本页头部） */
-  onToggleUnit: () => void;
   onOpenTimePicker: (exIdx: number, setIdx: number) => void;
   /** 改动作的时间（卡头那个「12:13」）；排计划时没有。以前它误开的是第 1 组的时长 */
   onOpenExerciseTime: ((exId: string) => void) | undefined;
@@ -183,7 +184,6 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   resolveName,
   onBack,
   onSave,
-  onToggleUnit,
   onOpenTimePicker,
   onOpenExerciseTime,
   lastSessionFor,
@@ -755,7 +755,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     // ⚠️ anim-tab-enter 动的是 transform，而带 transform 的元素会成为
     // position: fixed 子元素的包含块 —— 底部常驻栏与添加动作弹层的 inset-0
     // 会改为对着这个盒子解析，被顶出视口。所以它们必须留在这个包装层之外。
-    // 底部面板（ComboFrame 的 Panel，含这里的「和…组合」）渲染在包装层里，所以它自己 portal 到 body。
+    // 底部面板（components/Panel，含这里的「和…组合」）渲染在包装层里，所以它自己 portal 到 body。
     <>
       <div className="anim-tab-enter">
         {/* 本页唯一顶栏（AppHeader 在训练页隐藏），pt-14 为状态栏留白 */}
@@ -876,16 +876,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
             <MapPin size={16} strokeWidth={1.75} className="flex-shrink-0 text-tertiary" />
             <span className="truncate">{currentWorkout.gym || (isCn ? '选馆' : 'Gym')}</span>
           </button>
-          <button
-            type="button"
-            onClick={onToggleUnit}
-            className={`${headChip} font-bold`}
-            title={isCn ? '切换 kg / 磅显示' : 'Toggle kg / lb'}
-            aria-label={isCn ? '切换重量单位' : 'Toggle weight unit'}
-            data-testid="unit-toggle"
-          >
-            {unitText(unit)}
-          </button>
+          <UnitKey testId="unit-toggle" look={`${headChip} font-bold`} />
           {/* 撤销 / 重做是两页共用的组件，这里只把两个键撑成和别的键一样的方块，合起来正好是结束键那一列 */}
           <div className="[&>div]:grid [&>div]:grid-cols-2 [&>div]:gap-2.5 [&_button]:w-full [&_button]:rounded-card [&_button]:bg-card/60 [&_button]:border [&_button]:border-divider">
             <UndoRedoButtons isCn={isCn} />

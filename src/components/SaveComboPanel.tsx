@@ -10,7 +10,8 @@ import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useComboItems } from '../hooks/useAltComboCollector';
 import { cardMembers, comboNameClash } from '../utils/altCombos';
 import { newTemplate, planRev } from '../utils/planBench';
-import { ComboNameTaken, Panel } from './ComboFrame';
+import { ComboNameTaken } from './ComboFrame';
+import { Panel } from './Panel';
 import { NAME_MAX } from '../utils/format';
 import { COMBO_MAX } from '../utils/workbench';
 
@@ -66,7 +67,7 @@ export const SaveComboPanel: React.FC<Props> = ({ isCn, title, notes, rows, onSa
         data-testid="save-combo-name"
       />
       {taken && <ComboNameTaken isCn={isCn} name={name} />}
-      <div className="rounded-card border border-divider bg-card divide-y divide-divider overflow-hidden">
+      <div className="ui-list">
         {rows.map((r, i) => {
           const on = !off.has(i);
           return (

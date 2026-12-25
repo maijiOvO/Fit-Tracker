@@ -15,6 +15,7 @@ import { localYmd } from '../utils/dateUtils';
 import { Modal } from './Modal';
 import { BodySection } from './body/BodySection';
 import type { BodyDetailKey } from './body/BodyDetailSheet';
+import type { SyncState } from '../../services/fitlogRemoteSync';
 
 interface ProfileTabProps {
   avatarUrl: string | undefined;
@@ -38,7 +39,7 @@ interface ProfileTabProps {
   syncStatus: SyncStatus;
   lastSyncedAt: number | null;
   /** 推送这一头：有改动没推 / 推送失败 / 都推上去了 */
-  pushState?: 'synced' | 'pending' | 'failed';
+  pushState: SyncState;
   /** 导出 / 导入在忙（自己的状态，不借同步的） */
   dataBusy?: boolean;
   onSync?: () => void;

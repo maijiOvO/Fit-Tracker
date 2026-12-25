@@ -24,7 +24,8 @@ import { NAME_MAX, plural } from '../utils/format';
 import { haptic, H } from '../utils/haptics';
 import { cleanPlanExercise, linkPlanRow } from '../utils/load';
 import { looseRows, newPlanId, newTemplate, planBodyParts, type PlanEntry } from '../utils/planBench';
-import { ComboNameTaken, Panel, panelBtn } from './ComboFrame';
+import { ComboNameTaken } from './ComboFrame';
+import { Panel, panelBtn } from './Panel';
 import { LongPressAffordance } from './LongPressAffordance';
 import { NameEdit } from './NameEdit';
 import { PlanRowList } from './PlanRowList';
@@ -89,7 +90,7 @@ const ComboEditor: React.FC<{
         />
       </NameEdit>
       {taken && <ComboNameTaken isCn={isCn} name={draft} />}
-      <div className="rounded-card border border-divider bg-card divide-y divide-divider overflow-hidden">
+      <div className="ui-list">
         <ReorderStrip strip={reorder.strip} rows={members.map(m => ({ kind: 'item' as const, label: label(m) }))} />
         {members.map((m, i) => (
           <div

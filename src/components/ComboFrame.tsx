@@ -7,61 +7,21 @@
  * 行序和指针的规则在 utils/workbench 文件头。
  */
 import React, { useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { ChevronsDownUp, ChevronsUpDown, ListOrdered, MoreHorizontal, Pencil, Plus, Repeat, Scissors, Trash2 } from 'lucide-react';
 import { useBackClose } from '../hooks/useBackClose';
 import { useMenuDismiss } from '../hooks/useMenuDismiss';
 import { LongPressAffordance } from './LongPressAffordance';
-import { revealMenu } from './ExerciseCard';
+import { CardMenu, CardMenuItem, revealMenu } from './CardMenu';
 import { COMBO_MAX } from '../utils/workbench';
+import { comboTakenText } from '../utils/altCombos';
 import { haptic, H } from '../utils/haptics';
 import { NAME_MAX, plural } from '../utils/format';
-
-export const panelBtn =
-  'w-full min-h-[48px] px-4 rounded-card bg-card border border-divider text-small font-bold text-primary flex items-center gap-2.5 active:bg-card-hover transition-colors disabled:opacity-40';
-
-/** 底部面板（同添加动作弹层里的动作面板：bg-inset + 全宽 bg-card 描边按钮）；训练页「组合到…」、起名都用它 */
-export const Panel: React.FC<{ title: string; subtitle?: string; onClose: () => void; cancel: string; children: React.ReactNode; testId?: string }> = ({
-  title,
-  subtitle,
-  onClose,
-  cancel,
-  children,
-  testId,
-}) => {
-  // 只在开着时渲染：挂上就登记一层，返回键先关它
-  useBackClose(true, onClose);
-  // 自己 portal 到 body：会被渲染进训练页 anim-tab-enter 的 transform 包装层（§7.1），就地渲染时 fixed 按整页定位、
-  // 还被 z-40 的底栏压住（点「取消」会点中底栏）
-  return createPortal(
-    <div className="fixed inset-0 z-panel bg-scrim flex items-end sm:items-center justify-center anim-fade" onClick={onClose} data-testid={testId}>
-      <div
-        className="bg-inset border-t sm:border border-divider w-full sm:max-w-sm max-h-[88%] overflow-y-auto rounded-t-sheet sm:rounded-card p-4 space-y-2 shadow-overlay"
-        style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
-        onClick={e => e.stopPropagation()}
-      >
-        <p className="px-2 pb-1 text-small font-semibold text-primary">
-          {title}
-          {subtitle && <span className="block text-xs font-medium text-tertiary">{subtitle}</span>}
-        </p>
-        {children}
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-full min-h-[48px] px-4 rounded-card text-small font-bold text-secondary flex items-center justify-center active:bg-card-hover transition-colors"
-        >
-          {cancel}
-        </button>
-      </div>
-    </div>,
-    document.body,
-  );
-};
+import { Panel, panelBtn } from './Panel';
 
 /** 起名撞上别的组合时写在输入框下面（规则 18：名字不能重复，撞上不让存） */
 export const ComboNameTaken: React.FC<{ isCn: boolean; name: string }> = ({ isCn, name }) => (
   <p className="px-2 text-xs font-medium text-danger" role="alert" data-testid="combo-name-taken">
-    {isCn ? `已经有叫「${name.trim()}」的动作组合，换个名字` : `A combo named "${name.trim()}" already exists. Pick another name.`}
+    {comboTakenText(name.trim(), isCn)}
   </p>
 );
 
@@ -144,7 +104,6 @@ export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, is
   const menuRef = useRef<HTMLDivElement>(null);
   useBackClose(menuOpen, () => setMenuOpen(false));
   useMenuDismiss(menuOpen, menuRef, () => setMenuOpen(false));
-  const menuItem = 'w-full min-h-[44px] px-4 flex items-center gap-3 text-left text-body text-primary active:bg-card-hover';
   const pick = (fn: () => void) => () => {
     setMenuOpen(false);
     fn();
@@ -189,35 +148,29 @@ export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, is
             <MoreHorizontal size={20} strokeWidth={1.75} />
           </button>
           {menuOpen && (
-            <div role="menu" ref={revealMenu} className="card-menu anim-reveal absolute right-0 top-full z-20 mt-1 w-48 py-1 bg-card border border-divider rounded-card shadow-overlay">
-              <button type="button" role="menuitem" className={`${menuItem} disabled:opacity-40`} disabled={count >= COMBO_MAX} onClick={pick(onAddMember)} data-testid="combo-add-member">
-                <Plus size={16} strokeWidth={1.75} className="text-tertiary" />
+            <CardMenu menuRef={revealMenu} className="card-menu right-0 top-full mt-1 w-48 text-body">
+              <CardMenuItem icon={Plus} disabled={count >= COMBO_MAX} onClick={pick(onAddMember)} testId="combo-add-member">
                 {count >= COMBO_MAX ? (isCn ? `已满 ${COMBO_MAX} 个` : `Full (${COMBO_MAX})`) : isCn ? '添加动作' : 'Add exercise'}
-              </button>
+              </CardMenuItem>
               {onArrange && (
-                <button type="button" role="menuitem" className={menuItem} onClick={pick(() => onArrange(!alternating))} data-testid="combo-arrange">
-                  {alternating ? <ListOrdered size={16} strokeWidth={1.75} className="text-tertiary" /> : <Repeat size={16} strokeWidth={1.75} className="text-tertiary" />}
+                <CardMenuItem icon={alternating ? ListOrdered : Repeat} onClick={pick(() => onArrange(!alternating))} testId="combo-arrange">
                   {alternating ? (isCn ? '一个一个做' : 'One at a time') : isCn ? '轮换着做' : 'Alternate'}
-                </button>
+                </CardMenuItem>
               )}
-              <button type="button" role="menuitem" className={menuItem} onClick={pick(() => onFold(!folded))} data-testid="combo-fold">
-                {folded ? <ChevronsUpDown size={16} strokeWidth={1.75} className="text-tertiary" /> : <ChevronsDownUp size={16} strokeWidth={1.75} className="text-tertiary" />}
+              <CardMenuItem icon={folded ? ChevronsUpDown : ChevronsDownUp} onClick={pick(() => onFold(!folded))} testId="combo-fold">
                 {folded ? (isCn ? '全部展开' : 'Expand all') : isCn ? '全部收起' : 'Collapse all'}
-              </button>
-              <button type="button" role="menuitem" className={menuItem} onClick={pick(() => setNaming(true))} data-testid="combo-rename">
-                <Pencil size={16} strokeWidth={1.75} className="text-tertiary" />
+              </CardMenuItem>
+              <CardMenuItem icon={Pencil} onClick={pick(() => setNaming(true))} testId="combo-rename">
                 {name ? (isCn ? '改名' : 'Rename') : isCn ? '起个名字' : 'Name it'}
-              </button>
-              <button type="button" role="menuitem" className={menuItem} onClick={pick(onSplit)} data-testid="combo-split">
-                <Scissors size={16} strokeWidth={1.75} className="text-tertiary" />
+              </CardMenuItem>
+              <CardMenuItem icon={Scissors} onClick={pick(onSplit)} testId="combo-split">
                 {isCn ? '拆开' : 'Split'}
-              </button>
+              </CardMenuItem>
               {/* 和动作卡菜单的「删除动作」同一个位置、同一种分隔；点了就删，点错了用顶栏的撤销 */}
-              <button type="button" role="menuitem" className={`${menuItem} border-t border-divider mt-1 pt-1`} onClick={pick(onDeleteAll)} data-testid="combo-delete-all">
-                <Trash2 size={16} strokeWidth={1.75} className="text-tertiary" />
+              <CardMenuItem icon={Trash2} apart onClick={pick(onDeleteAll)} testId="combo-delete-all">
                 {isCn ? '全部删除' : 'Delete all'}
-              </button>
-            </div>
+              </CardMenuItem>
+            </CardMenu>
           )}
         </div>
       </div>

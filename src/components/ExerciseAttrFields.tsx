@@ -29,7 +29,7 @@ import {
   regionList,
 } from '../utils/exerciseAttrs';
 import { RegionChooser, hasRegionSection } from './RegionChooser';
-import { NAME_MAX } from '../utils/format';
+import { NameRow } from './NameRow';
 import { useNewInPlaceHint } from './OnboardingTip';
 
 export interface AttrValue {
@@ -265,31 +265,16 @@ export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, var
               </div>
               {newEquip && (
                 <div className="mt-2.5 p-2.5 rounded-control bg-inset space-y-2" data-testid="attr-new-equip-form">
-                  <div className="flex gap-2">
-                    <input
-                      className="ui-input flex-1 min-w-0"
-                      maxLength={NAME_MAX}
-                      value={newEquip.name}
-                      onChange={e => setNewEquip({ ...newEquip, name: e.target.value })}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          commitNewEquip();
-                        }
-                      }}
-                      placeholder={isCn ? '器材名称' : 'Gear name'}
-                      aria-label={isCn ? '新器材名称' : 'New gear name'}
-                      autoFocus
-                    />
-                    <button
-                      type="button"
-                      onClick={commitNewEquip}
-                      disabled={!newEquip.name.trim()}
-                      className="flex-shrink-0 px-4 rounded-control bg-accent text-on-accent font-semibold disabled:opacity-40"
-                    >
-                      {isCn ? '添加' : 'Add'}
-                    </button>
-                  </div>
+                  <NameRow
+                    value={newEquip.name}
+                    onChange={name => setNewEquip({ ...newEquip, name })}
+                    onSubmit={commitNewEquip}
+                    action={isCn ? '添加' : 'Add'}
+                    disabled={!newEquip.name.trim()}
+                    label={isCn ? '新器材名称' : 'New gear name'}
+                    placeholder={isCn ? '器材名称' : 'Gear name'}
+                    autoFocus
+                  />
                   <p className="px-0.5 text-label text-secondary">{isCn ? '默认阻力' : 'Default load'}</p>
                   <div className="grid grid-cols-4 gap-1.5">
                     {RESISTANCES.map(r => (
@@ -348,30 +333,17 @@ export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, var
                 )}
               </div>
               {newAtt !== null && (
-                <div className="mt-2.5 flex gap-2">
-                  <input
-                    className="ui-input flex-1 min-w-0"
-                    maxLength={NAME_MAX}
+                <div className="mt-2.5">
+                  <NameRow
                     value={newAtt}
-                    onChange={e => setNewAtt(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        commitNewAtt();
-                      }
-                    }}
+                    onChange={setNewAtt}
+                    onSubmit={commitNewAtt}
+                    action={isCn ? '添加' : 'Add'}
+                    disabled={!newAtt.trim()}
+                    label={isCn ? '新配件名称' : 'New attachment name'}
                     placeholder={isCn ? '如：短曲杆' : 'e.g. EZ bar'}
-                    aria-label={isCn ? '新配件名称' : 'New attachment name'}
                     autoFocus
                   />
-                  <button
-                    type="button"
-                    onClick={commitNewAtt}
-                    disabled={!newAtt.trim()}
-                    className="flex-shrink-0 px-4 rounded-control bg-accent text-on-accent font-semibold disabled:opacity-40"
-                  >
-                    {isCn ? '添加' : 'Add'}
-                  </button>
                 </div>
               )}
             </>
