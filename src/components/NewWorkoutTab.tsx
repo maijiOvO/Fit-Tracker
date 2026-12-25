@@ -21,7 +21,6 @@ import {
   ExerciseDefinition,
   Language,
   SetLog,
-  SubSetLog,
 } from '../../types';
 import { translations } from '../../translations';
 import { ExerciseCard, MemberChip, type PRPool } from './ExerciseCard';
@@ -30,6 +29,7 @@ import { Panel, panelBtn } from './Panel';
 import { cardFoldDefault, rememberCardFold } from '../utils/cardFold';
 import { usePinch } from '../hooks/usePinch';
 import {
+  addSet,
   applySetUpdate,
   arrangeGroup,
   buildCards,
@@ -53,6 +53,8 @@ import {
   normalizeGroups,
   pointerSeam,
   removeFromGroup,
+  removeSet,
+  removeSubSet,
   RowRef,
   splitGroup,
   tapSetNum as tapSetNumPure,
@@ -463,47 +465,24 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   const addSetTo = (exId: string) =>
     setCurrentWorkout(w => ({
       ...w,
-      exercises: (w.exercises ?? []).map(e => {
-        if (e.id !== exId) return e;
-        // 编辑旧训练时加的组是补记做过的（审查 B3）：直接按做完，不用再点一下组号；新训练、排计划照旧从待做开始
-        const newSet = nextSetFrom(e.sets[e.sets.length - 1], `${Date.now()}`, getActiveMetrics(e.name), cardUnit(e, w.gym), !editing);
-        return { ...e, sets: [...e.sets, newSet] };
-      }),
+      // 编辑旧训练时加的组是补记做过的（审查 B3）：直接按做完，不用再点一下组号；新训练、排计划照旧从待做开始
+      exercises: addSet(w.exercises ?? [], exId, (e, last) => nextSetFrom(last, `${Date.now()}`, getActiveMetrics(e.name), cardUnit(e, w.gym), !editing)),
     }));
 
   /**
    * 删组：单击即删，不给撤销（2026-10-18 用户定：删了加回来就行，撤销条一次都没点过，
    * 原先的「删组 / 删动作后可撤销」开关一起去掉）
    */
-  const removeSet = (r: RowRef) => {
-    const ex = exs.find(e => e.id === r.exId);
-    const idx = ex?.sets.findIndex(s => String(s.id) === r.setId) ?? -1;
-    if (!ex || idx < 0) return;
-    setCurrentWorkout(w => ({
-      ...w,
-      exercises: (w.exercises ?? []).map(e =>
-        e.id === r.exId ? { ...e, sets: e.sets.filter(st => String(st.id) !== r.setId).map(st => (st.ghost ? { ...st, added: true } : st)) } : e,
-      ),
-    }));
+  const removeSetAt = (r: RowRef) => {
+    if (!findSet(exs, r)) return;
+    setCurrentWorkout(w => ({ ...w, exercises: removeSet(w.exercises ?? [], r) }));
     if (pickedSetId === r.setId) setPickedSetId(null);
   };
 
   /** 删一档递减 / 递增：同删组，单击即删、不给撤销 */
-  const removeSubSet = (r: RowRef, subIdx: number) => {
-    const set = findSet(exs, r);
-    const removed = (set?.subSets ?? [])[subIdx];
-    if (!removed) return;
-    const patchSubs = (fn: (subs: SubSetLog[]) => SubSetLog[]) => {
-      setCurrentWorkout(w => ({
-        ...w,
-        exercises: (w.exercises ?? []).map(e =>
-          e.id !== r.exId
-            ? e
-            : { ...e, sets: e.sets.map(st => (String(st.id) === r.setId ? { ...st, subSets: fn(st.subSets ?? []) } : st)) },
-        ),
-      }));
-    };
-    patchSubs(subs => subs.filter(sb => sb.id !== removed.id));
+  const removeSubSetAt = (r: RowRef, subIdx: number) => {
+    const removed = (findSet(exs, r)?.subSets ?? [])[subIdx];
+    if (removed) setCurrentWorkout(w => ({ ...w, exercises: removeSubSet(w.exercises ?? [], r, removed.id) }));
   };
 
   const exerciseCount = exs.length;
@@ -1117,11 +1096,11 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                   onAddSet={cardFn(at('addSet'), () => addSetTo(ex.id))}
                   onRemoveSet={cardFn(at('removeSet'), (_eIdx: number, setIdx: number) => {
                     const st = ex.sets[setIdx];
-                    if (st) removeSet({ exId: ex.id, setId: String(st.id) });
+                    if (st) removeSetAt({ exId: ex.id, setId: String(st.id) });
                   })}
                   onRemoveSubSet={cardFn(at('removeSub'), (_eIdx: number, setIdx: number, subIdx: number) => {
                     const st = ex.sets[setIdx];
-                    if (st) removeSubSet({ exId: ex.id, setId: String(st.id) }, subIdx);
+                    if (st) removeSubSetAt({ exId: ex.id, setId: String(st.id) }, subIdx);
                   })}
                 />
               </div>

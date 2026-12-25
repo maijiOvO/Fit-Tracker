@@ -522,6 +522,22 @@ function patchSet(exs: Exercise[], r: RowRef, fn: (s: SetLog) => SetLog): Exerci
   );
 }
 
+/** 加一组接在最后；make 拿到这个动作和它原来的最后一组 */
+export function addSet(exs: Exercise[], exId: string, make: (ex: Exercise, last: SetLog | undefined) => SetLog): Exercise[] {
+  return exs.map(e => (e.id !== exId ? e : { ...e, sets: [...e.sets, make(e, e.sets[e.sets.length - 1])] }));
+}
+
+/** 删一组：剩下没练的组标 added，这张卡不再当没动过的底稿 */
+export function removeSet(exs: Exercise[], r: RowRef): Exercise[] {
+  return exs.map(e =>
+    e.id === r.exId ? { ...e, sets: e.sets.filter(s => String(s.id) !== r.setId).map(s => (s.ghost ? { ...s, added: true } : s)) } : e,
+  );
+}
+
+/** 删一档递减 / 递增 */
+export const removeSubSet = (exs: Exercise[], r: RowRef, subId: string): Exercise[] =>
+  patchSet(exs, r, s => ({ ...s, subSets: (s.subSets ?? []).filter(x => x.id !== subId) }));
+
 /** 把一张卡（它的全部成员）整块挪到数组的 at 位置（at 按挪走之后的数组算） */
 function moveCardBlock(exs: Exercise[], card: WorkbenchCard, at: (rest: Exercise[]) => number): Exercise[] {
   const ids = new Set(card.exIds);

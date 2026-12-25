@@ -508,3 +508,14 @@ t('换做法重铺底稿：有保留行时 fill 比卡短也不删行；加过�
   assert.equal(W.V.setIsDraft(d('x')), true);
   for (const s of [done, { ...d('x'), added: true }, { ...d('x'), fromPlan: true }, { ...d('x'), touched: { reps: true } }]) assert.equal(W.V.setIsDraft(s), false);
 });
+
+t('删一组：剩下没练的组记成动过的（换馆 / 换做法重铺不把删掉的铺回来），练过的和别的动作不碰；删一档只删那一档', () => {
+  let exs = [ex('A', [[60, 8], [60, 8], [60, 8]]), ex('B', [[40, 8]])];
+  exs[0].sets[0].ghost = false;
+  exs[0].sets[1].subSets = [{ id: 'd1', weight: 50, reps: 8 }, { id: 'd2', weight: 40, reps: 8 }];
+  const cut = W.removeSet(exs, rA('A3'));
+  assert.deepEqual(cut[0].sets.map(s => [s.id, !!s.added]), [['A1', false], ['A2', true]]);
+  assert.equal(cut[1], exs[1]);
+  exs = W.removeSubSet(exs, rA('A2'), 'd1');
+  assert.deepEqual(exs[0].sets.map(s => s.subSets?.map(x => x.id)), [undefined, ['d2'], undefined]);
+});
