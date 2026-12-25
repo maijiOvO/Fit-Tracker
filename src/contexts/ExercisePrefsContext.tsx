@@ -315,6 +315,21 @@ function metricAutoNow(): string[] {
   return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : [];
 }
 
+/** 在现值上改一份偏好并写盘。只写盘：时间戳和推送由调用方收尾，动作库用 touchPrefs，记录项和收藏打的是各自的戳 */
+function put<T>(key: string, setState: React.Dispatch<React.SetStateAction<T>>, update: (prev: T) => T) {
+  setState(prev => {
+    const next = update(prev);
+    writeJSON(key, next);
+    return next;
+  });
+}
+
+/** 动作库 / 标签 / 备注改过了：打偏好的时间戳、排一次推送 */
+function touchPrefs() {
+  markPrefsUpdated();
+  scheduleDebouncedFitlogPush();
+}
+
 /** 自动写下的原键记上（add），用户自己配的、删掉的摘掉（drop）；同一个键两边都有时以 add 为准 */
 function retagMetricAuto(add: string[], drop: string[]): void {
   const cur = metricAutoNow();
@@ -742,8 +757,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       for (const k of keys) delete next[k];
       if (note.trim()) next = { ...next, [resolveName(name)]: note };
       writeJSON(PREF_KEYS.exerciseNotes, next);
-      markPrefsUpdated();
-      scheduleDebouncedFitlogPush();
+      touchPrefs();
       return next;
     });
   }, [rawKeysFor, resolveName]);
@@ -781,7 +795,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       // 改了器材 / 阻力：旧的「负荷记法」开关作废，以后跟着阻力走。和属性同一次写入（分两次写，后一次会盖掉前一次）
       const rearmed = !!before && (a.equipment !== (before.equipment ?? '') || a.resistance !== before.resistance);
       if (isCustom) {
-        setCustomExercises(prev => {
+        put(PREF_KEYS.customExercises, setCustomExercises, prev => {
           const next = prev.map(c => {
             if (c.id !== exerciseId) return c;
             const n = { ...c, ...patch };
@@ -789,22 +803,19 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
             if (rearmed) delete n.signedLoad;
             return n;
           });
-          writeJSON(PREF_KEYS.customExercises, next);
           return next;
         });
       } else {
-        setExerciseOverrides(prev => {
+        put(PREF_KEYS.exerciseOverrides, setExerciseOverrides, prev => {
           const current = { ...(prev[exerciseId] || {}) };
           delete current.resistance;
           if (rearmed) delete current.signedLoad;
           const next = { ...current, ...patch };
           const updated = { ...prev, [exerciseId]: next };
-          writeJSON(PREF_KEYS.exerciseOverrides, updated);
           return updated;
         });
       }
-      markPrefsUpdated();
-      scheduleDebouncedFitlogPush();
+      touchPrefs();
     },
     [customExercises, getActiveMetrics, merge, seedMetricsIfUnset],
   );
@@ -849,26 +860,16 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         category,
         ...(category === 'equipment' && resistance ? { resistance } : {}),
       };
-      setCustomTags(prev => {
-        const next = [...prev, tag];
-        writeJSON(PREF_KEYS.customTags, next);
-        return next;
-      });
-      markPrefsUpdated();
-      scheduleDebouncedFitlogPush();
+      put(PREF_KEYS.customTags, setCustomTags, prev => [...prev, tag]);
+      touchPrefs();
       return id;
     },
     [dupToast, getTagName, idsOfKind],
   );
 
   const setPartGroup = useCallback((id: string, broadPart: string) => {
-    setCustomTags(prev => {
-      const next = prev.map(t => (t.id === id && t.category === 'bodyPart' ? { ...t, broadPart } : t));
-      writeJSON(PREF_KEYS.customTags, next);
-      return next;
-    });
-    markPrefsUpdated();
-    scheduleDebouncedFitlogPush();
+    put(PREF_KEYS.customTags, setCustomTags, prev => prev.map(t => (t.id === id && t.category === 'bodyPart' ? { ...t, broadPart } : t)));
+    touchPrefs();
   }, []);
 
   // 改器材 / 阻力的入口（属性、做法属性、自建器材的默认阻力）和动作库的整批改写（commitLib：并入、转配件、并回默认）
@@ -883,28 +884,21 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 
   const setEquipmentResistance = useCallback((id: string, resistance: Resistance) => {
     signEditRef.current = signedLoadRef.current;
-    setCustomTags(prev => {
-      const next = prev.map(t => (t.id === id && t.category === 'equipment' ? { ...t, resistance } : t));
-      writeJSON(PREF_KEYS.customTags, next);
-      return next;
-    });
-    markPrefsUpdated();
-    scheduleDebouncedFitlogPush();
+    put(PREF_KEYS.customTags, setCustomTags, prev => prev.map(t => (t.id === id && t.category === 'equipment' ? { ...t, resistance } : t)));
+    touchPrefs();
   }, []);
 
   /** 覆盖层里写 / 摘 hidden（内置、自建一样；自建动作的定义不再移走，所以能恢复，历史也还认得） */
   const writeHidden = useCallback((exId: string, hidden: boolean) => {
-    setExerciseOverrides(prev => {
+    put(PREF_KEYS.exerciseOverrides, setExerciseOverrides, prev => {
       const { hidden: _old, ...rest } = prev[exId] || {};
       const updated = { ...prev };
       if (hidden) updated[exId] = { ...rest, hidden: true };
       else if (Object.keys(rest).length) updated[exId] = rest;
       else delete updated[exId];
-      writeJSON(PREF_KEYS.exerciseOverrides, updated);
       return updated;
     });
-    markPrefsUpdated();
-    scheduleDebouncedFitlogPush();
+    touchPrefs();
   }, []);
 
   const displayNameOf = useCallback(
@@ -938,30 +932,24 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     signEditRef.current = signedLoadRef.current;
     const changed = new Map(next.customs.filter(c => !customExercises.includes(c)).map(c => [c.id, c]));
     if (changed.size) {
-      setCustomExercises(prev => {
-        const list = prev.map(c => changed.get(c.id) ?? c);
-        writeJSON(PREF_KEYS.customExercises, list);
-        return list;
-      });
+      put(PREF_KEYS.customExercises, setCustomExercises, prev => prev.map(c => changed.get(c.id) ?? c));
     }
     const keys = [...new Set([...Object.keys(next.overrides), ...Object.keys(exerciseOverrides)])].filter(
       k => next.overrides[k] !== exerciseOverrides[k],
     );
     if (keys.length) {
-      setExerciseOverrides(prev => {
+      put(PREF_KEYS.exerciseOverrides, setExerciseOverrides, prev => {
         const updated = { ...prev };
         for (const k of keys) {
           if (Object.prototype.hasOwnProperty.call(next.overrides, k)) updated[k] = next.overrides[k];
           else delete updated[k];
         }
-        writeJSON(PREF_KEYS.exerciseOverrides, updated);
         return updated;
       });
     }
     const machine = moves ? copyMachineKeysIn(readAppPrefs().appPrefs, moves) : {};
     if (Object.keys(machine).length) changeAppPrefs(machine);
-    markPrefsUpdated();
-    scheduleDebouncedFitlogPush();
+    touchPrefs();
   }, [changeAppPrefs, customExercises, exerciseOverrides]);
 
   const unmergeToast = useCallback(
@@ -1096,35 +1084,27 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       };
       setExerciseOverrides(updated);
       writeJSON(PREF_KEYS.exerciseOverrides, updated);
-      markPrefsUpdated();
-      scheduleDebouncedFitlogPush();
+      touchPrefs();
       return true;
     },
     [commitLib, customExercises, exerciseOverrides, lang, libState, moveNamedPrefs, nameClashOf, toast],
   );
 
   const addCustomExercise = useCallback((ex: ExerciseDefinition) => {
-    setCustomExercises(prev => {
-      const next = [ex, ...prev];
-      writeJSON(PREF_KEYS.customExercises, next);
-      return next;
-    });
-    markPrefsUpdated();
-    scheduleDebouncedFitlogPush();
+    put(PREF_KEYS.customExercises, setCustomExercises, prev => [ex, ...prev]);
+    touchPrefs();
   }, []);
 
   /** 写某个部位的细分布局（upsert 那一条 regionLayout） */
   const writeLayout = useCallback((part: string, patch: { order?: string[]; hidden?: string[] }) => {
-    setCustomTags(prev => {
+    put(PREF_KEYS.customTags, setCustomTags, prev => {
       const id = `regionLayout:${part}`;
       const cur = prev.find(t => t.id === id);
       const nextTag: CustomTag = { id, name: '', category: 'regionLayout', parentPart: part, ...cur, ...patch };
       const next = cur ? prev.map(t => (t.id === id ? nextTag : t)) : [...prev, nextTag];
-      writeJSON(PREF_KEYS.customTags, next);
       return next;
     });
-    markPrefsUpdated();
-    scheduleDebouncedFitlogPush();
+    touchPrefs();
   }, []);
 
   const addRegionTag = useCallback(
@@ -1146,13 +1126,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         return hiddenSys;
       }
       const id = `rg_${Date.now()}`;
-      setCustomTags(prev => {
-        const next = [...prev, { id, name: n, category: 'region' as const, parentPart: part }];
-        writeJSON(PREF_KEYS.customTags, next);
-        return next;
-      });
-      markPrefsUpdated();
-      scheduleDebouncedFitlogPush();
+      put(PREF_KEYS.customTags, setCustomTags, prev => [...prev, { id, name: n, category: 'region' as const, parentPart: part }]);
+      touchPrefs();
       return id;
     },
     [dupToast, getTagName, lang, layoutOf, regionsOf, toast, writeLayout],
@@ -1209,19 +1184,13 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 
   /** 把一个自建标签从表上拿掉（连同它的改名） */
   const dropTag = useCallback((id: string) => {
-    setCustomTags(prev => {
-      const next = prev.filter(ct => ct.id !== id);
-      writeJSON(PREF_KEYS.customTags, next);
-      return next;
-    });
-    setTagRenameOverrides(prev => {
+    put(PREF_KEYS.customTags, setCustomTags, prev => prev.filter(ct => ct.id !== id));
+    put(PREF_KEYS.tagRenameOverrides, setTagRenameOverrides, prev => {
       const next = { ...prev };
       delete next[id];
-      writeJSON(PREF_KEYS.tagRenameOverrides, next);
       return next;
     });
-    markPrefsUpdated();
-    scheduleDebouncedFitlogPush();
+    touchPrefs();
   }, []);
 
   /** 在用的动作（合并覆盖层、没隐藏、没并走） */
@@ -1320,14 +1289,9 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const apply = () => {
         // 改回内置名＝恢复默认：覆盖删掉，两种语言都回各自的默认名
         const systemName = customTags.some(ct => ct.id.toLowerCase() === id.toLowerCase()) ? undefined : systemTagName(id, lang);
-        setTagRenameOverrides(prev => {
-          const updated = nextTagOverrides(prev, id, name, systemName);
-          writeJSON(PREF_KEYS.tagRenameOverrides, updated);
-          return updated;
-        });
+        put(PREF_KEYS.tagRenameOverrides, setTagRenameOverrides, prev => nextTagOverrides(prev, id, name, systemName));
         // 原先两样都没做：改名只活在本机，下次拉远端还会被旧快照盖回去
-        markPrefsUpdated();
-        scheduleDebouncedFitlogPush();
+        touchPrefs();
         return true;
       };
       if (!gear?.merged) return apply();
@@ -1508,13 +1472,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       };
       commitLib(planEquipmentToAttachment(libState, id, host, exerciseOf, customTags));
       changeAppPrefs({ gymRigs: mergeEquipmentRigs(appPrefsNow().gymRigs, id, host, [...resistances, defaultResistance(id, customTags)], customTags) });
-      setCustomTags(prev => {
-        const next = prev.map(t => (t.id === id ? (({ resistance: _r, ...rest }) => ({ ...rest, category: 'attachment' as const }))(t) : t));
-        writeJSON(PREF_KEYS.customTags, next);
-        return next;
-      });
-      markPrefsUpdated();
-      scheduleDebouncedFitlogPush();
+      put(PREF_KEYS.customTags, setCustomTags, prev => prev.map(t => (t.id === id ? (({ resistance: _r, ...rest }) => ({ ...rest, category: 'attachment' as const }))(t) : t)));
+      touchPrefs();
       toast(cn ? `「${name}」已转成挂在「${hostName}」上的配件` : `"${name}" is now an attachment on "${hostName}"`, 'info');
       return true;
     },
@@ -1693,20 +1652,11 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   const writeDefField = useCallback(
     (defId: string, patch: Partial<ExerciseDefinition>) => {
       if (customExercises.some(c => c.id === defId)) {
-        setCustomExercises(prev => {
-          const list = prev.map(c => (c.id === defId ? { ...c, ...patch } : c));
-          writeJSON(PREF_KEYS.customExercises, list);
-          return list;
-        });
+        put(PREF_KEYS.customExercises, setCustomExercises, prev => prev.map(c => (c.id === defId ? { ...c, ...patch } : c)));
       } else {
-        setExerciseOverrides(prev => {
-          const updated = { ...prev, [defId]: { ...(prev[defId] || {}), ...patch } };
-          writeJSON(PREF_KEYS.exerciseOverrides, updated);
-          return updated;
-        });
+        put(PREF_KEYS.exerciseOverrides, setExerciseOverrides, prev => ({ ...prev, [defId]: { ...(prev[defId] || {}), ...patch } }));
       }
-      markPrefsUpdated();
-      scheduleDebouncedFitlogPush();
+      touchPrefs();
     },
     [customExercises],
   );
@@ -1777,14 +1727,12 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     if (from === to || !ids[from] || !ids[to]) return;
     const order = [...ids];
     order.splice(to, 0, order.splice(from, 1)[0]);
-    setCustomTags(prev => {
+    put(PREF_KEYS.customTags, setCustomTags, prev => {
       const tag: CustomTag = { id: PART_ORDER_ID, name: '', category: 'regionLayout', order };
       const next = prev.some(t => t.id === PART_ORDER_ID) ? prev.map(t => (t.id === PART_ORDER_ID ? tag : t)) : [...prev, tag];
-      writeJSON(PREF_KEYS.customTags, next);
       return next;
     });
-    markPrefsUpdated();
-    scheduleDebouncedFitlogPush();
+    touchPrefs();
   }, []);
 
   const setWarmUse = useCallback(
