@@ -29,8 +29,6 @@ function createEmptyWorkout(): WorkoutSession {
     date: now,
     exercises: [],
     notes: '',
-    duration: 0,
-    tags: [],
     createdAt: now,
     updatedAt: now,
   };

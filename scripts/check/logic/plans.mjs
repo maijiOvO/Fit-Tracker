@@ -36,6 +36,18 @@ t('计划草稿的版本：只跟内容走（名字、日期、备注、各行�
     assert.notEqual(L.PB.planRev({ ...p, ...over }), rev, JSON.stringify(over));
 });
 
+// 防两头：比组合时把旧版写的行上的 tags 也算进去，升级前存过的那份再存一次会多出一份；
+//        反过来把 tags 从 planRev 里去掉，升级那一刻没保存的计划草稿（里面记着旧版算出的版本号）全接不回、直接被清掉
+t('旧版写的计划行带 tags：两份组合比的时候不算它，草稿的版本号照旧算着它', () => {
+  const row = { id: 'r0', name: '深蹲', category: 'STRENGTH', bodyPart: 'subLegs', variantId: '' };
+  const old = { id: 'sw_old', userId: 'u', date: '', title: '腿日', exercises: [{ id: 'r0', name: '深蹲', category: 'STRENGTH', bodyPart: 'subLegs', tags: ['tagBarbell'], variantId: '' }], status: 'template' };
+  const again = L.PB.newTemplate({ title: '腿日' }, [row], 'sw_new', '2026-12-25T00:00:00.000Z');
+  assert.equal(L.PB.sameCombo(old, again), true);
+  assert.equal(L.PB.sameCombo(old, { ...again, title: '腿' }), false);
+  assert.equal(L.PB.sameCombo(old, { ...again, exercises: [{ ...row, variantId: 'v1' }] }), false);
+  assert.equal(L.PB.planRev(old), '118.1n6vhbw', '旧版存进草稿的版本号：算法变了这里会红，要先想好旧草稿怎么办');
+});
+
 // 防：清过头 —— 新建到一半的草稿（不对着哪一行）被当成没主的清掉；漏清 —— 删掉的计划 / 模板留下的草稿永远占着存储
 t('清计划草稿：对的那一份、当底的那份模板不在了才清；纯新建的、还在的不动', () => {
   const d = { v: 3, rev: '', title: '', date: '2026-12-05', exercises: [], notes: '' };
@@ -64,11 +76,11 @@ t('计划目标值规整（上架审查 C77）：组数 / 次数取整、小于 
   assert.deepEqual(c({ name: '卧推', targetSets: 3, targetReps: 8, targetWeight: 60 }), { name: '卧推', targetSets: 3, targetReps: 8, targetWeight: 60 });
 });
 
-// 防：计划里手打的行没有部位 / 器材、类型停在下拉框的默认 —— 开练时按力量记，计划卡片上也不显示部位
-t('计划手打的行按名字认回库里的动作：部位 / 类型 / 器材照库里的；从库里选的行、库里没有的名字原样', () => {
+// 防：计划里手打的行没有部位、类型停在下拉框的默认 —— 开练时按力量记，计划卡片上也不显示部位
+t('计划手打的行按名字认回库里的动作：部位 / 类型照库里的；从库里选的行、库里没有的名字原样', () => {
   const link = L.LD.linkPlanRow;
   const row = { id: 'a', name: '跑步', category: 'STRENGTH', targetSets: 3 };
-  assert.deepEqual(link(row, { bodyPart: 'subLegs', category: 'CARDIO', equipment: 'tagMachine' }), { ...row, category: 'CARDIO', bodyPart: 'subLegs', tags: ['tagMachine'] });
+  assert.deepEqual(link(row, { bodyPart: 'subLegs', category: 'CARDIO', equipment: 'tagMachine' }), { ...row, category: 'CARDIO', bodyPart: 'subLegs' });
   assert.deepEqual(link(row, { bodyPart: '', equipment: '' }), row);
   assert.equal(link(row, undefined), row);
   const picked = { ...row, bodyPart: 'subChest' };
@@ -93,7 +105,8 @@ t('工作台 → 计划行：组上只留值，工作台标记一个不带（递
     { id: 'p0', weight: 60, reps: 8, plateUnit: 'kg', subSets: [{ id: 'p0_sub0', weight: 40, reps: 6 }] },
     { id: 'p1', weight: 60, reps: 6 },
   ]);
-  assert.deepEqual([row.variantId, row.altGroup, row.bodyPart, row.tags, row.instanceConfig], ['', 'g1', 'subChest', ['tagBarbell'], { bodyweightMode: 'none' }]);
+  assert.deepEqual([row.variantId, row.altGroup, row.bodyPart, row.instanceConfig], ['', 'g1', 'subChest', { bodyweightMode: 'none' }]);
+  assert.ok(!('tags' in row), '旧卡上的 tags 不带进计划');
   assert.ok(!('prefillFrom' in row) && !('prefillIds' in row) && !('warm' in row));
   // 摘要给旧客户端和计划卡：组数 + 第一组
   assert.deepEqual([row.targetSets, row.targetReps, row.targetWeight], [2, 8, 60]);
@@ -117,6 +130,9 @@ t('没改的卡不存逐组目标（开练跟当时的历史）；改一个数�
   shorter.sets = shorter.sets.slice(0, 1);
   assert.equal(save(shorter).targetSets, 1);
   assert.ok(save({ ...base(), instanceConfig: { bodyweightMode: 'assisted' } }).sets, '换了自重类型');
+  // 旧版留下的草稿 / 计划里的组还带着「距离单位」，重铺出来的不带：不算改过
+  const run = extra => [benchCard('r', '跑步机', [benchSet('s0', 0, 0, { distance: 5, ...extra })])];
+  assert.ok(!('sets' in L.PB.benchToPlan(run({ distanceUnit: 'km' }), run({}))[0]), '旧字段不算改过');
   // 重铺的张数对不上（不该发生）：全部照卡上的存，不猜
   assert.ok(L.PB.benchToPlan([base(), base()], fresh).every(r => r.sets));
 });

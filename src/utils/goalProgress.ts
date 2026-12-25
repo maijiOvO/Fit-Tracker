@@ -38,6 +38,12 @@ type LegacyGoal = Goal & {
 };
 
 /**
+ * 旧版建目标时一律写上的空位子，没有读取处：空的摘掉，有值的留着（更早的自用版真的往里记过）。
+ * description（旧编辑弹窗里能打字的备注）和 isActive（能点的「活跃 / 暂停」）是用户填的，不在这里，不能摘。
+ */
+const EMPTY_SLOTS = ['progressHistory', 'targetDate', 'completedAt', 'deadline'];
+
+/**
  * 数据进门时把目标换成现在的形状（IndexedDB 读出、远端 / 备份合并、备份恢复都过）。幂等；没变化返回原对象。
  * 判据只有一条会改数：unit 是 'lbs' → 目标值换成 kg、标记改成 'kg'。旧版设备编辑后写回来的行新旧字段并存，
  * 它不会把 'kg' 改回 'lbs'，所以不会换第二次。不动 updatedAt（迁移不是一次编辑，抬了会盖掉另一台真的编辑）。
@@ -60,8 +66,9 @@ export function migrateGoal(raw: Goal): Goal {
   // 都没有就留空：造一个「现在」每次迁出来都不一样
   const start = g.startDate || g.createdAt || g.updatedAt;
   if (start) g.startDate = start;
-  const before = raw as unknown as Record<string, unknown>;
   const after = g as unknown as Record<string, unknown>;
+  for (const k of EMPTY_SLOTS) if (k in after && (Array.isArray(after[k]) ? !(after[k] as unknown[]).length : !after[k])) delete after[k];
+  const before = raw as unknown as Record<string, unknown>;
   const same = Object.keys(before).length === Object.keys(after).length && Object.keys(after).every(k => before[k] === after[k]);
   return same ? raw : g;
 }

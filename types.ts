@@ -52,8 +52,7 @@ export interface SetLog extends WorkbenchFields {
   time?: number; 
   timeUnit?: 's' | 'm' | 'h';
   distance?: number;
-  distanceUnit?: 'km' | 'm';
-  /** 速度（km/h 或 mph，跟距离单位走）。值字段表见 src/utils/setValues.ts */
+  /** 速度（存 km/h，显示时按距离单位换算）。值字段表见 src/utils/setValues.ts */
   speed?: number;
   bodyweightMode?: BodyweightMode;
 
@@ -117,7 +116,6 @@ export interface Exercise {
   category: string; 
   bodyPart?: string; 
   sets: SetLog[];
-  tags?: string[];
   /**
    * 练法（第 8 条）：同一个动作的不同做法（宽握 / 窄握 / 暂停…）。一条记录只选一种。
    * variantId 指向动作定义上的 variants；variantName 是当时的名字（练法被删 / 改名后，历史仍能显示）。
@@ -308,11 +306,11 @@ export interface WorkoutSession {
   title: string;
   exercises: Exercise[];
   notes?: string;
-  // ✅ 训练开始和结束时间
+  /** 开练时刻；结束时刻是 finishedAt。补录的场没有 */
   startTime?: string;
-  endTime?: string;
-  /** IndexedDB / 远端同步可选字段 */
+  /** 秒。只读旧数据：旧版导入时写过，现在不写，见 utils/sessionDuration */
   duration?: number;
+  /** 只读旧数据：旧版写过，现在不写，只有 workbench.editKey 还算着它 */
   tags?: string[];
   /** 来自训练计划标记 */
   fromSchedule?: WorkoutFromSchedule;
@@ -412,8 +410,6 @@ export interface ScheduledExercise {
   category: ExerciseCategory;
   /** 训练部位标签 id（取自 BODY_PARTS 或自定义 bodyPart 标签） */
   bodyPart?: string;
-  /** 器材 / 通用 标签集合（取自 EQUIPMENT_TAGS 或自定义 equipment 标签） */
-  tags?: string[];
   /**
    * 目标组数 / 次数 / 重量（kg）。有 sets 的行上是 sets 的摘要（组数 + 第一组，utils/load.planSummary），给计划卡和只认这三项的旧客户端；
    * 没有 sets 的行上是旧客户端手填的目标，开练时盖在历史底稿上。

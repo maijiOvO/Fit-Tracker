@@ -9,7 +9,7 @@ import type { ScheduledExercise } from '../../types';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useComboItems } from '../hooks/useAltComboCollector';
 import { cardMembers, comboNameClash } from '../utils/altCombos';
-import { newTemplate, planRev } from '../utils/planBench';
+import { newTemplate, sameCombo } from '../utils/planBench';
 import { ComboNameTaken } from './ComboFrame';
 import { Panel } from './Panel';
 import { NAME_MAX } from '../utils/format';
@@ -38,7 +38,7 @@ export const SaveComboPanel: React.FC<Props> = ({ isCn, title, notes, rows, onSa
   // 和已有的一模一样那份不算撞名：照常点下去，由保存那边说「已经有一个一样的」
   const draft = newTemplate({ title: name, notes }, picked, '', '');
   const taken = comboNameClash(
-    items.filter(x => !x.tpl || planRev(x.tpl) !== planRev(draft)),
+    items.filter(x => !x.tpl || !sameCombo(x.tpl, draft)),
     name,
     { members: cardMembers(picked.filter(r => !r.warm), resolveName, variantIdOf), saving: true },
   );

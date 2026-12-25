@@ -241,13 +241,13 @@ PrefsSheet「数据」组是一列行，按钮都在二级页里（demo：`docs/
 
 | 来源 | fitlog |
 |---|---|
-| 一场训练（Strong 按 `Date`，Hevy 按 `title + start_time`） | 一条 `WorkoutSession`，`date` / `startTime` / `endTime`（Strong 用 Duration 推算）、`title`、`notes` |
+| 一场训练（Strong 按 `Date`，Hevy 按 `title + start_time`） | 一条 `WorkoutSession`，`date` / `startTime` / `finishedAt`（Strong 用 Duration 推算）、`title`、`notes` |
 | 动作名 | 先按英文名 / 曾用名对内置动作，中文、俄文、日文等非拉丁文字按原文比对；括号里的器材和对上的动作不同时，记到同器材的做法上（「Calf Raise (Machine)」→ 提踵 · 固定器械）。同器材的内置做法已经并掉的，记到它的并入目标。没有这个做法、或名字里只剩器材词，就**新建自定义动作**。导错的可以事后用现有的「并入另一个动作」合过去。手工映射只收同一动作的不同叫法，器械 / 握法分得开的（俯卧与坐姿腿弯举、直杆与绳索下压）只认一个，另一个新建。名字带 Assisted 的重量按辅助写，新建时阻力设为自重。 |
 | 正式组 | `SetLog`：`weight` 换算成 kg 存，`plateUnit` 记来源单位 |
 | 力竭组（Strong `F` / Hevy `failure`） | 当正式组（fitlog 不记力竭） |
 | 递减组（Strong `D` / Hevy `dropset`） | 挂到它前面那个组的 `subSets`；母组没导进来（超上限、热身没勾）时一起跳过，超上限的计进组数 |
 | 热身组（`W` / `warmup`） | **默认不导入**；确认页勾选「热身组也导入（N 组）」后，导进同一场、同一动作的一张热身卡（`Exercise.warm: true`：整张卡标热身，不进纪录 / 最佳 / 容量），不混进正式卡 |
-| `Seconds` / `duration_seconds`、`Distance` | `duration`、`distance` / `distanceUnit` |
+| `Seconds` / `duration_seconds`、`Distance` | `duration`、`distance`（存公里） |
 | 距离表头 | 取第一个 `distance` 开头、又不是 `Distance Unit` 的列；单位看括号（m / meters / metres → 米，km / kilometers → 公里，mi / miles → 英里），没有括号看行上的 `Distance Unit`，再没有按米。括号里认不出的单位（`(yd)`）整列不导，确认页列出来 |
 | Hevy 超级组（`superset_id` 相同） | 交替组：`altGroup = 训练id_ss<superset_id>`，成员挪到相邻。同名动作一块在超级组里、一块单做时不成组（保守，不猜）；成员的组全被跳过、只剩一个成员的也不成组 |
 | RPE、单组备注 | 并进该动作那一场的备注（fitlog 没有 RPE 字段，不丢原文） |

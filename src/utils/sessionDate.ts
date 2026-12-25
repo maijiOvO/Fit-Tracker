@@ -32,7 +32,7 @@ export function redateLiveSession(w: WorkoutSession, date: Date, now: Date): Wor
 }
 
 /**
- * 编辑一场练完的训练时改日期：date / startTime / finishedAt / endTime / 动作时间整场平移同一段，时长不变（审查 C23）。
+ * 编辑一场练完的训练时改日期：date / startTime / finishedAt / 动作时间整场平移同一段，时长不变（审查 C23）。
  * 以前只改 date，startTime 还停在原处，CSV 和时长读的是另一个时刻。
  * - 平移量按整分钟对齐（picked − date 取整到分）：选择器给的是整分，直接 picked − date 会把差几毫秒的 startTime 显示成早一分钟；
  * - 平移后整场最晚的时刻不能晚于 now（审查 C25）：不然 finishedAt 落在未来，时间线会对旧训练给出「继续这场」；
@@ -44,7 +44,7 @@ export function redateEdited(w: WorkoutSession, picked: Date, now: Date): Workou
   const at = Date.parse(w.date);
   const nearDate = (t: number) => Math.abs(t - at) <= MAX_MIN * 60_000;
   let delta = picked.getTime() - Math.floor(at / 60_000) * 60_000;
-  const times = [w.date, w.startTime, w.finishedAt, w.endTime, ...w.exercises.map(e => e.exerciseTime)]
+  const times = [w.date, w.startTime, w.finishedAt, ...w.exercises.map(e => e.exerciseTime)]
     .filter((s): s is string => !!s)
     .map(Date.parse)
     .filter(n => !Number.isNaN(n) && nearDate(n));
@@ -55,12 +55,13 @@ export function redateEdited(w: WorkoutSession, picked: Date, now: Date): Workou
     return nearDate(t) || t + delta <= now.getTime() ? shiftIso(iso, delta) : iso;
   };
   const date = shiftIso(w.date, delta);
+  // 旧版导入的场还带着 endTime：平移后它就过时了，留着会拖住旧版客户端下次改日期（它拿 endTime 算整场最晚的时刻）
+  const { endTime: _e, ...rest } = w as WorkoutSession & { endTime?: string };
   return {
-    ...w,
+    ...rest,
     date,
     ...(w.startTime ? { startTime: shift(w.startTime) } : {}),
     ...(w.finishedAt ? { finishedAt: shift(w.finishedAt) } : {}),
-    ...(w.endTime ? { endTime: shift(w.endTime) } : {}),
     title: retitleForDate(w.title, new Date(date)),
     exercises: w.exercises.map(e => (e.exerciseTime ? { ...e, exerciseTime: shift(e.exerciseTime) } : e)),
   };

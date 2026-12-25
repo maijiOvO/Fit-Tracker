@@ -24,7 +24,7 @@ import { stripWorkbenchSet, userTitle } from './workbench';
 function setValues(s: SetLog): unknown {
   const rec = s as unknown as Record<string, unknown>;
   const vals = Object.keys(rec)
-    .filter(k => (isValueKey(k) || k === 'timeUnit' || k === 'distanceUnit' || k === 'bodyweightMode') && !!rec[k])
+    .filter(k => (isValueKey(k) || k === 'timeUnit' || k === 'bodyweightMode') && !!rec[k])
     .sort()
     .map(k => [k, rec[k]]);
   return [vals, (s.subSets ?? []).map(sub => [sub.weight || 0, sub.reps || 0, sub.bodyweightMode ?? ''])];
@@ -141,6 +141,16 @@ export function planRev(s: Pick<ScheduledWorkout, 'title' | 'date' | 'notes' | '
   return `${text.length}.${(h >>> 0).toString(36)}`;
 }
 
+/**
+ * 两份动作组合存的是不是同一份东西。旧版写的行上带 tags（没人读，现在不写），比之前去掉，不然同一份再存一次会多出一份。
+ * 不在 planRev 里去：没保存的计划草稿记着它算出的版本，算法一变，升级前的草稿就接不回了。
+ */
+export function sameCombo(a: ScheduledWorkout, b: ScheduledWorkout): boolean {
+  const rev = (s: ScheduledWorkout) =>
+    planRev({ ...s, exercises: (s.exercises ?? []).map(({ tags: _t, ...row }: ScheduledExercise & { tags?: string[] }) => row) });
+  return rev(a) === rev(b);
+}
+
 export const newPlanId = (): string => `sw_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 /** 计划 / 模板的部位不单独勾选，由各行的部位聚合 */
 export const planBodyParts = (rows: ScheduledExercise[]): string[] => [...new Set(rows.flatMap(r => (r.bodyPart ? [r.bodyPart] : [])))];
@@ -255,7 +265,6 @@ export function benchToPlan(cards: Exercise[], fresh: Exercise[] | null): Schedu
       name: ex.name,
       category: (ex.category || 'STRENGTH') as ExerciseCategory,
       ...(ex.bodyPart ? { bodyPart: ex.bodyPart } : {}),
-      ...(ex.tags?.length ? { tags: ex.tags } : {}),
       variantId: ex.variantId ?? '',
       ...(ex.variantName ? { variantName: ex.variantName } : {}),
       ...(ex.altGroup ? { altGroup: ex.altGroup } : {}),

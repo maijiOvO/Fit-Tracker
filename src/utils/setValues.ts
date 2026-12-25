@@ -14,7 +14,7 @@ const STANDARD = new Set(['weight', 'reps', 'distance', 'duration', 'speed']);
 /** 旧字段：time / score 只在老数据里有 */
 const LEGACY = new Set(['time', 'score']);
 /** 跟着值一起改的伴随键：改了它们也算这一格动过 */
-const COMPANIONS = new Set(['timeUnit', 'distanceUnit', 'bodyweightMode', 'subSets']);
+const COMPANIONS = new Set(['timeUnit', 'bodyweightMode', 'subSets']);
 
 export const isValueKey = (k: string): boolean => STANDARD.has(k) || LEGACY.has(k) || k.startsWith('custom_');
 export const isTouchKey = (k: string): boolean => isValueKey(k) || COMPANIONS.has(k);
@@ -84,7 +84,7 @@ export function copyValues(s: SetLog, metrics: string[]): Partial<SetLog> & { we
     if (s.duration) out.duration = s.duration;
     if (s.time) Object.assign(out, { time: s.time, timeUnit: s.timeUnit });
   }
-  if (on.has('distance') && s.distance) Object.assign(out, { distance: s.distance, distanceUnit: s.distanceUnit });
+  if (on.has('distance') && s.distance) out.distance = s.distance;
   if (on.has('speed') && s.speed) out.speed = s.speed;
   for (const k of Object.keys(src)) {
     if (k.startsWith('custom_') && on.has(k) && typeof src[k] === 'number' && Number.isFinite(src[k]) && src[k] !== 0) out[k] = src[k];
@@ -195,7 +195,6 @@ export function pruneDraftToMetrics<E extends { name: string; sets: SetLog[] }>(
           if (!zero(rec, k)) continue;
         } else {
           delete rec[k];
-          if (k === 'distance') delete rec.distanceUnit;
           if (k === 'time') delete rec.timeUnit;
         }
         c = true;

@@ -23,9 +23,9 @@ const UNITS = (process.env.UNITS || 'kg,lbs').split(',');
 const day = (n, h = 18) => { const d = new Date(); d.setDate(d.getDate() - n); d.setHours(h, 0, 0, 0); return d.toISOString(); };
 let sid = 0;
 const S = (weight, reps, extra = {}) => ({ id: `s${++sid}`, weight, reps, ...extra });
-const ex = (name, bodyPart, sets, category = 'STRENGTH', tags = []) => ({ id: `e${++sid}`, name, bodyPart, category, tags, sets });
+const ex = (name, bodyPart, sets, category = 'STRENGTH') => ({ id: `e${++sid}`, name, bodyPart, category, sets });
 const finished = (n, title, exercises) => ({
-  id: `w_fix_${n}`, userId: 'u_solo', date: day(n), startTime: day(n, 17), endTime: day(n), finishedAt: day(n),
+  id: `w_fix_${n}`, userId: 'u_solo', date: day(n), startTime: day(n, 17), finishedAt: day(n),
   title, exercises, gym: n % 2 ? 'F4L' : '国内',
 });
 const workouts = [];

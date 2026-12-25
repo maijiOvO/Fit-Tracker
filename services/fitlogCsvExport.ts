@@ -169,7 +169,7 @@ function row(
     (s.reps ?? 0) > 0 ? s.reps : '',
     full.duration ?? '',
     isNum(full.distance) ? round3(full.distance) : '',
-    full.distance != null ? full.distanceUnit ?? 'km' : '',
+    full.distance != null ? 'km' : '',
     ...extra.map(k => {
       const v = (s as unknown as Record<string, unknown>)[k];
       return isNum(v) ? v : '';

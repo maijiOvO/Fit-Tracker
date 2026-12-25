@@ -1118,6 +1118,7 @@ export function editKey(w: WorkoutSession): string {
     date: w.date,
     gym: w.gym ?? null,
     notes: w.notes ?? '',
+    // 现在没人写 tags，但草稿槽里存着旧版算出的键：去掉这一项，升级那一刻没保存的编辑就接不回了
     tags: w.tags ?? [],
     exercises: recordedExercises(w.exercises),
   });

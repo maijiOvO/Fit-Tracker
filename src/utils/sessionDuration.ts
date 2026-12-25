@@ -6,7 +6,8 @@ export const MAX_MIN = 12 * 60;
 /**
  * 一场练了多少分钟 —— 刊末页、时间线、CSV 三处同一口径（2026-10-27 批示：训练中不显示）。
  *
- * 优先 finishedAt − startTime；没有 finishedAt（Strong / Hevy 导入只给时长）时退回 `duration` 秒。
+ * 优先 finishedAt − startTime；没有 finishedAt 时退回 `duration` 秒。现在不写 duration，这一支只给旧数据：
+ * v2.1.0 / v2.2.0 导入时写了它，又允许对刚练完的导入场点「继续」（摘掉 finishedAt），之后没再结束的场只剩它知道练了多久。
  * 不到 1 分（补记的场）、超过 12 小时（忘了结束）、结束早于开始（改过日期的脏数据）都返回 null：宁可不显示，不显示假数。
  */
 export function sessionDurationMin(w: Pick<WorkoutSession, 'startTime' | 'finishedAt' | 'duration'>): number | null {

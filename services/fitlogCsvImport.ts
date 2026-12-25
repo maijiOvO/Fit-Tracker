@@ -1251,10 +1251,7 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
         const set: SetLog = { id, weight: kg, reps, ...sign };
         if (kg > 0) set.plateUnit = unit; // 有氧 / 自重组没有片子可言
         if (s.seconds) set.duration = s.seconds;
-        if (s.distanceKm) {
-          set.distance = Math.round(s.distanceKm * 1000) / 1000;
-          set.distanceUnit = 'km';
-        }
+        if (s.distanceKm) set.distance = Math.round(s.distanceKm * 1000) / 1000;
         // fitlog 自家 CSV 的速度和自建记录项
         if (s.extra) {
           Object.assign(set, s.extra);
@@ -1309,8 +1306,6 @@ export function materialize(plan: ImportPlan, o: MaterializeOptions): Materializ
       exercises: normalizeGroups(exercises),
       ...(notes ? { notes } : {}),
       startTime: startIso,
-      endTime: endIso,
-      ...(w.end ? { duration: Math.round((w.end.getTime() - w.start.getTime()) / 1000) } : {}),
       createdAt: now,
       updatedAt: now,
       finishedAt: endIso,
