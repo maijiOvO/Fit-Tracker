@@ -5,7 +5,7 @@
  * 拦两种写法：
  *   - className 里手写的 text-[Npx]
  *   - CSS 里写死像素的 font-size 和 font 简写里的字号（要写 var(--fs-…)）
- * 图形上的字（印章、片子数字、账本按列宽自适应的数字）确实不在阶梯上：
+ * 图形上的字（片子数字、账本按列宽自适应的数字）确实不在阶梯上：
  * CSS 在同一行写注释「阶梯外：原因」放行；TSX 列在下面的 ALLOW 里。
  *
  * 用法：node scripts/type-scale-check.mjs

@@ -25,10 +25,8 @@ const DEADLINE_MS = 6000;
  *
  * 探两张而不是一张：
  *  · Noto Sans SC —— 正文，掉了满屏都不对；
- *  · Barlow Condensed —— 数字（「杠铃片」§2；原先这里探的是已退役的 Noto Serif SC）。
- *    中文印面（2026-10-22 起是正文粗体，印章体已退役）跟着正文走，
- *    英文印面却搭在正文那张 optional 的衬线上 —— 错过窗口就落成系统衬线，
- *    而「印章的全部意义就是那个字形」。实测三张正文字体是一起赢一起输的，
+ *  · Barlow Condensed —— 数字（「杠铃片」§2）：组行的重量、次数全靠它。
+ *    实测几张 optional 的字体是一起赢一起输的，
  *    但那是观察不是保证，多探一张的成本只有一个隐藏 span。
  */
 function bodyFontApplied(): boolean {
@@ -47,7 +45,6 @@ function bodyFontApplied(): boolean {
   };
   const probe = 'FitLog 0123456789 Wijk';
   const sansOk = Math.abs(mk("'Noto Sans SC'", probe) - mk('system-ui', probe)) > 0.5;
-  // 「杠铃片」：第二张探数字字体 Barlow Condensed —— 组行重量 / 次数全靠它，掉回系统字最显眼
   const numOk = Math.abs(mk("'Barlow Condensed'", probe, 600) - mk('system-ui', probe, 600)) > 0.5;
   return sansOk && numOk;
 }

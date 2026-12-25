@@ -1,8 +1,8 @@
 /**
  * 把「挂载」与「打开」解耦 —— 规格 §6.6
  *
- * 现状是 13 个弹窗全写 `if (!open) return null`，元素直接从 DOM 消失，
- * 所以退场动画根本没有播放的机会。这个 hook 让元素在 open 变 false 之后
+ * 写 `if (!open) return null` 的话元素直接从 DOM 消失，退场动画没有播放的机会。
+ * 这个 hook 让元素在 open 变 false 之后
  * 多留 exitMs 毫秒，期间打上退场类。
  */
 import { useEffect, useState } from 'react';

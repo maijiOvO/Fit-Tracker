@@ -5,7 +5,7 @@
  *   - 历史为空不算 PR —— 否则第一次训练全是 PR，签名时刻当场作废
  *   - 编辑旧训练不触发 —— 在改历史，语义混乱
  *   - 每个动作只上一种纪录（最大重量 > 估算 1RM > 次数纪录 > 单组容量 > 最远 > 最快 > 最长 > 自建项）；本场同项目的几张卡合起来判一次（审查 C84：原来按卡判，一个动作出两枚牌）
- *   - 最多 2 枚牌，再多合成「另 N 项刷新」—— 满屏印章就不是签名时刻了
+ *   - 最多 2 枚牌，再多合成「另 N 项刷新」—— 满屏 PB 牌就不是签名时刻了
  */
 import { WorkoutSession, Exercise } from '../../types';
 import { kgToShown } from './format';
@@ -56,7 +56,7 @@ interface DetectParams {
   history: WorkoutSession[];
   resolveName: (name: string) => string;
   /**
-   * 项目键（第 8 条）：同一动作的不同练法各算各的纪录。
+   * 项目键（第 8 条）：同一动作的不同做法各算各的纪录。
    * 印上写的也是它（「高位下拉（宽握）」）。
    */
   keyOf: (ex: { name: string; variantId?: string; variantName?: string }) => string;
@@ -92,7 +92,7 @@ export function detectPRs({
     const signed = isSignedLift([...cards, ...pastCards.map(p => p.e)], isSigned);
     const past: PRSet[] = pastCards.flatMap(p => prSetsOf(p.e, p.gym, signed));
     const cur = cards.flatMap(c => prSetsOf(c, session.gym, signed));
-    // 动作设置按动作共享，不分练法
+    // 动作设置按动作共享，不分做法
     const rule = prRuleFor(getActiveMetrics(resolveName(ex.name)), signed, gymScoped(ex), [...past, ...cur]);
     const top = findRecords(rule, past, cur, session.gym)[0];
     if (!top) continue;
@@ -123,7 +123,7 @@ export function detectPRs({
 }
 
 /**
- * 印章上的数按显示单位换算（pr-stamp-kg-labeled-lbs）。
+ * PB 牌上的数按显示单位换算（pr-stamp-kg-labeled-lbs）。
  * detectPRs 只管判定，prev / next / delta 一律是库里存的 kg（容量是 kg×次）；
  * 刊末页后面又标着当前单位，lbs 下不换算就成了「83.9 → 90.7 lbs」。
  * 次数类（reps）不是重量，不换算；有氧三种（距离 / 速度 / 时长）保持存储单位，刊末页按距离首选项自己换（审查 C85）；自建项本来就不是重量。

@@ -54,8 +54,6 @@
   font-display: optional;
 }
 
-/* Ma Shan Zheng（印章体）2026-10-22 退役：部位印改正文粗体方印（「杠铃片」阶段二）。 */
-
 /* 兜底字体的度量覆写：数值取自 Noto Sans SC 的 hhea 表
    （ascent 116% / descent 28.8% / lineGap 0，由 build-fonts.mjs 打印）。
    用户自定义动作名可能含子集外的字，那些字会掉到这里；
@@ -85,7 +83,7 @@
 
    强调色按功能分深浅三档：
      --accent       实色填充：主操作（开始训练、＋、保存）
-     --accent-soft  淡底：选中态（分段切换、筛选标签），字用 --accent-text
+     --accent-soft  淡底：独立摆放的选中态（筛选标签），字用 --accent-text；分段切换用 .seg-on
      --accent-text  压深一档：链接、图标、淡底上的字，card / base / soft 上都过 4.5:1 */
 :root {
   --bg-base: #FFFFFF;        /* 地面 */
@@ -181,7 +179,7 @@
   /* 字号阶梯（2026-10-22 界面审查）：全站只用这九档，Tailwind 的 fontSize 和本文件的 font-size 都从这里取。
      以前三套写法并行（text-xs/sm、text-label/micro、手写 text-[9.5px]），实际渲染出二十多种字号，
      首页列表的辅助信息只有 9–10.5px。下限 11px。
-     不在阶梯上的只有图形：印章字、杠铃片上的数字、图表刻度、账本里按列宽自适应的数字。 */
+     不在阶梯上的只有图形：杠铃片上的数字、图表刻度、账本里按列宽自适应的数字。 */
   --fs-micro: 11px;   /* 单位、角标、底栏标签 */
   --fs-label: 12px;   /* 表头、小标签、辅助信息 */
   --fs-small: 14px;   /* 密集界面文字：列表行、按钮、格子 */
@@ -390,7 +388,7 @@
   --dur-base: 220ms;    /* 95% 的元件级过渡 */
   --dur-exit: 180ms;    /* 退场＝「划掉」那一笔的时长 */
   --dur-page: 320ms;    /* 整屏 / 弹层 / 主题 */
-  --dur-stamp: 520ms;   /* 印章。全站只出现在结束训练与 PR */
+  --dur-stamp: 520ms;   /* PB 牌落下、墨色过冲 */
   --dur-reveal: 700ms;  /* 手写批注渗出这类可以慢的收尾 */
 
   --ease-paper: cubic-bezier(.2, .8, .2, 1);    /* 纸张落定，零过冲，95% 场合 */
@@ -544,8 +542,7 @@ button {
 
   .ui-btn-primary {
     background-color: var(--accent);
-    /* 曾是硬编码 #fff：在新的深色朱砂 #E0674B 上只有 2.8:1，不过 AA。
-       --text-on-accent 深浅两色分别是 5.75:1 / 5.47:1。 */
+    /* 不能写死白字：青、浅蓝、橙三套的底太亮。--text-on-accent 跟着强调色换，五套都过 4.5:1 */
     color: var(--text-on-accent);
     font-weight: 600;
     border-radius: var(--radius-control);
@@ -727,12 +724,12 @@ button {
   animation: toast-print var(--dur-base) var(--ease-paper) both;
 }
 
-/* Toast 剩余时间线（§5.3）：底边一条朱砂线 scaleX 1→0，
+/* Toast 剩余时间线（§5.3）：底边一条强调色线 scaleX 1→0，
    时长＝这条 toast 的停留时长，由行内 animation-duration 下发。
    让「这条提示还会停多久」看得见。
 
    linear 而不是 --ease-*：它表示的是时间本身，任何缓动都会让它撒谎。
-   与长按进度线同一支笔（1.5px 朱砂、底边、scaleX），
+   与长按进度线同一支笔（1.5px 强调色、底边、scaleX），
    同理也【不】乘 var(--move)：它是功能性倒计时，不是装饰（§5.6 的同一条例外）。 */
 @keyframes toast-countdown {
   from {
@@ -806,8 +803,7 @@ button {
 
 /* ── 录入核心 P2 §6.1 / §6.2 / §6.4 ─────────────────────────── */
 
-/* 长按进度线：底边 1.5px 朱砂线向右画出。
-   不用圆环——全 App 唯一的圆是印章。
+/* 长按进度线：底边 1.5px 强调色线向右画出，不用圆环。
 
    ⚠️ §5.6 的唯一例外：reduced-motion 下这条线【仍然要画】。
    它是功能性进度指示不是装饰，去掉等于让用户回到「盲等 500ms」。
@@ -858,7 +854,7 @@ button {
 
 /* 提示态：轻点松手时闪一下「按住删除」。
    没有它的话轻点＝零反馈，用户会判定按钮坏了。
-   用墨色底而不是朱砂，和「正在按住」区分开：这只是说明，不是进行中。 */
+   用墨色底而不是强调色，和「正在按住」区分开：这只是说明，不是进行中。 */
 @keyframes longpress-hint {
   0% {
     opacity: 0;
@@ -1059,7 +1055,7 @@ button {
   font-size: max(11px, min(22px, calc(100cqi / (var(--ledger-chars, 8) * 0.475))));
 }
 
-/* 落笔聚焦 §5.3：底部 2px 朱砂下划线从中心向两端展开。
+/* 落笔聚焦 §5.3：底部 2px 强调色下划线从中心向两端展开。
    删掉 focus-within:ring-*——ring 是 Material 的东西，纸上没有光晕。 */
 .ledger-field {
   position: relative;
@@ -1203,8 +1199,7 @@ button {
 
 /* ── 签名时刻 P5 §5.3 ────────────────────────────────────────── */
 
-/* PR 落章（方案 A · 已选定，方案 B「硬切 + 印泥渗开」已排除）：
-   朱砂印从上方落下，--ease-stamp 是全站唯一允许过冲的缓动。
+/* PB 牌落下：牌从上方落下，--ease-stamp 是全站唯一允许过冲的缓动。
    落定后 rotate 微收束到 -4deg，像盖歪了一点点的真印。 */
 @keyframes stamp-drop {
   0% {
@@ -1223,7 +1218,7 @@ button {
   animation: stamp-drop var(--dur-stamp) var(--ease-stamp) both;
 }
 
-/* 付印：底部朱砂线从中心向两端展开 */
+/* 付印：底部强调色线从中心向两端展开 */
 .anim-press-line {
   transform-origin: center;
   animation: draw-line var(--dur-reveal) var(--ease-paper) 400ms both;
@@ -1260,8 +1255,8 @@ button {
 /* 旧的 anim-add-flash / anim-ring / anim-chip-pop 已按 §5.5 处置：
    前者改造成上面的 .anim-ink-mark，后两者废弃。 */
 
-/* ── 底稿预填 §12.6：淡墨 + 朱砂虚线 = 「这是抄的，等你确认」（§5.3 语言） ── */
-/* 上次的递减档随母组一起抄来，跟母组同一身淡墨（它们一起描实、一起丢弃） */
+/* ── 底稿预填 §12.6：淡墨 + 强调色虚线 = 「这是抄的」（§5.3 语言） ── */
+/* 上次的递减档随母组一起抄来，跟母组同一身淡墨 */
 .ledger-row.is-ghost .ledger-input,
 .ledger-subrow.is-ghost .ledger-input {
   color: var(--text-tertiary);
@@ -1545,7 +1540,7 @@ button {
   opacity: 0.35;
   background: none;
 }
-/* 「递减」「递增」「⇄」：窄一档、用正文字体（它们不是数字），和 ±5 同高 */
+/* 「递减」「递增」「⇄」：窄一档、用正文字体（它们不是数字），和 ± 键同高 */
 .ledger-step button.ledger-step-drop {
   flex: 0 0 auto;
   min-width: 44px;
@@ -1554,7 +1549,7 @@ button {
   font-size: var(--fs-small);
   align-items: center;
 }
-/* ── 组号只有两种样子（2026-10 指针，用户定）：平时一律空心细框，选中＝实心朱砂印 ──
+/* ── 组号只有两种样子（2026-10 指针，用户定）：平时一律空心细框，选中＝实心强调色 ──
    练到哪看指针位置和数字墨色（实墨＝指针上面，淡墨 + 虚线下划线＝指针下面），组号不分虚线 / 实心。
    只在工作台里画框（.is-ghost / .is-inked 只在可编辑的账本上挂），历史视图的组号还是素字。 */
 .ledger-row.is-ghost .set-num,
@@ -1714,7 +1709,7 @@ button {
 }
 
 /* ── FAB 印谱扇开 §12.4 ──────────────────────────────────────────
-   长按底栏加号，六枚朱文印从拇指下扇形摊开。
+   长按底栏加号，六枚部位印从拇指下扇形摊开。
    收拢态 = 缩在 FAB 圆心（--dx/--dy 指回圆心的向量）；
    悬停态 = 沿径向再外浮 6px（--hx/--hy），别压在指头底下。
    位移全部乘 var(--move)：reduced-motion 下原地淡入。 */
@@ -1741,7 +1736,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  /* 正文粗体方印（「杠铃片」阶段二，2026-10-22）：黑框黑字，替换马善政书法印，和 BodyPartPicker 的 Seal 同一刻法 */
+  /* 正文粗体方印：黑框黑字，和 BodyPartPicker 的 Seal 同一刻法 */
   background: var(--bg-card);
   border: 2px solid var(--text-primary);
   border-radius: var(--radius-stamp);
@@ -1801,7 +1796,7 @@ button {
 /* 英文补签：常驻在每枚印的径向外侧（§12.4）。
    比悬停小签轻一档 —— 无边框、无投影、字更小、色更淡。六张都端着小签的架子
    会糊成一片，印谱就不是印谱了；它们只需要够读，不需要抢。
-   悬停那张转朱砂色顶上去，同时接管「哪一枚在指头底下」的反馈，
+   悬停那张转正文墨色、加粗顶上去，同时接管「哪一枚在指头底下」的反馈，
    所以英文下不再另外浮一张悬停小签。 */
 .seal-fan-label {
   position: fixed;

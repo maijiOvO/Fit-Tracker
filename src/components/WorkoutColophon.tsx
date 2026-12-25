@@ -2,7 +2,7 @@
  * 刊末页 —— 规格 §5.3 / §9
  *
  * 翻到刊末页：期号（历史训练总数 + 1）、本期摘要、日期逐行 clip 揭示（stagger 32ms），
- * 总容量 count-up，底部朱砂线从中心展开＝付印。没破纪录的场次多一段「比上次」，总容量降成和组数同级（D6）。
+ * 总容量 count-up，底部强调色线从中心展开＝付印。没破纪录的场次多一段「比上次」，总容量降成和组数同级（D6）。
  *
  * ⚠️ **非 PR 日也必须有收尾。** 90% 的训练不刷 PR，
  * 只为 PR 设计仪式是原方案最大的功能性空白。
@@ -188,7 +188,7 @@ export const WorkoutColophon: React.FC<Props> = ({ data, lang, onDone }) => {
           {stamps.map((s, i) => (
             <div key={`${s.kind}-${s.exercise}`} className="flex flex-col items-center">
               {/* 「杠铃片」§1：纪录＝镁粉。白底墨框的 PB 牌（田径成绩单的写法），中英文同一个牌；
-                  不借任何片子的颜色（红色已经表示 25 kg），也不再用印章字。
+                  不借任何片子的颜色（红色已经表示 25 kg）。
                   落下的动作沿用 anim-stamp-drop：签名时刻的节奏不变，换的只是材料。 */}
               <span
                 className="anim-stamp-drop flex items-center justify-center w-16 h-16 rounded-stamp bg-chalk text-on-chalk border-2 border-on-chalk font-mono font-bold text-3xl leading-none tracking-[0.04em]"
@@ -227,7 +227,7 @@ export const WorkoutColophon: React.FC<Props> = ({ data, lang, onDone }) => {
         </div>
       )}
 
-      {/* 付印：底部朱砂线从中心向两端展开 */}
+      {/* 付印：底部强调色线从中心向两端展开 */}
       <span className="anim-press-line mt-12 h-px w-40 bg-accent" aria-hidden />
     </div>,
     document.body,

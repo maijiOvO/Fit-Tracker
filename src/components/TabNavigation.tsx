@@ -55,7 +55,7 @@ interface FanSeal {
   key: BodyPartKey;
   /** 已按语言选好的印面：中文是汉字，英文是首字母（§12.1） */
   seal: string;
-  /** 英文印面走衬线，字号与内边距都和汉字不同，靠这个开 .is-latin */
+  /** 英文印面字号比汉字大一档，靠这个开 .is-latin */
   latin: boolean;
   label: string;
   dashed?: boolean;
@@ -251,7 +251,7 @@ export const TabNavigation: React.FC<TabNavigationProps> = ({
 
   const tabBtn = (active: boolean) =>
     `flex flex-col items-center justify-center gap-1 transition-colors ${
-      // 换装后强调色是墨，选中 / 未选只剩明度差（< 3:1），再加粗一档
+      // 选中 / 未选只差明度（< 3:1），再加粗一档
       active ? 'text-primary font-bold' : 'text-tertiary hover:text-secondary'
     }`;
 
@@ -313,7 +313,7 @@ export const TabNavigation: React.FC<TabNavigationProps> = ({
           才变成问题。所以补签只给英文：中文那版印谱保持干净，不为英文的毛病返工。
 
           位置在印的径向外侧而不是正下方：相邻印中心只隔 52px，标签挂在下面会压到
-          隔壁那枚印；挂到 R+42 的弧上，弧距撑到 63.8px，且靠上那两枚自然错成上下排。 */}
+          隔壁那枚印；挂到外侧的弧上弧距撑得开（半径见 LABEL_R），且靠上那两枚自然错成上下排。 */}
       {!isCn &&
         fanVisible &&
         seals.map((s, i) => (
