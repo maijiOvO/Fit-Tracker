@@ -20,7 +20,7 @@ import { H, haptic } from '../utils/haptics';
 import { useTimeAxisGestures } from '../hooks/useTimeAxisGestures';
 
 /**
- * 线尾常驻读数（6px 实心方块 + 右侧 mono 13px）：以前读任何数值都必须点 tooltip，出汗手滑场景下那是最差的读数路径。
+ * 线尾常驻读数（6px 实心方块 + 右侧 mono 12px）：以前读任何数值都必须点 tooltip，出汗手滑场景下那是最差的读数路径。
  * fmt 按指标写（时长 1:30:00、距离两位小数：原来一律 trimNum，时长写成 5400）
  */
 function makeEndLabel(lastIndex: number, color: string, textColor: string, fmt: (v: number) => string) {
@@ -34,7 +34,7 @@ function makeEndLabel(lastIndex: number, color: string, textColor: string, fmt: 
           x={cx + 8}
           y={cy + 4}
           fill={textColor}
-          fontSize={13}
+          fontSize={12}
           fontWeight={600}
           fontFamily="'Barlow Condensed', 'Noto Sans SC', system-ui, sans-serif"
           textAnchor="end"
@@ -293,7 +293,7 @@ export function LiftTrendChart({ lift, metric, label, win, bounds, onWindow, lan
             {fullDate(picked.ts, isCn)}
             {picked.pr && <span style={{ color: p.accent, fontWeight: 700, marginLeft: 6 }}>PR</span>}
           </div>
-          <div style={{ fontWeight: 600, fontSize: 13 }}>
+          <div style={{ fontWeight: 600, fontSize: 12 }}>
             {label} {formatShown(metric, picked.val)}{suffix && ` ${suffix}`}
           </div>
           {picked.set && picked.set.reps > 0 && (
@@ -407,7 +407,7 @@ export function BodyTrendChart({ points, mean, win, bounds, onWindow, lang, unit
           testId="body-chart-readout"
         >
           <div style={{ color: p.tooltipLabel }}>{fullDate(picked.ts, isCn)}</div>
-          <div style={{ fontWeight: 600, fontSize: 13 }}>{trimNum(picked.val)} {unit}</div>
+          <div style={{ fontWeight: 600, fontSize: 12 }}>{trimNum(picked.val)} {unit}</div>
           {picked.avg != null && (
             <div style={{ color: p.tooltipLabel }}>{isCn ? '7 天平均' : '7-day avg'} {trimNum(picked.avg)}</div>
           )}
