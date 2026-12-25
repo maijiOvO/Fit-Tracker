@@ -9,7 +9,7 @@
 #
 # ⚠️ 本文件必须存成 UTF-8 with BOM（PowerShell 5.1 否则按 ANSI 读中文）。
 
-$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+. "$PSScriptRoot\phoneAdb.ps1"
 $drop = 'D:\Users\30257\fitlog-data\gym'
 
 $repo = Split-Path -Parent $PSScriptRoot
@@ -61,9 +61,8 @@ $apk = $latest.Apk
 $stamp = $latest.Stamp
 Write-Host "==> 要装的包：$($apk.Name)  （$($apk.LastWriteTime.ToString('M 月 d 日 HH:mm')) 打包）" -ForegroundColor Cyan
 
-$usb = & $adb devices | Select-String -Pattern "^(\S+)\tdevice$" | Where-Object { $_ -notmatch ':\d+\s' } | Select-Object -First 1
-if ($usb) {
-    $target = $usb.Matches[0].Groups[1].Value
+$target = Get-UsbSerials | Select-Object -First 1
+if ($target) {
     Write-Host "==> 走 USB（$target）"
 } else {
     & "$PSScriptRoot\phone-connect.ps1"
@@ -73,11 +72,6 @@ if ($usb) {
 }
 
 Write-Host "==> 安装中..."
-$out = (& $adb -s $target install -r $apk.FullName 2>&1 | Out-String)
-if ($out -notmatch 'Success') {
-    Write-Host $out
-    if ($out -match 'UPDATE_INCOMPATIBLE') { Fail "手机上的 App 签名和这个包不一样，没装。别卸载重装（会丢本地数据），先找 Claude 看看。" }
-    Fail "安装失败，上面是 adb 的原话"
-}
+if (-not (Install-PhoneApk $target $apk.FullName 'com.myron.fittracker')) { exit 1 }
 Write-Host "[OK] 装好了。" -ForegroundColor Green
 if ($stamp) { Write-Host "    到「我的 › 首选项」最底下，看到 $stamp 就是这一版。" }

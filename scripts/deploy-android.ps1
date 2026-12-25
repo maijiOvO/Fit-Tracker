@@ -37,23 +37,10 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
 # ── JAVA_HOME ──────────────────────────────────────────────
-# 这台机器没独立装 JDK，用 Android Studio 自带的那个（JDK 21）。
-if (-not $env:JAVA_HOME -or -not (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
-    $candidates = @(
-        "D:\tools\Android_studio\install\jbr",
-        "C:\Program Files\Android\Android Studio\jbr",
-        "$env:LOCALAPPDATA\Programs\Android Studio\jbr"
-    )
-    $found = $candidates | Where-Object { Test-Path "$_\bin\java.exe" } | Select-Object -First 1
-    if (-not $found) {
-        Write-Host "[X] 找不到 JDK。请设置 JAVA_HOME，或改一下本脚本里的 candidates 列表。" -ForegroundColor Red
-        exit 1
-    }
-    $env:JAVA_HOME = $found
-}
-Write-Host "[i] JAVA_HOME = $env:JAVA_HOME" -ForegroundColor DarkGray
+. "$PSScriptRoot\gradleDaemon.ps1"
+Use-JavaHome
 
-$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+. "$PSScriptRoot\phoneAdb.ps1"
 # 有了 personal / solo 变体之后 debug 包按变体分目录
 $apk = "android\app\build\outputs\apk\$Variant\debug\app-$Variant-debug.apk"
 $pkg = 'com.myron.fittracker'
@@ -93,7 +80,6 @@ if (-not $SkipBuild) {
 
     # ── 3. 打 APK ─────────────────────────────────────────
     Write-Host "`n[3/4] gradlew $task..." -ForegroundColor Cyan
-    . "$PSScriptRoot\gradleDaemon.ps1"
     Start-GradleDaemonDetached (Join-Path $root 'android')
     Push-Location android
     & ".\gradlew.bat" $task --console=plain
@@ -113,8 +99,8 @@ Write-Host "[OK] APK: $apk ($sizeMB MB)" -ForegroundColor Green
 
 # ── 4. 装到手机 ────────────────────────────────────────────
 Write-Host "`n[4/4] 安装到设备..." -ForegroundColor Cyan
-$devices = & $adb devices | Select-String -Pattern "\tdevice$"
-if (-not $devices) {
+$target = Get-AdbTarget
+if (-not $target) {
     Write-Host "[!] 没有已连接的设备，跳过安装。" -ForegroundColor Yellow
     Write-Host "    手机上要先打开「开发者选项 → USB 调试」，插线后在手机上点「允许」。" -ForegroundColor Yellow
     Write-Host "    或者直接把这个文件传到手机上点开装：" -ForegroundColor Yellow
@@ -122,24 +108,17 @@ if (-not $devices) {
     exit 0
 }
 
-# -r 覆盖安装、保留数据。签名不一致时会失败，那时才需要先卸载。
-& $adb install -r $apk
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "`n[!] 覆盖安装失败。最常见原因是签名不一致（之前装的是别的签名打的包）。" -ForegroundColor Yellow
-    Write-Host "    卸载后重装：adb uninstall $pkg" -ForegroundColor Yellow
-    Write-Host "    本地数据会清掉，但训练记录在 NAS 上，重装后会同步回来。" -ForegroundColor Yellow
-    exit 1
-}
+if (-not (Install-PhoneApk $target $apk $pkg)) { exit 1 }
 
 Write-Host "`n[OK] 装好了。" -ForegroundColor Green
-& $adb shell monkey -p $pkg -c android.intent.category.LAUNCHER 1 | Out-Null
+& $adb -s $target shell monkey -p $pkg -c android.intent.category.LAUNCHER 1 | Out-Null
 Write-Host "[i] 已在手机上拉起 App" -ForegroundColor DarkGray
 
 # 这个包是静态的：代码固化在 APK 里，不再走 dev server。
 # 之前如果在 live 模式下开发（比如为了换图标临时跑一次本脚本），
 # 这一装就把 live 模式顶掉了 —— 而隧道还在、dev server 也还活着，
 # 于是「一切看起来都正常，手机上就是不更新」，非常难往这上面想。踩过一次。
-$rev = & $adb reverse --list 2>$null
+$rev = & $adb -s $target reverse --list 2>$null
 if ($rev -match 'tcp:3000') {
     Write-Host "`n[!] 检测到 adb reverse 隧道还在 —— 你之前可能在用 live 模式。" -ForegroundColor Yellow
     Write-Host "    刚装的是【静态包】，代码固化在 APK 里，改代码手机上不会再更新。" -ForegroundColor Yellow
