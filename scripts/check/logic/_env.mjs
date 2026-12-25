@@ -43,6 +43,7 @@ export const L = await bundle(
     "export { timelineLimitFor } from './src/utils/timelineFocus.ts';",
     "export { buildNameIndex, byDisplayName, findNameClash, ownValue, rawKeysIn, warmPartsFor } from './src/utils/nameIndex.ts';",
     "export * as LI from './src/utils/liftIdentity.ts';",
+    "export * as BL from './src/utils/bindLibrary.ts';",
     "export * as EM from './src/utils/exerciseMerge.ts';",
     "export { DEFAULT_EXERCISES } from './src/constants/exercises.ts';",
     "export * as GY from './src/utils/gyms.ts';",

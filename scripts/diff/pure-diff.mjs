@@ -42,7 +42,7 @@ const MODULES = {
   LO: 'src/utils/load.ts', G: 'src/utils/gyms.ts', HM: 'src/utils/heatmapDays.ts', NI: 'src/utils/nameIndex.ts',
   PR: 'src/utils/prRecords.ts', PD: 'src/utils/prDetect.ts', PF: 'src/utils/prefillSource.ts',
   EA: 'src/utils/exerciseAttrs.ts', EO: 'src/utils/exerciseOverride.ts', ES: 'src/utils/exerciseSearch.ts', SF: 'src/utils/scrubFeel.ts',
-  WS: 'src/utils/weightSummary.ts', CT: 'src/utils/cableTagMigration.ts', AC: 'src/utils/altCombos.ts', LI: 'src/utils/liftIdentity.ts',
+  WS: 'src/utils/weightSummary.ts', CT: 'src/utils/cableTagMigration.ts', AC: 'src/utils/altCombos.ts', LI: 'src/utils/liftIdentity.ts', BL: 'src/utils/bindLibrary.ts',
   SW: 'src/utils/setWrite.ts', SV: 'src/utils/setValues.ts', SS: 'src/utils/setStep.ts', SM: 'src/utils/sessionMerge.ts',
   SD: 'src/utils/sessionDate.ts', DU: 'src/utils/sessionDuration.ts', EM: 'src/utils/exerciseMerge.ts', EL: 'src/utils/equipmentLib.ts',
   GP: 'src/utils/goalProgress.ts', BS: 'src/utils/bodySeries.ts', PB: 'src/utils/planBench.ts', PLD: 'src/utils/planDrafts.ts',

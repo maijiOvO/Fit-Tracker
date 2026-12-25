@@ -4,7 +4,7 @@
  * 「并入」只在读的时候起作用（历史一条不改）：名字索引把源动作的名字交给目标（nameIndex），
  * variantAliases 把源的名字指到并入生成的那个做法。凡是绕开这两步、另存一份身份的地方都会失联，
  * 所以纪录、liftKey、stableId、馆设置键、底稿、目标和特别关注都从这里取口径。
- * 全是纯函数，ExercisePrefsContext 只负责把当前的动作库绑进来。
+ * 全是纯函数；绑到一份动作库上在 bindLibrary，ExercisePrefsContext 和 logic-check 都用它。
  */
 import type { Exercise, ExerciseDefinition, ExerciseVariant } from '../../types';
 import { mergedVariants, mergeOverride } from './exerciseOverride';

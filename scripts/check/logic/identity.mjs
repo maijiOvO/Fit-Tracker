@@ -5,49 +5,15 @@ import { L } from './_env.mjs';
 import { NOW, ago } from './_fixtures.mjs';
 
 // ── 动作身份（上架审查第 17 批）：并入、删做法、同名重建之后，读时别名之外的地方也认得出同一个动作 ──────────
-/** 照 ExercisePrefsContext 的接法，把一份动作库状态绑成读取口径（全走 utils/liftIdentity 的纯函数） */
-function identity(st, builtins = []) {
-  const idx = L.buildNameIndex(builtins, st.customs, st.overrides);
-  const def = n => idx.get((n || '').trim());
-  const m = d => L.mergeOverride(d, st.overrides[d.id]);
-  const aliases = d => st.overrides[d.id]?.variantAliases ?? d.variantAliases ?? {};
-  const aliasOf = n => {
-    const d = def(n);
-    return (d && L.ownValue(aliases(d), (n || '').trim())) || undefined;
+/** 把一份动作库状态绑成读取口径：和 ExercisePrefsContext 用同一份接线（utils/bindLibrary） */
+function identity(st, builtins = [], { lang = 'cn', tagName = () => '' } = {}) {
+  const defs = L.BL.bindDefs(builtins, st.customs, st.overrides);
+  const names = L.BL.bindNames(defs, lang);
+  const labels = L.BL.bindLabels(defs, names, L.BL.variantNamer(tagName), lang);
+  return {
+    def: defs.findDef, vid: defs.variantIdOf, aliasOf: defs.mergeAliasOf, aliases: defs.variantAliasesOf, isAlias: defs.isMergeAlias,
+    resolve: names.resolveName, label: labels.variantLabel, liftKey: labels.liftKey, stableId: labels.stableIdOf, canonical: labels.canonicalLiftId, tag: labels.variantTag,
   };
-  const sources = L.LI.mergedSourcesByName([...builtins, ...st.customs], st.overrides);
-  const source = n => sources.get((n || '').trim());
-  const vid = ex => {
-    const d = def(ex.name);
-    return d ? L.LI.variantIdOfDef(ex, d, st.overrides[d.id], source(ex.name)) : ex.variantId || undefined;
-  };
-  const label = ex => {
-    const d = def(ex.name);
-    const chain = L.LI.mergedChainOf(source(ex.name), [...builtins, ...st.customs], st.overrides);
-    return L.LI.variantLabelIn(ex, vid(ex), d ? m(d).variants ?? [] : [], d ? m(d).deletedVariants : undefined, chain.flatMap(s => [...(s.variants ?? []), ...(s.deletedVariants ?? [])]));
-  };
-  const resolve = n => {
-    const d = def(n);
-    return d ? L.mergedName(d, st.overrides[d.id]).cn : n;
-  };
-  const liftKey = ex => (label(ex) ? `${resolve(ex.name)}（${label(ex)}）` : resolve(ex.name));
-  const stableId = ex => L.LI.stableIdIn(def(ex.name)?.id, vid(ex), liftKey(ex));
-  const all = [...builtins, ...st.customs];
-  const canonical = key =>
-    L.LI.canonicalLiftIdIn(key, {
-      stableIdOf: stableId,
-      known: n => !!def(n),
-      mergedNamesOf: id => {
-        const d = all.find(x => x.id === id);
-        return d && st.overrides[id]?.mergedInto ? L.EM.mergeNamesOf(m(d)) : undefined;
-      },
-      isAlias: n => !!aliasOf(n),
-      foldedOf: id => {
-        const d = all.find(x => x.id === id);
-        return d && { folded: m(d).foldedVariants, redirects: m(d).variantRedirects };
-      },
-    });
-  return { def, vid, label, resolve, liftKey, stableId, aliasOf, aliases, canonical, isAlias: n => !!aliasOf(n) };
 }
 const idDef = (id, cn, variants) => ({ id, name: { cn, en: cn }, bodyPart: 'subChest', tags: [], category: 'STRENGTH', ...(variants ? { variants } : {}) });
 const mergeIn = (st, src, tgt, newId) => L.EM.planMerge([], st, src, tgt, { lang: 'cn', named: l => l ?? [], newId }).state;
@@ -70,6 +36,24 @@ const benchWs = [
   oneSet('w2', 2, { name: '史密斯卧推', variantId: 'v_a', variantName: '宽握' }, 90),
   oneSet('w3', 3, { name: '史密斯卧推' }, 100),
 ];
+
+// 防：身份键少了补名这一步，按器材建的（无名）做法和默认做法拼成同一个键，纪录混在一起；记录里存着当时的名字时看不出来
+t('按器材建的做法没有名字：标签和身份键写器材名，源动作的也补；改了器材名跟着变，默认做法不受影响', () => {
+  const gear = { tagSmith: { cn: '史密斯', en: 'Smith' }, ct_rope: { cn: '绳子', en: 'Rope' } };
+  let st = {
+    customs: [idDef('T', '卧推', [{ id: 'v_s', name: '', equipment: 'tagSmith' }]), idDef('S', '夹胸', [{ id: 'v_r', name: '', equipment: 'tagSmith', attachment: 'ct_rope' }])],
+    overrides: {},
+  };
+  const cn = identity(st, [], { tagName: id => gear[id]?.cn ?? '' });
+  const old = { name: '卧推', variantId: 'v_s' };
+  assert.deepEqual([cn.label(old), cn.liftKey(old), cn.stableId(old)], ['史密斯', '卧推（史密斯）', 'T|v_s']);
+  assert.deepEqual([cn.liftKey({ name: '卧推' }), cn.tag({ name: '卧推' })], ['卧推', '默认']);
+  assert.equal(identity(st, [], { lang: 'en', tagName: id => gear[id]?.en ?? '' }).liftKey(old), '卧推 (Smith)');
+  assert.equal(identity(st, [], { tagName: () => '深蹲架' }).liftKey(old), '卧推（深蹲架）');
+  st = mergeIn(st, 'S', 'T', 'v_m');
+  const merged = identity(st, [], { tagName: id => gear[id]?.cn ?? '' });
+  assert.match(merged.liftKey({ name: '夹胸', variantId: 'v_r' }), /绳子/);
+});
 
 // 防 I-02：整体并入只认源动作现有的做法，早先并回默认 / 并进别的做法的又拆成单独一项，目标的「已达成」跟着没了
 t('整体并入：源动作早先并过的做法照样算一个（并回默认的、并进别的做法的、连环并入都是），目标仍达成', () => {

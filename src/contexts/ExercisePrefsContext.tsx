@@ -20,7 +20,8 @@ import { ExerciseDefinition, ExerciseVariant, Language } from '../../types';
 import { nextTagOverrides, systemTagName, systemTagNames } from '../utils/tagRename';
 import { BODY_PARTS, BODY_REGIONS, DEFAULT_EXERCISES } from '../constants/exercises';
 import { signedLoadIn } from '../utils/load';
-import { mergeOverride, mergedName, mergedVariants } from '../utils/exerciseOverride';
+import { bindDefs, bindLabels, bindNames, variantNamer } from '../utils/bindLibrary';
+import { mergeOverride, mergedName } from '../utils/exerciseOverride';
 import { plural } from '../utils/format';
 import {
   BUILTIN_EQUIPMENT,
@@ -33,19 +34,10 @@ import {
   type Resistance,
 } from '../utils/exerciseAttrs';
 import { migratePrefs } from '../utils/prefsMigration';
-import { buildNameIndex, byDisplayName, findNameClash, nameClashText, ownValue, rawKeysIn, type NameClash } from '../utils/nameIndex';
+import { byDisplayName, findNameClash, nameClashText, rawKeysIn, type NameClash } from '../utils/nameIndex';
 import { fallbackMetricsOf, initialMetricsOf, listedCustomMetrics } from '../utils/metricDefaults';
+import { variantEntryIn } from '../utils/liftIdentity';
 import {
-  canonicalLiftIdIn,
-  stableIdIn,
-  variantEntryIn,
-  mergedChainOf,
-  mergedSourcesByName,
-  variantIdOfDef,
-  variantLabelIn,
-} from '../utils/liftIdentity';
-import {
-  mergeNamesOf,
   mergedSourcesIn,
   orphanMergesIn,
   planAddVariant,
@@ -411,16 +403,11 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 
   /** ====================== Helpers ====================== */
 
-  /** 名字索引：一个动作认得的全部名字 → 定义（规则见 utils/nameIndex） */
-  const nameIndex = useMemo(
-    () => buildNameIndex(DEFAULT_EXERCISES, customExercises, exerciseOverrides),
-    [customExercises, exerciseOverrides],
-  );
-
-  const findExerciseDef = useCallback(
-    (name: string) => nameIndex.get((name || '').trim()),
-    [nameIndex],
-  );
+  // 读取口径（utils/bindLibrary）：defs 只跟动作库走，names 加语言，下面的 bindLabels 再加标签名
+  const defs = useMemo(() => bindDefs(DEFAULT_EXERCISES, customExercises, exerciseOverrides), [customExercises, exerciseOverrides]);
+  const { nameIndex, findDef: findExerciseDef, rawVariantsOf, mergeAliasOf, isMergeAlias, variantIdOf } = defs;
+  const names = useMemo(() => bindNames(defs, lang), [defs, lang]);
+  const { resolveName, standardNameOf } = names;
 
   /** 器材 / 配件标签在两种语言里的名字，先中后英；改过名 / 自建的只有一个 */
   const tagNamesBoth = useCallback(
@@ -451,18 +438,6 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     [customExercises, exerciseOverrides, lang, nameIndex, tagNamesBoth],
   );
 
-  /** 存的名字（原名 / 曾用名 / 另一语言名）→ 当前语言下的现名。库里没有的名字原样返回。 */
-  const resolveName = useCallback(
-    (storedName: string): string => {
-      const def = findExerciseDef(storedName);
-      if (def) {
-        return mergedName(def, exerciseOverrides[def.id])[lang] || storedName;
-      }
-      return storedName;
-    },
-    [findExerciseDef, exerciseOverrides, lang],
-  );
-
   const getTagName = useCallback(
     (tid: string): string => {
       if (!tid) return '';
@@ -484,137 +459,10 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     [customTags, tagRenameOverrides, lang],
   );
 
-  const withVariantNames = useCallback(
-    (list: ExerciseVariant[] | undefined): ExerciseVariant[] =>
-      (list ?? []).map(v => (v.name ? v : { ...v, name: variantShownName(v, getTagName) || v.id })),
-    [getTagName],
-  );
-
-  const variantsOf = useCallback(
-    (exerciseName: string): ExerciseVariant[] => {
-      const def = findExerciseDef(exerciseName);
-      if (!def) return [];
-      return withVariantNames(mergedVariants(def, exerciseOverrides[def.id]));
-    },
-    [findExerciseDef, exerciseOverrides, withVariantNames],
-  );
-  /** 写回用的原始做法表（内置做法的 name 保持空，别把补出来的器材名写死） */
-  const rawVariantsOf = useCallback(
-    (exerciseName: string): ExerciseVariant[] => {
-      const def = findExerciseDef(exerciseName);
-      if (!def) return [];
-      return mergedVariants(def, exerciseOverrides[def.id]) ?? [];
-    },
-    [findExerciseDef, exerciseOverrides],
-  );
-
-  /** 并进来的旧名 → 做法 id（内置写覆盖层、自建写定义本身） */
-  const variantAliasesOf = useCallback(
-    (def: ExerciseDefinition): Record<string, string> =>
-      exerciseOverrides[def.id]?.variantAliases ?? def.variantAliases ?? {},
-    [exerciseOverrides],
-  );
-
-  /** 做法墓碑（已补好内置器材名的不用：墓碑里只有用户自己的做法，名字都是写死的） */
-  const deletedVariantsOf = useCallback(
-    (def: ExerciseDefinition) => mergeOverride(def, exerciseOverrides[def.id]).deletedVariants ?? [],
-    [exerciseOverrides],
-  );
-
-  /** 这个名字是并进来的旧动作的名字：返回它在目标上的做法 id（只认自有键，名字是 constructor 时不读到继承来的函数，C09） */
-  const mergeAliasOf = useCallback(
-    (name: string): string | undefined => {
-      const def = findExerciseDef(name);
-      return (def && ownValue(variantAliasesOf(def), (name || '').trim())) || undefined;
-    },
-    [findExerciseDef, variantAliasesOf],
-  );
-  const isMergeAlias = useCallback((name: string) => !!mergeAliasOf(name), [mergeAliasOf]);
-
-  const mergedSources = useMemo(
-    () => mergedSourcesByName([...DEFAULT_EXERCISES, ...customExercises], exerciseOverrides),
-    [customExercises, exerciseOverrides],
-  );
-
-  // 口径在 utils/liftIdentity：并入别名又自带源自己的做法 → 命名空间 id（审查 C33#5）
-  const variantIdOf = useCallback(
-    (ex: { name: string; variantId?: string }) => {
-      const def = findExerciseDef(ex.name);
-      return def ? variantIdOfDef(ex, def, exerciseOverrides[def.id], mergedSources.get((ex.name || '').trim())) : ex.variantId || undefined;
-    },
-    [exerciseOverrides, findExerciseDef, mergedSources],
-  );
-
-  const variantLabel = useCallback(
-    (ex: { name: string; variantId?: string; variantName?: string }) => {
-      const def = findExerciseDef(ex.name);
-      const chain = mergedChainOf(mergedSources.get((ex.name || '').trim()), [...DEFAULT_EXERCISES, ...customExercises], exerciseOverrides);
-      const sourceVariants = chain.flatMap(s => [...withVariantNames(s.variants), ...(s.deletedVariants ?? [])]);
-      return variantLabelIn(ex, variantIdOf(ex), variantsOf(ex.name), def ? deletedVariantsOf(def) : undefined, sourceVariants);
-    },
-    [customExercises, deletedVariantsOf, exerciseOverrides, findExerciseDef, mergedSources, variantIdOf, variantsOf, withVariantNames],
-  );
-
-  /** 默认做法的名字：用户起的，没起就是「默认」 */
-  const standardNameOf = useCallback(
-    (exerciseName: string) => {
-      const def = findExerciseDef(exerciseName);
-      return (def && mergeOverride(def, exerciseOverrides[def.id]).standardName) || (lang === Language.CN ? '默认' : 'Default');
-    },
-    [exerciseOverrides, findExerciseDef, lang],
-  );
-
-  /**
-   * 界面上的做法标签（.variant-tag）：选了做法写做法名；默认做法只在这个动作还有别的做法、或默认起过名时写它的名字，
-   * 只有一种做法的动作不带标签。只管显示，身份键仍用 variantLabel / liftKey（默认在那边是空串）。
-   */
-  const variantTag = useCallback(
-    (ex: { name: string; variantId?: string; variantName?: string }) => {
-      const v = variantLabel(ex);
-      if (v) return v;
-      const def = findExerciseDef(ex.name);
-      if (!def) return '';
-      return variantsOf(ex.name).length || mergeOverride(def, exerciseOverrides[def.id]).standardName ? standardNameOf(ex.name) : '';
-    },
-    [exerciseOverrides, findExerciseDef, standardNameOf, variantLabel, variantsOf],
-  );
-
-  const liftKey = useCallback(
-    (ex: { name: string; variantId?: string; variantName?: string }) => {
-      const base = resolveName(ex.name).trim();
-      const v = variantLabel(ex);
-      // 括号而不是「 · 」：时间线副行本来就用「 · 」隔开不同动作，「上斜哑铃卧推 · 宽握」读起来像两个动作（走查实测）
-      if (!v) return base;
-      return lang === Language.CN ? `${base}（${v}）` : `${base} (${v})`;
-    },
-    [lang, resolveName, variantLabel],
-  );
-
-  // 稳定键「定义 id|做法 id」：并进来的旧名也按 variantIdOf 认到同一个做法
-  const stableIdOf = useCallback(
-    (ex: { name: string; variantId?: string; variantName?: string }) =>
-      stableIdIn(findExerciseDef(ex.name)?.id, variantIdOf(ex), liftKey(ex)),
-    [findExerciseDef, liftKey, variantIdOf],
-  );
-
-  const canonicalLiftId = useCallback(
-    (key: string) =>
-      canonicalLiftIdIn(key, {
-        stableIdOf,
-        known: n => !!findExerciseDef(n),
-        mergedNamesOf: id => {
-          if (!exerciseOverrides[id]?.mergedInto) return undefined;
-          const d = [...DEFAULT_EXERCISES, ...customExercises].find(x => x.id === id);
-          return d ? mergeNamesOf(mergeOverride(d, exerciseOverrides[id])) : undefined;
-        },
-        isAlias: isMergeAlias,
-        foldedOf: id => {
-          const d = [...DEFAULT_EXERCISES, ...customExercises].find(x => x.id === id);
-          const m = d && mergeOverride(d, exerciseOverrides[id]);
-          return m && { folded: m.foldedVariants, redirects: m.variantRedirects };
-        },
-      }),
-    [customExercises, exerciseOverrides, findExerciseDef, isMergeAlias, stableIdOf],
+  const withVariantNames = useMemo(() => variantNamer(getTagName), [getTagName]);
+  const { variantsOf, variantLabel, variantTag, liftKey, stableIdOf, canonicalLiftId } = useMemo(
+    () => bindLabels(defs, names, withVariantNames, lang),
+    [defs, lang, names, withVariantNames],
   );
 
   // 原键 → 显示名归并（没有原型的对象：动作名是 constructor 时查不到继承来的函数，上架审查 C09）
