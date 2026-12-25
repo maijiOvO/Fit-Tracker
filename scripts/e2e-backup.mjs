@@ -14,8 +14,9 @@ import fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'url';
 import { parseOnly, planSuite, enterStep, describeSelection, printSlowest } from './e2e-plan.mjs';
+import { BASE, addExercise, dropDatabases, openContext, simulateUninstall, startWorkout } from './e2e-kit.mjs';
+import { seedWorkouts } from './seedWorkouts.mjs';
 
-const BASE = (process.env.E2E_BASE || 'http://localhost:3000').replace(/\/$/, '');
 const OUT = path.resolve('test-artifacts', 'backup');
 
 /** 依赖表：一条链（规则见 e2e-plan.mjs） */
@@ -38,26 +39,8 @@ export const BACKUP_STEPS = [
   ['first-finish-prompt', []],
 ];
 
-const iso = daysAgo => new Date(Date.now() - daysAgo * 86400000).toISOString();
-function seedWorkout(id, daysAgo, title, exName, sets) {
-  const at = iso(daysAgo);
-  return {
-    id,
-    userId: 'u_solo',
-    date: at,
-    title,
-    status: 'completed',
-    finishedAt: at,
-    updatedAt: at,
-    exercises: [{ id: `${id}_ex`, name: exName, category: 'STRENGTH', sets: sets.map(([weight, reps], i) => ({ id: `${id}_s${i}`, weight, reps })) }],
-  };
-}
-const SEED = [
-  seedWorkout('seed_a', 10, 'E2E 推', '杠铃平板卧推', [[100, 5], [100, 5]]),
-  seedWorkout('seed_b', 7, 'E2E 腿', '杠铃深蹲', [[140, 3]]),
-  seedWorkout('seed_c', 3, 'E2E 拉', '硬拉', [[180, 2], [170, 3], [160, 5]]),
-  seedWorkout('seed_del', 2, 'E2E 待删', '杠铃划船', [[60, 8]]),
-];
+const SEED = seedWorkouts();
+
 /** 页面里的工具：mock 文件夹、库里的快照、按环境加前缀的 key */
 async function installHelpers(page) {
   await page.evaluate(() => {
@@ -77,16 +60,6 @@ async function reloadAndSettle(page) {
   await installHelpers(page);
 }
 
-async function openContext(browser) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN', timezoneId: 'America/Toronto' });
-  // 只放行本机 dev server：e2e 不该碰任何真实后端
-  await context.route('**/*', route => {
-    const u = route.request().url();
-    return u.startsWith(BASE) || u.startsWith('data:') || u.startsWith('blob:') ? route.continue() : route.abort();
-  });
-  return context;
-}
-
 /**
  * 空库走一场最短的训练（新馆 → 一个动作 → 记一组 → 结束），看第一次练完的备份引导什么时候弹：
  *   (a) 刊末页开着时按 Esc（Modal 的 Esc 和返回键、× 同一个 onClose）：引导没挂上、「问过了」没写
@@ -99,15 +72,8 @@ async function firstFinishPrompt(page) {
   await page.waitForSelector('header', { timeout: 15_000 });
   await installHelpers(page);
   const prompted = () => page.evaluate(() => localStorage.getItem(window.__t.key('fitlog_backup_setup_prompted')));
-  await page.getByRole('button', { name: /开始训练|Start Workout/ }).first().click();
-  await page.locator('[data-testid="gym-profile-name"]').fill('E2E Gym');
-  await page.locator('[data-testid="gym-profile-save"]').click();
-  await page.locator('[data-testid="open-picker-sheet"]').click();
-  const sheet = page.locator('[data-testid="picker-sheet"]');
-  await sheet.locator('input[type="text"]').fill('杠铃平板卧推');
-  await sheet.locator('[data-testid="picker-sheet-exercise"]', { hasText: '杠铃平板卧推' }).first().click();
-  await page.locator('[data-testid="picker-sheet-close"]').click();
-  await page.locator('[data-testid="picker-settle"]').waitFor({ state: 'detached', timeout: 3_000 }).catch(() => {});
+  await startWorkout(page);
+  await addExercise(page, '杠铃平板卧推');
   const row = page.locator('.ledger-row').first();
   await row.locator('[data-testid="ledger-field-reps"] input').fill('5');
   await row.locator('.set-num').click();
@@ -156,7 +122,7 @@ async function firstFinishPrompt(page) {
  * 在给定的浏览器里开一个新 context 跑这一套。plan.run 为空就什么都不做。
  * 返回 { results, pageErrors, failed, timings }；不关浏览器、不退出进程。
  */
-export async function runBackup(browser, plan) {
+export async function runBackup(browser, plan, escaped) {
   const results = [];
   const timings = [];
   let failed = false;
@@ -184,7 +150,9 @@ export async function runBackup(browser, plan) {
     }
   }
 
-  const context = await openContext(browser);
+  // 不接远端：连不上服务器的样子。同步接口以外的请求照样记进 escaped
+  const open = () => openContext(browser, { escaped, timezoneId: 'America/Toronto' });
+  const context = await open();
   await context.addInitScript(() => {
     // 模拟本机库开不了（存储写满、后备存储出错）：read-failure-not-empty 那一步用
     if (sessionStorage.getItem('__idb_fail') === '1') {
@@ -209,7 +177,7 @@ export async function runBackup(browser, plan) {
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(String(e)));
   // first-finish-prompt 用的第二个 context：空库、mock 文件夹开着
-  const fresh = plan.run.has('first-finish-prompt') ? await openContext(browser) : null;
+  const fresh = plan.run.has('first-finish-prompt') ? await open() : null;
   const page2 = fresh && (await fresh.newPage());
   if (page2) {
     await fresh.addInitScript(() => {
@@ -245,22 +213,12 @@ export async function runBackup(browser, plan) {
 
     await step(page, 'uninstall-then-restore', async () => {
       // 先只删库、localStorage 留着 = 系统清掉了 WebView 的库：首页要报「N 场不见了」，不是新用户的空状态（上架审查 C12）
-      await page.evaluate(async () => {
-        const dbs = (await indexedDB.databases?.()) ?? [];
-        await Promise.all(dbs.map(d => new Promise(r => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = r; })));
-      });
+      await dropDatabases(page);
       await reloadAndSettle(page);
       await page.locator('[data-testid="local-loss"]').waitFor({ timeout: 10_000 });
       if (await page.locator('[data-testid="empty-restore"]').count()) throw new Error('local loss should not fall back to the new-user empty state');
       // 再照卸载来：App 自己的数据全没了（localStorage 也没了），公共目录里的文件还在；这时不该误报丢失
-      await page.evaluate(async () => {
-        const keep = {};
-        for (const k of ['fitlog_mock_folder', 'fitlog_mock_folder_fs']) keep[k] = localStorage.getItem(k);
-        localStorage.clear();
-        for (const [k, v] of Object.entries(keep)) localStorage.setItem(k, v);
-        const dbs = (await indexedDB.databases?.()) ?? [];
-        await Promise.all(dbs.map(d => new Promise(r => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = r; })));
-      });
+      await simulateUninstall(page);
       await reloadAndSettle(page);
       const n0 = await page.evaluate(async () => (await window.__t.snap()).workouts.length);
       if (n0 !== 0) throw new Error(`after uninstall there are still ${n0} workouts`);
@@ -282,17 +240,11 @@ export async function runBackup(browser, plan) {
     });
 
     await step(page, 'restore-from-file', async () => {
-      const text = await page.evaluate(async () => {
+      const text = await page.evaluate(() => {
         const fs = window.__t.fs();
-        const newest = Object.keys(fs).sort().at(-1);
-        const keep = {};
-        for (const k of ['fitlog_mock_folder', 'fitlog_mock_folder_fs']) keep[k] = localStorage.getItem(k);
-        localStorage.clear();
-        for (const [k, v] of Object.entries(keep)) localStorage.setItem(k, v);
-        const dbs = (await indexedDB.databases?.()) ?? [];
-        await Promise.all(dbs.map(d => new Promise(r => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = r; })));
-        return fs[newest].text;
+        return fs[Object.keys(fs).sort().at(-1)].text;
       });
+      await simulateUninstall(page);
       await reloadAndSettle(page);
       await page.evaluate(() => window.__t.fault('cancel'));
       try {
@@ -318,14 +270,7 @@ export async function runBackup(browser, plan) {
     });
 
     await step(page, 'reinstall-choose-old-folder', async () => {
-      await page.evaluate(async () => {
-        const keep = {};
-        for (const k of ['fitlog_mock_folder', 'fitlog_mock_folder_fs']) keep[k] = localStorage.getItem(k);
-        localStorage.clear();
-        for (const [k, v] of Object.entries(keep)) localStorage.setItem(k, v);
-        const dbs = (await indexedDB.databases?.()) ?? [];
-        await Promise.all(dbs.map(d => new Promise(r => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = r; })));
-      });
+      await simulateUninstall(page);
       await reloadAndSettle(page);
       const before = await page.evaluate(() => Object.keys(window.__t.fs()).length);
       await page.getByRole('button', { name: /^(我的|Profile)$/ }).click({ timeout: 10_000 });
@@ -435,12 +380,14 @@ async function main() {
   const plan = planSuite('备份', BACKUP_STEPS, only);
   describeSelection([plan], only);
   const browser = await chromium.launch({ headless: true, executablePath: process.env.E2E_CHROMIUM || undefined });
-  const { results, pageErrors, failed, timings } = await runBackup(browser, plan);
+  const escaped = [];
+  const { results, pageErrors, failed, timings } = await runBackup(browser, plan, escaped);
   await browser.close();
   const pass = results.filter(r => r.status === 'pass').length;
   console.log(`\n${pass}/${results.length} passed${failed ? ' — FAILED' : ''}${pageErrors.length ? ` · page errors: ${pageErrors.length}` : ''}\n`);
+  if (escaped.length) console.log(`有 ${escaped.length} 个请求没走 mock（已拦下）: ${escaped.slice(0, 5).join(', ')}`);
   printSlowest('备份', timings);
-  process.exit(failed || pageErrors.length ? 1 : 0);
+  process.exit(failed || pageErrors.length || escaped.length ? 1 : 0);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) main();
