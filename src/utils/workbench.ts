@@ -112,6 +112,11 @@ export function logAsDone(e: Exercise): Exercise {
   return { ...e, sets: e.sets.map(s => (s.ghost ? (({ fromGhost: _fg, skipped: _sk, ...r }) => ({ ...r, ghost: false }))(s) : s)) };
 }
 
+/** 编辑旧训练：组合里不留待做的组。不管从哪条路并进来的，都算补记做过的；没有待做的就原样返回 */
+export function doneInGroups(exs: Exercise[]): Exercise[] {
+  return exs.some(e => e.altGroup && e.sets.some(isPending)) ? exs.map(e => (e.altGroup ? logAsDone(e) : e)) : exs;
+}
+
 export function normalizeGroups(exs: Exercise[]): Exercise[] {
   const count = new Map<string, number>();
   for (const e of exs) if (e.altGroup) count.set(e.altGroup, (count.get(e.altGroup) ?? 0) + 1);
@@ -943,8 +948,9 @@ export function memberKeys<T>(members: T[], nameOf: (m: T) => string, labelOf: (
 /**
  * 把几个动作合成一个动作组合（已经在组里的沿用那个组）。成员挨着放在最靠前那个的位置，顺序按数组原顺序。
  * 合完超过 COMBO_MAX＝原样返回。
+ * editing＝编辑旧训练：新并进来的把 seq 剥掉，接在线尾。它单独一张时点出来的号没法和组合里的比（同 moveRow）；组合里原有的不动。
  */
-export function groupExercises(exs: Exercise[], exIds: string[]): Exercise[] {
+export function groupExercises(exs: Exercise[], exIds: string[], editing = false): Exercise[] {
   const ids = new Set(exIds);
   const existing = exs.find(e => ids.has(e.id) && e.altGroup)?.altGroup;
   const gid = existing ?? newGroupId();
@@ -955,7 +961,7 @@ export function groupExercises(exs: Exercise[], exIds: string[]): Exercise[] {
   const first = exs.findIndex(e => all.has(e.id));
   const members = exs
     .filter(e => all.has(e.id))
-    .map(e => ({ ...e, altGroup: gid }));
+    .map(e => ({ ...(editing && !(existing && e.altGroup === existing) ? dropSeq(e) : e), altGroup: gid }));
   const rest = exs.filter(e => !all.has(e.id));
   const at = exs.slice(0, first).filter(e => !all.has(e.id)).length;
   return normalizeGroups([...rest.slice(0, at), ...members, ...rest.slice(at)]);
@@ -977,8 +983,9 @@ export function pairableCards(exs: Exercise[], exId: string): WorkbenchCard[] {
  * 新建的卡落进本场（添加动作连带搭档）：fresh 已经带好组 id 和组名；本场已有的搭档（joinIds）并进这个组、跟着带上，
  * 成员按 order（清单里的先后，卡 id）排，整组放在最靠前那张已有搭档的位置。没有已有的搭档就追加在末尾。
  * 不能先规整再并：只有一张新卡时它的单人组会先被拆掉，组名跟着丢。往本场已有的组合里加、合完超过 COMBO_MAX＝原样返回（一张都不加）。
+ * editing 同 groupExercises。
  */
-export function placeNewGroup(exs: Exercise[], fresh: Exercise[], joinIds: string[], order: string[]): Exercise[] {
+export function placeNewGroup(exs: Exercise[], fresh: Exercise[], joinIds: string[], order: string[], editing = false): Exercise[] {
   const join = new Set(joinIds);
   const at = exs.findIndex(e => join.has(e.id));
   const { altGroup, altName } = fresh[0];
@@ -986,7 +993,7 @@ export function placeNewGroup(exs: Exercise[], fresh: Exercise[], joinIds: strin
   const had = altGroup ? exs.filter(e => e.altGroup === altGroup).length : 0;
   if (had && had + exs.filter(e => join.has(e.id) && e.altGroup !== altGroup).length + fresh.length > COMBO_MAX) return exs;
   if (at < 0) return normalizeGroups([...exs, ...fresh]);
-  const members = [...exs.filter(e => join.has(e.id)).map(e => ({ ...e, altGroup, ...(altName ? { altName } : {}) })), ...fresh].sort(
+  const members = [...exs.filter(e => join.has(e.id)).map(e => ({ ...(editing ? dropSeq(e) : e), altGroup, ...(altName ? { altName } : {}) })), ...fresh].sort(
     (a, b) => order.indexOf(a.id) - order.indexOf(b.id),
   );
   const rest = exs.filter(e => !join.has(e.id));

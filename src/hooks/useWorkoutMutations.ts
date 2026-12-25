@@ -27,7 +27,7 @@ import { mergeOverride } from '../utils/exerciseOverride';
 import { ExerciseCategory } from '../constants/exercises';
 import { detectPRs, sessionSummary, PRHit } from '../utils/prDetect';
 import { isSignedLift, prRuleFor, prSetsOf } from '../utils/prRecords';
-import { benchEndedText, COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, hasWorkSets, isDefaultTitle, logAsDone, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, templateDropFull, toRecorded, userTitle } from '../utils/workbench';
+import { benchEndedText, COMBO_MAX, comboFull, editKey, groupExercises, hasDoneSets, hasWorkSets, isDefaultTitle, doneInGroups, moveCard as moveCardIn, moveRow, newGroupId, normalizeGroups, placeNewGroup, recordedExercises, recordedTitle, refillDraft, renameGroup, rowDropFull, templateDropFull, toRecorded, userTitle } from '../utils/workbench';
 import { setIsDraft, toGhostSets } from '../utils/setValues';
 import { useNotSaved } from './useSave';
 import { useLoadRounder, roundPrefill, snapForNewVariant, useCardUnit } from './useLoadRounder';
@@ -1421,7 +1421,8 @@ export function useWorkoutMutations({
           setCurrentWorkout((p: WorkoutSession) => {
             const list = p.exercises ?? [];
             const members = list.filter(e => e.altGroup === gid).map(e => e.id);
-            return { ...p, exercises: groupExercises(list, [...members, single.id]) };
+            const joined = groupExercises(list, [...members, single.id], mode === 'edit');
+            return { ...p, exercises: mode === 'edit' ? doneInGroups(joined) : joined };
           });
           return single.id;
         }
@@ -1505,9 +1506,7 @@ export function useWorkoutMutations({
       const altName = ordered.length ? altHit?.ex.altName : undefined;
       // 编辑一个动作组合时整张工作台就是这个组合：连带进来的成员照样加，不另成组
       const inCombo = mode === 'combo';
-      // 编辑旧训练时加进组合的成员是补记做过的（和编辑态 addSetTo 一样）：不是底稿行，否则进不了轮换、没有把手
-      const asDone = mode === 'edit';
-      const fresh = (ordered.length ? ordered : [newEx]).map(e => (gid && !inCombo ? { ...(asDone ? logAsDone(e) : e), altGroup: gid, ...(altName ? { altName } : {}) } : e));
+      const fresh = (ordered.length ? ordered : [newEx]).map(e => (gid && !inCombo ? { ...e, altGroup: gid, ...(altName ? { altName } : {}) } : e));
       // 模板工作台的成员不带 altGroup（整台非热身的卡就是这个组合），上限在这里数
       if (inCombo && !opts.warm && (currentWorkout.exercises ?? []).filter(e => !e.warm).length + fresh.length > COMBO_MAX) {
         toast(comboFullMsg, 'info');
@@ -1523,7 +1522,8 @@ export function useWorkoutMutations({
           ? { ...p, id: workoutId, startTime: p.startTime || new Date().toISOString() }
           : p;
         // 追加到末尾（训练内按添加顺序排列；配合弹层关闭后的定位高亮）；本场已有的搭档并进来时整组落在它那里
-        return { ...base, exercises: placeNewGroup(base.exercises || [], fresh, inCombo ? [] : joinIds, order) };
+        const placed = placeNewGroup(base.exercises || [], fresh, inCombo ? [] : joinIds, order, mode === 'edit');
+        return { ...base, exercises: mode === 'edit' ? doneInGroups(placed) : placed };
       });
 
       // 添加动作后立即触发 persist
@@ -1566,7 +1566,8 @@ export function useWorkoutMutations({
             ...(fresh.prefillIds ? { prefillIds: fresh.prefillIds } : {}),
           };
         });
-        return { ...p, exercises };
+        // 换区重铺出来的又是待做行，所以放在最后
+        return { ...p, exercises: mode === 'edit' ? doneInGroups(exercises) : exercises };
       });
     },
     [buildExercise, comboFullMsg, currentWorkout.exercises, mode, findLast, preferGymFor, setCurrentWorkout, toast, variantIdOf],

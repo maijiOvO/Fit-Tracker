@@ -1514,4 +1514,22 @@ t('模板工作台热身卡拖进正式区也拦 15 个上限（B42 C-05）', ()
   assert.equal(W.templateDropFull(exs, line + 1, 0, false), false, '正式卡拖进热身区不拦（正式区只会变少）');
 });
 
+t('编辑旧训练时并进组合：点过组号的单卡接在线尾，不跳到最前；组合里原来的先后不动；并完没有待做的组', () => {
+  // 防的错：单卡上点出来的 seq 是 1、2…，直接和组合里的比就排到最前面；菜单并入和「组合」栏整组加进来是两条路
+  const seq = (e, ...ns) => ({ ...e, sets: e.sets.map((s, i) => ({ ...s, ghost: false, seq: ns[i] })) });
+  const line = exs => W.flatRows(exs).map(r => r.setId).join(' ');
+  const pair = W.groupExercises([ex('A', [[1, 1], [1, 1]]), ex('B', [[2, 2], [2, 2]])], ['A', 'B']);
+  const done = [seq(pair[0], 1, 3), seq(pair[1], 2, 4)];
+  const single = seq(ex('C', [[3, 3], [3, 3]]), 1, 2);
+  assert.equal(line(W.groupExercises([...done, single], ['A', 'B', 'C'], true)), 'A1 B1 A2 B2 C1 C2');
+  const fresh = { ...seq(ex('D', [[4, 4], [4, 4]])), altGroup: 'g9' };
+  assert.equal(line(W.placeNewGroup([single], [fresh], ['C'], ['D', 'C'], true)), 'D1 D2 C1 C2');
+  // 进行中的训练里号是真实先后，照留
+  assert.ok(W.groupExercises([...done, single], ['A', 'B', 'C']).find(e => e.id === 'C').sets.every(s => s.seq));
+
+  const joined = W.doneInGroups(W.groupExercises([...done, ex('E', [[5, 5]]), ex('F', [[6, 6]])], ['A', 'B', 'E'], true));
+  assert.deepEqual(joined.map(e => [e.id, e.sets.some(s => s.ghost)]), [['A', false], ['B', false], ['E', false], ['F', true]], '单独的卡保持待做');
+  assert.equal(W.doneInGroups(joined), joined, '没有待做的原样返回');
+});
+
 console.log(`== ${n} passed ==`);

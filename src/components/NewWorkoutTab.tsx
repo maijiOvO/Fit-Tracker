@@ -39,7 +39,7 @@ import {
   moveSetRow,
   pairableCards,
   findSet,
-  groupExercises,
+  doneInGroups, groupExercises,
   isJustDone,
   moveRow,
   reorderRows,
@@ -352,7 +352,10 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   const stripRow = selectedRow && !keyboardUp && !pickerOpen ? selectedRow : null;
 
   const setExs = (fn: (list: Exercise[]) => Exercise[]) =>
-    setCurrentWorkout(w => ({ ...w, exercises: normalizeGroups(fn(w.exercises ?? [])) }));
+    setCurrentWorkout(w => {
+      const next = normalizeGroups(fn(w.exercises ?? []));
+      return { ...w, exercises: editing ? doneInGroups(next) : next };
+    });
 
   // 渲染卡时就调它：身份只跟 signedLoadOf 变（卡包了 memo，见下面 cardFn）
   const isSigned = useCallback((ex: Exercise) => usesSignedLoad(ex, signedLoadOf(ex)), [signedLoadOf]);
@@ -1095,12 +1098,12 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                     mates.length > 1
                       ? () => setPairFor(ex.id)
                       : mates.length
-                        ? () => setExs(list => groupExercises(list, [ex.id, ...mates[0].exIds]))
+                        ? () => setExs(list => groupExercises(list, [ex.id, ...mates[0].exIds], editing))
                         : undefined,
                   )}
                   onJoinGroupAbove={cardFn(
                     at('joinAbove'),
-                    prev?.group && mates.some(c => c.key === prev.key) ? () => setExs(list => groupExercises(list, [...prev.exIds, ex.id])) : undefined,
+                    prev?.group && mates.some(c => c.key === prev.key) ? () => setExs(list => groupExercises(list, [...prev.exIds, ex.id], editing)) : undefined,
                   )}
                   onLeaveGroup={cardFn(at('leave'), ex.altGroup ? () => setExs(list => removeFromGroup(list, ex.id, editing)) : undefined)}
                   onUpdateExercise={cardFn('updateExercise', (idx: number, updates: Partial<Exercise>) => {
@@ -1305,7 +1308,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                   className={panelBtn}
                   onClick={() => {
                     setPairFor(null);
-                    setExs(list => groupExercises(list, [pairFor, ...c.exIds]));
+                    setExs(list => groupExercises(list, [pairFor, ...c.exIds], editing));
                   }}
                 >
                   <span className="min-w-0 truncate">
