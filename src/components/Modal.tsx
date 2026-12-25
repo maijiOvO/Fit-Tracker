@@ -111,7 +111,7 @@ export const Modal: React.FC<ModalProps> = ({
   const panelRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   // 面板在 mounted 之后才有节点，所以等 mounted 再挂；退场时摘掉
-  const gripDrag = useSheetSwipeClose(panelRef, bodyRef, swipe && isOpen && mounted, onClose);
+  const gripDrag = useSheetSwipeClose(panelRef, [bodyRef], swipe && isOpen && mounted, onClose);
   // 拖过又回弹的面板身上留着内联 animation:none，之后点 × / 遮罩关时退场动画放不出来、面板直接消失；
   // 不是被拉走的（拉走的已自己划出去），退场前把它摘掉
   useLayoutEffect(() => {

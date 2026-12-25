@@ -10,7 +10,7 @@
  * 跟设备走的（外观、动效、振动、滑动手感、删组撤销）各自存在本机。
  * 界面里不写说明文字（单人自用），导入的后果说明和导入前副本那行是状态，保留。
  */
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, Moon, RefreshCw, Smartphone, Sun, X, AlertCircle } from 'lucide-react';
 import { Language } from '../../types';
@@ -186,23 +186,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
   // ===== 整张下拉关闭（和 Modal 的底部弹层同一份手势，hooks/useSheetSwipeClose） =====
   const sheetRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const swipe = useSheetSwipeClose(sheetRef, bodyRef, open, onClose);
-  // 鼠标只从抓手和头部拖（桌面调试用）；头部的返回 / × 不起拖，否则指针被抓走、点不中按钮
-  const dragHandlers = {
-    ...swipe,
-    onPointerDown: (e: React.PointerEvent) => {
-      if (!(e.target as HTMLElement).closest('button')) swipe.onPointerDown(e);
-    },
-  };
-  // 这张弹层关了不卸载：拉走时留下的内联位移 / 透明 / 过渡（划出去那一下）在下次打开前摘掉，交还给 class 的滑入
-  useLayoutEffect(() => {
-    const el = sheetRef.current;
-    if (!open || !el) return;
-    el.style.transform = '';
-    el.style.opacity = '';
-    el.style.transition = '';
-    el.style.animation = '';
-  }, [open]);
+  const dragHandlers = useSheetSwipeClose(sheetRef, [bodyRef], open, onClose);
 
   useEffect(() => {
     if (open) setView('main');

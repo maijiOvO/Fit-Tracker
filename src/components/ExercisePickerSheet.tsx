@@ -41,6 +41,7 @@ import { agoHead, agoLabel, bestSetText, formatSet } from '../utils/liftDisplay'
 import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useLongPress } from '../hooks/useLongPress';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
+import { useSheetSwipeClose } from '../hooks/useSheetSwipeClose';
 import { haptic, H } from '../utils/haptics';
 import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
 import { bestSetIn, type LastHit } from '../utils/prefillSource';
@@ -55,7 +56,7 @@ import { useScrollLock } from '../hooks/useScrollLock';
 import { UnitKey } from './UnitKey';
 
 const NO_EQUIPS: ReadonlySet<string> = new Set();
-/** 弹层滑入 / 滑出的时长；挡板多留 50ms 盖住浏览器补发的 click */
+/** 弹层滑入 / 滑出的时长（和面板上的 duration-[300ms] 同一个数）；挡板多留 50ms 盖住浏览器补发的 click */
 const SLIDE_MS = 300;
 
 /**
@@ -484,165 +485,8 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   /** 长按出面板之后，松手带出的那次 click 不算「添加」；面板盖在手指下，它常常落不到行上（utils/tap） */
   const longPressSwallow = useRef(newClickSwallow());
   const sheetRef = useRef<HTMLElement | null>(null);
-  const dragRef = useRef<{ startY: number; y: number } | null>(null);
-
-  // ===== 下拉关闭（向下拖 > 110px 松手即关闭，否则弹回） =====
-  // 手指：整张弹层任何位置都能往下拉（见下面的 touch 监听）。
-  // 鼠标：只有抓手与头部，桌面上没有「顺手往下一划」这回事，按住列表拖会跟选字打架。
-  const handleDragStart = (e: React.PointerEvent) => {
-    if (!open || e.pointerType !== 'mouse') return;
-    dragRef.current = { startY: e.clientY, y: 0 };
-    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* noop */ }
-    if (sheetRef.current) sheetRef.current.style.transition = 'none';
-  };
-  const handleDragMove = (e: React.PointerEvent) => {
-    const d = dragRef.current;
-    if (!d || e.pointerType !== 'mouse') return;
-    d.y = Math.max(0, e.clientY - d.startY);
-    if (sheetRef.current) sheetRef.current.style.transform = `translateY(${d.y}px)`;
-  };
-  const handleDragEnd = () => {
-    const d = dragRef.current;
-    if (!d) return;
-    dragRef.current = null;
-    const el = sheetRef.current;
-    if (el) el.style.transition = '';
-    const shouldClose = d.y > 110;
-    if (shouldClose) onClose();
-    // 等 class 状态先生效，再清掉内联 transform，让过渡从当前拖动位置开始
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        if (el) el.style.transform = '';
-      });
-    });
-  };
-  // 指针的松手只收鼠标拖动；手指拖动由下面 touchend 收尾（pointerup 先到，会抢在它前面）
-  const handlePointerEnd = (e: React.PointerEvent) => {
-    if (e.pointerType === 'mouse') handleDragEnd();
-  };
-  const dragEndRef = useRef(handleDragEnd);
-  dragEndRef.current = handleDragEnd;
-  /**
-   * 被打断的拖动：原地回弹，不按拉了多远去关（§12.5 通则 4）。内联 transition / transform 都清掉，交还给 class 过渡。
-   * 拖动中落下第二指、或拖到一半弹层被关掉时走这里（审查 navigation-overlays#3）：原来第二指一落就把手势状态丢了，
-   * 弹层停在半路，关掉后内联 transform 还压着 class 的 translate-y-[103%]，留下看得见、点不动的幽灵弹层。
-   */
-  const cancelDrag = () => {
-    if (!dragRef.current) return;
-    dragRef.current = null;
-    const el = sheetRef.current;
-    if (el) {
-      el.style.transition = '';
-      el.style.transform = '';
-    }
-  };
-  const openRef = useRef(open);
-  openRef.current = open;
-  // 正常下拉关闭时 handleDragEnd 已先清掉 dragRef；这里只兜「拖动没收尾就被关掉」
-  useEffect(() => {
-    if (!open) cancelDrag();
-  }, [open]);
-
-  /**
-   * 手指下拉关闭：整张弹层都是热区，不用再够到顶上那根横条。
-   *
-   * 走原生 touch 监听而不是 pointer：列表要能正常滚，热区不能 touch-action:none，
-   * 而那样的话浏览器一旦把手势认作滚动就会发 pointercancel，拖到一半就断了。
-   * 这里在第一个 touchmove 就做决定，要接管就立刻 preventDefault（必须非被动监听，
-   * React 的 onTouchMove 挂在根上是被动的，拦不住），浏览器的滚动根本起不来。
-   *
-   * 什么时候接管：往下拉，并且——起手不在可滚的区域（行列表、竖栏）里，或那块已经在顶上。
-   * 滚到一半时往下拉＝往回滚，照旧交给它；往上推、横向划一律不管。
-   */
-  useEffect(() => {
-    const el = sheetRef.current;
-    if (!el) return;
-    /** 超过这么多才下结论。要小于浏览器自己的触摸容差（Android Chrome 约 15px），抢在它前面 */
-    const DECIDE_PX = 4;
-    let t: { x0: number; y0: number; scroller: HTMLElement | null; mode: 'undecided' | 'drag' | 'pass' } | null = null;
-    // 拖过之后松手，浏览器可能还会补一个 click 落在起手那一行上 —— 那会把动作加进去。
-    // 这个 click 只会紧跟在 touchend 后面到；限时作废，免得没来的时候把下一次正常点击吞掉。
-    let swallowClick = false;
-    let swallowTimer: number | undefined;
-
-    const onStart = (e: TouchEvent) => {
-      swallowClick = false;
-      if (!openRef.current || e.touches.length !== 1) {
-        if (t?.mode === 'drag') cancelDrag();
-        t = null;
-        return;
-      }
-      const target = e.target as Node;
-      const scroller = resultsRef.current?.contains(target) ? resultsRef.current : railRef.current?.contains(target) ? railRef.current : null;
-      t = { x0: e.touches[0].clientX, y0: e.touches[0].clientY, scroller, mode: 'undecided' };
-    };
-    const onMove = (e: TouchEvent) => {
-      if (!t || t.mode === 'pass') return;
-      if (e.touches.length !== 1) {
-        if (t.mode === 'drag') cancelDrag();
-        t = null;
-        return;
-      }
-      const dx = e.touches[0].clientX - t.x0;
-      const dy = e.touches[0].clientY - t.y0;
-      if (t.mode === 'undecided') {
-        if (Math.abs(dx) < DECIDE_PX && Math.abs(dy) < DECIDE_PX) return;
-        const atTop = (t.scroller?.scrollTop ?? 0) <= 0;
-        if (dy > 0 && Math.abs(dy) > Math.abs(dx) && atTop) {
-          t.mode = 'drag';
-          // 从这一刻起的位移才算，免得一接管就跳 4px
-          t.y0 = e.touches[0].clientY;
-          dragRef.current = { startY: t.y0, y: 0 };
-          el.style.transition = 'none';
-          // 输入框里起手往下拉：先收键盘，否则弹层在键盘上面被拖着走
-          (document.activeElement as HTMLElement | null)?.blur?.();
-        } else {
-          t.mode = 'pass';
-          return;
-        }
-      }
-      e.preventDefault();
-      const d = dragRef.current;
-      if (!d) return;
-      d.y = Math.max(0, e.touches[0].clientY - d.startY);
-      el.style.transform = `translateY(${d.y}px)`;
-    };
-    const onEnd = () => {
-      if (t?.mode === 'drag') {
-        if ((dragRef.current?.y ?? 0) > DECIDE_PX) {
-          swallowClick = true;
-          window.clearTimeout(swallowTimer);
-          swallowTimer = window.setTimeout(() => (swallowClick = false), 400);
-        }
-        dragEndRef.current();
-      }
-      t = null;
-    };
-    const onCancel = () => {
-      if (t?.mode === 'drag') cancelDrag();
-      t = null;
-    };
-    const onClickCapture = (e: MouseEvent) => {
-      if (!swallowClick) return;
-      swallowClick = false;
-      e.stopPropagation();
-      e.preventDefault();
-    };
-
-    el.addEventListener('touchstart', onStart, { passive: true });
-    el.addEventListener('touchmove', onMove, { passive: false });
-    el.addEventListener('touchend', onEnd);
-    el.addEventListener('touchcancel', onCancel);
-    el.addEventListener('click', onClickCapture, true);
-    return () => {
-      el.removeEventListener('touchstart', onStart);
-      el.removeEventListener('touchmove', onMove);
-      el.removeEventListener('touchend', onEnd);
-      el.removeEventListener('touchcancel', onCancel);
-      el.removeEventListener('click', onClickCapture, true);
-      window.clearTimeout(swallowTimer);
-    };
-  }, []);
+  // 整张下拉关闭，手势骨架和 Modal、首选项同一份
+  const dragHandlers = useSheetSwipeClose(sheetRef, [resultsRef, railRef], open, onClose);
 
   // 打开：清搜索词、结果滚回顶部；关闭：收键盘、退出整理、收掉所有面板
   useEffect(() => {
@@ -1467,10 +1311,10 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
       {/* 弹层 */}
       <section
         ref={sheetRef}
-        className={`absolute inset-x-0 mx-auto max-w-2xl bg-base border-t border-divider rounded-t-sheet shadow-page flex flex-col overflow-hidden transition-transform ease-out ${
+        className={`absolute inset-x-0 mx-auto max-w-2xl bg-base border-t border-divider rounded-t-sheet shadow-page flex flex-col overflow-hidden transition-transform duration-[300ms] ease-out ${
           open ? 'translate-y-0' : 'translate-y-[103%]'
         }`}
-        style={{ transitionDuration: `${SLIDE_MS}ms`, bottom: inset, height: '90dvh', maxHeight: `max(300px, calc(100dvh - ${inset + 44}px))` }}
+        style={{ bottom: inset, height: '90dvh', maxHeight: `max(300px, calc(100dvh - ${inset + 44}px))` }}
         aria-label={pickOne ? pickOne.title : isCn ? '添加动作' : 'Add exercise'}
         data-testid="picker-sheet"
         onPointerDownCapture={() => disarmSwallow(longPressSwallow.current)}
@@ -1478,10 +1322,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
         <div
           className="flex-shrink-0 pt-2.5 pb-1.5 cursor-grab active:cursor-grabbing select-none"
           style={{ touchAction: 'none' }}
-          onPointerDown={handleDragStart}
-          onPointerMove={handleDragMove}
-          onPointerUp={handlePointerEnd}
-          onPointerCancel={handlePointerEnd}
+          {...dragHandlers}
         >
           <div className="w-12 h-1.5 rounded-full bg-divider mx-auto" />
         </div>
@@ -1490,13 +1331,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
         <div
           className="flex items-center gap-2.5 px-4 pt-1.5 pb-0.5 flex-shrink-0 select-none cursor-grab active:cursor-grabbing min-h-[52px]"
           style={{ touchAction: 'none' }}
-          onPointerDown={e => {
-            if ((e.target as HTMLElement).closest('button')) return;
-            handleDragStart(e);
-          }}
-          onPointerMove={handleDragMove}
-          onPointerUp={handlePointerEnd}
-          onPointerCancel={handlePointerEnd}
+          {...dragHandlers}
         >
           {/* 375 宽下放不下时截标题，× 永远留在屏内（C100：英文、放大字号） */}
           <h2 className="min-w-0 truncate text-lg font-semibold text-primary whitespace-nowrap">
