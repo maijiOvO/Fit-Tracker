@@ -29,7 +29,7 @@ export function useExportData(
       setBusy(false);
       // 只有真的交出去了才报成功：取消分享、没报接收应用都不是「导出成功」，
       // 一律报成功就是又造一个假信号 —— 这条路正是这么坏过一次的
-      const { message, variant } = saveOutcomeText(outcome.kind, lang === Language.CN, String(translations.exportSuccess[lang]));
+      const { message, variant } = saveOutcomeText(outcome.kind, lang === Language.CN, translations.exportSuccess[lang]);
       toast(message, variant);
     } catch (error) {
       console.error('Export failed:', error);

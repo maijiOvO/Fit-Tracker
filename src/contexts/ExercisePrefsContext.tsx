@@ -1407,7 +1407,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         impact: sentence(
           [
             used ? (cn ? `${used}会${then[0]}` : `${used} will ${then[1]}`) : cn ? '没有动作在用它' : 'No exercise uses it',
-            impact.rigs ? (cn ? `各馆给它存的 ${impact.rigs} 台不再列出` : `${impact.rigs} ${plural(impact.rigs, 'saved rig')} will no longer be listed`) : '',
+            impact.rigs ? (cn ? `各馆给它存的 ${impact.rigs} 台不再列出` : `${impact.rigs} ${plural(impact.rigs, 'saved setup')} will no longer be listed`) : '',
           ],
           cn,
         ),
@@ -1599,7 +1599,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
           [
             used ? (cn ? `${used}改用「${toName}」` : `${used} will use "${toName}"`) : cn ? '没有动作在用它' : 'No exercise uses it',
             misfit ? (cn ? `原来的阻力在「${toName}」上用不了，改按它的阻力算重量` : `Their load type does not exist on "${toName}"; its own applies`) : '',
-            rigs ? (cn ? `各馆给它存的 ${rigs} 台${misfit ? '里用得上的' : ''}一起过去` : `Saved rigs move along (${rigs})`) : '',
+            rigs ? (cn ? `各馆给它存的 ${rigs} 台${misfit ? '里用得上的' : ''}一起过去` : `Saved setups move along (${rigs})`) : '',
           ],
           cn,
         ),
@@ -1649,7 +1649,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
           [
             used ? (cn ? `${used}改用「${hostName}」、配件写「${name}」` : `${used} will use "${hostName}" with "${name}" attached`) : cn ? '没有动作在用它' : 'No exercise uses it',
             misfit ? (cn ? `原来的阻力在「${hostName}」上用不了，改按它的阻力算重量` : `Their load type does not exist on "${hostName}"; its own applies`) : '',
-            rigs ? (cn ? `各馆给它存的 ${rigs} 台${misfit ? '里用得上的' : ''}归到「${hostName}」` : `Saved rigs move to "${hostName}" (${rigs})`) : '',
+            rigs ? (cn ? `各馆给它存的 ${rigs} 台${misfit ? '里用得上的' : ''}归到「${hostName}」` : `Saved setups move to "${hostName}" (${rigs})`) : '',
           ],
           cn,
         ),

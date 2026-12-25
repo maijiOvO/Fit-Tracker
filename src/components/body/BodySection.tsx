@@ -65,7 +65,7 @@ export const BodySection: React.FC<BodySectionProps> = ({ onOpen, onLogWeight, o
     const wd = weightDelta(weightEntries, unit);
     const weight: Card = {
       key: '\u0000weight',
-      name: isCn ? '体重' : 'Weight',
+      name: isCn ? '体重' : 'Body weight',
       weight: true,
       value: wLast ? trimNum(wLast.v) : '--',
       unit: unitText(unit),
@@ -140,7 +140,7 @@ export const BodySection: React.FC<BodySectionProps> = ({ onOpen, onLogWeight, o
           <span className="p-2 bg-card rounded-control text-secondary">
             <Plus size={16} />
           </span>
-          <span className="text-micro font-bold text-secondary">{isCn ? '新建指标' : 'New metric'}</span>
+          <span className="text-micro font-bold text-secondary">{isCn ? '新建指标' : 'New measurement'}</span>
         </button>
       </div>
     </div>

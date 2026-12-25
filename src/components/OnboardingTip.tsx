@@ -12,8 +12,11 @@ import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
 
 const TIPS = {
-  /** A-11：做完一组没有单独的键，点组号就是 */
-  setNumber: { cn: '点组号＝这一组做完了。', en: 'Tap a set number to mark that set done.' },
+  /** A-11：做完一组没有单独的键，点组号就是（上面的组一起算做过）；没点过的组有数也入册，要在这里说清 */
+  setNumber: {
+    cn: '点组号＝做到这一组。结束时，卡上有数的组都会记下来；没做的组点行尾的 − 删掉。',
+    en: 'Tap a set number when you reach that set. Ending saves every set that has numbers, so remove skipped ones with the − on the right.',
+  },
   /** A-11 / A-12：组行的 ≡ 把手 */
   dragSet: { cn: '按住 ≡ 拖动，换这一组的先后。', en: 'Hold ≡ and drag to change the order of sets.' },
   /** 训练页的收起 / 展开（utils/cardFold）：捏合没有任何看得见的入口 */

@@ -80,7 +80,7 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
       }));
       const target = seriesTarget(goals, 'weight');
       return {
-        name: isCn ? '体重' : 'Weight',
+        name: isCn ? '体重' : 'Body weight',
         unit: unitText(unit),
         points: weightPoints(weightEntries, unit),
         rows,
@@ -287,7 +287,7 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
             {isCn ? '改名' : 'Rename'}
           </button>
           <button type="button" onClick={() => onDeleteMetric(metric)} className="tap-44 text-xs font-semibold text-secondary" data-testid="metric-delete">
-            {isCn ? '删除这项' : 'Delete metric'}
+            {isCn ? '删除这项' : 'Delete measurement'}
           </button>
         </div>
       )}
@@ -295,7 +295,7 @@ export const BodyDetailSheet: React.FC<BodyDetailSheetProps> = ({
       <RenameModal
         open={renaming.open}
         lang={lang}
-        title={isCn ? '指标改名' : 'Rename metric'}
+        title={isCn ? '指标改名' : 'Rename measurement'}
         placeholder={metric ?? ''}
         value={renaming.value}
         setValue={v => setRenaming(r => ({ ...r, value: v }))}

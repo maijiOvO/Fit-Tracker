@@ -257,7 +257,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartS
       {/* 月份切换 */}
       <div className="flex items-center justify-between">
         <button
-          aria-label="prev-month"
+          aria-label={lang === Language.CN ? '上个月' : 'Previous month'}
           onClick={() => flip(-1)}
           className="tap-44 p-2 rounded-chip text-secondary hover:text-primary hover:bg-card-hover transition-colors"
         >
@@ -277,7 +277,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartS
             {lang === Language.CN ? '今天' : 'Today'}
           </button>
           <button
-            aria-label="next-month"
+            aria-label={lang === Language.CN ? '下个月' : 'Next month'}
             onClick={() => flip(1)}
             className="tap-44 p-2 rounded-chip text-secondary hover:text-primary hover:bg-card-hover transition-colors"
           >
@@ -413,7 +413,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartS
                     </button>
                     <button
                       onClick={() => onEditPlan(s, s.date)}
-                      aria-label="edit"
+                      aria-label={translations.edit[lang]}
                       data-testid={`schedule-edit-${s.id}`}
                       className="tap-44 p-2 text-tertiary hover:text-accent hover:bg-accent-soft rounded-chip transition-colors"
                     >
@@ -421,7 +421,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartS
                     </button>
                     <button
                       onClick={() => onDelete(s)}
-                      aria-label="delete"
+                      aria-label={lang === Language.CN ? '删除' : 'Delete'}
                       className="tap-44 p-2 text-tertiary active:bg-card-hover rounded-chip transition-colors"
                     >
                       <Trash2 size={16} strokeWidth={1.75} />

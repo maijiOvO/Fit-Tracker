@@ -6,7 +6,7 @@
 import type { Language } from '../../types';
 import { translations } from '../../translations';
 
-const byLowerId = new Map(Object.entries(translations as unknown as Record<string, Record<Language, string>>).map(([k, v]) => [k.toLowerCase(), v]));
+const byLowerId = new Map(Object.entries<Record<Language, string>>(translations).map(([k, v]) => [k.toLowerCase(), v]));
 
 /** 内置标签（部位 / 器材 / 细分）两种语言的默认名，id 不分大小写；不是内置的返回 undefined */
 export const systemTagNames = (tid: string): Record<Language, string> | undefined => byLowerId.get(tid.toLowerCase());

@@ -43,7 +43,7 @@ export function useResetAccount(): UseResetAccountResult {
       // 先关：重载不是立刻生效，弹窗还开着的话确认键又能点，再重置一次会把撤销用的副本换成空的
       setShowResetAccountModal(false);
       setFlash(
-        String(translations.resetSuccess[lang]) +
+        translations.resetSuccess[lang] +
           (pushed === 'failed'
             ? lang === 'cn'
               ? '（服务器暂时没连上，还没清空；联网后会自动补推）'

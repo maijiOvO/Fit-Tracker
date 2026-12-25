@@ -230,7 +230,7 @@ const Dashboard: React.FC<DashboardProps> = ({
     );
   }
 
-  const inProgressDone = inProgress ? doneCount(inProgress.exercises) : 0;
+  const inProgressSets = inProgress ? inProgress.exercises.reduce((n, e) => n + e.sets.length, 0) : 0;
 
   return (
     <div className="space-y-5 anim-tab-enter">
@@ -241,16 +241,14 @@ const Dashboard: React.FC<DashboardProps> = ({
           <button
             type="button"
             onClick={actions.onResumeWorkout}
-            className="flex-1 min-w-0 min-h-[56px] px-4 flex items-center gap-3 text-left active:bg-card-hover"
+            className="flex-1 min-w-0 min-h-[56px] px-4 py-2 flex items-center gap-3 text-left active:bg-card-hover"
           >
             <span className="w-2 h-2 rounded-full bg-accent animate-pulse flex-shrink-0" aria-hidden />
             <span className="flex-1 min-w-0">
               <span className="block text-label font-semibold text-accent">{isCn ? '进行中' : 'In progress'}</span>
-              <span className="block font-semibold text-primary truncate">
-                {inProgress.title || (isCn ? '未命名训练' : 'Untitled workout')}
-                <span className="font-mono text-label text-tertiary tabular-nums ml-2">
-                  {inProgress.exercises.length} {isCn ? '动作' : 'ex.'} · {inProgressDone} {isCn ? '组' : plural(inProgressDone, 'set')}
-                </span>
+              <span className="block font-semibold text-primary truncate">{inProgress.title || (isCn ? '未命名训练' : 'Untitled workout')}</span>
+              <span className="block font-mono text-label text-tertiary tabular-nums truncate">
+                {inProgress.exercises.length} {isCn ? '动作' : 'ex.'} · {doneCount(inProgress.exercises)}/{inProgressSets} {isCn ? '组' : plural(inProgressSets, 'set')}
               </span>
             </span>
             <span className="text-small font-bold text-accent whitespace-nowrap">{isCn ? '回到训练 ›' : 'Resume ›'}</span>
@@ -310,7 +308,7 @@ const Dashboard: React.FC<DashboardProps> = ({
             <span className="font-mono font-bold text-lg text-primary tabular-nums">
               {weightSummary?.value ?? '--'}
             </span>
-            <span className="text-xs text-tertiary uppercase tracking-wider">{unitText(unit)}</span>
+            <span className="text-xs text-tertiary">{unitText(unit)}</span>
             {weightSummary?.delta && (
               <span
                 data-testid="weight-delta-30d"

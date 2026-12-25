@@ -268,6 +268,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     variantIdOf,
     variantLabel,
     standardNameOf,
+    variantTag,
     getActiveMetrics,
     nameClashOf,
     exerciseOverrides,
@@ -786,8 +787,11 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
   const renderCombo = (row: ComboRow) => {
     const { c } = row;
     const names = c.workout.exercises.map(e => e.name);
-    const label = (e: Exercise) =>
-      names.indexOf(e.name) === names.lastIndexOf(e.name) ? e.name : `${e.name}（${e.variantName || (isCn ? '标准' : 'Standard')}）`;
+    const label = (e: Exercise) => {
+      if (names.indexOf(e.name) === names.lastIndexOf(e.name)) return e.name;
+      const v = variantTag(e) || standardNameOf(e.name);
+      return isCn ? `${e.name}（${v}）` : `${e.name} (${v})`;
+    };
     return (
       <button
         key={c.workout.id}
@@ -843,7 +847,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
               data-testid="picker-also-toggle"
             >
               {isCn ? '兼练' : 'Also'} <i>{also.length}</i>
-              <span>{alsoShown ? (isCn ? '收起' : 'Hide') : also.map(it => resolveName(it.ex.name[lang])).join(' · ')}</span>
+              <span>{alsoShown ? (isCn ? '收起' : 'Collapse') : also.map(it => resolveName(it.ex.name[lang])).join(' · ')}</span>
               <ChevronDown size={14} className={`flex-shrink-0 transition-transform ${alsoShown ? 'rotate-180' : ''}`} />
             </button>
           )}

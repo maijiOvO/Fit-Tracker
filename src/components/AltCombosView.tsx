@@ -242,7 +242,7 @@ export const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan
       {items.length === 0 ? (
         <div className="ui-card p-6 text-center text-tertiary text-small">
           {isCn
-            ? '还没有动作组合。可以在这里新建，把日程里的计划、时间线上练过的一场存成组合；训练里给组合起了名字，结束后也会出现在这里。'
+            ? '还没有动作组合。可以在这里新建，把日程里的计划、个人记录里练过的一场存成组合；训练里给组合起了名字，结束后也会出现在这里。'
             : 'No combos yet. Create one here, save a plan or a past workout as a combo, or name a combo in a workout and it shows up here when you finish.'}
         </div>
       ) : (

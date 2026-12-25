@@ -32,7 +32,7 @@ import { metricDirOf, roundShown } from '../utils/exerciseConfig';
 import { agoLabel, formatLoad, formatMetric, formatSet, formatShown, gymLabel, metricLabel, metricUnit, toDisplay, trimNum } from '../utils/liftDisplay';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { shortDate } from '../utils/dateUtils';
-import { unitText } from '../utils/format';
+import { plural, unitText } from '../utils/format';
 
 const DAY = 86400000;
 /** 多少天内破过纪录算「最近」（高亮） */
@@ -216,10 +216,10 @@ export const FeaturedLifts: React.FC<FeaturedLiftsProps> = ({
           : isLoad
           ? `${lift.signed && Math.round(stats.best * 10) === 0 ? '' : unitText(unit)}${stats.bestSet && stats.bestSet.reps > 0 ? ` ×${stats.bestSet.reps}` : ''}`
           : stats.metric === 'reps'
-            ? (isCn ? '次' : 'reps')
+            ? (isCn ? '次' : plural(stats.best, 'rep'))
             : metricUnit(stats.metric, unit) || metricLabel(stats.metric, lang);
         const firstLabel = isLoad ? formatLoad(stats.first, unit, lift.signed, isCn) : formatMetric(stats.metric, stats.first, unit);
-        const gainUnit = stats.metric === 'reps' ? (isCn ? '次' : 'reps') : metricUnit(stats.metric, unit);
+        const gainUnit = stats.metric === 'reps' ? (isCn ? '次' : plural(gain, 'rep')) : metricUnit(stats.metric, unit);
         // gain 已是显示单位：时长写「+5:00」，距离「+0.5 km」
         const gainLabel = `${metricDirOf(stats.metric) === 'down' ? '−' : '+'}${formatShown(stats.metric, gain)}${gainUnit ? ` ${gainUnit}` : ''}`;
 

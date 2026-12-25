@@ -8,6 +8,7 @@ import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { keyedPatch } from '../../services/appPrefs';
 import { haptic, H } from '../utils/haptics';
 import { ADDON_EACH_MAX, ADDON_MAX, addonKey, nextAddon } from '../utils/loadable';
+import { plural } from '../utils/format';
 import type { PlateUnit } from '../utils/plates';
 import { ScrubNumber } from './ScrubNumber';
 import { GymSeg } from './GymSeg';
@@ -55,7 +56,7 @@ export const AddonEach: React.FC<{ value: number | null; u: PlateUnit; onEach: (
 export const AddonCount: React.FC<{ count: number; onCount: (n: number) => void; isCn: boolean; testId: string }> = ({ count, onCount, isCn, testId }) => (
   <GymSeg
     wide
-    opts={Array.from({ length: ADDON_MAX }, (_, i) => ({ v: i + 1, label: i + 1, aria: isCn ? `${i + 1} 块` : `${i + 1} plates` }))}
+    opts={Array.from({ length: ADDON_MAX }, (_, i) => ({ v: i + 1, label: i + 1, aria: isCn ? `${i + 1} 块` : `${i + 1} ${plural(i + 1, 'plate')}` }))}
     value={count}
     onPick={onCount}
     testId={testId}

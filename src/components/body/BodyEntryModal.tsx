@@ -87,7 +87,7 @@ export const BodyEntryModal: React.FC<{ target: BodyEntryTarget | null; onClose:
     const ok = await confirmDelete({
       name:
         shown.kind === 'weight'
-          ? `${isCn ? '体重' : 'Weight'} ${formatBodyWeight(shown.entry!.weight, unit)} ${unitText(unit)}`
+          ? `${isCn ? '体重' : 'Body weight'} ${formatBodyWeight(shown.entry!.weight, unit)} ${unitText(unit)}`
           : `${shown.name} ${shown.entry!.value} ${shown.entry!.unit}`.trim(),
       impact: isCn ? `只删 ${day} 记的这一条。` : `Only the entry logged on ${day} is removed.`,
     });

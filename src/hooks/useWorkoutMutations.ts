@@ -532,7 +532,7 @@ export function useWorkoutMutations({
         title: isCn ? '放弃这场训练？' : 'Discard this workout?',
         message: resumed
           ? isCn ? `这场结束时已经存进记录。放弃会把整场删掉，一共 ${sets} 组。` : `This workout was already saved when you ended it. Discarding deletes all of it, ${sets} ${plural(sets, 'set')}.`
-          : isCn ? `记下的 ${sets} 组会删掉。` : `The ${sets} ${plural(sets, 'set')} you logged will be deleted.`,
+          : isCn ? `这场一共 ${sets} 组，会全部删掉。` : `This workout has ${sets} ${plural(sets, 'set')}. Everything in it will be deleted.`,
         confirmLabel: isCn ? '放弃这场' : 'Discard workout',
         danger: true,
       });
@@ -580,7 +580,7 @@ export function useWorkoutMutations({
         setSaving(false);
         // 卡上一组有数的都没有：没有可入册的东西。编辑旧训练时只提示；新训练直接放弃这场（不留空场在库里）
         if (editingWorkoutId) {
-          toast(isCn ? '没有组可保存；删整场请去时间线' : 'No sets left to save — delete the whole workout from the timeline', 'info');
+          toast(isCn ? '没有组可保存；删整场请去个人记录' : 'No sets left to save — delete the whole workout from Records', 'info');
           return;
         }
         await discardCurrentWorkout();

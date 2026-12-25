@@ -206,6 +206,7 @@ export const UiOverlayProvider: React.FC<UiOverlayProviderProps> = ({
               onClick={() => dismissToast(item.id)}
               className="tap-44 p-1 text-tertiary hover:text-primary flex-shrink-0"
               aria-label={isCn ? '关闭' : 'Dismiss'}
+              data-testid="toast-close"
             >
               <X size={16} />
             </button>

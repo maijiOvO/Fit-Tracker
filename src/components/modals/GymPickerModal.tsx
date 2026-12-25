@@ -34,7 +34,7 @@ import { AddonCount, AddonEach, useAddonWrite } from '../AddonFields';
 
 import { convert, isStandardPlate, plateSpec, PLATE_SPECS, type PlateUnit } from '../../utils/plates';
 import { GYM_INC_MAX, PLATE_MAX, RIG_NUM_MAX } from '../../utils/load';
-import { r2, unitText } from '../../utils/format';
+import { plural, r2, unitText } from '../../utils/format';
 import { trimNum } from '../../utils/liftDisplay';
 import { GymSeg, UnitSeg } from '../GymSeg';
 
@@ -119,6 +119,15 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
   /** 表单自己的「回到馆列表 / 先不练了」：明说要走，不拦；开练时一个馆都没有就没有列表可回，整个关掉 */
   const leaveForm = () => (formOnly ? onClose() : setEditing(null));
   if (editing !== null) {
+    // 存完会发生什么就写什么：改已有的馆、从首选项进来只是存；排计划 / 建组合接着做；开练直接开始；训练中换馆就用上
+    const saveLabel =
+      editing || manage
+        ? isCn ? '保存' : 'Save'
+        : ask
+          ? isCn ? '保存并继续' : 'Save and continue'
+          : startMode
+            ? isCn ? '保存并开练' : 'Save and start'
+            : isCn ? '保存并使用' : 'Save and use';
     return (
       <Modal
         isOpen={open}
@@ -150,6 +159,7 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
             reviewBackRef.current = back;
           }}
           starting={formOnly}
+          saveLabel={saveLabel}
           first={noGyms}
           onSave={(name, p) => {
             onSaveProfile(name, p, !editing, editing && name !== editing ? editing : undefined);
@@ -196,7 +206,7 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
                 {/* 片子单位、没建档案、混用、上次 / 绑定放第二行小字：大字号和长馆名下馆名独占第一行，认得出是哪个馆 */}
                 <span className="flex flex-wrap gap-x-2 text-micro text-tertiary">
                   {profiles[g] && (
-                    <span>{profiles[g].plateUnit === 'lbs' ? (isCn ? '磅片' : 'lb') : isCn ? '公斤片' : 'kg'}</span>
+                    <span>{profiles[g].plateUnit === 'lbs' ? (isCn ? '磅片' : 'lb plates') : isCn ? '公斤片' : 'kg plates'}</span>
                   )}
                   {/* 馆档案功能之前就在用的馆没有档案：片子单位和取整都退回默认。标出来，点右边进去存一遍就有了 */}
                   {!profiles[g] && (
@@ -207,7 +217,7 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
                   {/* 档的单位和片子不一样可以是有意的（kg 馆里一台 lb 的龙门架），只在第二行说明、不报警；存量数据不改 */}
                   {profiles[g] && mixedCount(profiles[g]) > 0 && (
                     <span data-testid="gym-mixed-units">
-                      {isCn ? `${mixedCount(profiles[g])} 档是 ${profiles[g].plateUnit === 'lbs' ? 'kg' : 'lb'}` : `${mixedCount(profiles[g])} in ${profiles[g].plateUnit === 'lbs' ? 'kg' : 'lb'}`}
+                      {isCn ? `${mixedCount(profiles[g])} 档是 ${profiles[g].plateUnit === 'lbs' ? 'kg' : 'lb'}` : `${mixedCount(profiles[g])} ${plural(mixedCount(profiles[g]), 'step')} in ${profiles[g].plateUnit === 'lbs' ? 'kg' : 'lb'}`}
                     </span>
                   )}
                   {g === first ? (
@@ -455,6 +465,7 @@ function GymProfileForm({
   hasHistory,
   onRemove,
   starting = false,
+  saveLabel,
   first,
 }: {
   isCn: boolean;
@@ -471,6 +482,8 @@ function GymProfileForm({
   onReview: (back: (() => void) | null) => void;
   /** 开练前一个馆都没有、直接进的这张表：存好就开练，退出就是这次先不练 */
   starting?: boolean;
+  /** 真正存下去的那颗键写什么（跟着从哪进来的变） */
+  saveLabel: string;
   /**
    * 一个馆都还没有（2026-12-08 用户定）：只问馆名和片子单位，其余折进「更多器材设置」，不过核对单位页。
    */
@@ -668,13 +681,13 @@ function GymProfileForm({
             onClick={() => setP(offKeys.reduce<GymProfile>((q, k) => ({ ...q, [k]: defaultProfile(p.plateUnit)[k] }), p))}
             data-testid="gym-review-align"
           >
-            {isCn ? `这 ${offKeys.length} 档都改成 ${unitText(p.plateUnit)}` : `Switch these ${offKeys.length} to ${unitText(p.plateUnit)}`}
+            {isCn ? `这 ${offKeys.length} 档都改成 ${unitText(p.plateUnit)}` : offKeys.length === 1 ? `Switch it to ${unitText(p.plateUnit)}` : `Switch these ${offKeys.length} to ${unitText(p.plateUnit)}`}
           </button>
         )}
         {name && <SavedRigs gym={name} isCn={isCn} plateUnit={p.plateUnit} />}
         {name && <GymAddon gym={name} isCn={isCn} plateUnit={p.plateUnit} />}
         <button type="button" className="ui-btn-primary w-full min-h-[48px] mt-2" onClick={() => onSave(gymName, p)} data-testid="gym-review-confirm">
-          {name ? (isCn ? '保存' : 'Save') : starting ? (isCn ? '保存并开练' : 'Save and start') : isCn ? '保存并使用' : 'Save and use'}
+          {saveLabel}
         </button>
         <button type="button" className="w-full min-h-[44px] text-label text-secondary" onClick={() => setReview(false)} data-testid="gym-review-back">
           {isCn ? '← 返回修改' : '← Back to edit'}
@@ -854,7 +867,7 @@ function GymProfileForm({
       )}
       {err && <p className="text-label text-warning">{err}</p>}
       <button type="button" className="ui-btn-primary w-full min-h-[48px] mt-2" onClick={save} data-testid="gym-profile-save">
-        {!first ? (isCn ? '下一步' : 'Next') : starting ? (isCn ? '保存并开练' : 'Save and start') : isCn ? '保存并使用' : 'Save and use'}
+        {!first ? (isCn ? '下一步' : 'Next') : saveLabel}
       </button>
       <button type="button" className="w-full min-h-[44px] text-label text-secondary" onClick={onBack}>
         {starting ? (isCn ? '取消' : 'Cancel') : isCn ? '← 回到馆列表' : '← Back to gyms'}

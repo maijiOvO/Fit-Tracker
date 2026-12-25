@@ -10,6 +10,7 @@ import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { LIFT_GROUP_ORDER } from '../utils/partGroup';
 import { Search, Star, X } from 'lucide-react';
 import { Language } from '../../types';
+import { unitText } from '../utils/format';
 import { type LiftSummary, chartMetricsFor, gymChoices, latestGymView, metricBest, sessionMetric } from '../utils/liftHistory';
 import { metricDirOf } from '../utils/exerciseConfig';
 import { buildSearchEntry, scoreEntry, tokenize } from '../utils/exerciseSearch';
@@ -194,7 +195,7 @@ export const LiftList: React.FC<LiftListProps> = ({
       headline = v != null ? formatMetric(metric, v, unit) : '—';
     }
     const headUnit = lift.rule.tracksWeight && lift.best.weight
-      ? (lift.signed && Math.round(lift.best.weight.value * 10) === 0 ? '' : unit)
+      ? (lift.signed && Math.round(lift.best.weight.value * 10) === 0 ? '' : unitText(unit))
       : metricUnit(metric, unit);
 
     return (
@@ -232,7 +233,7 @@ export const LiftList: React.FC<LiftListProps> = ({
           </span>
           <span className="w-[76px] flex-shrink-0 text-right">
             <span className="block font-mono font-semibold text-primary tabular-nums leading-tight">{headline}</span>
-            {headUnit && <span className="block text-micro font-normal text-tertiary uppercase tracking-wider leading-tight">{headUnit}</span>}
+            {headUnit && <span className="block text-micro font-normal text-tertiary leading-tight">{headUnit}</span>}
           </span>
         </button>
       </div>

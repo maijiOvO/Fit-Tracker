@@ -230,7 +230,7 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
       cards.push({
         label: metricLabel(E1RM, lang),
         value: trimNum(toDisplay(E1RM, e.value, unit)),
-        unit,
+        unit: unitText(unit),
         sub: `${formatSet(e.set, unit, false, isCn)} · ${shortDate(e.ts, isCn)}`,
       });
     }

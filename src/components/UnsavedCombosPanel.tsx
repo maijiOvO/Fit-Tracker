@@ -4,6 +4,7 @@
  * 关掉（取消、点遮罩、返回键）＝回到训练，不结束。哪些组合要问由 unsavedCombos 定。
  */
 import React, { useRef, useState } from 'react';
+import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { NAME_MAX } from '../utils/format';
 import type { AltMember } from '../../services/appPrefs';
 import { ComboNameTaken } from './ComboFrame';
@@ -22,6 +23,7 @@ interface Props {
 }
 
 export const UnsavedCombosPanel: React.FC<Props> = ({ isCn, combos, nameTaken, onFinish, onClose, fromWorkout }) => {
+  const { liftKey } = useExercisePrefs();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
   const names: Record<string, string> = {};
@@ -44,7 +46,7 @@ export const UnsavedCombosPanel: React.FC<Props> = ({ isCn, combos, nameTaken, o
           : `Named combos go to your Combos list so you can add them as a set later${many ? '; unnamed ones stay in this workout only' : ''}`
       }
       onClose={onClose}
-      cancel={fromWorkout ? (isCn ? '回到训练' : 'Back to workout') : isCn ? '取消' : 'Cancel'}
+      cancel={fromWorkout ? (isCn ? '回到训练' : 'Resume workout') : isCn ? '取消' : 'Cancel'}
       testId="unsaved-combos-panel"
     >
       <form
@@ -57,7 +59,7 @@ export const UnsavedCombosPanel: React.FC<Props> = ({ isCn, combos, nameTaken, o
         {combos.map(({ gid, members }, i) => (
           <label key={gid} className="block space-y-1">
             <span className="block px-2 text-xs font-medium text-secondary">
-              {members.map(m => (m.variantName ? `${m.name}（${m.variantName}）` : m.name)).join(' ⇄ ')}
+              {members.map(m => liftKey(m)).join(' ⇄ ')}
             </span>
             <input
               ref={el => {

@@ -182,6 +182,7 @@ const DateTimePickerBody: React.FC<Omit<DateTimePickerProps, 'isOpen'>> = ({
           <div className="flex flex-col items-center space-y-2">
             <button
               onClick={() => setSelectedHour(selectedHour === 23 ? 0 : selectedHour + 1)}
+              aria-label={lang === Language.CN ? '加一小时' : 'Hour up'}
               className="tap-44 p-2 hover:bg-inset rounded-control"
             >
               <ChevronUp size={20} className="text-secondary" />
@@ -194,6 +195,7 @@ const DateTimePickerBody: React.FC<Omit<DateTimePickerProps, 'isOpen'>> = ({
             </div>
             <button
               onClick={() => setSelectedHour(selectedHour === 0 ? 23 : selectedHour - 1)}
+              aria-label={lang === Language.CN ? '减一小时' : 'Hour down'}
               className="tap-44 p-2 hover:bg-inset rounded-control"
             >
               <ChevronDown size={20} className="text-secondary" />
@@ -205,6 +207,7 @@ const DateTimePickerBody: React.FC<Omit<DateTimePickerProps, 'isOpen'>> = ({
           <div className="flex flex-col items-center space-y-2">
             <button
               onClick={() => setSelectedMinute(stepMinute(selectedMinute, 1))}
+              aria-label={lang === Language.CN ? '分钟往后' : 'Minutes up'}
               className="tap-44 p-2 hover:bg-inset rounded-control"
             >
               <ChevronUp size={20} className="text-secondary" />
@@ -217,6 +220,7 @@ const DateTimePickerBody: React.FC<Omit<DateTimePickerProps, 'isOpen'>> = ({
             </div>
             <button
               onClick={() => setSelectedMinute(stepMinute(selectedMinute, -1))}
+              aria-label={lang === Language.CN ? '分钟往前' : 'Minutes down'}
               className="tap-44 p-2 hover:bg-inset rounded-control"
             >
               <ChevronDown size={20} className="text-secondary" />

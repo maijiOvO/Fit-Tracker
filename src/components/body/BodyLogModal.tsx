@@ -154,14 +154,14 @@ export const BodyLogModal: React.FC<BodyLogModalProps> = ({ open, onClose }) => 
       <DateField isCn={isCn} value={date} onChange={setDate} testId="body-log-date" />
 
       <div className="mt-3 divide-y divide-divider">
-        {row(WEIGHT, isCn ? '体重' : 'Weight', unitText(unit), lastWeight && formatBodyWeight(lastWeight.weight, unit), true)}
+        {row(WEIGHT, isCn ? '体重' : 'Body weight', unitText(unit), lastWeight && formatBodyWeight(lastWeight.weight, unit), true)}
         {metrics.map(m => row(m.name, m.name, m.unit, trimNum(m.value), false))}
         {added.map(a => row(a.name, a.name, a.unit, undefined, false))}
       </div>
 
       {adding ? (
         <div className="mt-4 pt-4 border-t border-divider" data-testid="body-log-add">
-          <span className="ui-section-label block mb-2">{isCn ? '添加指标' : 'Add a metric'}</span>
+          <span className="ui-section-label block mb-2">{isCn ? '添加指标' : 'Add a measurement'}</span>
           {presets.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mb-3">
               {presets.map(p => (
@@ -214,7 +214,7 @@ export const BodyLogModal: React.FC<BodyLogModalProps> = ({ open, onClose }) => 
           data-testid="body-log-more"
         >
           <Plus size={16} strokeWidth={2} />
-          {isCn ? '添加指标' : 'Add a metric'}
+          {isCn ? '添加指标' : 'Add a measurement'}
         </button>
       )}
     </Modal>

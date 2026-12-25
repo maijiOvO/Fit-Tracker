@@ -71,7 +71,7 @@ export function migrateGoal(raw: Goal): Goal {
  * 存死的话切语言之后还是旧语言的字，还会被当成自己起的名字。
  */
 function langAutoTitle(type: GoalType, lang: Language): string {
-  return type === 'weight' ? String(translations.goalWeight[lang]) : type === 'frequency' ? String(translations.goalAutoFrequency[lang]) : '';
+  return type === 'weight' ? translations.goalWeight[lang] : type === 'frequency' ? translations.goalAutoFrequency[lang] : '';
 }
 
 /** title 是不是这个类别在某种语言下的自动名（旧版存死的、表单里没改过的） */

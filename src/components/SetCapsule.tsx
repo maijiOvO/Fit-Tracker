@@ -562,7 +562,8 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
                 enterKeyHint={activeMetrics.indexOf(m) < activeMetrics.length - 1 ? 'next' : 'done'}
                 className={`ledger-input${m === 'weight' ? ' is-int-anchored' : ''}`}
                 placeholder="0"
-                aria-label={unitLabel ? `${m} (${m === 'weight' && rowWord ? `${rowWord} ` : ''}${unitLabel})` : m}
+                aria-label={unitLabel && m !== 'reps' ? `${metricLabel(m, lang)} (${m === 'weight' && rowWord ? `${rowWord} ` : ''}${unitLabel})` : metricLabel(m, lang)}
+                data-metric={m}
                 data-undo-label={`${isCn ? `第 ${setIdx + 1} 组` : `Set ${setIdx + 1} `}${metricLabel(m, lang)}`}
                 value={shown}
                 onFocus={e => {

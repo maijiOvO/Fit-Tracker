@@ -667,7 +667,7 @@ async function openSeeded(browser, escapedRemoteCalls, tag) {
     });
   const remoteWorkout = async id => ((await remoteSnap())?.workouts || []).find(w => w.id === id) ?? null;
   const dismissToasts = async () => {
-    const dismiss = page.locator('[data-testid="toast"] [aria-label="dismiss"]');
+    const dismiss = page.locator('[data-testid="toast-close"]');
     while (await dismiss.count()) await dismiss.first().click({ timeout: 1_000 }).catch(() => {});
   };
   const startWorkout = async () => {
@@ -1143,13 +1143,13 @@ const SEEDED = {
     }, 'the uploaded avatar to be stored').catch(() => avatarState());
     if (!up.jpeg || up.len > 80_000) throw new Error(`uploaded avatar not shrunk: ${JSON.stringify(up)}`);
     if (up.userHasAvatar) throw new Error('upload wrote a second avatar copy into fitlog_current_user');
-    if (!(await page.locator('img[alt="Avatar"]').getAttribute('src'))?.startsWith('data:image/jpeg')) throw new Error('profile does not show the shrunk avatar');
+    if (!(await page.locator('[data-testid="avatar-button"] img').getAttribute('src'))?.startsWith('data:image/jpeg')) throw new Error('profile does not show the shrunk avatar');
     // 有头像时点头像：先问换一张还是移除；移除要确认，存的是空串墓碑（同步时不被远端的旧头像盖回来）
     await page.locator('[data-testid="avatar-button"]').click();
     await page.locator('[data-testid="avatar-remove"]').click();
     await acceptAppConfirm(page);
     await until(async () => (await avatarState()).len === 0, 'the avatar tombstone');
-    if (await page.locator('img[alt="Avatar"]').count()) throw new Error('avatar still shown after removing');
+    if (await page.locator('[data-testid="avatar-button"] img').count()) throw new Error('avatar still shown after removing');
     // 首选项弹层（useSheetSwipeClose，Modal 底部弹层同一份）：下拉的三种收尾，最后一拉关掉它
     await page.locator('[data-testid="prefs-entry"]').click();
     const prefsSheet = page.locator('[data-testid="prefs-sheet"]');
@@ -2684,7 +2684,7 @@ async function mainFlow(browser, escapedRemoteCalls) {
       if ((await w0in.inputValue()) !== '62.05') throw new Error(`a typed weight must stay as typed, got ${await w0in.inputValue()}`);
       // 2026-11-23 用户定：改值只改这一组，下面的组不被带着变（规则在 workbench-check 里）
       if ((await w1in.inputValue()) !== belowBefore) throw new Error(`the set below must not follow a typed weight, got ${await w1in.inputValue()} from ${belowBefore}`);
-      if (!/^reps/.test(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') || ''))) throw new Error('Enter in the weight cell should focus reps');
+      if ((await page.evaluate(() => document.activeElement?.getAttribute('data-metric'))) !== 'reps') throw new Error('Enter in the weight cell should focus reps');
       await page.keyboard.press('Enter');
 
       // 连点删组（审查 C40）：删的是下面还有行的那一行，下一行补到指下，第二下不该再删一行

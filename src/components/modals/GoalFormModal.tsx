@@ -42,11 +42,11 @@ const PLACEHOLDER = {
 
 /** 目标的类别名；没有入口的旧类型没有 */
 export const goalTypeLabel = (type: GoalType, lang: Language): string | undefined =>
-  type in TYPE_LABEL ? String(translations[TYPE_LABEL[type]][lang]) : undefined;
+  type in TYPE_LABEL ? translations[TYPE_LABEL[type]][lang] : undefined;
 
 /** 力量目标比的那一项叫什么 */
 export const goalMetricLabel = (metric: GoalMetric, lang: Language): string =>
-  metric === 'e1rm' ? metricLabel(E1RM, lang) : String(translations[metric === 'reps' ? 'goalMostReps' : 'goalTopSet'][lang]);
+  metric === 'e1rm' ? metricLabel(E1RM, lang) : translations[metric === 'reps' ? 'goalMostReps' : 'goalTopSet'][lang];
 
 const isLoad = (d: Pick<GoalDraft, 'type' | 'metric'>) => d.type === 'weight' || (d.type === 'strength' && d.metric !== 'reps');
 
@@ -109,7 +109,7 @@ export function GoalFormModal({
   const unitLabel = load
     ? unitText(unit)
     : draft.type === 'strength'
-      ? translations.goalUnitReps[lang]
+      ? lang === Language.CN ? '次' : 'reps'
       : draft.type === 'frequency'
         ? translations.goalUnitPerWeek[lang]
         : (draft.measure?.unit ?? '');
@@ -235,7 +235,7 @@ export function GoalFormModal({
             value={draft.title}
             onChange={e => setDraft({ ...draft, title: e.target.value })}
             placeholder={translations[PLACEHOLDER[draft.type as keyof typeof PLACEHOLDER] ?? 'goalLabelPlaceholderStrength'][lang]}
-            aria-label={String(translations.goalName[lang])}
+            aria-label={translations.goalName[lang]}
             maxLength={NAME_MAX}
             enterKeyHint="done"
           />
@@ -269,8 +269,8 @@ export function GoalFormModal({
               max={draft.type === 'frequency' ? 14 : 1e5}
               decimals={load ? 2 : draft.type === 'measure' ? 1 : 0}
               steps={load ? [1, 5] : [1, 2]}
-              placeholder={String(translations.target[lang])}
-              ariaLabel={String(translations.target[lang])}
+              placeholder={translations.target[lang]}
+              ariaLabel={translations.target[lang]}
               fill
               className="flex-1"
               inputClassName="text-data-lg font-mono placeholder:text-body placeholder:text-tertiary"

@@ -17,7 +17,7 @@ import { GoalFormModal, goalMetricLabel, goalTypeLabel } from './modals/GoalForm
 import { ReorderStrip } from './ReorderStrip';
 import { ExercisePickerSheet } from './ExercisePickerSheet';
 import { shortDate } from '../utils/dateUtils';
-import { unitText } from '../utils/format';
+import { plural, unitText } from '../utils/format';
 
 const NO_ADDED: Record<string, number> = {};
 const noop = () => {};
@@ -49,7 +49,7 @@ export function GoalsTab({ lang }: { lang: Language }) {
   };
   const pickOne = useMemo(
     () => ({
-      title: String(translations.goalPickLiftTitle[lang]),
+      title: translations.goalPickLiftTitle[lang],
       current: picker.current,
       // 能比重量或次数的才定得了力量目标（有氧、只计时的不列）；按开练种下的记录项判（useLibraryLift）
       allow: (ex: ExerciseDefinition) => {
@@ -246,9 +246,9 @@ function shownOf(
     start: v.start == null ? null : trimNum(v.start),
     unit: unitLabel,
   });
-  if (g.type === 'frequency') return { ...plain(String(translations.goalUnitPerWeek[lang])), start: null };
+  if (g.type === 'frequency') return { ...plain(translations.goalUnitPerWeek[lang]), start: null };
   if (g.type === 'measure') return plain(g.measure?.unit ?? '');
-  if (g.type === 'strength' && g.metric === 'reps') return plain(String(translations.goalUnitReps[lang]));
+  if (g.type === 'strength' && g.metric === 'reps') return plain(isCn ? '次' : plural(g.targetValue, 'rep'));
   if (g.type !== 'weight' && g.type !== 'strength') return { ...plain(''), start: null };
   // 要重设的目标照它建时的写法（辅助 / 自重）写出来
   const signed = (!!v.resign || (v.lift ? v.lift.signed : unloggedSigned)) && g.metric === 'weight';

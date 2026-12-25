@@ -50,7 +50,7 @@ export const SaveComboPanel: React.FC<Props> = ({ isCn, title, notes, rows, onSa
     });
   return (
     <Panel
-      title={isCn ? '存为动作组合' : 'Save as a combo'}
+      title={isCn ? '存为动作组合' : 'Save as combo'}
       subtitle={isCn ? '默认全选，点一行去掉不要的' : 'Everything is selected; tap a row to leave it out.'}
       onClose={onClose}
       cancel={isCn ? '取消' : 'Cancel'}

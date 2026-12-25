@@ -39,7 +39,7 @@ export const needsRepick = (code: BackupErrorCode): boolean => code === 'no-acce
 
 /**
  * 导出 / 分享之后那一句（导出 JSON、分享 CSV、崩溃页导出共用）。downloaded 是浏览器下载，说法由调用方给；
- * 原生分享最多只能说「已交给」：那个应用存没存下来不知道（docs/release-signing.md「已知的产品缺口」）
+ * 原生分享最多只能说「已交给」：那个应用存没存下来不知道（docs/design-backup.md §5）
  */
 const SAVE_OUTCOME: Record<Exclude<SaveOutcome['kind'], 'downloaded'>, { cn: string; en: string; variant: 'success' | 'info' }> = {
   saved: { cn: '已保存', en: 'Saved', variant: 'success' },
@@ -84,7 +84,7 @@ export function overwriteFailedText(e: unknown, isCn: boolean, what: { cn: strin
 export function workbenchDropNote(isCn: boolean): string {
   return isCn
     ? '进行中的训练和未保存的修改也会清除。'
-    : 'The unfinished workout on the Workout tab (and any unsaved edits) will be cleared too.';
+    : 'The workout in progress and any unsaved edits will be cleared too.';
 }
 
 /**

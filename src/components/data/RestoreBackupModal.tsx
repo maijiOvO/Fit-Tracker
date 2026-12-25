@@ -354,7 +354,7 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
             </p>
             <button type="button" className="ui-btn-secondary w-full flex items-center justify-center gap-2" onClick={() => void choose()}>
               <FolderOpen size={18} strokeWidth={1.75} className="text-accent" />
-              {t('重新选择文件夹', 'Choose another folder')}
+              {t('重新选择文件夹', 'Choose folder again')}
             </button>
             {pickFileButton}
           </>
@@ -396,7 +396,7 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
 
             {entries.length > 1 && (
               <button type="button" className="text-accent text-xs underline" onClick={() => setShowList(v => !v)} data-testid="restore-other">
-                {showList ? t('收起', 'Hide') : t(`换一份（共 ${entries.length} 份）`, `Pick another (${entries.length})`)}
+                {showList ? t('收起', 'Collapse') : t(`换一份（共 ${entries.length} 份）`, `Pick another (${entries.length})`)}
               </button>
             )}
             {showList && (
@@ -446,7 +446,7 @@ export const RestoreBackupModal: React.FC<{ open: boolean; onClose: () => void; 
               </div>
             )}
             <button type="button" className="text-tertiary text-xs w-full" onClick={() => void choose()}>
-              {t('重新选择文件夹', 'Choose another folder')}
+              {t('重新选择文件夹', 'Choose folder again')}
             </button>
           </>
         )}

@@ -468,10 +468,4 @@ export interface PRRecord {
   date: string;
 }
 
-export interface TranslationStrings {
-  [key: string]: {
-    en: string;
-    cn: string;
-  };
-}
 

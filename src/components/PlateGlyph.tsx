@@ -544,7 +544,7 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
   );
   const presets = (value: number, set: (n: number) => void, target?: string) => (
     <>
-      {target && <small className="stack-presets-to" data-testid="stack-presets-target">{isCn ? `填入${target}` : `Fill: ${target}`}</small>}
+      {target && <small className="stack-presets-to" data-testid="stack-presets-target">{isCn ? `填入${target}` : `Fills in: ${target}`}</small>}
       <div className="stack-presets" role="group" aria-label={isCn ? '常见的一格' : 'Common steps'} data-testid="stack-presets">
         {RIG_STEPS.map(x => (
           <button key={x} type="button" aria-pressed={Math.abs(x - value) < 1e-9} onClick={() => set(x)} data-testid={`stack-preset-${x}`}>
@@ -571,7 +571,7 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
                 ? isCn ? '其他动作也在用这种配重片，改刻度会另存一种。' : 'Other exercises use this stack too: editing saves a copy, theirs stay as they are.'
                 : rigs.onName
                   ? isCn ? '存在这个馆里，别的插销器械也能选。' : 'Saved to this gym; other pin-loaded exercises can pick it too.'
-                  : isCn ? '改刻度会另存一种，默认还留着。' : 'Editing the steps saves a new format; the default stays.'
+                  : isCn ? '改刻度会另存一种，默认还留着。' : 'Editing the steps saves a new stack; the default stays.'
               : rigs.onName
                 ? isCn ? '改的是这一台：选了它的动作一起变。' : 'Edits apply to this machine: every exercise using it changes too.'
                 : isCn ? '改刻度会另存成一台，默认还留着。' : 'Editing the steps saves a new machine; the default stays.'}
@@ -589,8 +589,8 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
               <button type="button" className="is-remove" onClick={rigs.onRemove} data-testid="rig-remove">
                 {kind === 'pin'
                   ? rigs.shared
-                    ? isCn ? '这个动作不用这种了' : 'Stop using this format'
-                    : isCn ? '删除这种形式' : 'Delete this format'
+                    ? isCn ? '这个动作不用这种了' : 'Stop using this stack'
+                    : isCn ? '删除这种形式' : 'Delete this stack'
                   : isCn ? '删除这一台' : 'Delete this machine'}
               </button>
             </div>
@@ -692,7 +692,7 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
             <div className="stack-foot">
               <span />
               <button type="button" className="is-remove" onClick={() => machine.onAddonEach!(null)} data-testid="stack-addon-remove">
-                {isCn ? '这个馆没有加片' : 'No add-on plates here'}
+                {isCn ? '删掉这个馆的加片' : 'Remove add-on plates'}
               </button>
             </div>
           )}
@@ -734,7 +734,7 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
           </div>
           {machine.tare.value != null && (
             <div className="stack-stp">
-              <span>{isCn ? '自重' : 'Machine weight'}</span>
+              <span>{isCn ? '自重' : 'Use it as'}</span>
               <GymSeg
                 opts={[
                   { v: false, label: isCn ? '只做参考' : 'Reference only', testId: 'gym-tare-counted-off' },

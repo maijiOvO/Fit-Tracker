@@ -303,7 +303,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
       <LongPressAffordance
         active={press.pressing}
         hint={false}
-        label={isCN ? '更多操作' : 'Actions'}
+        label={isCN ? '更多操作' : 'More actions'}
         hintLabel={isCN ? '按住出菜单' : 'Hold for actions'}
         drawMs={press.drawMs}
         placement="down"

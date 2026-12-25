@@ -1,7 +1,15 @@
 
-import { TranslationStrings } from './types';
+import type { Language } from './types';
 
-export const translations: TranslationStrings = {
+/**
+ * 几处共用的短文案；只用一次的就地写在组件里。键名受编译检查，拼错直接报错。
+ *
+ * 英文用词（同一样东西只用一个词）：
+ *   时长 Duration · 体重 Body weight · 身体指标 measurement（动作的记录项才叫 metric）
+ *   配重片的一种 stack · 存过的一台 machine · 两种一起说 saved setup（rig 只是代码里的词）
+ *   收起 Collapse · 回到训练 Resume workout · 首页那一栏 Records（底栏标签）
+ */
+export const translations = {
   appTitle: { en: 'fitlog', cn: 'fitlog' },
   dashboard: { en: 'Records', cn: '个人记录' },
   newWorkout: { en: 'Start workout', cn: '开始训练' },
@@ -93,11 +101,10 @@ export const translations: TranslationStrings = {
   goalNeedsReset: { en: 'Tap Edit to choose what this goal tracks', cn: '点编辑选一下这个目标看什么' },
   goalSignChanged: { en: 'Needs a new target: this exercise no longer records assisted / weighted loads', cn: '需要重设：这个动作现在不分辅助和负重了，点编辑改目标' },
   goalNoMeasures: { en: 'Nothing here yet. Log one under Profile → Body.', cn: '还没记过身体指标。在 我的 → 身体数据 里记。' },
-  goalNoWeight: { en: 'No weight logged. Log it once from Home or Profile → Body.', cn: '还没记过体重。在首页或 我的 → 身体数据 里记一次。' },
+  goalNoWeight: { en: 'No weight logged. Log it once from Records or Profile → Body.', cn: '还没记过体重。在个人记录或 我的 → 身体数据 里记一次。' },
   goalNoRecord: { en: 'Nothing logged yet', cn: '还没有记录' },
   goalStart: { en: 'from', cn: '起点' },
   goalNow: { en: 'Now', cn: '现在' },
-  goalUnitReps: { en: 'reps', cn: '次' },
   goalDragHint: { en: 'Hold to reorder', cn: '按住拖动排序' },
   goalDrag: { en: 'Drag to reorder', cn: '拖动排序' },
   trainingTitlePlaceholder: { en: 'Workout name', cn: '训练名称' },
@@ -110,7 +117,7 @@ export const translations: TranslationStrings = {
   partArms: { en: 'Arms', cn: '练手臂' },
   partOther: { en: 'Other', cn: '其他' },
   // ── 场地（§12.11）──
-  gymPickTitle: { en: 'Where did you train?', cn: '在哪个馆练的' },
+  gymPickTitle: { en: 'Which gym?', cn: '在哪个馆练的' },
   gymClear: { en: 'No gym', cn: '不标馆' },
   gymLastUsed: { en: 'Last used', cn: '上次' },
   confirm: { en: 'OK', cn: '确定' },
@@ -146,20 +153,16 @@ export const translations: TranslationStrings = {
 
   // 一键重置全部数据。叫「重置」不叫「清空」，和要手打的确认词「重置 / RESET」一致（审查 solo-isolation#6）
   resetAccount: { en: 'Reset all data', cn: '重置全部数据' },
-  resetAccountWarning: { en: 'Reset all data', cn: '重置全部数据' },
   resetAccountDesc: {
     en: 'Deletes everything on this phone:\n\n• Workouts, plans, goals and progress\n• Weight and body measurements\n• Custom exercises, combos, tags and notes\n• Gym profiles and settings\n• Profile picture\n\nLanguage, units and theme are kept.',
     cn: '删除这台手机上的全部数据：\n\n• 训练记录、训练计划、目标和进度\n• 体重和身体指标\n• 自建动作、动作组合、标签和备注\n• 馆档案和各项设置\n• 头像\n\n语言、单位和主题保留。'
   },
   resetConfirmText: { en: 'Type "RESET" to confirm', cn: '输入「重置」确认' },
   resetConfirmPlaceholder: { en: 'RESET', cn: '重置' },
-  resetCancel: { en: 'Cancel', cn: '取消' },
-  resetConfirm: { en: 'Reset all data', cn: '重置全部数据' },
   resetInProgress: { en: 'Resetting…', cn: '重置中…' },
   resetSuccess: { en: 'All data reset', cn: '已重置' },
 
   // 日期时间选择器
   hour: { en: 'Hour', cn: '时' },
   minute: { en: 'Minute', cn: '分' },
-
-};
+} as const satisfies Record<string, Record<Language, string>>;

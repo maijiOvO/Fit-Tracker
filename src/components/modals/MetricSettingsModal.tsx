@@ -28,7 +28,7 @@ import { variantAttrs } from '../../utils/exerciseAttrs';
 import { ExerciseAttrFields, attrValueOf, type AttrValue } from '../ExerciseAttrFields';
 import { hasRegionSection } from '../RegionChooser';
 import { NameEdit } from '../NameEdit';
-import { NAME_MAX } from '../../utils/format';
+import { NAME_MAX, plural } from '../../utils/format';
 import { metricLabel } from '../../utils/liftDisplay';
 import { scrollBehavior } from '../../utils/motion';
 
@@ -391,7 +391,7 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
               </div>
               {editUsers > 1 && (
                 <p className="text-micro text-tertiary">
-                  {isCn ? `单位和方向是这一项的，记它的 ${editUsers} 个动作一起变` : `Unit and direction belong to the metric: ${editUsers} exercises use it`}
+                  {isCn ? `单位和方向是这一项的，记它的 ${editUsers} 个动作一起变` : `Unit and direction belong to the metric: ${editUsers} ${plural(editUsers, 'exercise uses', 'exercises use')} it`}
                 </p>
               )}
               <div className="flex gap-2">
@@ -442,9 +442,12 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
           <section className="metric-sec" data-testid="settings-variant-attrs">
             {variants.length === 0
               ? sectionHead(isCn ? '器材与阻力' : 'Gear & load')
-              : editingId
-                ? sectionHead(isCn ? `做法「${variantLabel(editingId)}」` : `Variant "${variantLabel(editingId)}"`, isCn ? '只管这个做法' : 'This variant only')
-                : sectionHead(isCn ? '做法「标准」' : 'Variant "Standard"', isCn ? '＝动作本身，别的做法默认跟它走' : 'The exercise itself; others follow it')}
+              : sectionHead(
+                  isCn ? `做法「${variantLabel(editingId)}」` : `Variant "${variantLabel(editingId)}"`,
+                  editingId
+                    ? isCn ? '只管这个做法' : 'This variant only'
+                    : isCn ? '＝动作本身，别的做法默认跟它走' : 'The exercise itself; others follow it',
+                )}
             {v ? (
               <ExerciseAttrFields
                 key={v.id}
@@ -462,8 +465,8 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
               <p className="metric-note" data-testid="settings-signed-note">
                 {signedNow
                   ? isCn
-                    ? '带正负记：辅助记负数，纯自重记 0，负重记正数。'
-                    : 'Signed load: assisted is negative, bodyweight 0, weighted positive.'
+                    ? '这个动作分辅助和负重记：每组写明是哪一种，什么都不挂就是自重。'
+                    : 'Each set is marked assisted or weighted; with nothing added it counts as bodyweight.'
                   : isCn
                     ? '按以前的设置记普通重量。改一下器材或阻力，就改成跟着阻力走。'
                     : 'Plain weight from an older setting. Changing gear or load hands it back to the load type.'}

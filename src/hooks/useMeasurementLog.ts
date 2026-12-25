@@ -70,7 +70,7 @@ export function useMeasurementLog(): UseMeasurementLogResult {
       if (n === 0) return;
       const ok = await confirmDelete({
         name,
-        impact: isCn ? `这一项的 ${n} 条记录都会删掉。` : `All ${n} ${plural(n, 'entry', 'entries')} of this metric will be removed.`,
+        impact: isCn ? `这一项的 ${n} 条记录都会删掉。` : `All ${n} ${plural(n, 'entry', 'entries')} of this measurement will be removed.`,
       });
       if (!ok) return;
       if (await save(() => deleteMetricRows(measurements, name), settingsCtx.reloadFromIndexedDb)) scheduleDebouncedFitlogPush();

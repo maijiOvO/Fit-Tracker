@@ -97,21 +97,27 @@ const ProfileTab: React.FC<ProfileTabProps> = ({
       {/* 身份只是页头，一行就够；累计训练跟它同行，不再单占一张卡 */}
       <div className="flex items-center gap-4">
         {/* 没头像：点了直接选图；有头像：先问换一张还是移除 */}
-        <div className="relative flex-shrink-0 cursor-pointer" onClick={() => (avatarUrl ? setAvatarMenu(true) : fileInputRef.current?.click())} data-testid="avatar-button">
-          <input type="file" ref={fileInputRef} onChange={onAvatarUpload} className="hidden" accept="image/*" />
-          <div className="w-14 h-14 bg-accent rounded-full flex items-center justify-center overflow-hidden">
+        <input type="file" ref={fileInputRef} onChange={onAvatarUpload} className="hidden" accept="image/*" />
+        <button
+          type="button"
+          className="relative flex-shrink-0"
+          onClick={() => (avatarUrl ? setAvatarMenu(true) : fileInputRef.current?.click())}
+          aria-label={avatarUrl ? (isCn ? '更换或移除头像' : 'Change or remove profile picture') : isCn ? '选择头像' : 'Choose a profile picture'}
+          data-testid="avatar-button"
+        >
+          <span className="w-14 h-14 bg-accent rounded-full flex items-center justify-center overflow-hidden">
             {avatarUrl ? (
-              <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+              <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
             ) : (
               <span className="text-data-md text-on-accent">
                 {myName.charAt(0).toUpperCase()}
               </span>
             )}
-          </div>
-          <div className="absolute -bottom-0.5 -right-0.5 bg-card text-secondary p-1 rounded-full ring-2 ring-base">
+          </span>
+          <span className="absolute -bottom-0.5 -right-0.5 bg-card text-secondary p-1 rounded-full ring-2 ring-base">
             <Camera size={10} />
-          </div>
-        </div>
+          </span>
+        </button>
         <div className="flex-1 min-w-0">
           <h2 className="text-data-md text-primary truncate">{myName}</h2>
         </div>

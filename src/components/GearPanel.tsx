@@ -459,7 +459,7 @@ export const GearPanel: React.FC<Props> = ({ merged, equipIds, onOpenExercise, o
           {custom && screen === 'main' && (
             <button type="button" onClick={() => setScreen('host')} className={panelBtn} data-testid="equip-to-attachment">
               <Merge size={16} className="text-tertiary" />
-              {isCn ? '其实是配件（挂在别的器材上）' : 'It is an attachment'}
+              {isCn ? '其实是配件（挂在别的器材上）' : 'Turn into an attachment'}
             </button>
           )}
           {screen === 'host' && (

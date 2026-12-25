@@ -136,7 +136,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
               className={`${btn} bg-accent text-on-accent`}
               onClick={onHome}
             >
-              {cn ? '回首页' : 'Go to home'}
+              {cn ? '回个人记录' : 'Go to Records'}
             </button>
           )}
           <button

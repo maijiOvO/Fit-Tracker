@@ -40,8 +40,8 @@ export const ResetAccountModal: React.FC<ResetAccountModalProps> = ({
       footer={
         // §6.6：danger 实心只给确认键。这里是不可逆动作，还必须先手打确认词。
         <ModalFooter
-          cancelLabel={translations.resetCancel[lang]}
-          confirmLabel={isResetting ? translations.resetInProgress[lang] : translations.resetConfirm[lang]}
+          cancelLabel={translations.cancel[lang]}
+          confirmLabel={isResetting ? translations.resetInProgress[lang] : translations.resetAccount[lang]}
           onCancel={onClose}
           onConfirm={onConfirm}
           confirmDisabled={isResetting || !resetWordOk(resetConfirmText, lang)}
@@ -59,7 +59,7 @@ export const ResetAccountModal: React.FC<ResetAccountModalProps> = ({
       <div className="text-center mb-6">
         <Trash2 size={28} strokeWidth={1.75} className="text-danger mx-auto mb-4" />
         <h2 className="text-h2 text-primary mb-3">
-          {translations.resetAccountWarning[lang]}
+          {translations.resetAccount[lang]}
         </h2>
         <p className="text-body text-secondary whitespace-pre-line">
           {translations.resetAccountDesc[lang]}
