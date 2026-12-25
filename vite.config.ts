@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { licenses } from './scripts/licenses';
 
 /**
  * 把构建时解析出的数据环境写进产物（dist/fitlog-build-env.json）。
@@ -38,6 +39,7 @@ export default defineConfig(({ mode }) => {
       },
       plugins: [
         react(),
+        licenses(),
         emitBuildEnv(
           env.VITE_FITLOG_ENV || '',
           env.VITE_FITLOG_DEMO === 'true',

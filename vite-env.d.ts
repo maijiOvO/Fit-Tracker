@@ -25,3 +25,9 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** 开源许可清单，构建时生成（scripts/licenses.ts） */
+declare module 'virtual:licenses' {
+  const list: import('./scripts/licenses').LicenseEntry[];
+  export default list;
+}

@@ -3,14 +3,16 @@
  *
  * 入口是「我的」页底部一行「首选项 ›」。外壳、下拉关闭、返回键在 SheetShell（和添加动作弹层同一份）。
  *
- * 分五组：单位与记录 / 手感 / 外观与地区 / 数据 / 账户（只有能切数据环境时才有），按「这一项管什么」分。行的积木在 prefsRows.tsx。
- * 自动备份 / 导出 / 导入是弹层里的二级页（标题栏左侧返回，安卓返回键先回主页）。
+ * 分六组：单位与记录 / 手感 / 外观与地区 / 数据 / 账户（只有能切数据环境时才有）/ 关于，按「这一项管什么」分。行的积木在 prefsRows.tsx。
+ * 自动备份 / 导出 / 导入 / 开源许可是弹层里的二级页（标题栏左侧返回，安卓返回键先回主页）。
  * 跟数据走的（单位、步长、递减、有氧默认、距离单位、语言、周起始日）记进 appPrefs（打时间戳 + 推送）；
  * 跟设备走的（外观、动效、振动、滑动手感、删组撤销）各自存在本机。
  * 界面里不写说明文字（单人自用），导入的后果说明和导入前副本那行是状态，保留。
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { App as CapApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { Check, ChevronLeft, Moon, Smartphone, Sun, X } from 'lucide-react';
 import { Language } from '../../types';
 import { translations } from '../../translations';
@@ -38,6 +40,7 @@ import { BackupPage, BackupRow, ExportPage, ImportPage } from './data/DataSafety
 import { Go, Group, Line, Seg, Stack, Toggle, type Opt } from './prefsRows';
 import { useBackClose } from '../hooks/useBackClose';
 import { SheetShell } from './SheetShell';
+import { LicensesPage } from './LicensesPage';
 import { plural, unitText } from '../utils/format';
 import { copyDiagLog, exportDiagLog, hasDiagLog } from '../../services/fitlogDiag';
 import { saveOutcomeText } from './data/flash';
@@ -65,7 +68,6 @@ interface PrefsSheetProps {
   onToggleDevMode?: () => void;
 }
 
-/** 弹层里的页：主页 + 三个二级页（标题栏左侧出返回） */
 /**
  * 点按记录（utils/tap）：这台设备最近几十次按在按钮上的那一下。「没触发」＝短按、几乎没动，浏览器却没发 click，
  * 也没被自判点击接住 —— 用来查「随手点了没反应」到底出在哪些控件上。
@@ -113,7 +115,8 @@ const TapLogPage: React.FC<{ isCn: boolean }> = ({ isCn }) => {
   );
 };
 
-type View = 'main' | 'backup' | 'export' | 'import' | 'taps' | 'follow';
+/** 弹层里的页：主页 + 几个二级页（标题栏左侧出返回） */
+type View = 'main' | 'backup' | 'export' | 'import' | 'taps' | 'follow' | 'licenses';
 
 export const PrefsSheet: React.FC<PrefsSheetProps> = ({
   open,
@@ -146,6 +149,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
     import: t('导入', 'Import'),
     taps: t('点按记录', 'Tap log'),
     follow: t('带动后面的组', 'Carry to later sets'),
+    licenses: t('开源许可', 'Open-source licenses'),
   };
 
   const theme = useTheme();
@@ -177,6 +181,12 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
     const id = window.setInterval(() => tick(n => n + 1), 60_000);
     return () => window.clearInterval(id);
   }, [open]);
+
+  // 装的是哪一版：问系统，不写死在网页里，和装的包永远对得上。浏览器里没有安装包，这一行不出
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => {
+    if (Capacitor.isNativePlatform()) void CapApp.getInfo().then(i => setVersion(`${i.version} (${i.build})`));
+  }, []);
 
   const bodyRef = useRef<HTMLDivElement>(null);
 
@@ -214,7 +224,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
   const followOpts = [
     { v: 'weight', label: t('重量', 'Weight') },
     { v: 'reps', label: t('次数', 'Reps') },
-    { v: 'duration', label: t('时长', 'Time') },
+    { v: 'duration', label: t('时长', 'Duration') },
     { v: 'distance', label: t('距离', 'Distance') },
     { v: 'speed', label: t('速度', 'Speed') },
     ...[...new Set([...customMetricKeys, ...appPrefs.followMetrics])]
@@ -223,7 +233,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
   ];
   const followOn = followOpts.filter(o => appPrefs.followMetrics.includes(o.v)).length;
   const cardioOpts: Opt<string>[] = [
-    { v: 'duration', label: t('时长', 'Time') },
+    { v: 'duration', label: t('时长', 'Duration') },
     { v: 'distance', label: t('距离', 'Distance') },
     { v: 'speed', label: t('速度', 'Speed') },
     { v: 'reps', label: t('次数', 'Reps') },
@@ -540,6 +550,14 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
                   />
                 </Group>
               )}
+              <Group title={t('关于', 'About')}>
+                {version && (
+                  <Line name={t('版本', 'Version')}>
+                    <span className="text-label font-medium text-tertiary tabular-nums" data-testid="app-version">{version}</span>
+                  </Line>
+                )}
+                <Go name={titles.licenses} onClick={() => setView('licenses')} testId="prefs-open-licenses" />
+              </Group>
               {/* 只有 scripts/gym-ship.ps1 打的包带这行：和下载页上的戳对一眼，确认装上的是刚打的那个 */}
               {import.meta.env.VITE_BUILD_STAMP && (
                 <p className="text-center text-label text-tertiary tabular-nums" data-testid="build-stamp">
@@ -548,6 +566,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
               )}
             </>
           )}
+          {view === 'licenses' && <LicensesPage isCn={isCn} />}
           {view === 'backup' && <BackupPage />}
           {view === 'export' && <ExportPage onExportJson={onExportData} busy={dataBusy} />}
           {view === 'import' && <ImportPage onImportJson={onImportData} busy={dataBusy} />}
