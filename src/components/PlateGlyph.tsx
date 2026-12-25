@@ -17,8 +17,6 @@ import {
   BAR_LABEL,
   SHORT_BAR_DEFAULT,
   barWeight,
-  convert,
-  plateLabel,
   plateSpec,
   type BarChoice,
   type BarKind,
@@ -33,12 +31,16 @@ import { AddonCount, AddonEach } from './AddonFields';
 import { STACK_PITCH } from '../utils/scrubFeel';
 import { RIG_NUM_MAX, SHORT_BAR_MAX, loadCapD } from '../utils/load';
 import { NameEdit } from './NameEdit';
+import { unitText } from '../utils/format';
 import { loadWord, signedLoadText } from '../utils/setWrite';
 
 
 const fmt1 = (n: number) => (Math.round(n * 10) / 10).toString();
 /** 加片常见 1.25：保留两位 */
 const fmt2 = (n: number) => (Math.round(n * 100) / 100).toString();
+
+/** 药丸上的编辑图标：不用 lucide 的 Pencil，笔形和 .stack-tag svg 的线宽配不上 */
+const PencilIcon = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M4 20h4L19 9l-4-4L4 16v4z" /></svg>;
 
 /* ── 一摞片：按前缀比对做进出动画 ───────────────────────────────── */
 
@@ -50,16 +52,14 @@ interface StackItem {
 
 function AnimatedStack({
   plates,
-  plateUnit,
-  display,
+  unit,
 }: {
   plates: number[];
-  plateUnit: PlateUnit;
-  display: PlateUnit;
+  unit: PlateUnit;
 }) {
   const seq = useRef(0);
   const [items, setItems] = useState<StackItem[]>(() => plates.map((w) => ({ w, key: seq.current++ })));
-  const sig = `${plateUnit}:${plates.join(',')}`;
+  const sig = `${unit}:${plates.join(',')}`;
 
   useEffect(() => {
     setItems((prev) => {
@@ -86,7 +86,7 @@ function AnimatedStack({
     // --n：套筒上平分宽度用（片多时每片收窄，不挤出套筒）；6 片以上字号降一档
     <span className="plate-stack" style={{ ['--n' as string]: Math.max(1, live) }} data-crowded={live >= 6 ? '' : undefined}>
       {items.map((i) => {
-        const s = plateSpec(plateUnit, i.w);
+        const s = plateSpec(unit, i.w);
         if (!s) return null;
         return (
           <i
@@ -95,7 +95,7 @@ function AnimatedStack({
             style={{ ['--thick' as string]: s.thick, ['--dia' as string]: s.dia }}
           >
             {/* 每片都印（2026-10-20 用户定）：以前只有 450 mm 的大片印字，小片要对着说明栏猜 */}
-            <b>{plateLabel(i.w, plateUnit, display)}</b>
+            <b>{fmt2(i.w)}</b>
           </i>
         );
       })}
@@ -107,16 +107,14 @@ function AnimatedStack({
 
 function BarbellGlyph({
   perSide,
-  plateUnit,
-  display,
+  unit,
   kind,
   oneSide,
   machine,
   label,
 }: {
   perSide: number[];
-  plateUnit: PlateUnit;
-  display: PlateUnit;
+  unit: PlateUnit;
   kind: BarKind;
   /** 单边挂片：左边的套筒空着 */
   oneSide?: boolean;
@@ -134,7 +132,7 @@ function BarbellGlyph({
       {!machine && <span className="bar-collar" />}
       <span className="bar-sleeve" />
       <span className="bar-load">
-        <AnimatedStack plates={oneSide && side === 'l' ? [] : perSide} plateUnit={plateUnit} display={display} />
+        <AnimatedStack plates={oneSide && side === 'l' ? [] : perSide} unit={unit} />
       </span>
     </span>
   );
@@ -285,7 +283,7 @@ function PinStackGlyph({
       {at > 0 && (
         <em className="pin-label">
           {fmt1(label)}
-          <small>{unit === 'lbs' ? 'lb' : 'kg'}</small>
+          <small>{unitText(unit)}</small>
         </em>
       )}
       <span className="pin-pin" />
@@ -303,10 +301,15 @@ function PinStackGlyph({
 
 /* ── 哑铃：不上色，头的大小随重量 ─────────────────────────────── */
 
-function DumbbellGlyph({ value, unit }: { value: number; unit: PlateUnit }) {
+/** 哑铃、固定杠铃的头随重量放大：50 kg / 110 lb 到顶 */
+function headScale(value: number, unit: PlateUnit): string {
   const max = unit === 'kg' ? 50 : 110;
   const s = 0.45 + (Math.min(Math.max(value, 0), max) / max) * 0.55;
-  const head = <span className="db-head" style={{ transform: `scale(${0.6 + s * 0.5}, ${s})` }} />;
+  return `scale(${0.6 + s * 0.5}, ${s})`;
+}
+
+function DumbbellGlyph({ value, unit }: { value: number; unit: PlateUnit }) {
+  const head = <span className="db-head" style={{ transform: headScale(value, unit) }} />;
   // 每只的重量印在两头之间、握把上方（真哑铃的数字也在铃头上，这里头太窄，放握把上更好读）
   const one = (
     <span className="db-one">
@@ -344,9 +347,7 @@ function KettlebellGlyph({ value, unit }: { value: number; unit: PlateUnit }) {
 /* ── 固定杠铃：一根焊死的成品杠，头的大小随重量，总重印在杆中间 ─────── */
 
 function FixedBarGlyph({ value, unit }: { value: number; unit: PlateUnit }) {
-  const max = unit === 'kg' ? 50 : 110;
-  const s = 0.45 + (Math.min(Math.max(value, 0), max) / max) * 0.55;
-  const head = <span className="fb-head" style={{ transform: `scale(${0.6 + s * 0.5}, ${s})` }} />;
+  const head = <span className="fb-head" style={{ transform: headScale(value, unit) }} />;
   return (
     <div className="fb-bar" aria-hidden>
       {head}
@@ -358,7 +359,7 @@ function FixedBarGlyph({ value, unit }: { value: number; unit: PlateUnit }) {
 
 /* ── 带符号负荷（自重）：负数画弹力带，正数挂腰片 ──────────────── */
 
-function SignedGlyph({ value, unit, plateUnit, belt, isCn }: { value: number; unit: PlateUnit; plateUnit: PlateUnit; belt: number[]; isCn: boolean }) {
+function SignedGlyph({ value, unit, belt, isCn }: { value: number; unit: PlateUnit; belt: number[]; isCn: boolean }) {
   const span = unit === 'kg' ? 40 : 90;
   const pos = 50 + (Math.max(-span, Math.min(span, value)) / span) * 45;
   return (
@@ -379,7 +380,7 @@ function SignedGlyph({ value, unit, plateUnit, belt, isCn }: { value: number; un
           <span className="signed-belt">
             <span className="signed-chain" />
             <span className="belt-frame">
-              <AnimatedStack plates={belt} plateUnit={plateUnit} display={unit} />
+              <AnimatedStack plates={belt} unit={unit} />
             </span>
           </span>
         ) : null}
@@ -407,39 +408,13 @@ const railOf = (scrub: HeroScrub | undefined) =>
   scrub?.axis === 'y' ? { handlers: scrub.live ? scrub.handlers : {}, idle: !scrub.live } : undefined;
 
 /**
- * 显示单位 ↔ 这台器械的片子单位（gu）的换算小工具（2026-10-23 用户：调重量的界面都要能实时切单位）。
- * 存的仍是这台器械上印的单位（gu）——只在显示和输入时换算，切来切去不丢精度，和杠铃片说明（plateLabel）一个做法。
- * 大图（LoadHero）和设置行（MachineFace）共用。
- */
-function displayConv(rounder: ExRounder, unit: PlateUnit) {
-  const u = unit === 'lbs' ? 'lb' : 'kg';
-  /**
-   * 这个馆的片子单位（审查 A9）：片子、空杠、器械一档、配重片刻度都按它（那台器械上印的就是它）；
-   * 记的数、说明里的总重按显示单位。两者不一样时，说明里点明挂的是哪种片
-   */
-  const gu = rounder.unit;
-  const toG = (d: number) => (gu === unit ? d : Math.round(convert(d, unit, gu) * 100) / 100);
-  const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
-  /**
-   * 设置面里的器械自重、说明里的总重按显示单位（2026-10-23 用户：调重量的界面都要能实时切单位）；
-   * 存的仍是这台器械上印的单位（gu）。每格 / 最轻一格不换算（见 MachineFace）。
-   */
-  const conv = gu !== unit;
-  // 换算过来的数留一位小数（10 lb → 4.5 kg）：两位在输入框里放不下，也不比一位更有用
-  const toD = (g: number) => (conv ? Math.round(convert(g, gu, unit) * 10) / 10 : g);
-  const fromD = (d: number) => (conv ? Math.round(convert(d, unit, gu) * 20) / 20 : d);
-  const fmtD = (g: number) => fmt(toD(g));
-  return { u, gu, toG, fmt, toD, fromD, fmtD };
-}
-
-/**
  * 药丸上的字：起了名的只写名字，否则写刻度（按这台器械上印的单位，一台 kg 一台 lb 靠它分辨），馆默认在刻度前加「默认」。
  * 配重片写成「最轻一格 + 每格」：每枚都写「起 · 每格」太宽，多一台就挤出屏幕，完整说法在设置里。
  */
 export function rigLabel(r: Rig, kind: LoadKind, isCn: boolean): string {
   if (r.n) return r.n;
   const f = (n: number) => String(Math.round(n * 100) / 100);
-  const u = r.u === 'lbs' ? 'lb' : 'kg';
+  const u = unitText(r.u);
   const spec = kind === 'pin' ? `${f(r.s && r.s > 0 ? r.s : r.v)} + ${f(r.v)} ${u}` : `+${f(r.v)} ${u}`;
   return r.id === '' ? `${isCn ? '默认' : 'Default'} · ${spec}` : spec;
 }
@@ -491,7 +466,7 @@ export function RigChips({ kind, isCn, list, sel, onPick, onAdd, onEdit }: {
             onClick={() => (on ? onEdit?.() : onPick(r.id))}
             data-testid={on ? 'stack-chip' : 'rig-chip'}
           >
-            {on && onEdit && <svg viewBox="0 0 24 24" aria-hidden><path d="M4 20h4L19 9l-4-4L4 16v4z" /></svg>}
+            {on && onEdit && <PencilIcon />}
             {rigLabel(r, kind, isCn)}
           </button>
         );
@@ -533,12 +508,8 @@ export const RigName: React.FC<{ name: string; isCn: boolean; onName: (n: string
 export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: LoadKind; unit: PlateUnit; isCn: boolean; rounder: ExRounder; machine: MachineCtl }) {
   const ctx = rounder.ctx;
   const stackStart = ctx.start && ctx.start > 0 ? ctx.start : 0;
-  const { u, gu, toD, fromD } = displayConv(rounder, unit);
-  /**
-   * 每格 / 最轻一格按这台器械上印的单位写，不换算成显示单位（2026-11-10，原来 10-23 定的是跟显示单位）：
-   * 一台 kg、一台 lb 靠它分辨，下方的预设（1 · 2.5 · 5…）也只有在器械自己的单位下才是整数。
-   */
-  const gl = gu === 'lbs' ? 'lb' : 'kg';
+  // 都按这台器械上印的单位写（2026-11-10）：一台 kg、一台 lb 靠它分辨，下方的预设（1 · 2.5 · 5…）也只有在器械自己的单位下才是整数
+  const u = unitText(unit);
   const oneSide = kind === 'loaded' && !!ctx.oneSide;
   const lightest = stackStart > 0 ? stackStart : ctx.inc;
   // 预设填进哪一格（2026-11-10 用户定）：点一下那一行就选中，默认是「每格」
@@ -566,7 +537,7 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
           testId={testId}
           ariaLabel={label}
         />
-        <small>{gl}</small>
+        <small>{u}</small>
         <button type="button" aria-label={isCn ? `${label}重一点` : `${label} up`} onClick={() => set(presetFn(value, 1, 1))} data-testid={`${testId}-inc`}>＋</button>
       </span>
     </div>
@@ -580,7 +551,7 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
             {x}
           </button>
         ))}
-        <small>{gl}</small>
+        <small>{u}</small>
       </div>
     </>
   );
@@ -668,8 +639,8 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
               <button
                 key={x}
                 type="button"
-                className={`min-h-[36px] px-3 text-small font-semibold ${gu === x ? 'seg-on' : 'text-secondary'}`}
-                aria-pressed={gu === x}
+                className={`min-h-[36px] px-3 text-small font-semibold ${unit === x ? 'seg-on' : 'text-secondary'}`}
+                aria-pressed={unit === x}
                 onClick={() => machine.onUnit!(x)}
                 data-testid={`gym-machine-unit-${x}`}
               >
@@ -695,13 +666,13 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
               onCommit={n => (n === null ? ctx.end && machine.onStackEnd!(null) : n >= lightest && Math.abs(n - (ctx.end ?? 0)) > 1e-9 && machine.onStackEnd!(n))}
               allowEmpty
               min={lightest}
-              max={loadCapD(gu, false)}
+              max={loadCapD(unit, false)}
               stepFn={(v, d, m) => lightest + Math.max(0, Math.round((v - lightest) / ctx.inc) + d * m) * ctx.inc}
               placeholder="—"
               testId="stack-end"
               ariaLabel={isCn ? '最重一格' : 'Heaviest'}
             />
-            <small>{gl}</small>
+            <small>{u}</small>
           </span>
         </div>
       )}
@@ -713,8 +684,8 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
               <small className="block text-label text-tertiary">{isCn ? '挂在摞子上的小片 · 全馆共用' : 'Hung on the stack · whole gym'}</small>
             </span>
             <span className="stack-seg">
-              <AddonEach value={addEach || null} u={gu} onEach={machine.onAddonEach} isCn={isCn} testId="stack-addon" />
-              <small>{gl}</small>
+              <AddonEach value={addEach || null} u={unit} onEach={machine.onAddonEach} isCn={isCn} testId="stack-addon" />
+              <small>{u}</small>
             </span>
           </div>
           {addEach > 0 && machine.onAddonOn && (
@@ -781,11 +752,11 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
             <span>{isCn ? '器械自重' : 'Machine weight'}</span>
             <span className="stack-seg">
               <ScrubNumber
-                value={machine.tare.value == null ? null : toD(machine.tare.value)}
-                onCommit={n => machine.tare!.onSet(n === null ? null : fromD(n))}
+                value={machine.tare.value}
+                onCommit={machine.tare.onSet}
                 allowEmpty
-                min={-toD(TARE_MAX)}
-                max={toD(TARE_MAX)}
+                min={-TARE_MAX}
+                max={TARE_MAX}
                 steps={unit === 'kg' ? [0.5, 1] : [1, 2.5]}
                 placeholder="—"
                 testId="gym-tare"
@@ -880,60 +851,58 @@ export function LoadHero({
   if (kind === 'plain' || !rounder) return null;
   const ctx = rounder.ctx;
   const stackStart = ctx.start && ctx.start > 0 ? ctx.start : 0;
-  const { u, gu, toG, fmt, toD, fmtD } = displayConv(rounder, unit);
+  const u = unitText(unit);
   // 0＝还没填：不算「挂不整」，图上画空杠 / 空着，不给两档
   const empty = Math.abs(value) < 1e-9;
   const onGrid = empty || rounder.loadableD(value);
   const v = onGrid ? value : rounder.snapD(value);
-  const vG = toG(v);
   const barKind: BarKind = bar?.kind ?? 'standard';
   const isBar = kind === 'plates' || kind === 'loaded';
   const oneSide = kind === 'loaded' && !!ctx.oneSide;
   // 杠铃的空杠 / 挂片器械填过的自重都算在总重里，片子是总重减去它
-  const perSide = isBar ? plateSide(vG, kind, ctx) : [];
-  const belt = kind === 'signed' && vG > 0 ? sidePlates(vG, ctx.plates, gu) : [];
+  const perSide = isBar ? plateSide(v, kind, ctx) : [];
+  const belt = kind === 'signed' && v > 0 ? sidePlates(v, ctx.plates, unit) : [];
   const near = onGrid ? null : rounder.bracketD(value);
   // 配重片：这个重量是「插销哪一格 + 哪几块加片」
-  const stack = kind === 'pin' ? splitStack(vG, ctx) : { pin: vG, add: [] };
-  const plateTxt = (ps: number[]) => ps.map(w => plateLabel(w, gu, unit)).join(' + ');
-  const mixed = gu !== unit ? (isCn ? (gu === 'lbs' ? '（磅片）' : '（公斤片）') : gu === 'lbs' ? ' (lb plates)' : ' (kg plates)') : '';
+  const stack = kind === 'pin' ? splitStack(v, ctx) : { pin: v, add: [] };
+  const plateTxt = (ps: number[]) => ps.map(fmt2).join(' + ');
 
   let caption = '';
   // 挂片器械：机身正中写器械自重（片上自带数字），图下不写任何说明（2026-11-23 用户定）
   const tare = kind === 'loaded' ? machine?.tare?.value ?? ctx.tare : undefined;
   if (kind === 'plates') {
     caption = perSide.length
-      ? isCn ? `每边 ${plateTxt(perSide)} ${u}${mixed}` : `Per side ${plateTxt(perSide)} ${u}${mixed}`
+      ? isCn ? `每边 ${plateTxt(perSide)} ${u}` : `Per side ${plateTxt(perSide)} ${u}`
       : isCn ? '空杠' : 'Empty bar';
   } else if (kind === 'pin') {
     // 插销那格已经写着重量，不再重复一句（2026-10-20 用户定）；挂了加片才写怎么凑的
     caption = stack.add.length
-      ? isCn ? `插销 ${fmt2(stack.pin)} + 加片 ${stack.add.map(fmt2).join(' + ')} ${gu === 'lbs' ? 'lb' : 'kg'}` : `Pin ${fmt2(stack.pin)} + add-on ${stack.add.map(fmt2).join(' + ')} ${gu === 'lbs' ? 'lb' : 'kg'}`
+      ? isCn ? `插销 ${fmt2(stack.pin)} + 加片 ${stack.add.map(fmt2).join(' + ')} ${u}` : `Pin ${fmt2(stack.pin)} + add-on ${stack.add.map(fmt2).join(' + ')} ${u}`
       : '';
   }
-  else if (kind === 'pair') caption = isCn ? `每只 ${fmt(v)} ${u}` : `${fmt(v)} ${u} each`;
-  else if (kind === 'bell') caption = isCn ? `壶铃 ${fmt(v)} ${u}` : `Kettlebell ${fmt(v)} ${u}`;
+  else if (kind === 'pair') caption = isCn ? `每只 ${fmt2(v)} ${u}` : `${fmt2(v)} ${u} each`;
+  else if (kind === 'bell') caption = isCn ? `壶铃 ${fmt2(v)} ${u}` : `Kettlebell ${fmt2(v)} ${u}`;
   // 固定杠铃是一根的总重，不写「每只」
-  else if (kind === 'fixed') caption = isCn ? `固定杠铃 ${fmt(v)} ${u}` : `Fixed barbell ${fmt(v)} ${u}`;
+  else if (kind === 'fixed') caption = isCn ? `固定杠铃 ${fmt2(v)} ${u}` : `Fixed barbell ${fmt2(v)} ${u}`;
   else if (kind === 'signed') {
-    if (v < 0) caption = isCn ? `辅助 ${fmt(-v)} ${u}` : `Assisted ${fmt(-v)} ${u}`;
+    if (v < 0) caption = isCn ? `辅助 ${fmt2(-v)} ${u}` : `Assisted ${fmt2(-v)} ${u}`;
     else if (v === 0) caption = isCn ? '纯自重' : 'Bodyweight';
-    else caption = isCn ? `腰挂 ${plateTxt(belt)} ${u}${mixed}` : `Belt ${plateTxt(belt)} ${u}${mixed}`;
+    else caption = isCn ? `腰挂 ${plateTxt(belt)} ${u}` : `Belt ${plateTxt(belt)} ${u}`;
   }
   if (empty && kind !== 'signed') caption = isCn ? '还没填重量' : 'No weight yet';
   if (near) {
-    const shown = kind === 'signed' && value < 0 ? `${isCn ? '辅助 ' : 'assisted '}${fmt(-value)}` : fmt(Math.abs(value));
+    const shown = kind === 'signed' && value < 0 ? `${isCn ? '辅助 ' : 'assisted '}${fmt2(-value)}` : fmt2(Math.abs(value));
     caption = isCn ? `按 ${shown} ${u} 记 · 图上是最接近的配法` : `Logged as ${shown} ${u} · drawn as the closest load`;
   }
   if (kind === 'loaded') caption = '';
 
   const barName = isCn ? BAR_LABEL[barKind].cn : BAR_LABEL[barKind].en;
-  const barTxt = `${barName} ${plateLabel(ctx.bar, gu, unit)} ${u}`;
-  const shortU: PlateUnit = bar?.kind === 'short' ? (bar.unit ?? gu) : gu;
-  const shortW = bar?.kind === 'short' ? (bar.weight ?? SHORT_BAR_DEFAULT[shortU]) : SHORT_BAR_DEFAULT[gu];
+  const barTxt = `${barName} ${fmt2(ctx.bar)} ${u}`;
+  const shortU: PlateUnit = bar?.kind === 'short' ? (bar.unit ?? unit) : unit;
+  const shortW = bar?.kind === 'short' ? (bar.weight ?? SHORT_BAR_DEFAULT[shortU]) : SHORT_BAR_DEFAULT[unit];
   const pick = (k: BarKind) =>
     onBarChange?.(k === 'short' ? { kind: 'short', weight: shortW, unit: shortU } : { kind: k });
-  const nearLabel = (n: number) => (kind === 'signed' && n < 0 ? `${loadWord(-1, isCn)} ${fmt(-n)}` : fmt(n));
+  const nearLabel = (n: number) => (kind === 'signed' && n < 0 ? `${loadWord(-1, isCn)} ${fmt2(-n)}` : fmt2(n));
 
   // 加片那一行在配重片的卡上常驻（2026-11-30 用户定）：馆里还没设过加片时是一个去设置的入口
   const addon = kind === 'pin' ? ctx.addon : undefined;
@@ -949,7 +918,7 @@ export function LoadHero({
    */
   const hang = (n: number) => {
     if (!addon?.on) setAddonOn!(true);
-    onPick!(toD(r2(stack.pin + addEach * n)), addon?.on ? undefined : { holdFollow: true });
+    onPick!(r2(stack.pin + addEach * n), addon?.on ? undefined : { holdFollow: true });
   };
   const hasMachine = !!machine;
   // 设置行一律在「动作设置」弹窗里（machine.slot），药丸只负责打开它
@@ -960,9 +929,9 @@ export function LoadHero({
     : kind === 'loaded'
       ? (oneSide ? (isCn ? '单边' : 'One side') : isCn ? '挂片' : 'Plate-loaded') +
         (machine.tare?.value != null
-          ? isCn ? ` · 器械自重 ${fmtD(machine.tare.value)} ${u}` : ` · machine ${fmtD(machine.tare.value)} ${u}`
+          ? isCn ? ` · 器械自重 ${fmt2(machine.tare.value)} ${u}` : ` · machine ${fmt2(machine.tare.value)} ${u}`
           : isCn ? ' · 自重没填' : ' · weight unknown')
-      : isCn ? `辅助 · 每档 ${fmtD(ctx.inc)} ${u}` : `Assist · ${fmtD(ctx.inc)} ${u} steps`;
+      : isCn ? `辅助 · 每档 ${fmt2(ctx.inc)} ${u}` : `Assist · ${fmt2(ctx.inc)} ${u} steps`;
   return (
     <div className={`load-hero is-${kind}${scrub?.scrubbing ? ' is-scrubbing' : ''}`} data-testid="load-hero">
       {hasMachine && (
@@ -979,7 +948,7 @@ export function LoadHero({
             />
           ) : (
             <button type="button" className="stack-tag" onClick={openFace} aria-haspopup="dialog" data-testid="stack-chip">
-              <svg viewBox="0 0 24 24" aria-hidden><path d="M4 20h4L19 9l-4-4L4 16v4z" /></svg>
+              <PencilIcon />
               {pillText}
             </button>
           )}
@@ -997,17 +966,17 @@ export function LoadHero({
       <div {...dragProps(scrub)}>
         {scrub?.scrubbing && (
           <span className="load-hero-step" aria-hidden>
-            ×{fmt(rounder.stepD(v) * scrub.step)}
+            ×{fmt2(rounder.stepD(v) * scrub.step)}
           </span>
         )}
-        {isBar && <BarbellGlyph perSide={perSide} plateUnit={gu} display={unit} kind={kind === 'loaded' ? 'standard' : barKind} oneSide={oneSide} machine={kind === 'loaded'} label={tare != null ? `${fmtD(tare)} ${u}` : undefined} />}
+        {isBar && <BarbellGlyph perSide={perSide} unit={unit} kind={kind === 'loaded' ? 'standard' : barKind} oneSide={oneSide} machine={kind === 'loaded'} label={tare != null ? `${fmt2(tare)} ${u}` : undefined} />}
         {kind === 'pin' && (
           <PinStackGlyph value={stack.pin} step={ctx.inc > 0 ? ctx.inc : 1} start={stackStart} end={ctx.end ?? 0} unit={unit} label={Math.round(v * 10) / 10} rail={railOf(scrub)} addons={stack.add} />
         )}
         {kind === 'pair' && <DumbbellGlyph value={v} unit={unit} />}
         {kind === 'bell' && <KettlebellGlyph value={v} unit={unit} />}
         {kind === 'fixed' && <FixedBarGlyph value={v} unit={unit} />}
-        {kind === 'signed' && <SignedGlyph value={v} unit={unit} plateUnit={gu} belt={belt} isCn={isCn} />}
+        {kind === 'signed' && <SignedGlyph value={v} unit={unit} belt={belt} isCn={isCn} />}
       </div>
       {/*
         这一组挂了几块加片（2026-11-24 用户定：一级界面要一眼看到挂了几块，改它和别的改重量的键一个样；
@@ -1081,8 +1050,8 @@ export function LoadHero({
               {isCn ? BAR_LABEL[k].cn : BAR_LABEL[k].en}
               <small>
                 {k === 'short'
-                  ? `${fmt1(shortW)} ${shortU === 'lbs' ? 'lb' : 'kg'}`
-                  : `${plateLabel(barWeight({ kind: k }, gu), gu, unit)} ${u}`}
+                  ? `${fmt1(shortW)} ${unitText(shortU)}`
+                  : `${fmt2(barWeight({ kind: k }, unit))} ${u}`}
               </small>
             </button>
           ))}

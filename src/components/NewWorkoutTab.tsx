@@ -90,7 +90,7 @@ let keptPick: { workoutId: string; setId: string } | null = null;
 
 interface NewWorkoutTabProps {
   lang: Language;
-  unit: string;
+  unit: 'kg' | 'lbs';
   currentWorkout: WorkoutSession;
   /** 要支持函数式更新：异步回来的改动必须按那一刻的最新状态改 */
   setCurrentWorkout: React.Dispatch<React.SetStateAction<WorkoutSession>>;

@@ -1,4 +1,5 @@
 import type { ExRounder } from '../hooks/useLoadRounder';
+import type { PlateUnit } from './plates';
 import { clampLoadD } from './load';
 
 /**
@@ -14,9 +15,9 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  * 纯数字的动作走首选项的步长（默认 5），换算残留不取整。普通重量下限 0，带正负的负荷可以跨过 0。
  * 走不动（到了下限、空杠、上限）原样返回，不会反着走。
  */
-export function bumpShown(shown: number, dir: 1 | -1, rounder: ExRounder | null | undefined, weightStep: number, signed: boolean, unit: string): number {
+export function bumpShown(shown: number, dir: 1 | -1, rounder: ExRounder | null | undefined, weightStep: number, signed: boolean, unit: PlateUnit): number {
   const next = rounder ? rounder.stepToD(shown, dir) : round2(shown + dir * weightStep);
-  const kept = clampLoadD(next, unit === 'lbs' ? 'lbs' : 'kg', signed, shown);
+  const kept = clampLoadD(next, unit, signed, shown);
   return (kept - shown) * dir > 1e-6 ? kept : shown;
 }
 
@@ -24,7 +25,7 @@ export function bumpShown(shown: number, dir: 1 | -1, rounder: ExRounder | null 
  * 键上写的步长，按方向各算：带正负的在 0 上往下走的是辅助一档、往上走的是最小一片，两边不一样。
  * 不在格子上（换算残留）时写这件器材的一档，不写「离格子还差多少」。0＝这个方向走不动（操作条上那颗键变灰）。
  */
-export function stepShown(shown: number, dir: 1 | -1, rounder: ExRounder | null | undefined, weightStep: number, signed: boolean, unit: string): number {
+export function stepShown(shown: number, dir: 1 | -1, rounder: ExRounder | null | undefined, weightStep: number, signed: boolean, unit: PlateUnit): number {
   if (bumpShown(shown, dir, rounder, weightStep, signed, unit) === shown) return 0;
   if (!rounder) return weightStep;
   const moved = Math.abs(rounder.stepToD(shown, dir) - shown);

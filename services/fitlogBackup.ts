@@ -43,7 +43,7 @@ import { planImportWrite, type ImportSource } from './fitlogCsvImport';
 import { db } from './db';
 import { findInProgress, readActiveId } from './workbenchPersist';
 import { undoJournal } from './undoJournal';
-import { langOf, splitMachineKey, unitOf, type AppPrefs, type MetricDef } from './appPrefs';
+import { MACHINE_TABLES, langOf, splitMachineKey, unitOf, type AppPrefs, type MetricDef } from './appPrefs';
 import { isOffline } from './appEnv';
 import { storage } from './appStorage';
 import { clearLocalLoss, recordLocalWorkouts } from './localCensus';
@@ -616,11 +616,7 @@ export function dedupeSameNameCustoms(merged: FitlogRemoteSnapshot, localIds: Se
   const appPrefs: AppPrefs | undefined = app && {
     ...app,
     gymOverrides: rekey(app.gymOverrides),
-    gymKinds: rekey(app.gymKinds),
-    gymNotes: rekey(app.gymNotes),
-    gymTares: rekey(app.gymTares),
-    gymRigPick: rekey(app.gymRigPick),
-    gymAddonPick: rekey(app.gymAddonPick),
+    ...Object.fromEntries(MACHINE_TABLES.map(f => [f, rekey<unknown>(app[f])])),
     ...(app.featuredLifts ? { featuredLifts: [...new Set(app.featuredLifts.map(liftKey))] } : {}),
   };
   const overrides = { ...over };

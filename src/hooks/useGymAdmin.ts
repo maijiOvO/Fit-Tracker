@@ -84,7 +84,7 @@ export function useGymAdmin({ editingWorkoutId, planMode, replanAtGym, mapStashe
   const removeGym = (name: string, into?: string) => {
     const bench = workoutCtx.currentWorkout;
     const move = benchMover(bench);
-    if (into) markGymRename({ from: name, to: into, profile: appPrefs.gyms[into] ?? defaultProfile(unit === 'lbs' ? 'lbs' : 'kg'), merge: true });
+    if (into) markGymRename({ from: name, to: into, profile: appPrefs.gyms[into] ?? defaultProfile(unit), merge: true });
     flushSync(() => {
       changeAppPrefs(gymDropPatch(name));
       if (into) workoutCtx.renameGymInList(name, into);

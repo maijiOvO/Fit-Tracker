@@ -5,6 +5,7 @@
 import type { Exercise, SetLog, SubSetLog } from '../../types';
 import { KG_TO_LBS } from '../constants';
 import type { ExRounder } from '../hooks/useLoadRounder';
+import type { PlateUnit } from './plates';
 import { parseTypedNum, parseWeight, unitText } from './format';
 import { trimNum } from './liftDisplay';
 import { clampLoadD, fromSignedKg, loadCapD } from './load';
@@ -13,7 +14,7 @@ import { DURATION_MAX, nextDropShown } from './setStep';
 import { applySetUpdate, carrySign, type RowRef, type SetUpdate } from './workbench';
 
 /** 一组的重量按显示单位写：两位小数、去尾零（体重用的是 format.formatBodyWeight，一位小数） */
-export function formatLoad(kg: number, targetUnit: string): string {
+export function formatLoad(kg: number, targetUnit: PlateUnit): string {
   const v = targetUnit === 'lbs' ? kg * KG_TO_LBS : kg;
   return v.toFixed(2).replace(/\.?0+$/, '');
 }
@@ -52,13 +53,13 @@ export function rowSign(signedCard: Exercise | null, x: SetLog | SubSetLog, pare
 }
 
 /** 重量格横拖的上下限（显示单位）：到重量上限为止，已经超过的不往回夹；带正负的能拖过 0 */
-export function scrubRange(shown: number, unit: string, signed: boolean): { max: number; min?: number } {
-  const max = Math.max(loadCapD(unit === 'lbs' ? 'lbs' : 'kg', signed), Math.abs(shown));
+export function scrubRange(shown: number, unit: PlateUnit, signed: boolean): { max: number; min?: number } {
+  const max = Math.max(loadCapD(unit, signed), Math.abs(shown));
   return signed ? { max, min: -max } : { max };
 }
 
 /** 存储（kg，非负）→ 显示单位下的带符号数 */
-export const shownWeight = (kg: number, sign: -1 | 1, unit: string): number =>
+export const shownWeight = (kg: number, sign: -1 | 1, unit: PlateUnit): number =>
   sign * Number(formatLoad(Number(kg) || 0, unit));
 
 /**
@@ -69,15 +70,14 @@ export const shownWeight = (kg: number, sign: -1 | 1, unit: string): number =>
  */
 export function weightFromShown(
   raw: number,
-  unit: string,
+  unit: PlateUnit,
   rounder: ExRounder | null | undefined,
   signed: boolean,
   from?: number,
 ): Pick<SetLog, 'weight' | 'plateUnit' | 'bodyweightMode'> {
-  const du = unit === 'lbs' ? 'lbs' : 'kg';
-  const v = clampLoadD(raw, du, signed, from);
-  const weight = rounder ? Math.abs(rounder.kgOfD(v)) : parseWeight(Math.abs(v), du);
-  const plateUnit: SetLog['plateUnit'] = rounder ? rounder.unit : du;
+  const v = clampLoadD(raw, unit, signed, from);
+  const weight = rounder ? Math.abs(rounder.kgOfD(v)) : parseWeight(Math.abs(v), unit);
+  const plateUnit: SetLog['plateUnit'] = rounder ? rounder.unit : unit;
   // 不带正负的卡写的是普通重量：清掉从底稿抄来的旧辅助号，不然纪录一直按 0 比（审查 gap-2#5）
   if (!signed) return { weight, plateUnit, bodyweightMode: undefined };
   return { weight, plateUnit, bodyweightMode: v < 0 ? 'assisted' : v > 0 ? 'weighted' : 'normal' };
@@ -88,7 +88,7 @@ export function weightFromShown(
  * 都不一样才给，否则 undefined —— 换算的零头、切过单位后没取整的同一个重量（60 kg 显示成 132.28 lb）不算改过。
  * 组行的「上次 x」小字和卡片左下角的「改回上次」共用这一份。
  */
-export function restoreKgOf(set: SetLog, sign: -1 | 1, unit: string, snapKg?: (kg: number) => number): number | undefined {
+export function restoreKgOf(set: SetLog, sign: -1 | 1, unit: PlateUnit, snapKg?: (kg: number) => number): number | undefined {
   const ref = set.prefillRef;
   if (!ref || !(Math.abs(ref.kg) > 0)) return undefined;
   // 同馆同片原样抄的（keep）默认值就是原数，不取整
@@ -114,7 +114,7 @@ export function restoreUpdate(set: SetLog, kg: number, signed: boolean): Partial
 export function typedWeight(
   text: string,
   sign: -1 | 1,
-  unit: string,
+  unit: PlateUnit,
   rounder: ExRounder | null | undefined,
   signed: boolean,
 ): Pick<SetLog, 'weight' | 'plateUnit' | 'bodyweightMode'> | null {
@@ -140,7 +140,7 @@ export function typedValue(metric: string, text: string): number | undefined | n
 export function nextSubSet(
   set: SetLog,
   dir: -1 | 1,
-  o: { signedCard: Exercise | null; metrics: string[]; unit: string; rounder: ExRounder | null | undefined; dropStep: number },
+  o: { signedCard: Exercise | null; metrics: string[]; unit: PlateUnit; rounder: ExRounder | null | undefined; dropStep: number },
 ): SubSetLog {
   const last = set.subSets?.[set.subSets.length - 1];
   const prev = last ?? set;
@@ -175,7 +175,7 @@ export function snapOthers(
   focusIdx: number,
   d: number,
   shownOf: (s: SetLog) => number,
-  unit: string,
+  unit: PlateUnit,
   rounder: ExRounder,
   signed: boolean,
 ): { idx: number; patch: SetUpdate }[] {

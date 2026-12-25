@@ -184,8 +184,8 @@ const SETS = EXS.flatMap(e => e.sets);
 const ROWS = EXS.flatMap(e => e.sets.map(s => ({ exId: e.id, setId: s.id })));
 const DEF_C = { id: '1779000000000', name: { cn: 'E2E自建甲', en: 'E2E自建甲' }, bodyPart: 'subChest', tags: [], category: 'STRENGTH' };
 const DEF_D = { id: '1779000000001', name: { cn: '悍马卧推', en: 'Hammer Press' }, bodyPart: 'subChest', tags: ['tagMachine'], category: 'STRENGTH', regions: ['subChest'] };
-const GYM_KG = { plateUnit: 'kg', plates: [25, 20, 15, 10, 5, 2.5, 1.25], cable: { v: 5, u: 'kg' }, machine: { v: 5, u: 'kg', s: 7.5 }, dumbbell: { v: 2.5, u: 'kg' } };
-const GYM_LB = { plateUnit: 'lbs', plates: [45, 35, 25, 10, 5, 2.5], cable: { v: 10, u: 'lbs', s: 12.5 }, machine: { v: 10, u: 'lbs' }, dumbbell: { v: 5, u: 'lbs' }, kettlebell: { v: 8, u: 'lbs' } };
+const GYM_KG = { plateUnit: 'kg', plates: [25, 20, 15, 10, 5, 2.5, 1.25], cable: { v: 5, u: 'kg' }, machine: { v: 5, u: 'kg', s: 7.5 }, dumbbell: { v: 2.5, u: 'kg' }, kettlebell: { v: 4, u: 'kg' }, fixedBar: { v: 2.5, u: 'kg' } };
+const GYM_LB = { plateUnit: 'lbs', plates: [45, 35, 25, 10, 5, 2.5], cable: { v: 10, u: 'lbs', s: 12.5 }, machine: { v: 10, u: 'lbs' }, dumbbell: { v: 5, u: 'lbs' }, kettlebell: { v: 8, u: 'lbs' }, fixedBar: { v: 5, u: 'lbs' } };
 /** kg 片子、器械却是 lb 的馆 */
 const GYM_MIX = { ...GYM_KG, cable: { v: 10, u: 'lbs' }, machine: { v: 10, u: 'lbs' }, dumbbell: { v: 5, u: 'lbs' } };
 const APP_PREFS = { gyms: { 'A馆': GYM_KG, 'B馆': GYM_LB }, gymKinds: { 'A馆|hammer': 'pin' }, gymNotes: {}, gymTares: {}, weekStart: 'mon', featured: ['sq_barbell|'] };
@@ -571,15 +571,16 @@ const withCtx = (lib, unit, appPrefs = PREFS_CTX(), workouts = WORKOUTS) => {
  */
 async function directed(M, probe, need) {
   // ── 取整 ──
-  for (const kind of KINDS) for (const [ci, ctx] of [CTX_KG, CTX_LB, CTX_ONE, { ...CTX_KG, start: 7.5, end: 80, addon: { each: 2.5, max: 2, on: true } }].entries()) for (const [signed, du] of cross([false, true], UNITS)) {
-    await probe(`LR.makeRounder[${kind},${ci},${signed},${du}]`, () => {
-      const r = M.LR.makeRounder({ kind, stack: 'machine', libKind: kind, defId: 'hammer' }, ctx.unit, ctx, signed, du);
+  for (const kind of KINDS) for (const [ci, ctx] of [CTX_KG, CTX_LB, CTX_ONE, { ...CTX_KG, start: 7.5, end: 80, addon: { each: 2.5, max: 2, on: true } }].entries()) for (const signed of [false, true]) {
+    await probe(`LR.makeRounder[${kind},${ci},${signed}]`, () => {
+      const du = ctx.unit;
+      const r = M.LR.makeRounder({ kind, stack: 'machine', libKind: kind, defId: 'hammer' }, ctx.unit, ctx, signed);
       const sample = [0, 1, 2.5, 7.5, 12.5, 20, 22.68, 40, 61.23, 62.5, 100, 102.06, 135, 185, -20, -2.5, 0.4];
       const all = f => sample.map(v => f(v));
       return {
-        toD: all(r.toD), fromD: all(r.fromD), kgOfD: all(r.kgOfD), snapD: all(r.snapD), loadableD: all(r.loadableD), stepD: all(r.stepD), bracketD: all(r.bracketD), snapKg: all(r.snapKg),
+        toD: all(r.toD), kgOfD: all(r.kgOfD), snapD: all(r.snapD), loadableD: all(r.loadableD), stepD: all(r.stepD), bracketD: all(r.bracketD), snapKg: all(r.snapKg),
         stepTo: all(v => [r.stepToD(v, 1), r.stepToD(v, -1), r.stepToD(v, 1, 3), r.stepToD(v, -1, 2)]),
-        withInc: all(M.LR.withInc(r, 1.25).snapD), withOne: all(M.LR.withOneSide(r, true).snapD), withTare: all(M.LR.withTare(r, 12).snapD), withKind: all(M.LR.withKind(r, 'loaded').snapD),
+        withTare: all(M.LR.withTare(r, 12).snapD), withKind: all(M.LR.withKind(r, 'loaded').snapD),
         bump: cross(sample, [1, -1]).map(([v, dir]) => [M.SS.bumpShown(v, dir, r, 2.5, signed, du), M.SS.stepShown(v, dir, r, 2.5, signed, du), M.SS.nextDropShown(v, dir, r, 0.2, signed)]),
         shown: all(v => M.SW.weightFromShown(v, du, r, signed)), typed: ['', '62.5', '60,5', '-20', 'x', '999999'].map(s => M.SW.typedWeight(s, 1, du, r, signed)),
       };
@@ -637,7 +638,7 @@ async function directed(M, probe, need) {
   await probe('L.器械档案', () => {
     const info = { kind: 'pin', stack: 'machine', equipment: 'tagMachine', defId: 'hammer' };
     const key = M.L.rigListKey('A馆', info), rigs = { [key]: [{ id: 'rig_a', v: 5, u: 'kg' }, { id: 'rig_b', v: 10, u: 'lbs', n: '左边' }] };
-    return [key, M.L.rigsOf(rigs, 'A馆', info, 'rig_b'), M.L.otherRigGroups(rigs, 'A馆', info), M.L.machineSpecOf(rigs[key], 'rig_b', undefined), M.L.rigsPatch(rigs, 'A馆', info, rigs[key].slice(1)), M.L.dropTwins(rigs[key], new Set(['rig_b']), null, 'rig_a', true), UNITS.map(u => M.L.profileIn(GYM_LB, u)), UNITS.map(u => M.L.withPlateUnit(GYM_KG, u))];
+    return [key, M.L.rigsOf(rigs, 'A馆', info, 'rig_b'), M.L.otherRigGroups(rigs, 'A馆', info), M.L.machineSpecOf(rigs[key], 'rig_b', undefined), M.L.rigsPatch(rigs, 'A馆', info, rigs[key].slice(1)), M.L.dropTwins(rigs[key], new Set(['rig_b']), null, 'rig_a', true), UNITS.map(u => ('platesIn' in M.L ? M.L.platesIn(GYM_LB, u) : M.L.profileIn(GYM_LB, u).plates)), UNITS.map(u => M.L.withPlateUnit(GYM_KG, u))];
   });
 
   // ── 工作台 ──
@@ -949,7 +950,7 @@ async function directed(M, probe, need) {
     return {
       merged, twice: M.EM.planMerge(B, merged.state, DEF_D.id, 'sq_barbell', { lang: 'en', named, newId: 'vNew2' }), unmerged: M.EM.planUnmerge(B, merged.state, [DEF_C.id]), sources: M.EM.mergedSourcesIn(B, merged.state, 'sq_barbell', 'vNew'), removed: M.EM.planRemoveVariant(B, merged.state, 'sq_barbell', 'v1'),
       folded: M.EM.planFoldVariant(B, st, 'sq_barbell', 'v1', '深蹲'), into: M.EM.planFoldVariantInto(B, merged.state, 'sq_barbell', 'v1', merged.state.overrides.sq_barbell?.variants?.at(-1)?.id), absorbed: M.EM.planAbsorb(B, st, DEF_C.id, DEF_D.id),
-      renamed: M.EM.planRenameVariantsNamed(B, st, [{ defId: 'sq_barbell', variantId: 'v1' }], '超宽', named), added: M.EM.planAddVariant(OVERRIDES.sq_barbell.variants, OVERRIDES.sq_barbell.deletedVariants, [], '旧做法', 'vX'), orphans: M.EM.orphanMergesIn(B, LIB), tag: M.EM.planTagRenamed(B, st, 'ct1', '新名', named),
+      renamed: M.EM.planRenameVariantsNamed(B, st, [{ defId: 'sq_barbell', variantId: 'v1' }], '超宽', named), added: M.EM.planAddVariant(OVERRIDES.sq_barbell.variants, OVERRIDES.sq_barbell.deletedVariants, named, '旧做法', 'vX'), orphans: M.EM.orphanMergesIn(B, LIB), tag: M.EM.planTagRenamed(B, st, 'ct1', '新名', named),
       names: ['宽握', '旧做法', '默认', '新的'].map(name => M.EM.variantNameStatus({ name, variants: OVERRIDES.sq_barbell.variants, deleted: OVERRIDES.sq_barbell.deletedVariants })), gear: M.EM.planGearVariant({ list: [], tombstones: [], gear: { attachment: 'ct2' }, name: '宽把', newId: 'vG' }),
     };
   });

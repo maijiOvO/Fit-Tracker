@@ -73,7 +73,7 @@ interface ExerciseCardProps {
   exIdx: number;
   lang: Language;
   /** 顶栏单位（只管读）；这张卡按什么单位写见 useCardUnit */
-  unit: string;
+  unit: 'kg' | 'lbs';
   exerciseNotes: Record<string, string>;
   getActiveMetrics: (name: string) => string[];
   resolveName: (name: string) => string;
@@ -230,7 +230,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   const activeMetrics = getActiveMetrics(exerciseName);
   const loadMode = getLoadMode(exercise);
   // 「杠铃片」§3：这个动作怎么画、怎么拖、这一台怎么设（hooks/useMachineSettings）
-  const ms = useMachineSettings(exercise, gym, signed, sets => onUpdateExercise(exIdx, { sets }));
+  const ms = useMachineSettings(exercise, gym, signed, sets => onUpdateExercise(exIdx, { sets }), settingsSlot, () => onOpenMetricModal(exerciseName, 'gym'));
   const { loadKind, gymKey, rounder } = ms;
   // 这张卡按什么单位写：组行、大图、上次、容量都用它（写跟器械和馆，见 useLoadRounder.cardUnitOf）
   const unit = useCardUnit()(exercise, gym);
@@ -343,7 +343,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
     ? lastSession.sets
         .map(s => {
           const sub = s.subSets?.length ? `→${s.subSets.map(x => lastW(x, s)).join('→')}` : '';
-          return lastSetLine(`${lastW(s)}${sub}`, s, activeMetrics, unit === 'lbs' ? 'lbs' : 'kg', lang);
+          return lastSetLine(`${lastW(s)}${sub}`, s, activeMetrics, unit, lang);
         })
         .join(isCn ? '、' : ', ')
     : '';
@@ -703,13 +703,13 @@ export const ExerciseCard = React.memo(function ExerciseCard({
         <LoadHero
           kind={loadKind}
           value={focusValue}
-          unit={unit === 'lbs' ? 'lbs' : 'kg'}
+          unit={unit}
           bar={barOf(exercise.name)}
           onBarChange={hasDef ? bar => setBar(exercise.name, bar) : undefined}
           isCn={isCn}
           scrub={{ handlers: heroScrub.handlers, scrubbing: heroScrub.scrubbing, step: heroScrub.step, axis: heroFeel.axis, live: heroLive }}
           rounder={rounder}
-          machine={ms.machineCtl(settingsSlot, () => onOpenMetricModal(exerciseName, 'gym'))}
+          machine={ms.machine}
           onPick={
             heroLive
               ? (next, opts) => {

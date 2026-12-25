@@ -11,7 +11,7 @@
 import { storage } from './appStorage';
 import { isDemo, isSolo } from './appEnv';
 import { Language } from '../types';
-import { ADDON_EACH_MAX, ADDON_MAX, DEF_RIG, foldAddons, type AddonSpec, type GymProfile, type IncSpec, type Rig } from '../src/utils/loadable';
+import { ADDON_EACH_MAX, ADDON_MAX, DEF_RIG, foldAddons, type AddonSpec, DEFAULT_FIXED_BAR_INC, DEFAULT_KETTLEBELL_INC, type GymProfile, type IncSpec, type Rig, type StoredGymProfile } from '../src/utils/loadable';
 
 export interface AppPrefs {
   unit?: 'kg' | 'lbs';
@@ -31,7 +31,7 @@ export interface AppPrefs {
    * 馆名就是训练上记的 WorkoutSession.gym（字面量）。整个对象跟 appPrefs 一起同步，不新增同步键。
    */
   /** 馆档案；'' 是改名留下的墓碑（按馆名合并时压住另一台设备上的旧名，读的时候丢掉） */
-  gyms?: Record<string, GymProfile | ''>;
+  gyms?: Record<string, StoredGymProfile | ''>;
   /** 这个馆的这个动作（某个做法）单独设的一档：键「馆名|动作定义 id|做法 id」 */
   gymOverrides?: Record<string, IncSpec>;
   /**
@@ -210,6 +210,18 @@ function withCleanWas<T extends IncSpec>(c: T): T {
   const e = num(was.e);
   return { ...rest, was: { v: was.v, u: was.u, ...(s ? { s } : {}), ...(e ? { e } : {}) } } as T;
 }
+/**
+ * 按馆存的表，删除都写墓碑 ''：改名、删馆、并动作、从备份合并都照这两张单子走，加一张表只加在这里。
+ * MACHINE_TABLES 的键是「馆|动作|做法」；另外两张不在单子里、各处单独处理：
+ * gymOverrides（键一样，但整块取新的一边、直接删键）和 gymRigs（键「馆|器材」，删光是空列表）。
+ */
+export const MACHINE_TABLES = ['gymKinds', 'gymNotes', 'gymTares', 'gymRigPick', 'gymAddonPick'] as const;
+const GYM_TABLES = [...MACHINE_TABLES, 'gymAddons'] as const;
+type AnyTable = Record<string, unknown>;
+/** 每张按馆存的表过一遍 fn（没有的当空表） */
+const mapGymTables = (raw: AppPrefs | undefined, fn: (src: AnyTable) => AnyTable) =>
+  Object.fromEntries(GYM_TABLES.map(f => [f, fn(raw?.[f] ?? {})])) as Pick<AppPrefs, (typeof GYM_TABLES)[number]>;
+
 /** 同步回来的档案缺字段 / 坏字段时整条丢掉（宁可用默认档位也不要拿 NaN 去取整） */
 function cleanGyms(raw: unknown): Record<string, GymProfile> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
@@ -224,9 +236,9 @@ function cleanGyms(raw: unknown): Record<string, GymProfile> {
       cable: withCleanWas(g.cable),
       machine: withCleanWas(g.machine),
       dumbbell: withCleanWas(g.dumbbell),
-      // 壶铃一档是后加的：旧档案没有，坏了也只丢这一项
-      ...(isInc(g.kettlebell) ? { kettlebell: withCleanWas(g.kettlebell) } : {}),
-      ...(isInc(g.fixedBar) ? { fixedBar: withCleanWas(g.fixedBar) } : {}),
+      // 这两档是后加的：旧档案没有、或者坏了，按默认
+      kettlebell: isInc(g.kettlebell) ? withCleanWas(g.kettlebell) : DEFAULT_KETTLEBELL_INC[g.plateUnit as GymProfile['plateUnit']],
+      fixedBar: isInc(g.fixedBar) ? withCleanWas(g.fixedBar) : DEFAULT_FIXED_BAR_INC[g.plateUnit as GymProfile['plateUnit']],
     };
   }
   return out;
@@ -357,7 +369,7 @@ export function invalidateAppPrefsCache(): void {
  * 改按键表（gymKinds / gymNotes / gymTares / gymRigPick / gymAddons / gymAddonPick / metricDefs）里的一条：在**存储里的原表**上改（保留墓碑），value 为 '' 表示删除。
  * 原来没有这个键、又要删 → 不写墓碑（另一边也没有）。返回给 changeAppPrefs 的补丁。
  */
-export function keyedPatch<F extends 'gymKinds' | 'gymNotes' | 'gymTares' | 'gymRigPick' | 'gymAddons' | 'gymAddonPick' | 'metricDefs' | 'seenTips'>(
+export function keyedPatch<F extends (typeof GYM_TABLES)[number] | 'metricDefs' | 'seenTips'>(
   field: F,
   key: string,
   value: string | number | TareSpec | AddonSpec | MetricDef,
@@ -428,16 +440,16 @@ export function renameGymIn(
   profile: GymProfile,
   renamedFrom?: string,
 ): Pick<AppPrefs, 'gyms'> & Partial<Pick<AppPrefs, 'gymOverrides' | 'gymKinds' | 'gymNotes' | 'gymTares' | 'gymRigs' | 'gymRigPick' | 'gymAddons' | 'gymAddonPick'>> {
-  const gyms: Record<string, GymProfile | ''> = { ...(raw?.gyms ?? {}), [name]: profile };
+  const gyms: Record<string, StoredGymProfile | ''> = { ...(raw?.gyms ?? {}), [name]: profile };
   if (!renamedFrom || renamedFrom === name) return { gyms };
   gyms[renamedFrom] = '';
   const pre = `${renamedFrom}|`;
   const moved = (k: string) => `${name}|${k.slice(pre.length)}`;
   const overrides: Record<string, IncSpec> = {};
   for (const [k, v] of Object.entries(raw?.gymOverrides ?? {})) overrides[k.startsWith(pre) ? moved(k) : k] = v;
-  const rekey = <T,>(src: Record<string, T | ''> | undefined) => {
-    const out: Record<string, T | ''> = { ...(src ?? {}) };
-    for (const [k, v] of Object.entries(src ?? {})) {
+  const rekey = (src: AnyTable) => {
+    const out = { ...src };
+    for (const [k, v] of Object.entries(src)) {
       if (!k.startsWith(pre)) continue;
       out[k] = '';
       if (v !== '') out[moved(k)] = v;
@@ -453,13 +465,8 @@ export function renameGymIn(
   return {
     gyms,
     gymOverrides: overrides,
-    gymKinds: rekey(raw?.gymKinds) as AppPrefs['gymKinds'],
-    gymNotes: rekey(raw?.gymNotes) as AppPrefs['gymNotes'],
-    gymTares: rekey(raw?.gymTares) as AppPrefs['gymTares'],
     gymRigs: rigs,
-    gymRigPick: rekey(raw?.gymRigPick) as AppPrefs['gymRigPick'],
-    gymAddons: rekey(raw?.gymAddons) as AppPrefs['gymAddons'],
-    gymAddonPick: rekey(raw?.gymAddonPick) as AppPrefs['gymAddonPick'],
+    ...mapGymTables(raw, rekey),
   };
 }
 
@@ -470,18 +477,11 @@ export function renameGymIn(
  */
 export function dropGymIn(raw: AppPrefs | undefined, name: string): ReturnType<typeof renameGymIn> {
   const pre = `${name}|`;
-  const tomb = <T,>(src: Record<string, T | ''> | undefined) =>
-    Object.fromEntries(Object.entries(src ?? {}).map(([k, v]) => [k, k.startsWith(pre) ? '' : v])) as Record<string, T | ''>;
   return {
     gyms: { ...(raw?.gyms ?? {}), [name]: '' },
     gymOverrides: Object.fromEntries(Object.entries(raw?.gymOverrides ?? {}).filter(([k]) => !k.startsWith(pre))),
-    gymKinds: tomb(raw?.gymKinds) as AppPrefs['gymKinds'],
-    gymNotes: tomb(raw?.gymNotes) as AppPrefs['gymNotes'],
-    gymTares: tomb(raw?.gymTares) as AppPrefs['gymTares'],
     gymRigs: Object.fromEntries(Object.entries(raw?.gymRigs ?? {}).map(([k, v]) => [k, k.startsWith(pre) ? [] : v])),
-    gymRigPick: tomb(raw?.gymRigPick) as AppPrefs['gymRigPick'],
-    gymAddons: tomb(raw?.gymAddons) as AppPrefs['gymAddons'],
-    gymAddonPick: tomb(raw?.gymAddonPick) as AppPrefs['gymAddonPick'],
+    ...mapGymTables(raw, src => Object.fromEntries(Object.entries(src).map(([k, v]) => [k, k.startsWith(pre) ? '' : v]))),
   };
 }
 
@@ -500,46 +500,31 @@ export function splitMachineKey(k: string): { gym: string; defId: string; varian
 export function copyMachineKeysIn(
   raw: AppPrefs | undefined,
   moves: [string, string][],
-): Partial<Pick<AppPrefs, 'gymOverrides' | 'gymKinds' | 'gymNotes' | 'gymTares' | 'gymRigPick' | 'gymAddonPick'>> {
+): Partial<Pick<AppPrefs, 'gymOverrides' | (typeof MACHINE_TABLES)[number]>> {
   const to = new Map(moves);
   const moved = (k: string): string | null => {
     const { gym, defId, variantId, tail } = splitMachineKey(k);
     const dst = to.get(`|${defId}|${variantId}`);
     return dst ? gym + dst + tail : null;
   };
-  const copy = <T,>(src: Record<string, T> | undefined) => {
-    if (!src) return undefined;
-    let out: Record<string, T> | undefined;
-    for (const [k, v] of Object.entries(src)) {
+  const patch: Record<string, AnyTable> = {};
+  for (const f of ['gymOverrides', ...MACHINE_TABLES] as const) {
+    const src: AnyTable = raw?.[f] ?? {};
+    const added = Object.entries(src).flatMap(([k, v]) => {
       const nk = moved(k);
-      if (!nk || (v as unknown) === '' || Object.prototype.hasOwnProperty.call(src, nk)) continue;
-      out ??= { ...src };
-      out[nk] = v;
-    }
-    return out;
-  };
-  const patch: ReturnType<typeof copyMachineKeysIn> = {};
-  const o = copy(raw?.gymOverrides);
-  if (o) patch.gymOverrides = o;
-  const k = copy(raw?.gymKinds);
-  if (k) patch.gymKinds = k;
-  const n = copy(raw?.gymNotes);
-  if (n) patch.gymNotes = n;
-  const t = copy(raw?.gymTares);
-  if (t) patch.gymTares = t;
-  const p = copy(raw?.gymRigPick);
-  if (p) patch.gymRigPick = p;
-  const a = copy(raw?.gymAddonPick);
-  if (a) patch.gymAddonPick = a;
+      return !nk || v === '' || Object.prototype.hasOwnProperty.call(src, nk) ? [] : [[nk, v] as const];
+    });
+    if (added.length) patch[f] = { ...src, ...Object.fromEntries(added) };
+  }
   return patch;
 }
 
-/** 存一个馆的档案（可带改名）：读存储里的原表，返回给 changeAppPrefs 的补丁 */
 /** 同 gymSavePatch：在存储里的原表上删（保留别的墓碑） */
 export function gymDropPatch(name: string) {
   return dropGymIn(readAppPrefs().appPrefs, name);
 }
 
+/** 存一个馆的档案（可带改名）：读存储里的原表，返回给 changeAppPrefs 的补丁 */
 export function gymSavePatch(name: string, profile: GymProfile, renamedFrom?: string) {
   return renameGymIn(readAppPrefs().appPrefs, name, profile, renamedFrom);
 }
@@ -585,7 +570,7 @@ export function mergeAppPrefs(
   // 器械形式、本馆备注、空载同理按键合并（2026-10-20）；它们有删除，删除写成墓碑 ''，按键比时照样压住旧的一边。
   // 存的几台、选的哪一台也一样（2026-11-10）：台子按「馆|器材」整张列表取新的一边，删光是空数组。
   // 自建记录项的定义同理（两台设备各定义了一个，不能互相盖掉）
-  for (const f of ['gymKinds', 'gymNotes', 'gymTares', 'gymRigs', 'gymRigPick', 'gymAddons', 'gymAddonPick', 'metricDefs', 'seenTips'] as const) {
+  for (const f of [...GYM_TABLES, 'gymRigs', 'metricDefs', 'seenTips'] as const) {
     if (!local?.[f] && !remote?.[f]) continue;
     const older = remoteWins ? local?.[f] : remote?.[f];
     const newer = remoteWins ? remote?.[f] : local?.[f];

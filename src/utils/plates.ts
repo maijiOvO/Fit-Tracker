@@ -163,16 +163,6 @@ export function cardSetsUnit(sets: readonly { weight?: number; plateUnit?: Plate
   return sets.find(s => s.prefillRef)?.prefillRef?.unit ?? fallback;
 }
 
-/**
- * 片子 / 杠重在显示单位下怎么标：同单位最多两位小数（1.25 要两位；10 kg 短杠换成磅是 22.05），
- * 换单位一位小数（45 lb → 20.4）。
- */
-export function plateLabel(w: number, plateUnit: PlateUnit, display: PlateUnit): string {
-  const v = convert(w, plateUnit, display);
-  const k = plateUnit === display ? 100 : 10;
-  return (Math.round(v * k) / k).toString();
-}
-
 const TOKEN_CN: Record<PlateToken, string> = { red: '红', blue: '蓝', yellow: '黄', green: '绿', white: '白', chrome: '铬' };
 const TOKEN_EN: Record<PlateToken, string> = { red: 'red', blue: 'blue', yellow: 'yellow', green: 'green', white: 'white', chrome: 'chrome' };
 

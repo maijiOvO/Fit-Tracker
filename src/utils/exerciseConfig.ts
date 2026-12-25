@@ -84,7 +84,7 @@ export const metricDirOf = (metric: string): MetricDir => (metric.startsWith('cu
 
 export function metricUnitLabel(
   metric: string,
-  unit: string,
+  unit: 'kg' | 'lbs',
   isCn: boolean,
 ): string {
   switch (metric) {

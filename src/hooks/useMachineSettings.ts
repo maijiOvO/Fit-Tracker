@@ -14,7 +14,7 @@ import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { keyedPatch, rigChoicePatch } from '../../services/appPrefs';
 import { Language, type Exercise, type SetLog, type SubSetLog } from '../../types';
 import { gymMachineKey, gymSwitchableKind, useLoadInfoOf } from './useLoadKind';
-import { oneSideKey, reRoundPending, snapUntouched, tareIn, useLoadRounder, withInc, withKind, withOneSide, withTare, type ExRounder } from './useLoadRounder';
+import { oneSideKey, reRoundPending, snapUntouched, tareIn, useLoadRounder, withKind, withTare, type ExRounder } from './useLoadRounder';
 import { cardSetsUnit } from '../utils/plates';
 import { ALT_RIG, cablePickKey, defaultProfile, distinctRigs, dropTwins, gymSpecOf, newRigId, rigInUnit, rigDeleteImpact, rigKind, rigListKey, rigPickOf, rigUsers, rigsOf, rigsPatch, sameSpec, type IncSpec, type Rig } from '../utils/loadable';
 import type { PlateUnit } from '../utils/plates';
@@ -32,7 +32,15 @@ function sameLoads(a: SetLog[], b: SetLog[]): boolean {
   return a.every((s, i) => s === b[i] || (same(s, b[i]) && (s.subSets ?? []).every((x, j) => same(x, b[i].subSets?.[j]))));
 }
 
-export function useMachineSettings(exercise: Exercise, gym: string | undefined, signed: boolean, onSets: (sets: SetLog[]) => void) {
+/** slot：设置行渲染进「动作设置」弹窗的挂载点，null＝没开着；onOpen：大图小药丸打开那个弹窗 */
+export function useMachineSettings(
+  exercise: Exercise,
+  gym: string | undefined,
+  signed: boolean,
+  onSets: (sets: SetLog[]) => void,
+  slot: HTMLElement | null,
+  onOpen: () => void,
+) {
   // 「杠铃片」§3：这个动作的重量怎么画、怎么拖（带上馆：这台在这个馆是插销还是挂片）
   const loadInfo = useLoadInfoOf()(exercise, signed, gym);
   const loadKind = loadInfo.kind;
@@ -66,7 +74,7 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
    * 不用 rounder.unit：选了一台 lb 的之后那是这台的单位（cardUnitOf），默认那格会跟着变
    */
   const gymSpec = rigKey && rounder && rigKind(loadKind)
-    ? gymSpecOf((gym && appPrefs.gyms[gym]) || defaultProfile(cardSetsUnit(exercise.sets, unit === 'lbs' ? 'lbs' : 'kg')), loadKind, loadInfo.stack)
+    ? gymSpecOf((gym && appPrefs.gyms[gym]) || defaultProfile(cardSetsUnit(exercise.sets, unit)), loadKind, loadInfo.stack)
     : null;
   const picked = pick.id ? rigs.find(r => r.id === pick.id) : undefined;
   const legacy = rigKey && incKey && !picked ? appPrefs.gymOverrides[incKey] : undefined;
@@ -139,22 +147,17 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
   };
   /**
    * 设置行收起（动作设置弹窗关了）：这次「＋」出来、没起名、刻度又和默认或别的台一样的收掉（审查 B5），
-   * 免得误点或中途放弃留下一枚和默认分不清的药丸。slotRef 由 machineCtl 每次渲染写入，没调用＝没开。
+   * 免得误点或中途放弃留下一枚和默认分不清的药丸。
    */
-  const slotRef = useRef<HTMLElement | null | undefined>(null);
-  slotRef.current = null;
-  const openRef = useRef(false);
+  const open = !!slot;
   useEffect(() => {
-    const open = !!slotRef.current;
-    const left = openRef.current && !open;
-    openRef.current = open;
-    if (!left || !freshRef.current.size || !rigKey || !incKey) return;
+    if (open || !freshRef.current.size || !rigKey || !incKey) return;
     const fresh = freshRef.current;
     freshRef.current = new Set();
     const next = dropTwins(rigs, fresh, gymSpec, pick.id, loadKind === 'pin');
     if (next.list.length === rigs.length) return;
     changeAppPrefs({ gymRigs: rigsPatch(appPrefs.gymRigs, gym!, loadInfo, next.list), ...(next.pick !== pick.id ? rigChoicePatch(incKey, cableKey, next.pick) : {}) });
-  });
+  }, [open]);
   /**
    * 改选中这一台的刻度：在馆默认上改＝另存一台（馆默认留着随时切回去）。
    * 另存出来的记进 freshRef：切单位再切回来、和原来那台一模一样时，关设置由 dropTwins 收掉、选中改回原来那台
@@ -196,7 +199,7 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
     if (next === null) delete gymOverrides[signedKey];
     else gymOverrides[signedKey] = { v: next, u: rounder.unit };
     changeAppPrefs({ gymOverrides });
-    onSets(reRoundPending(exercise.sets, exercise, next === null ? rounderFor(exercise, gym, undefined, { gymOverrides }) : withInc(rounder, next), null));
+    onSets(reRoundPending(exercise.sets, exercise, rounderFor(exercise, gym, undefined, { gymOverrides }), null));
   };
   /**
    * 换这一台的片子单位（同一个馆里可以一台 lb、一台 kg）：换算口径见 rigInUnit。
@@ -263,11 +266,11 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
   const setOneSide = (on: boolean) => {
     if (!rounder || !sideKey) return;
     haptic(H.tap);
-    const ov = { ...appPrefs.gymOverrides };
-    if (on) ov[sideKey] = { v: 1, u: rounder.unit };
-    else delete ov[sideKey];
-    changeAppPrefs({ gymOverrides: ov });
-    onSets(reRoundPending(exercise.sets, exercise, withOneSide(rounder, on), null));
+    const gymOverrides = { ...appPrefs.gymOverrides };
+    if (on) gymOverrides[sideKey] = { v: 1, u: rounder.unit };
+    else delete gymOverrides[sideKey];
+    changeAppPrefs({ gymOverrides });
+    onSets(reRoundPending(exercise.sets, exercise, rounderFor(exercise, gym, undefined, { gymOverrides }), null));
   };
   const setGymKind = (k: 'pin' | 'loaded') => {
     if (!rounder || !kindKey || k === loadKind) return;
@@ -277,10 +280,9 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
   };
   /** 这台能不能设：标了馆、有取整器、至少有一项能改（杠铃按馆的片子算、纯数字动作都没有） */
   const canSet = !!(gym && rounder && (kindKey || incKey));
-  /** 给 LoadHero / MachineFace 的控制面；slot＝渲染进动作设置弹窗的挂载点，onOpen＝大图小药丸打开弹窗 */
-  const machineCtl = (slot: HTMLElement | null | undefined, onOpen?: () => void): MachineCtl | undefined => {
-    slotRef.current = slot;
-    return gym && rounder && (kindKey || incKey)
+  /** 给 LoadHero / MachineFace 的控制面 */
+  const machine: MachineCtl | undefined =
+    rounder && canSet
       ? {
           canSwitch: !!kindKey,
           libKind: kindKey ? (loadInfo.libKind as 'pin' | 'loaded') : undefined,
@@ -289,7 +291,7 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
           onKind: setGymKind,
           onStack: rigKey && loadKind === 'pin' ? setStack : undefined,
           onStackEnd: rigKey && loadKind === 'pin' ? setStackEnd : undefined,
-          onAddonEach: rigKey && loadKind === 'pin' && rounder ? each => void writeAddon({ each, u: rounder.unit }) : undefined,
+          onAddonEach: rigKey && loadKind === 'pin' ? each => void writeAddon({ each, u: rounder.unit }) : undefined,
           onAddonCount: rigKey && loadKind === 'pin' ? n => void writeAddon({ n }) : undefined,
           onAddonOn: rigKey && loadKind === 'pin' ? setAddonOn : undefined,
           inc: rigKey
@@ -314,6 +316,5 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
           onUnit: rigKey ? setMachineUnit : undefined,
         }
       : undefined;
-  };
-  return { loadKind, gymKey, rounder, canSet, machineCtl };
+  return { loadKind, gymKey, rounder, canSet, machine };
 }

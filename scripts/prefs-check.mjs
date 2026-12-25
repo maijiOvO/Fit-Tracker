@@ -70,6 +70,50 @@ const empty = () => P.readPrefsFromLocalStorage();
 
 console.log('prefs-check');
 
+// v2.0 的馆档案没有壶铃、固定杠铃两档，v2.1 没有固定杠铃：少补一处就是 undefined 去取整，± 按不动
+t('读馆档案：旧档案缺的、坏了的壶铃 / 固定杠铃两档按这个馆的片子单位补默认，设过的照用', () => {
+  const inc = { v: 5, u: 'lbs' };
+  const old = { plateUnit: 'lbs', plates: [45, 25], cable: inc, machine: inc, dumbbell: inc };
+  const gyms = P.resolveAppPrefs({ gyms: { A: old, B: { ...old, plateUnit: 'kg', kettlebell: { v: 'x' }, fixedBar: { v: 10, u: 'lbs' } } } }).gyms;
+  assert.deepEqual([gyms.A.kettlebell, gyms.A.fixedBar], [{ v: 5, u: 'lbs' }, { v: 5, u: 'lbs' }]);
+  assert.deepEqual([gyms.B.kettlebell, gyms.B.fixedBar], [{ v: 4, u: 'kg' }, { v: 10, u: 'lbs' }]);
+});
+
+// 按馆存的八张表在改名、删馆、并动作里各处理一遍：漏一张就把旧馆的设置留下、或者换了馆名找不到
+const eightTables = () => ({
+  gyms: { F: { plateUnit: 'kg', plates: [20], cable: { v: 5, u: 'kg' }, machine: { v: 5, u: 'kg' }, dumbbell: { v: 2, u: 'kg' } } },
+  gymOverrides: { 'F|a|': { v: 5, u: 'kg' }, 'F|a||one': { v: 1, u: 'kg' }, 'G|a|': { v: 9, u: 'kg' } },
+  gymKinds: { 'F|a|': 'pin', 'G|a|': 'loaded' },
+  gymNotes: { 'F|a|': '座位 4', 'G|a|': '别的' },
+  gymTares: { 'F|a|': { v: 20, u: 'kg' }, 'G|a|': { v: 9, u: 'kg' } },
+  gymRigs: { 'F|~stack': [{ id: 'r1', v: 5, u: 'kg' }], 'G|~stack': [{ id: 'r9', v: 5, u: 'kg' }] },
+  gymRigPick: { 'F|a|': 'r1', 'F|~cable': 'r1', 'G|a|': 'r9' },
+  gymAddons: { 'F|~addon': { v: 2.5, u: 'kg', n: 2 }, 'G|~addon': { v: 1, u: 'kg', n: 1 } },
+  gymAddonPick: { 'F|a|': 1, 'G|a|': 0 },
+});
+/** 这个馆还有值的键（墓碑、空列表不算），按表 */
+const alive = (p, gym) =>
+  Object.fromEntries(Object.entries(p).map(([f, m]) => [f, Object.entries(m).filter(([k, v]) => (k === gym || k.startsWith(`${gym}|`)) && v !== '' && !(Array.isArray(v) && !v.length)).map(([k, v]) => [k.slice(gym.length), v])]));
+t('按馆存的八张表：改名整份挪到新名字、旧名字下一个有效值不剩；删馆全清；别的馆不动', () => {
+  const raw = eightTables();
+  const renamed = { ...raw, ...P.renameGymIn(raw, 'N', raw.gyms.F, 'F') };
+  assert.deepEqual(alive(renamed, 'N'), alive(raw, 'F'));
+  const none = Object.fromEntries(Object.keys(raw).map(k => [k, []]));
+  assert.deepEqual(alive(renamed, 'F'), none);
+  assert.deepEqual(alive(renamed, 'G'), alive(raw, 'G'));
+  const dropped = { ...raw, ...P.dropGymIn(raw, 'F') };
+  assert.deepEqual(alive(dropped, 'F'), none);
+  assert.deepEqual(alive(dropped, 'G'), alive(raw, 'G'));
+});
+t('并动作：按动作存的六张表都复制到目标键上（含 |one），按馆存的加片和台子不动', () => {
+  const raw = eightTables();
+  const patch = P.copyMachineKeysIn(raw, [['|a|', '|b|v']]);
+  const got = f => Object.fromEntries(Object.entries(patch[f] ?? {}).filter(([k]) => k.includes('|b|')));
+  assert.deepEqual(got('gymOverrides'), { 'F|b|v': { v: 5, u: 'kg' }, 'F|b|v|one': { v: 1, u: 'kg' }, 'G|b|v': { v: 9, u: 'kg' } });
+  for (const f of ['gymKinds', 'gymNotes', 'gymTares', 'gymRigPick', 'gymAddonPick']) assert.deepEqual(got(f), { 'F|b|v': raw[f]['F|a|'], 'G|b|v': raw[f]['G|a|'] }, f);
+  assert.deepEqual(Object.keys(patch).sort(), ['gymAddonPick', 'gymKinds', 'gymNotes', 'gymOverrides', 'gymRigPick', 'gymTares']);
+});
+
 // 弹窗里点了「默认」和没碰过原来都不写：龙门架跟着馆里上次选的那台走，用的不是亮着的那台
 t('新建动作选台：点「默认」记成选过馆默认，不改刻度列表；点一台记住并带动这个馆的龙门架；现给的那台顺手存进列表', () => {
   P.writeAppPrefs({ gymRigPick: { 'F|~cable': 'kg1', 'F|old|': 'kg1' } });

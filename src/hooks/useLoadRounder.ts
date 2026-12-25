@@ -20,13 +20,14 @@ import {
   addonIn,
   addonKey,
   cablePickKey,
+  defaultProfile,
   endIn,
   gymSpecOf,
   incIn,
   isLoadable,
   machineSpecOf,
   nearest,
-  profileIn,
+  platesIn,
   r2,
   rigKind,
   rigPickOf,
@@ -49,16 +50,13 @@ const K = KG_TO_LBS;
 
 export interface ExRounder {
   info: LoadInfo;
-  /** 这个馆的片子单位（ctx 里的数都按它）；没标馆 / 没设过档案＝显示单位 */
+  /** 这张卡写数和挂片都按的单位（cardUnitOf）：ctx 里的数、…D 那几个函数的进出都按它 */
   unit: PlateUnit;
-  /** 卡面单位（rounderFor 里恒等于 unit，见 makeRounder）：…D 那几个函数的进出都按它 */
-  display: PlateUnit;
   ctx: LoadCtx;
   signed: boolean;
-  /** 带符号的 kg ⇄ 显示值 */
+  /** 带符号的 kg → 显示值（两位小数） */
   toD: (kg: number) => number;
-  fromD: (d: number) => number;
-  /** 显示值 → 要存的带符号 kg：落在格子上的存格子的精确值，其余同 fromD */
+  /** 显示值 → 要存的带符号 kg：落在格子上的存格子的精确值，其余照打的换 */
   kgOfD: (d: number) => number;
   /** 显示值层面的取整 / 一档 / 走一下 / 上下两档 */
   snapD: (d: number) => number;
@@ -79,7 +77,7 @@ type RounderFor = (
   gym: string | undefined,
   /** 刚存的馆档案（context 里的 appPrefs 还没刷新） */
   gymsOverride?: Record<string, GymProfile>,
-  /** 刚存的按动作设置（同上；辅助恢复馆默认那一刻） */
+  /** 刚存的按动作设置（同上；改辅助的一档、开关单边挂片那一刻） */
   fresh?: Partial<Pick<ResolvedAppPrefs, 'gymOverrides'>>,
 ) => ExRounder | null;
 
@@ -94,7 +92,6 @@ export function useLoadRounder(): RounderFor {
     (ex, gym, gymsOverride, fresh) => {
       const overrides = fresh?.gymOverrides ?? gymOverrides;
       if (!getActiveMetrics(resolveName(ex.name)).includes('weight')) return null;
-      const du: PlateUnit = unit === 'lbs' ? 'lbs' : 'kg';
       const signed = usesSignedLoad(ex, signedLoadOf(ex));
       // 带上馆：这台器械在这个馆是插销还是挂片（gymKinds）
       const info = infoOf(ex, signed, gym);
@@ -105,27 +102,18 @@ export function useLoadRounder(): RounderFor {
       // 这一台的刻度：选中的台（这件器材在这个馆存的几台之一）→ 以前按动作单独设的 → 龙门架在这个馆上次选的 → 馆默认
       const pick = okey ? rigPickOf(gymRigPick, okey, cablePickKey(gym, info), !!overrides[okey]).id : undefined;
       const ov = okey ? machineSpecOf(rigsOf(gymRigs, gym, info, pick), pick, overrides[okey]) : undefined;
-      const u = cardUnitOf(info, profile, ov, ex, du);
+      const u = cardUnitOf(info, profile, ov, ex, unit);
       // 挂片式器械的自重（gymTares）：这一台选了「算进记录」才当空杠算进总重（2026-11-08 用户定），按馆的片子单位换算
       const tspec = okey ? gymTares[okey] : undefined;
       const tare = tspec?.counted ? tareIn(tspec, u) : undefined;
-      const prof = profileIn(profile, u);
-      const stackInc = ov ? incIn(ov, u) : info.stack === 'cable' ? prof.cable : prof.machine;
-      // 配重片的起始（最轻一格）：这台单独设过就用这台的，否则馆的默认（2026-10-20）
-      const stackStart = ov ? startIn(ov, u) : info.stack === 'cable' ? prof.cableStart : prof.machineStart;
+      // 一档：这一台自己的刻度，没有就用馆默认（挂片、杠铃用不到它；带正负的辅助看固定器械 / 龙门架那一档）
+      const spec = ov ?? gymSpecOf(profile ?? defaultProfile(u), rigKind(info.kind) ? info.kind : 'pin', info.stack);
       const ctx: LoadCtx = {
         unit: u,
-        plates: prof.plates,
+        plates: platesIn(profile, u),
         bar: barWeight(barOf(ex.name), u),
-        inc:
-          info.kind === 'pair'
-            ? ov ? incIn(ov, u) : prof.dumbbell
-            : info.kind === 'bell'
-              ? ov ? incIn(ov, u) : prof.kettlebell
-              : info.kind === 'fixed'
-                ? ov ? incIn(ov, u) : prof.fixedBar
-                : stackInc,
-        start: info.kind === 'pin' ? stackStart : 0,
+        inc: incIn(spec, u),
+        start: info.kind === 'pin' ? startIn(spec, u) : 0,
         // 最重一格只在存下来的台上（馆默认没有）
         ...(info.kind === 'pin' && ov && endIn(ov, u) > 0 ? { end: endIn(ov, u) } : {}),
         // 加片是馆的，哪种形式都能挂；挂几块按动作记（2026-11-30）
@@ -196,7 +184,7 @@ export function useCardUnit(): (ex: Exercise, gym: string | undefined) => PlateU
   const gyms = appPrefs.gyms;
   return useCallback(
     (ex, gym) =>
-      rounderFor(ex, gym)?.unit ?? (gym ? gyms[gym]?.plateUnit : undefined) ?? cardSetsUnit(ex.sets, unit === 'lbs' ? 'lbs' : 'kg'),
+      rounderFor(ex, gym)?.unit ?? (gym ? gyms[gym]?.plateUnit : undefined) ?? cardSetsUnit(ex.sets, unit),
     [rounderFor, gyms, unit],
   );
 }
@@ -210,75 +198,37 @@ export function tareIn(spec: IncSpec | undefined, unit: PlateUnit): number | und
   return Math.round((spec.u === unit ? spec.v : spec.u === 'kg' ? spec.v * K : spec.v / K) * 10) / 10;
 }
 
-/**
- * 按画法 / 片子单位 / 这套片和一档造一个取整器（换一档时 withInc 也用它）。
- * u：片子单位（ctx 按它）；du：卡面单位，两者不同时 …D 进来先换成片子单位算、出去再换回。
- * 现在 rounderFor 造出来的两者恒相同（cardUnitOf），不同的那条路和 PlateGlyph.displayConv 的换算只有单元测试走得到。
- */
-export function makeRounder(info: LoadInfo, u: PlateUnit, ctx: LoadCtx, signed: boolean, du: PlateUnit = u): ExRounder {
-  const toD = (kg: number) => r2(du === 'lbs' ? kg * K : kg);
-  const fromD = (d: number) => (du === 'lbs' ? d / K : d);
-  const toG = (kg: number) => (u === 'lbs' ? kg * K : kg);
-  const fromG = (g: number) => (u === 'lbs' ? g / K : g);
+/** 按画法、这张卡的单位（u，ctx 按它）、这套片和一档造一个取整器 */
+export function makeRounder(info: LoadInfo, u: PlateUnit, ctx: LoadCtx, signed: boolean): ExRounder {
+  const toU = (kg: number) => (u === 'lbs' ? kg * K : kg);
+  const toKg = (d: number) => (u === 'lbs' ? d / K : d);
   const k = info.kind;
-  // 显示值只留两位小数（49.9 kg），换回片子单位差格子一点点（110.01 lb）：差在显示精度以内就认回那一格。
-  // 不认的话 isLoadable 的 0.01 容差判它不在格子上，往一个方向先「吸回」同一格——拖不动 / 只走一下（2026-10-25 用户报）
-  const tolG = du === u ? 0 : 0.005 * (u === 'lbs' ? K : 1 / K) + 1e-6;
-  const d2g = (d: number) => {
-    if (du === u) return d;
-    const g = toG(fromD(d));
-    // 取格子本身（nearest），不用 snap：snap 对 0.01 以内的数原样返回 139.99，还是差那一点
-    const s = nearest(k, g, ctx);
-    return Math.abs(s - g) <= tolG ? s : g;
-  };
-  const g2d = (g: number) => (du === u ? g : toD(fromG(g)));
   return {
     info,
     unit: u,
-    display: du,
     ctx,
     signed,
-    toD,
-    fromD,
-    // 写回：在格子上的存格子的精确 kg（110 lb → 49.8952，不是显示的 49.9），不在格子上的（手打的）照显示值换
-    kgOfD: d => {
-      const g = d2g(d);
-      return Math.abs(d) > 1e-9 && isLoadable(k, g, ctx) ? fromG(nearest(k, g, ctx)) : fromD(d);
-    },
-    snapD: d => g2d(snap(k, d2g(d), ctx)),
-    loadableD: d => isLoadable(k, d2g(d), ctx),
-    stepD: d => {
-      const st = stepOf(k, d2g(d), ctx) ?? 0;
-      return du === u ? st : r2(du === 'lbs' ? st * K : st / K);
-    },
-    stepToD: (d, dir, mult = 1) => g2d(stepTo(k, d2g(d), dir, mult, ctx)),
-    bracketD: d => {
-      const b = bracket(k, d2g(d), ctx);
-      return { lo: g2d(b.lo), hi: g2d(b.hi) };
-    },
+    toD: kg => r2(toU(kg)),
+    // 在格子上的存格子的精确值（自重带小数、短杠换算过的空杠：显示的两位小数差一点），不在格子上的（手打的）照打的换
+    kgOfD: d => toKg(Math.abs(d) > 1e-9 && isLoadable(k, d, ctx) ? nearest(k, d, ctx) : d),
+    snapD: d => snap(k, d, ctx),
+    loadableD: d => isLoadable(k, d, ctx),
+    stepD: d => stepOf(k, d, ctx) ?? 0,
+    stepToD: (d, dir, mult = 1) => stepTo(k, d, dir, mult, ctx),
+    bracketD: d => bracket(k, d, ctx),
     // 0 不取整：空着的组（没填数）不能被吸成一根空杠 20 kg / 一档 5 kg
-    snapKg: kg => (Math.abs(kg) < 1e-9 ? 0 : fromG(snap(k, toG(kg), ctx))),
+    snapKg: kg => (Math.abs(kg) < 1e-9 ? 0 : toKg(snap(k, toU(kg), ctx))),
   };
 }
 
 /** 同一个取整器换形式（⋯ 里改「这台是插销 / 挂片」那一刻，档案还没刷新）：片子和一档 ctx 里都有 */
 export function withKind(r: ExRounder, kind: LoadInfo['kind']): ExRounder {
-  return makeRounder({ ...r.info, kind }, r.unit, r.ctx, r.signed, r.display);
-}
-
-/** 同一个取整器换一档（⋯ 里改「这台器械一档多重」那一刻，档案还没刷新）；起始照旧 */
-export function withInc(r: ExRounder, inc: number): ExRounder {
-  return makeRounder(r.info, r.unit, { ...r.ctx, inc }, r.signed, r.display);
-}
-
-/** 同一个取整器开 / 关单边挂片（大图上拨「单边」那一刻，档案还没刷新） */
-export function withOneSide(r: ExRounder, oneSide: boolean): ExRounder {
-  return makeRounder(r.info, r.unit, { ...r.ctx, oneSide }, r.signed, r.display);
+  return makeRounder({ ...r.info, kind }, r.unit, r.ctx, r.signed);
 }
 
 /** 同一个取整器换算进记录的器械自重（填 / 改 / 清空 / 切算不算那一刻，档案还没刷新）；undefined＝不算，只算片子 */
 export function withTare(r: ExRounder, tare: number | undefined): ExRounder {
-  return makeRounder(r.info, r.unit, { ...r.ctx, tare }, r.signed, r.display);
+  return makeRounder(r.info, r.unit, { ...r.ctx, tare }, r.signed);
 }
 
 /* ── 组级工具（纯函数，给工作台 / 底稿 / 切单位用） ── */
@@ -317,8 +267,7 @@ function keepSubOrder(
     const ok = dir === 0 || (dir < 0 ? kg < prevKg - 1e-6 : kg > prevKg + 1e-6);
     let out = sub;
     if (!ok && !sub.touched?.weight) {
-      // 在片子单位里走一格（stepTo 的探测量盖得住换算带来的格子偏差）、存格子的精确 kg：
-      // 原来按显示值探 0.001，kg 片显示成 lb 时探不出下一格，fromD 又会存成 34.9992 这类近似值（上架审查 C50）
+      // 存格子的精确 kg：照显示值换会存成 34.9992 这类近似值（上架审查 C50）
       const prevD = r.toD(prevKg);
       const cand = r.stepToD(prevD, dir);
       if (dir < 0 ? cand < prevD - 1e-6 : cand > prevD + 1e-6) {

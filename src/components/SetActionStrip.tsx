@@ -27,8 +27,8 @@ interface Props {
   /** 当前语言的动作名 */
   name: string;
   activeMetrics: string[];
-  /** 顶栏的显示单位；有取整器时按 rounder.display（器械有自己的单位就按它，口径同组行） */
-  unit: string;
+  /** 顶栏的显示单位；有取整器时按 rounder.unit（器械有自己的单位就按它，口径同组行） */
+  unit: 'kg' | 'lbs';
   lang: Language;
   /** 带正负的负荷：辅助为负、自重 0、负重为正，± 可以跨过 0 */
   signed: boolean;

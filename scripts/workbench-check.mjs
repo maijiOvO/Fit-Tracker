@@ -790,7 +790,6 @@ t('存的几台：选中的台 → 以前按动作单独设的 → 馆默认；�
   const prof = { plateUnit: 'lbs', plates: [45], cable: { v: 5, u: 'lbs', s: 12.5 }, machine: { v: 10, u: 'lbs' }, dumbbell: { v: 5, u: 'lbs' } };
   assert.deepEqual(L.gymSpecOf(prof, 'pin', 'cable'), { v: 5, u: 'lbs', s: 12.5 });
   assert.deepEqual(L.gymSpecOf(prof, 'pin', 'machine'), { v: 10, u: 'lbs' });
-  assert.deepEqual(L.gymSpecOf(prof, 'bell', 'machine'), { v: 5, u: 'lbs' }, 'old profile without kettlebell → default for its unit');
   // 每格不再限于档位表：15 kg 一格照样落在格子上
   assert.deepEqual(L.bracket('pin', 40, { unit: 'kg', plates: [], bar: 0, inc: 15, start: 5 }), { lo: 35, hi: 50 });
 });
@@ -919,9 +918,8 @@ t('固定杠铃：杠铃上能选，一根一个总重、按馆的一档走，�
   assert.equal(A.effectiveResistance('tagBarbell', 'fixedBar', []), 'fixedBar');
   assert.equal(A.effectiveResistance('tagBarbell', 'stack', []), 'plates'); // 杠铃选不了配重片
   assert.equal(A.effectiveResistance('tagDumbbell', 'fixedBar', []), 'dumbbell'); // 哑铃锁定
-  assert.equal(L.profileIn(undefined, 'kg').fixedBar, 2.5);
-  assert.equal(L.profileIn(undefined, 'lbs').fixedBar, 5);
-  assert.equal(L.profileIn({ ...L.defaultProfile('kg'), fixedBar: undefined }, 'kg').fixedBar, 2.5); // 旧档案没有这一项
+  assert.deepEqual(L.gymSpecOf(L.defaultProfile('kg'), 'fixed', 'machine'), { v: 2.5, u: 'kg' });
+  assert.deepEqual(L.gymSpecOf(L.defaultProfile('lbs'), 'fixed', 'machine'), { v: 5, u: 'lbs' });
   const ctx = { unit: 'kg', plates: [20, 2.5], bar: 20, inc: 2.5 };
   assert.equal(L.snap('fixed', 31, ctx), 30); // 不算杆重、不按片子凑
   assert.equal(L.stepTo('fixed', 30, 1, 1, ctx), 32.5);
@@ -933,8 +931,7 @@ t('默认片：kg 2.5–20、lb 2.5–45，kg 杠铃一下 5 kg', () => {
   const L = W.L;
   assert.deepEqual(L.defaultProfile('kg').plates, [20, 15, 10, 5, 2.5]);
   assert.deepEqual(L.defaultProfile('lbs').plates, [45, 35, 25, 10, 5, 2.5]);
-  const p = L.profileIn(undefined, 'kg');
-  assert.equal(L.stepOf('plates', 60, { unit: 'kg', plates: p.plates, bar: 20, inc: 5 }), 5);
+  assert.equal(L.stepOf('plates', 60, { unit: 'kg', plates: L.platesIn(undefined, 'kg'), bar: 20, inc: 5 }), 5);
 });
 
 t('细分多选：region 是主细分，regions 补次要的；「主练」把选中的提到最前', () => {
@@ -1003,11 +1000,6 @@ t('loadable.withPlateUnit：切馆的片子单位，跟着旧片子单位走的�
   assert.equal(back.machine.u, 'kg');
   // 同单位切同单位：原样
   assert.deepEqual(L.withPlateUnit(mixed, 'kg'), mixed);
-  // 旧档案缺壶铃 / 固定杠铃一项：切单位后仍然缺（按默认走），不凭空补出来
-  const old = { plateUnit: 'kg', plates: [20, 10], cable: { v: 5, u: 'kg' }, machine: { v: 5, u: 'kg' }, dumbbell: { v: 2.5, u: 'kg' } };
-  const o = L.withPlateUnit(old, 'lbs');
-  assert.equal('kettlebell' in o, false);
-  assert.equal('fixedBar' in o, false);
 });
 
 // 防 C48：切片子单位只做单向换算（吸到最近的档位），来回切一次各档就回不到原值
@@ -1024,8 +1016,8 @@ t('loadable.withPlateUnit：磅片馆切成公斤片再切回来，改过的各�
 // 防 C47：stepTo 探 0.001，比格子经 r2 带来的偏差（≤ 0.005）还小，下一格被认回同一格、± 卡住不动
 t('loadable.stepTo：换算过来的短杠、手打三位小数的每格，± 一格一格走，不卡住（上架审查 C47）', () => {
   const L = W.L;
-  const kgPlates = L.profileIn(L.defaultProfile('kg'), 'kg').plates;
-  const lbPlates = L.profileIn(L.defaultProfile('lbs'), 'lbs').plates;
+  const kgPlates = L.platesIn(L.defaultProfile('kg'), 'kg');
+  const lbPlates = L.platesIn(L.defaultProfile('lbs'), 'lbs');
   const stuckAt = (bars, c0) => {
     const stuck = [];
     for (const [w, bar] of bars) {

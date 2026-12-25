@@ -43,11 +43,13 @@ export interface GymProfile {
   cable: IncSpec;
   machine: IncSpec;
   dumbbell: IncSpec;
-  /** 壶铃一档（2026-10-20 加）：旧档案没有这一项，按默认 */
-  kettlebell?: IncSpec;
-  /** 固定杠铃（成品杠）一档（2026-10-21 加）：旧档案没有这一项，按默认 */
-  fixedBar?: IncSpec;
+  kettlebell: IncSpec;
+  /** 固定杠铃（成品杠） */
+  fixedBar: IncSpec;
 }
+
+/** 存着的档案：壶铃（2026-10-20）、固定杠铃（2026-10-21）两档是后加的，旧的可能没有；读进来时补默认（appPrefs.cleanGyms） */
+export type StoredGymProfile = Omit<GymProfile, 'kettlebell' | 'fixedBar'> & Partial<Pick<GymProfile, 'kettlebell' | 'fixedBar'>>;
 
 /** 器械 / 哑铃 / 壶铃一档能选的值（档案表单的 − / ＋ 走这张表；换单位时也取它里面最接近的） */
 export const INC_CHOICES: Record<PlateUnit, number[]> = {
@@ -273,11 +275,11 @@ export function dropTwins(list: Rig[], fresh: ReadonlySet<string>, def: IncSpec 
   return { list: kept, pick: sel };
 }
 
-/** 馆档案里这一类器材的一档（旧档案没有壶铃 / 固定杠铃，按默认） */
+/** 馆档案里这一类器材的一档 */
 export function gymSpecOf(profile: GymProfile, kind: 'pin' | 'pair' | 'bell' | 'fixed', stack: 'cable' | 'machine'): IncSpec {
   return kind === 'pair' ? profile.dumbbell
-    : kind === 'bell' ? profile.kettlebell ?? DEFAULT_KETTLEBELL_INC[profile.plateUnit]
-    : kind === 'fixed' ? profile.fixedBar ?? DEFAULT_FIXED_BAR_INC[profile.plateUnit]
+    : kind === 'bell' ? profile.kettlebell
+    : kind === 'fixed' ? profile.fixedBar
     : stack === 'cable' ? profile.cable : profile.machine;
 }
 
@@ -398,28 +400,30 @@ function specOnly(c: IncSpec): IncSpec {
   return { v: c.v, u: c.u, ...(c.s ? { s: c.s } : {}), ...(c.e ? { e: c.e } : {}) };
 }
 
-const INC_KEYS = ['cable', 'machine', 'dumbbell', 'kettlebell', 'fixedBar'] as const;
+/** 馆档案里各类器材的一档，按表单里排的先后 */
+export const INC_KEYS = ['cable', 'machine', 'dumbbell', 'kettlebell', 'fixedBar'] as const;
+export type IncKey = (typeof INC_KEYS)[number];
 
 /**
  * 切这个馆的片子单位（档案表单顶上的「公斤片 ⇄ 磅片」，2026-11-03 用户定）：
  * 片子表重置为那种单位的标准片（自定义片一起清掉，design-plates.md「换馆重量」D）；
  * 各档里还跟着旧片子单位走的（单位 = 旧片子单位）一起换过去：没动过的用新单位的默认，改过的一档取 INC_CHOICES 里最近的、起始按实重换算；
- * 已经单独设成另一种单位的那一档（kg 馆里一台 lb 的龙门架）原样保留。旧档案缺的档不凭空补。
+ * 已经单独设成另一种单位的那一档（kg 馆里一台 lb 的龙门架）原样保留。
  * 改过的档换过去时记下原来那份（was），切回来、中间没改过就原样还原（口径同 rigInUnit，上架审查 C48）；默认档换默认档本来就往返恒等。
  */
 export function withPlateUnit(p: GymProfile, unit: PlateUnit): GymProfile {
   if (p.plateUnit === unit) return p;
   const next: GymProfile = { ...p, plateUnit: unit, plates: [...DEFAULT_PLATES[unit]] };
   // 没动过的档（还是旧单位的默认，没设起始）直接用新单位的默认：4 kg 壶铃换成 5 lb，不是表里最近的 10 lb
-  const isDef = (c: IncSpec, k: (typeof INC_KEYS)[number]) => c.v === defaultProfile(c.u)[k]!.v && !c.s;
-  const incTo = (c: IncSpec, k: (typeof INC_KEYS)[number], to: PlateUnit): IncSpec => {
-    if (isDef(c, k)) return defaultProfile(to)[k]!;
+  const isDef = (c: IncSpec, k: IncKey) => c.v === defaultProfile(c.u)[k].v && !c.s;
+  const incTo = (c: IncSpec, k: IncKey, to: PlateUnit): IncSpec => {
+    if (isDef(c, k)) return defaultProfile(to)[k];
     const s = startIn(c, to);
     return { u: to, v: incIn(c, to), ...(s > 0 ? { s } : {}) };
   };
   for (const k of INC_KEYS) {
     const c = p[k];
-    if (!c || c.u !== p.plateUnit) continue;
+    if (c.u !== p.plateUnit) continue;
     const w = c.was;
     if (w && w.u === unit && sameSpec(c, incTo(w, k, c.u))) {
       next[k] = specOnly(w);
@@ -430,7 +434,7 @@ export function withPlateUnit(p: GymProfile, unit: PlateUnit): GymProfile {
   return next;
 }
 
-/** 当前单位下实际用的那一套：档案和单位一致就照用，不一致按标准片、档位换算到最近（这次换了一套片子） */
+/** 取整用的那一套，数都按 unit */
 export interface LoadCtx {
   unit: PlateUnit;
   /** 能用的片（当前单位） */
@@ -457,30 +461,9 @@ export interface LoadCtx {
   oneSide?: boolean;
 }
 
-export function profileIn(
-  profile: GymProfile | undefined,
-  unit: PlateUnit,
-): {
-  plates: number[];
-  cable: number;
-  machine: number;
-  dumbbell: number;
-  kettlebell: number;
-  fixedBar: number;
-  cableStart: number;
-  machineStart: number;
-} {
-  const p = profile ?? defaultProfile(unit);
-  return {
-    plates: p.plateUnit === unit && p.plates.length ? [...p.plates].sort((a, b) => b - a) : [...DEFAULT_PLATES[unit]],
-    cable: incIn(p.cable, unit),
-    machine: incIn(p.machine, unit),
-    dumbbell: incIn(p.dumbbell, unit),
-    kettlebell: incIn(p.kettlebell ?? DEFAULT_KETTLEBELL_INC[p.plateUnit], unit),
-    fixedBar: incIn(p.fixedBar ?? DEFAULT_FIXED_BAR_INC[p.plateUnit], unit),
-    cableStart: startIn(p.cable, unit),
-    machineStart: startIn(p.machine, unit),
-  };
+/** 这个馆能用的片（unit 下，从重到轻）；没设过档案、或档案是另一种单位的片＝标准片 */
+export function platesIn(profile: GymProfile | undefined, unit: PlateUnit): number[] {
+  return profile?.plateUnit === unit && profile.plates.length ? [...profile.plates].sort((a, b) => b - a) : [...DEFAULT_PLATES[unit]];
 }
 
 /* ── 每边能凑出来的重量：这一套片、每种不限数量的背包（0.05 为单位），带回溯 ── */

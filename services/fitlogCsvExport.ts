@@ -23,7 +23,7 @@ import { signedKg } from '../src/utils/load';
 import { sessionDurationMin } from '../src/utils/sessionDuration';
 import { plateUnitOf } from '../src/utils/plates';
 import { KG_TO_LBS } from '../src/constants';
-import { pad2 } from '../src/utils/format';
+import { pad2, unitText } from '../src/utils/format';
 
 export interface CsvExportHelpers {
   isCn: boolean;
@@ -165,7 +165,7 @@ function row(
     order,
     type,
     hasLoad ? round2(shown) : '',
-    hasLoad ? (unit === 'lbs' ? 'lb' : 'kg') : '',
+    hasLoad ? unitText(unit) : '',
     hasLoad ? round2(kg) : '',
     // 没有次数的组（有氧）留空，不写 0
     (s.reps ?? 0) > 0 ? s.reps : '',

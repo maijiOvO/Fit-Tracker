@@ -657,27 +657,27 @@ t('递减档保持方向：递增档（比上一档重）吸到同一格时往�
   const s = { id: 's', weight: 18 * LB, reps: 9, ghost: true, subSets: [{ weight: 23.4 * LB, reps: 6 }] };
   assert.deepEqual(lbsOf(L.reRoundPending([s], ex1, r)[0]), [20, 30]);
 });
-// 防 C50：挪一格的探针按显示单位探 0.001，片子单位和显示单位不同时探不出下一格；写回用 fromD 存成近似 kg
-t('递减档保持方向：片子单位 ≠ 显示单位时照样挪一格 —— kg 片显示 lb 的 62.5 / 60 → 60 / 55，lb 插销显示 kg 的 22 / 16.6 lb → 20 / 10 lb；存格子的精确 kg（上架审查 C50）', () => {
-  const kgPlates = L.LB.profileIn(L.LB.defaultProfile('kg'), 'kg').plates;
-  const bar = L.makeRounder({ kind: 'plates' }, 'kg', { unit: 'kg', plates: kgPlates, bar: 20, inc: 5 }, false, 'lbs');
+// 防 C50：两档吸到同一格时不挪、方向丢了；写回照显示值换成近似 kg
+t('递减档保持方向：吸到同一格时挪到下一格 —— kg 杠铃 62.5 / 60 → 60 / 55，lb 插销 22 / 16.6 → 20 / 10；存格子的精确 kg（上架审查 C50）', () => {
+  const kgPlates = L.LB.platesIn(L.LB.defaultProfile('kg'), 'kg');
+  const bar = L.makeRounder({ kind: 'plates' }, 'kg', { unit: 'kg', plates: kgPlates, bar: 20, inc: 5 }, false);
   const [s] = L.roundPrefill([{ id: 's', weight: 62.5, reps: 5, plateUnit: 'kg', subSets: [{ id: 'd', weight: 60, reps: 5 }] }], ex1, bar);
-  assert.deepEqual([s.weight, s.subSets[0].weight], [60, 55], '存的是格子本身的 kg，不是 lb 显示值换回来的 54.9997');
-  const pin = L.makeRounder(pinInfo, 'lbs', lbCtx(10), false, 'kg');
+  assert.deepEqual([s.weight, s.subSets[0].weight], [60, 55]);
+  const pin = L.makeRounder(pinInfo, 'lbs', lbCtx(10), false);
   const [p] = L.roundPrefill([{ ...dropSet(22, 16.6), ghost: undefined, plateUnit: 'lbs' }], ex1, pin);
   assert.deepEqual(lbsOf(p), [20, 10]);
   assert.equal(p.subSets[0].weight, 10 / K, '10 lb 那一格的精确 kg');
 });
 
 // 防 C45：同馆同片的底稿被吸到格子上（手打的 14 变 15 入册、出假纪录）；以及原样抄漏到别的馆 / 别的片子 / 没标馆
-const kgProf = () => L.LB.profileIn(L.LB.defaultProfile('kg'), 'kg');
+const kgProf = () => L.LB.defaultProfile('kg');
 const kgRounders = () => {
   const prof = kgProf();
   const c = inc => ({ unit: 'kg', plates: prof.plates, bar: 20, inc });
   return {
-    db: L.makeRounder({ kind: 'pair' }, 'kg', c(prof.dumbbell), false),
+    db: L.makeRounder({ kind: 'pair' }, 'kg', c(prof.dumbbell.v), false),
     bar: L.makeRounder({ kind: 'plates' }, 'kg', c(5), false),
-    cable: L.makeRounder({ kind: 'pin', stack: 'cable' }, 'kg', { ...c(prof.cable), start: 0 }, false),
+    cable: L.makeRounder({ kind: 'pin', stack: 'cable' }, 'kg', { ...c(prof.cable.v), start: 0 }, false),
   };
 };
 const exAtA = { id: 'e', name: 'x', category: 'STRENGTH', sets: [], prefillGym: 'A' };
@@ -1860,16 +1860,14 @@ t('底稿来源：before 之后练的不算', () => {
 });
 
 // ── 按馆的片子单位取整（审查 A9）、换馆不重新取整手打的数（A10）、单边挂片 ─────────
-t('取整：kg 馆显示 lb —— 格子按公斤片算，进出换成 lb；手打过的组换馆时不动', () => {
+t('取整：按这个馆的公斤片走格子；手打过的组换馆时不动', () => {
   const ctx = { unit: 'kg', plates: [20, 15, 10, 5, 2.5], bar: 20, inc: 5 };
-  const r = L.makeRounder({ kind: 'plates' }, 'kg', ctx, false, 'lbs');
+  const r = L.makeRounder({ kind: 'plates' }, 'kg', ctx, false);
   assert.equal(r.unit, 'kg');
-  assert.equal(r.display, 'lbs');
-  // 135 lb = 61.2 kg → 最近能挂的 60 kg = 132.28 lb（不是磅片的 135）
-  assert.equal(r.snapD(135), 132.28);
-  // 60 kg 往上一下＝ +5 kg（最小一对 2.5）= 65 kg = 143.3 lb
-  assert.equal(r.stepToD(132.28, 1), 143.3);
-  assert.ok(r.loadableD(132.28));
+  assert.equal(r.snapD(61.2), 60);
+  // 往上一下＝最小一对 2.5
+  assert.equal(r.stepToD(60, 1), 65);
+  assert.ok(r.loadableD(65));
   assert.equal(r.snapKg(61.2), 60);
   const ex = { id: 'e', name: '卧推', category: 'STRENGTH', sets: [] };
   const sets = [
@@ -1880,39 +1878,40 @@ t('取整：kg 馆显示 lb —— 格子按公斤片算，进出换成 lb；手
   assert.equal(out[0].weight, 61, 'typed value is kept');
   assert.equal(out[1].weight, 60);
 });
-t('lb 馆显示 kg：组行 / 大图拿到的是两位小数的显示值，连着拖每一下都要走一格、落在磅片格上（2026-10-25 用户报：切 kg 后拖不动 / 只能走一下）', () => {
+t('组行 / 大图拿到的是两位小数的显示值，连着拖每一下都要走一格、落在格子上（2026-10-25 用户报：拖不动 / 只能走一下）', () => {
   // 照 SetCapsule：存 kg → 显示两位小数 → stepToD → 写回
   const walk = (r, kg, dir, n) => {
     const seen = [];
     for (let i = 0; i < n; i++) {
-      const d = Math.round(kg * 100) / 100;
+      const d = r.toD(kg);
       const next = r.stepToD(d, dir);
-      assert.notEqual(next, d, `第 ${i + 1} 下没动（${d} kg）`);
+      assert.notEqual(next, d, `第 ${i + 1} 下没动（${d}）`);
       kg = r.kgOfD(next);
       seen.push(Math.round(kg * K * 1000) / 1000);
     }
     return { kg, seen };
   };
-  const pin = L.makeRounder(pinInfo, 'lbs', lbCtx(10, 10), false, 'kg');
+  const pin = L.makeRounder(pinInfo, 'lbs', lbCtx(10, 10), false);
   const up = walk(pin, 100 / K, 1, 8);
   assert.deepEqual(up.seen, [110, 120, 130, 140, 150, 160, 170, 180]);
   assert.deepEqual(walk(pin, up.kg, -1, 8).seen, [170, 160, 150, 140, 130, 120, 110, 100]);
-  // 走到的格子在 kg 显示下也认得出「挂得出」（大图不弹两档）
-  assert.ok(pin.loadableD(Math.round((150 / K) * 100) / 100));
+  // 走到的格子也认得出「挂得出」（大图不弹两档）
+  assert.ok(pin.loadableD(pin.toD(150 / K)));
   // 杠铃（磅片，最小一对 2.5）、哑铃（每对 5 lb）同理
-  const bar = L.makeRounder({ kind: 'plates' }, 'lbs', lbCtx(5), false, 'kg');
+  const bar = L.makeRounder({ kind: 'plates' }, 'lbs', lbCtx(5), false);
   assert.deepEqual(walk(bar, 135 / K, 1, 4).seen, [140, 145, 150, 155]);
   assert.deepEqual(walk(bar, 225 / K, -1, 4).seen, [220, 215, 210, 205]);
-  const db = L.makeRounder({ kind: 'pair' }, 'lbs', lbCtx(5), false, 'kg');
+  const db = L.makeRounder({ kind: 'pair' }, 'lbs', lbCtx(5), false);
   assert.deepEqual(walk(db, 50 / K, -1, 4).seen, [45, 40, 35, 30]);
+  // 10 kg 短杠在磅片馆：格子带三位以上小数，显示的两位小数差一点
+  const short = L.makeRounder({ kind: 'plates' }, 'lbs', { ...lbCtx(5), bar: 22.046 }, false);
+  assert.deepEqual(walk(short, 22.046 / K, 1, 4).seen, [27.05, 32.05, 37.05, 42.05]);
 });
 t('kgOfD：格子上的显示值存成格子的精确 kg；不在格子上的（手打的）照打的存', () => {
-  const pin = L.makeRounder(pinInfo, 'lbs', lbCtx(10, 10), false, 'kg');
-  assert.equal(pin.kgOfD(49.9), 110 / K);
-  assert.equal(pin.kgOfD(50), 50);
-  const same = L.makeRounder(pinInfo, 'lbs', lbCtx(10, 10), false, 'lbs');
-  assert.equal(same.kgOfD(110), 110 / K);
-  assert.equal(same.kgOfD(112.5), 112.5 / K);
+  const pin = L.makeRounder(pinInfo, 'lbs', lbCtx(10, 10), false);
+  assert.equal(pin.kgOfD(110), 110 / K);
+  assert.equal(pin.kgOfD(110.005), 110 / K);
+  assert.equal(pin.kgOfD(112.5), 112.5 / K);
 });
 t('一台器械一种片：配重片 / 哑铃按这一台（或馆档案里这一类）自己的单位定格子；杠铃 / 挂片按馆的片子', () => {
   const lbGym = { plateUnit: 'lbs', plates: [45, 25, 10, 5, 2.5], cable: { v: 5, u: 'kg', s: 5 }, machine: { v: 10, u: 'lbs' }, dumbbell: { v: 5, u: 'lbs' } };
@@ -1923,12 +1922,11 @@ t('一台器械一种片：配重片 / 哑铃按这一台（或馆档案里这�
   assert.equal(L.ownUnitOf({ kind: 'plates' }, lbGym, undefined), null);
   assert.equal(L.ownUnitOf({ kind: 'loaded' }, lbGym, undefined), null);
   assert.equal(L.ownUnitOf(cable, undefined, undefined), null, '没设档案跟显示单位走');
-  // lb 馆里一台 kg 的龙门架（5 起、每格 5 kg），显示 lb：走的是 kg 格子，不是被近似成 10 lb 一格
-  const r = L.makeRounder(cable, 'kg', { unit: 'kg', plates: [20, 10, 5, 2.5], bar: 20, inc: 5, start: 5 }, false, 'lbs');
-  const d = r.stepToD(r.toD(20), 1);
-  assert.equal(d, 55.12);
-  assert.equal(r.kgOfD(d), 25);
-  assert.equal(r.stepToD(55.12, -1), 44.09);
+  // lb 馆里一台 kg 的龙门架（5 起、每格 5 kg）：走的是 kg 格子
+  const r = L.makeRounder(cable, 'kg', { unit: 'kg', plates: [20, 10, 5, 2.5], bar: 20, inc: 5, start: 5 }, false);
+  assert.equal(r.stepToD(r.toD(20), 1), 25);
+  assert.equal(r.kgOfD(25), 25);
+  assert.equal(r.stepToD(25, -1), 20);
 });
 t('cardSetsUnit：没馆的卡按组上记的片子写（计划编辑页、清掉馆的训练），空卡才跟顶栏', () => {
   const U = L.PL.cardSetsUnit;
@@ -1953,7 +1951,7 @@ t('卡面单位（规则 8）：器械自己的 → 这个馆的片子 → 没�
   assert.equal(L.cardUnitOf({ kind: 'plates' }, undefined, undefined, { sets: lbSet }, 'kg'), 'lbs', '没馆按组上记的片子');
   assert.equal(L.cardUnitOf(cable, undefined, undefined, { sets: [] }, 'lbs'), 'lbs', '没馆没组跟顶栏');
   // 换成 kg 显示时键上在 2.26 / 2.27 之间跳（审查 B9 核实）；按器械单位就是整数
-  const r = L.makeRounder(cable, 'lbs', lbCtx(5, 10), false, L.cardUnitOf(cable, kgGym, { v: 5, u: 'lbs' }, { sets: [] }, 'kg'));
+  const r = L.makeRounder(cable, L.cardUnitOf(cable, kgGym, { v: 5, u: 'lbs' }, { sets: [] }, 'kg'), lbCtx(5, 10), false);
   let d = 110;
   for (let i = 0; i < 4; i++) {
     assert.equal(L.SS.stepShown(d, 1, r, 5, false, 'lbs'), 5, `${d} lb 上键写 5`);
@@ -2540,7 +2538,7 @@ t('大图画哪一组、能不能写：选中的组 → 第一组待做（能写
 t('换台：没动过的底稿从上一次的原值重取整，lb 台 ⇄ kg 台来回切回到原值；填过自重平移过的底稿之后从当前值算', () => {
   const ex = { id: 'e', name: '器械推肩', sets: [] };
   const lbRig = L.makeRounder(pinInfo, 'lbs', lbCtx(5, 12.5), false);
-  const kgRig = L.makeRounder(pinInfo, 'kg', { unit: 'kg', plates: [20, 10, 5, 2.5], bar: 20, inc: 5, start: 0 }, false, 'lbs');
+  const kgRig = L.makeRounder(pinInfo, 'kg', { unit: 'kg', plates: [20, 10, 5, 2.5], bar: 20, inc: 5, start: 0 }, false);
   const [s0] = L.roundPrefill([{ id: 's', weight: 17.5 * LB, reps: 8, ghost: true }], ex, lbRig);
   const back = L.reRoundPending(L.reRoundPending([s0], ex, kgRig), ex, lbRig);
   assert.equal(Math.round(back[0].weight * K * 100) / 100, 17.5);
@@ -6029,8 +6027,7 @@ t('辅助器械的单位跟这个馆固定器械一档：辅助卡按它建格�
   assert.equal(unit([set(20, 'assisted')], {}, info, { v: 2.5, u: 'kg' }), 'kg', '这一台单独设的优先');
 
   const u = unit([set(80 * lbKg, 'assisted')]);
-  const prof = L.LB.profileIn(gym, u);
-  const r = L.makeRounder(info, u, { unit: u, plates: prof.plates, bar: 0, inc: prof.machine, start: 0 }, true);
+  const r = L.makeRounder(info, u, { unit: u, plates: L.LB.platesIn(gym, u), bar: 0, inc: L.LB.incIn(gym.machine, u), start: 0 }, true);
   assert.equal(r.stepD(-80), 10);
   assert.equal(r.stepToD(-80, 1), -70);
   assert.ok(r.loadableD(-80));

@@ -18,7 +18,7 @@ import { useValueScrub, type ScrubSteps } from '../hooks/useValueScrub';
 import { LongPressAffordance } from './LongPressAffordance';
 import { haptic, H } from '../utils/haptics';
 import type { SetUpdate } from '../utils/workbench';
-import { pad2, secondsToHMS } from '../utils/format';
+import { unitText, pad2, secondsToHMS } from '../utils/format';
 import { altLoadLabel, formatLoad, loadWord, markTouched, nextSubSet, restoreKgOf, rowSign, scrubRange, shownWeight, signedLoadText, typedValue, typedWeight, weightFromShown } from '../utils/setWrite';
 import { KG_TO_LBS } from '../constants';
 import { heroScrubAxis, STACK_PITCH, STACK_ENGAGE_PX } from '../utils/scrubFeel';
@@ -85,7 +85,7 @@ const ScrubGauge: React.FC<{
 type Scrub = ReturnType<typeof useValueScrub>;
 
 /** 只读（历史）的重量保留 1 位：换算出来的 41.89 / 308.65 读起来乱；编辑态仍保留 2 位，换算来回不丢数 */
-const readOnlyLoad = (kg: number, unit: string) => (Math.round(Number(formatLoad(kg, unit)) * 10) / 10).toString();
+const readOnlyLoad = (kg: number, unit: 'kg' | 'lbs') => (Math.round(Number(formatLoad(kg, unit)) * 10) / 10).toString();
 
 /** 数值右下角的单位；辅助 / 负重的词浮在它上方（.load-word），不占格宽，数字的位置不跟着变 */
 const UnitMark: React.FC<{ unit: string; word: string }> = ({ unit, word }) => (
@@ -103,15 +103,15 @@ const FieldScrub: React.FC<{ opts: Parameters<typeof useValueScrub>[0]; children
   children(useValueScrub(opts));
 
 interface SetCapsuleProps {
-  set: any;
+  set: SetLog;
   setIdx: number;
   activeMetrics: string[];
   /** 负重/辅助标记，影响 weight 列的单位符号（+kg / −kg）。只读历史视图可不传。 */
   loadMode?: LoadMode;
   /** 这一行是刚添加出来的 → 播「写下一组」入场（§5.3） */
   isNew?: boolean;
-  /** 顶栏的显示单位；有取整器时按 rounder.display（器械有自己的单位就整张卡按它，D1） */
-  unit: string;
+  /** 顶栏的显示单位；有取整器时按 rounder.unit（器械有自己的单位就整张卡按它，D1） */
+  unit: 'kg' | 'lbs';
   /** 训练页传这张卡的单位（useCardUnit）；只读的地方不传＝顶栏 */
   writeUnit?: 'kg' | 'lbs';
   lang: Language;
@@ -390,8 +390,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
     const none = '';
     if (readOnly) return none;
     // 做完的组不跟着切单位重算（2026-10-18 用户定）：挂的是另一种片就标出来，免得以为那个数是换算残留
-    const curU = unit === 'lbs' ? 'lbs' : 'kg';
-    if (!set.ghost && (set.plateUnit === 'kg' || set.plateUnit === 'lbs') && set.plateUnit !== curU) {
+    if (!set.ghost && (set.plateUnit === 'kg' || set.plateUnit === 'lbs') && set.plateUnit !== unit) {
       return isCn ? (set.plateUnit === 'lbs' ? '做完时挂的是磅片' : '做完时挂的是公斤片') : set.plateUnit === 'lbs' ? 'done on lb plates' : 'done on kg plates';
     }
     // 换了做法、新做法没练过：底稿是按新器材硬取整的，提醒确认（改过重量就不再提醒）
@@ -399,12 +398,12 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
     const ref = set.prefillRef as SetLog['prefillRef'];
     if (!ref || !(Math.abs(ref.kg) > 0)) return none;
     const inRef = Math.round((ref.unit === 'lbs' ? Math.abs(ref.kg) * KG_TO_LBS : Math.abs(ref.kg)) * 100) / 100;
-    const lab = ref.unit === 'lbs' ? 'lb' : 'kg';
+    const lab = unitText(ref.unit);
     const what = ref.plan ? (isCn ? '计划' : 'Plan') : isCn ? '上次' : 'Last';
     const text = `${what} ${signed ? signedLoadText(ref.kg < 0 ? -inRef : inRef, isCn, lab) : `${inRef} ${lab}`}`;
     // 重量改离了默认值（setWrite.restoreKgOf）：标出上次的原数
     if (restoreKgOf(set, setSign, unit, rounder?.snapKg) !== undefined) return text;
-    const same = ref.unit === (unit === 'lbs' ? 'lbs' : 'kg') && Math.abs(inRef - Math.abs(weightDisplay)) < 0.01;
+    const same = ref.unit === unit && Math.abs(inRef - Math.abs(weightDisplay)) < 0.01;
     return same ? none : text;
   })();
   // 换算预览：这张卡按器械单位写、顶栏是另一种单位时，重量下面标出顶栏单位下的数（只读历史本来就跟顶栏，不用）
@@ -790,7 +789,7 @@ interface SubSetRowProps {
   /** 重量单位上方的词（辅助 / 负重），没有＝'' */
   word: string;
   colStyle: React.CSSProperties;
-  unit: string;
+  unit: 'kg' | 'lbs';
   /** 换算预览（同母组）：顶栏单位下的数，没有＝'' */
   altLabel: string;
   isCn: boolean;

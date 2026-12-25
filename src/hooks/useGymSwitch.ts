@@ -74,7 +74,7 @@ export function useGymSwitch() {
   /** 手动切单位（训练页头上的 kg / lbs、首选项里的单位）：只换显示，不动记录、不重新取整 */
   const switchUnit = useCallback(
     (next: PlateUnit) => {
-      if (next === (unit === 'lbs' ? 'lbs' : 'kg')) return;
+      if (next === unit) return;
       changeUnit(next);
     },
     [changeUnit, unit],

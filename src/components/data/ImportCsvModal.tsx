@@ -87,7 +87,7 @@ export const ImportCsvModal: React.FC<{ open: boolean; onClose: () => void }> = 
       }
       try {
         const p = parseImportCsv(decodeImportCsv(new Uint8Array(await file.arrayBuffer())));
-        const def: WeightUnit = unit === 'lbs' ? 'lbs' : 'kg';
+        const def: WeightUnit = unit;
         setUnits(Object.fromEntries(p.exercises.filter(e => e.needsUnit).map(e => [e.srcName, def])));
         setPlan(p);
       } catch (e) {

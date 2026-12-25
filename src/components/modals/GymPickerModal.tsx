@@ -24,7 +24,7 @@ import { Language } from '../../../types';
 import { translations } from '../../../translations';
 import { Modal } from '../Modal';
 import { gymNameIssue, normalizeGym } from '../../utils/gyms';
-import { addonKey, DEFAULT_FIXED_BAR_INC, DEFAULT_KETTLEBELL_INC, defaultProfile, distinctRigs, INC_CHOICES, otherRigGroups, RIG_STEPS, rigInUnit, rigDeleteImpact, rigsOf, rigsPatch, rigUsers, sameSpec, withPlateUnit, type GymProfile, type IncSpec, type Rig } from '../../utils/loadable';
+import { addonKey, defaultProfile, distinctRigs, INC_CHOICES, INC_KEYS, otherRigGroups, RIG_STEPS, rigInUnit, rigDeleteImpact, rigsOf, rigsPatch, rigUsers, sameSpec, withPlateUnit, type GymProfile, type IncKey, type IncSpec, type Rig } from '../../utils/loadable';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../../contexts/UserSettingsContext';
 import { useUiOverlay } from '../../contexts/UiOverlayContext';
@@ -35,10 +35,7 @@ import { AddonCount, AddonEach, useAddonWrite } from '../AddonFields';
 import { isStandardPlate, KG_PER_LB, plateSpec, PLATE_SPECS, type PlateUnit } from '../../utils/plates';
 import { GYM_INC_MAX, PLATE_MAX, RIG_NUM_MAX } from '../../utils/load';
 
-type IncKey = 'cable' | 'machine' | 'dumbbell' | 'kettlebell' | 'fixedBar';
-const INC_ROWS: IncKey[] = ['cable', 'machine', 'dumbbell', 'kettlebell', 'fixedBar'];
 /** 后加的档（旧档案没有这一项）按各自的默认 */
-const LATE_INC: Partial<Record<IncKey, Record<PlateUnit, IncSpec>>> = { kettlebell: DEFAULT_KETTLEBELL_INC, fixedBar: DEFAULT_FIXED_BAR_INC };
 
 export type PlanKind = 'plan' | 'combo';
 
@@ -55,7 +52,7 @@ interface GymPickerModalProps {
   /** 各馆的档案（AppPrefs.gyms） */
   profiles?: Record<string, GymProfile>;
   /** 新显示单位：新建档案默认用它的片 */
-  unit?: string;
+  unit?: PlateUnit;
   /** 存档案。isNew：新的馆（存好就用它）；renamedFrom：这次把它从这个名字改了过来 */
   onSaveProfile: (name: string, profile: GymProfile, isNew: boolean, renamedFrom?: string) => void;
   /** 删掉一个馆。into：并入的那个馆（练过的馆必给）；不给＝没练过，只删档案 */
@@ -72,7 +69,7 @@ interface GymPickerModalProps {
 
 const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
 /** 单位和片子不一样的有几档（缺的档跟片子走，不算） */
-const mixedCount = (g: GymProfile) => INC_ROWS.filter(k => g[k] && g[k].u !== g.plateUnit).length;
+const mixedCount = (g: GymProfile) => INC_KEYS.filter(k => g[k] && g[k].u !== g.plateUnit).length;
 
 export const GymPickerModal: React.FC<GymPickerModalProps> = ({
   open,
@@ -138,7 +135,7 @@ export const GymPickerModal: React.FC<GymPickerModalProps> = ({
         <GymProfileForm
           isCn={isCn}
           name={editing}
-          initial={profiles[editing] ?? defaultProfile(unit === 'lbs' ? 'lbs' : 'kg')}
+          initial={profiles[editing] ?? defaultProfile(unit)}
           taken={allGyms}
           hasHistory={options.includes(editing)}
           onRemove={into => {
@@ -543,26 +540,24 @@ function GymProfileForm({
     setCw('');
   };
   const customPlates = p.plates.filter(w => !isStandardPlate(p.plateUnit, w));
-  // 壶铃 / 固定杠铃一档是后加的，旧档案没有这一项 → 按默认
-  const incOf = (key: IncKey): IncSpec => p[key] ?? LATE_INC[key]![p.plateUnit];
   const stepInc = (key: IncKey, d: 1 | -1) => {
-    const c = incOf(key);
+    const c = p[key];
     // 打过表外的数（3）：按大小走到表里紧挨着的那一格（审查 C：原来从表头算起，3 点 ＋ 跳成 1）
     setP({ ...p, [key]: { ...c, v: listStepFn(INC_CHOICES[c.u])(c.v, d, 1) } });
   };
   // 换这一档的单位＝换成那种单位的默认，最轻一格一起清掉（器械上印的是新单位，旧的那格换算过来不是整数）
   const setIncUnit = (key: IncKey, u: PlateUnit) => {
-    const c = incOf(key);
+    const c = p[key];
     if (c.u === u) return;
-    const def = defaultProfile(u)[key] ?? LATE_INC[key]![u];
+    const def = defaultProfile(u)[key];
     setP({ ...p, [key]: { u, v: def.v } as IncSpec });
   };
   /**
    * 龙门架 / 固定器械的最轻一格（审查 B6：12.5 lb 起、每格 5 的龙门架设在馆默认上，就不用每个动作各存一台）。
-   * 空着＝从一档起。取整和换单位都已认 s（profileIn / withPlateUnit）。
+   * 空着＝从一档起。取整和换单位都已认 s（startIn / withPlateUnit）。
    */
   const setStart = (key: 'cable' | 'machine', n: number | null) => {
-    const { s: _old, ...c } = incOf(key);
+    const { s: _old, ...c } = p[key];
     setP({ ...p, [key]: n !== null && n > 0 && n <= RIG_NUM_MAX ? { ...c, s: Math.round(n * 100) / 100 } : c });
   };
 
@@ -590,7 +585,7 @@ function GymProfileForm({
     else setReview(true);
   };
   /** 单位和片子不一样的档。可以是有意的（kg 馆里一台 lb 的龙门架），所以只标出来、不拦 */
-  const offKeys = INC_ROWS.filter(k => incOf(k).u !== p.plateUnit);
+  const offKeys = INC_KEYS.filter(k => p[k].u !== p.plateUnit);
   const unitName = (u: PlateUnit) => (u === 'kg' ? 'kg' : 'lb');
 
   const seg = (on: boolean) =>
@@ -602,18 +597,18 @@ function GymProfileForm({
       <div className="gym-inc-stepper">
         <button type="button" onClick={() => stepInc(key, -1)} aria-label={isCn ? '轻一点' : 'Smaller'}>−</button>
         <ScrubNumber
-          value={incOf(key).v}
-          onCommit={n => n !== null && n > 0 && n <= GYM_INC_MAX && setP({ ...p, [key]: { ...incOf(key), v: n } })}
+          value={p[key].v}
+          onCommit={n => n !== null && n > 0 && n <= GYM_INC_MAX && setP({ ...p, [key]: { ...p[key], v: n } })}
           min={0.25}
           max={GYM_INC_MAX}
-          stepFn={listStepFn(INC_CHOICES[incOf(key).u])}
+          stepFn={listStepFn(INC_CHOICES[p[key].u])}
           testId={`gym-inc-${key}`}
           ariaLabel={label}
         />
         <button type="button" onClick={() => stepInc(key, 1)} aria-label={isCn ? '重一点' : 'Bigger'}>＋</button>
         <span className="gym-seg" role="group">
-          <button type="button" className={seg(incOf(key).u === 'kg')} aria-pressed={incOf(key).u === 'kg'} onClick={() => setIncUnit(key, 'kg')}>kg</button>
-          <button type="button" className={seg(incOf(key).u === 'lbs')} aria-pressed={incOf(key).u === 'lbs'} onClick={() => setIncUnit(key, 'lbs')}>lb</button>
+          <button type="button" className={seg(p[key].u === 'kg')} aria-pressed={p[key].u === 'kg'} onClick={() => setIncUnit(key, 'kg')}>kg</button>
+          <button type="button" className={seg(p[key].u === 'lbs')} aria-pressed={p[key].u === 'lbs'} onClick={() => setIncUnit(key, 'lbs')}>lb</button>
         </span>
       </div>
       </div>
@@ -622,18 +617,18 @@ function GymProfileForm({
           <span className="text-label text-secondary">{isCn ? '最轻一格' : 'Lightest'}</span>
           <div className="gym-inc-stepper">
             <ScrubNumber
-              value={incOf(key).s ?? null}
+              value={p[key].s ?? null}
               onCommit={n => setStart(key, n)}
               allowEmpty
               min={0.1}
               max={RIG_NUM_MAX}
               // 空着时从 min 起拖：第一档落在一档本身（不是 0.1 + 一档）
-              stepFn={(v, d, m) => (v < incOf(key).v - 1e-9 ? incOf(key).v : Math.max(incOf(key).v, v + d * m * incOf(key).v))}
-                  placeholder={fmt(incOf(key).v)}
+              stepFn={(v, d, m) => (v < p[key].v - 1e-9 ? p[key].v : Math.max(p[key].v, v + d * m * p[key].v))}
+                  placeholder={fmt(p[key].v)}
               testId={`gym-start-${key}`}
               ariaLabel={isCn ? `${label}最轻一格` : `${label} lightest`}
             />
-            <small className="text-label text-tertiary">{incOf(key).u === 'kg' ? 'kg' : 'lb'}</small>
+            <small className="text-label text-tertiary">{p[key].u === 'kg' ? 'kg' : 'lb'}</small>
           </div>
         </div>
       )}
@@ -666,8 +661,8 @@ function GymProfileForm({
           </span>
           {unitSeg(p.plateUnit, setUnit, 'gym-review-plates')}
         </div>
-        {INC_ROWS.map(k => {
-          const c = incOf(k);
+        {INC_KEYS.map(k => {
+          const c = p[k];
           const off = c.u !== p.plateUnit;
           return (
             <div key={k} className="gym-row" data-testid={`gym-review-${k}`}>
@@ -686,7 +681,7 @@ function GymProfileForm({
           <button
             type="button"
             className="w-full min-h-[44px] text-label font-semibold text-accent"
-            onClick={() => setP(offKeys.reduce<GymProfile>((q, k) => ({ ...q, [k]: defaultProfile(p.plateUnit)[k] ?? LATE_INC[k]![p.plateUnit] }), p))}
+            onClick={() => setP(offKeys.reduce<GymProfile>((q, k) => ({ ...q, [k]: defaultProfile(p.plateUnit)[k] }), p))}
             data-testid="gym-review-align"
           >
             {isCn ? `这 ${offKeys.length} 档都改成 ${unitName(p.plateUnit)}` : `Switch these ${offKeys.length} to ${unitName(p.plateUnit)}`}

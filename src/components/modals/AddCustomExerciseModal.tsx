@@ -77,7 +77,7 @@ export const AddCustomExerciseModal: React.FC<AddCustomExerciseModalProps> = ({
   const kind = loadKindOf({ equipment, resistance: effectiveResistance(equipment, newExerciseEquip.resistance, customTags) }, false);
   const listKey = rigListKey(gym, { kind, equipment });
   const stack = equipment === EQ_CABLE ? 'cable' : 'machine';
-  const profile = (gym && appPrefs.gyms[gym]) || defaultProfile(unit === 'lbs' ? 'lbs' : 'kg');
+  const profile = (gym && appPrefs.gyms[gym]) || defaultProfile(unit);
   const gymSpec = rigKind(kind) ? gymSpecOf(profile, kind, stack) : null;
   // 这件器材在这个馆一台都没存过：现给一台另一种单位的（lb 馆里的 kg 龙门架），选了才存
   const otherId = useMemo(newRigId, [listKey]);
