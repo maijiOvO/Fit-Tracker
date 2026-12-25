@@ -179,13 +179,13 @@ export const agoHead = (ts: number, isCn: boolean): string => {
 };
 
 /** 上次练是多久之前：今天 / 昨天 / 5 天前 / 3 周前 / 2 个月前 */
-export function agoLabel(ts: number, isCn: boolean, now = Date.now()): string {
+export function agoLabel(ts: number, isCn: boolean): string {
   const startOf = (t: number) => {
     const d = new Date(t);
     d.setHours(0, 0, 0, 0);
     return d.getTime();
   };
-  const days = Math.round((startOf(now) - startOf(ts)) / 86400000);
+  const days = Math.round((startOf(Date.now()) - startOf(ts)) / 86400000);
   if (days <= 0) return isCn ? '今天' : 'today';
   if (days === 1) return isCn ? '昨天' : 'yesterday';
   if (days < 14) return isCn ? `${days} 天前` : `${days}d ago`;

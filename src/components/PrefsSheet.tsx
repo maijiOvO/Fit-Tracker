@@ -59,7 +59,6 @@ interface PrefsSheetProps {
   onOpenLibrary: () => void;
   /** 首选项「馆 ›」：打开馆档案的管理态（不选馆、不开练） */
   onOpenGyms: () => void;
-  /** 切语言走 App 的 handleToggleLanguage：它顺手把选中的纪录项目换成另一语言的名字 */
   onToggleLanguage: () => void;
   onResetAccount: () => void;
   devMode?: boolean;
@@ -238,7 +237,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
    * 自建记录项取「记录哪些数」里列的那些，加上已经打开的（打开着就得能关）。
    */
   const followOpts = [
-    { v: 'weight', label: t('重量', 'Weight'), sub: t('保持差值：这组 +5，后面的组都 +5', 'Keeps the gaps: +5 here, +5 on every later set') },
+    { v: 'weight', label: t('重量', 'Weight') },
     { v: 'reps', label: t('次数', 'Reps') },
     { v: 'duration', label: t('时长', 'Time') },
     { v: 'distance', label: t('距离', 'Distance') },
@@ -368,10 +367,10 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
             <>
               <Group title={t('单位与记录', 'Units & logging')}>
                 <Line name={t('重量单位', 'Weight unit')}>
-                  <Seg inline num opts={[{ v: 'kg', label: 'kg' }, { v: 'lbs', label: 'lb' }]} value={unit} onPick={v => switchUnit(v as 'kg' | 'lbs')} testId="prefs-unit" />
+                  <Seg inline num opts={[{ v: 'kg', label: 'kg' }, { v: 'lbs', label: 'lb' }]} value={unit} onPick={v => switchUnit(v)} testId="prefs-unit" />
                 </Line>
                 <Line name={t('距离单位', 'Distance unit')}>
-                  <Seg inline num opts={[{ v: 'km', label: 'km' }, { v: 'mi', label: 'mi' }]} value={appPrefs.distUnit} onPick={v => changeAppPrefs({ distUnit: v as 'km' | 'mi' })} testId="prefs-dist-unit" />
+                  <Seg inline num opts={[{ v: 'km', label: 'km' }, { v: 'mi', label: 'mi' }]} value={appPrefs.distUnit} onPick={v => changeAppPrefs({ distUnit: v })} testId="prefs-dist-unit" />
                 </Line>
                 {/* 有器材的动作按馆档案走（下面「馆」里改）；这两项只管没标器材的动作 */}
                 <Stack
@@ -543,7 +542,7 @@ export const PrefsSheet: React.FC<PrefsSheetProps> = ({
                     inline
                     opts={[{ v: 'mon', label: t('周一', 'Mon') }, { v: 'sun', label: t('周日', 'Sun') }]}
                     value={appPrefs.weekStart}
-                    onPick={v => changeAppPrefs({ weekStart: v as 'mon' | 'sun' })}
+                    onPick={v => changeAppPrefs({ weekStart: v })}
                     testId="prefs-week-start"
                   />
                 </Line>

@@ -24,6 +24,7 @@ import {
   type FolderFile,
   type FolderRef,
 } from './fitlogFolder';
+import { localYmd } from '../src/utils/dateUtils';
 import { parseJsonOr, storage } from './appStorage';
 import { getDataEnv } from './appEnv';
 import { pad2 } from '../src/utils/format';
@@ -51,7 +52,7 @@ export interface BackupStatus {
   /** 上一次**核对通过**的备份 */
   lastOkAt?: string;
   lastOkName?: string;
-  /** 只给界面看；不再当清理的基线（存在本机，重装后归零） */
+  /** 界面不读，自检拿它认「刚练完那场进了备份」；不当清理的基线（存在本机，重装后归零） */
   lastOkWorkouts?: number;
   /** 上一次成功备份时的数据指纹：没变、且上次那份还在，就不再写 */
   fingerprint?: string;
@@ -166,7 +167,6 @@ export function parseAutoBackupName(file: FolderFile): NamedBackup | null {
 
 // ============ 保留规则 ============
 
-const dayKey = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const monthIndex = (d: Date) => d.getFullYear() * 12 + d.getMonth();
 
 /**
@@ -188,7 +188,7 @@ export function selectBackupsToDelete(files: FolderFile[], now = new Date(), env
   const keep = new Set<string>();
   // 每天最新一份
   const newestOfDay = new Map<string, NamedBackup>();
-  for (const b of mine) if (b.file.size !== 0 && !newestOfDay.has(dayKey(b.at))) newestOfDay.set(dayKey(b.at), b);
+  for (const b of mine) if (b.file.size !== 0 && !newestOfDay.has(localYmd(b.at))) newestOfDay.set(localYmd(b.at), b);
 
   const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const cutoff14 = new Date(today0.getTime() - 13 * 86400000);

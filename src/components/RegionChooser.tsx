@@ -16,11 +16,10 @@ import { BODY_PARTS, BODY_REGIONS } from '../constants/exercises';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { movePrimary, toggleRegion } from '../utils/exerciseAttrs';
 import { ChevronRight, PlusCircle } from 'lucide-react';
-import { useHintOnce } from './OnboardingTip';
+import { useNewInPlaceHint } from './OnboardingTip';
 
 interface RegionChooserProps {
   part: string;
-  category: string;
   /** 选中的细分 id，主细分在前；[] = 未细分 */
   value: string[];
   onChange: (regionIds: string[]) => void;
@@ -37,12 +36,12 @@ export function hasRegionSection(part: string, category: string, regionsOf: (par
   return (category || 'STRENGTH') === 'STRENGTH' && (!!BODY_REGIONS[part] || regionsOf(part).length > 0);
 }
 
-export const RegionChooser: React.FC<RegionChooserProps> = ({ part, category, value, onChange, lang, variantOptions }) => {
+export const RegionChooser: React.FC<RegionChooserProps> = ({ part, value, onChange, lang, variantOptions }) => {
   const { regionsOf, getTagName, addRegionTag, customTags, sortParts } = useExercisePrefs();
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
   const [showOthers, setShowOthers] = useState<boolean | null>(null);
-  if (!variantOptions && !hasRegionSection(part, category, regionsOf)) return null;
+  const hintNewInPlace = useNewInPlaceHint();
 
   const isCn = lang === Language.CN;
   const regs = variantOptions
@@ -60,7 +59,6 @@ export const RegionChooser: React.FC<RegionChooserProps> = ({ part, category, va
   const mineCount = current.filter(id => own.includes(id)).length;
   const othersOpen = showOthers ?? current.some(id => !own.includes(id));
 
-  const hintNewInPlace = useHintOnce('newInPlace');
   const commit = () => {
     const id = addRegionTag(part, draft);
     if (!id) return; // 重名：addRegionTag 已 toast，输入框留着改

@@ -7,13 +7,13 @@
  * 外观是数字下一条虚线：和组行格子一样，「下面有虚线的数能拖」。
  *
  * 两种走法：
- *   - 定步长：steps 是每档的绝对步长（[0.1, 0.5, 1]），值按步长加减并收拾小数
+ *   - 定步长：steps 是每档的绝对步长（[0.1, 0.5]），值按步长加减并收拾小数
  *   - stepFn：自己决定「往 dir 走 mult 下落在哪」（档位表、能挂的重量），steps 是倍数表
  *
  * 不负责单位换算：value / onCommit 都是显示值，调用方自己换回存储单位。
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { useValueScrub } from '../hooks/useValueScrub';
+import { SCRUB_TIERS, useValueScrub, type ScrubSteps } from '../hooks/useValueScrub';
 import { parseTypedNum } from '../utils/format';
 
 export interface ScrubNumberProps {
@@ -23,8 +23,8 @@ export interface ScrubNumberProps {
   onCommit: (next: number | null) => void;
   min?: number;
   max?: number;
-  /** 定步长时每档的步长；给了 stepFn 时是倍数表。默认 [1, 2, 5, 10] */
-  steps?: number[];
+  /** 定步长时每档的步长；给了 stepFn 时是倍数表。默认 SCRUB_TIERS */
+  steps?: ScrubSteps;
   stepFn?: (v: number, dir: 1 | -1, mult: number) => number;
   /** 显示保留几位小数（只影响显示，去掉末尾的 0） */
   decimals?: number;
@@ -36,9 +36,6 @@ export interface ScrubNumberProps {
   ariaLabel: string;
   testId?: string;
   className?: string;
-  /** 跟在数字后面的单位等（不参与拖动的点击） */
-  suffix?: React.ReactNode;
-  disabled?: boolean;
   autoFocus?: boolean;
   enterKeyHint?: React.InputHTMLAttributes<HTMLInputElement>['enterKeyHint'];
   /** 输入框自己的样式（字号、对齐）；fill 时撑满容器（表单格子），否则按字数定宽 */
@@ -66,7 +63,7 @@ export function ScrubNumber({
   onCommit,
   min = 0,
   max = Infinity,
-  steps = [1, 2, 5, 10],
+  steps = SCRUB_TIERS,
   stepFn,
   decimals = 2,
   pad = 0,
@@ -76,8 +73,6 @@ export function ScrubNumber({
   ariaLabel,
   testId,
   className = '',
-  suffix,
-  disabled = false,
   autoFocus,
   enterKeyHint,
   inputClassName = '',
@@ -119,7 +114,6 @@ export function ScrubNumber({
     stepFn: stepFn ? (v, d, m) => clamp(stepFn(v, d, m)) : undefined,
     // 定步长：网格就是最小一档，拖第一下先把不齐的值吸齐
     grid: stepFn ? undefined : steps[0],
-    disabled,
   });
 
   /** 这串字是不是一个范围内的完整数 */
@@ -150,7 +144,7 @@ export function ScrubNumber({
 
   return (
     <span
-      className={`scrub-num${fill ? ' is-fill' : ''}${scrub.scrubbing ? ' is-scrubbing' : ''}${disabled ? ' is-disabled' : ''} ${className}`}
+      className={`scrub-num${fill ? ' is-fill' : ''}${scrub.scrubbing ? ' is-scrubbing' : ''} ${className}`}
       {...scrub.handlers}
       data-testid={testId ? `${testId}-scrub` : undefined}
     >
@@ -160,7 +154,6 @@ export function ScrubNumber({
         inputMode={inputMode}
         value={text}
         placeholder={placeholder}
-        disabled={disabled}
         autoFocus={autoFocus}
         enterKeyHint={enterKeyHint}
         onChange={e => {
@@ -193,7 +186,6 @@ export function ScrubNumber({
         aria-label={ariaLabel}
         data-testid={testId}
       />
-      {suffix}
     </span>
   );
 }

@@ -14,11 +14,9 @@ import {
   finishPendingOverwrite,
   finishPendingTombstones,
   parseBackupFile,
-  readRollback,
-  rollbackImport,
 } from './services/fitlogBackup';
 import { installFontGuard } from './src/utils/fontGuard';
-import DemoBanner from './src/components/DemoBanner';
+import { DemoBanner } from './src/components/DemoBanner';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 
 /**
@@ -66,10 +64,7 @@ if (typeof window !== 'undefined' && !isOffline()) {
     // e2e 摸不到 —— 只能从这里直接调服务层做真实往返验证。
     backup: {
       build: () => buildBackupFile(),
-      parse: (raw: string) => parseBackupFile(raw),
       apply: (raw: string) => applyBackup(parseBackupFile(raw)),
-      rollback: () => rollbackImport(),
-      peek: () => readRollback(),
     },
   };
 }

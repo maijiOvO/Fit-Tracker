@@ -35,7 +35,7 @@ export interface TapRec {
   saved: boolean;
 }
 
-export const TAP_LOG_MAX = 60;
+const TAP_LOG_MAX = 60;
 const KEY = 'fitlog_tap_log';
 
 export function readTapLog(): TapRec[] {

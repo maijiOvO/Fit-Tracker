@@ -14,7 +14,6 @@ export const PREFS_SENTINEL = {
     { id: 'EX_sentinel', name: { cn: '哨兵动作', en: 'Sentinel' }, bodyPart: 'subChest', tags: [], category: 'STRENGTH', deletedVariants: [{ id: 'V_dead', name: '哨兵删掉的做法' }] },
   ],
   exerciseNotes: { 哨兵动作: '哨兵备注' },
-  restPrefs: { 哨兵动作: 90 },
   starredExercises: { 哨兵动作: 1700000000001 },
   exerciseMetricConfigs: { 哨兵动作: ['reps', 'duration'] },
   metricAutoKeys: ['哨兵动作'],
@@ -58,10 +57,3 @@ export const PREFS_SENTINEL = {
   } satisfies Required<AppPrefs>,
   appPrefsUpdatedMs: 1700000000005,
 } satisfies Required<FitlogSyncedPrefs>;
-
-/**
- * 不走 localStorage 往返的 key 和原因。新加的 key 想进这里要写理由 —— 默认是「必须往返」。
- */
-export const NOT_ROUND_TRIPPED: Partial<Record<keyof FitlogSyncedPrefs, string>> = {
-  restPrefs: '休息计时器已移除，只为解析旧快照保留，读写都不碰',
-};

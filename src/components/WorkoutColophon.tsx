@@ -90,7 +90,7 @@ export const WorkoutColophon: React.FC<Props> = ({
 
   // 总容量 count-up：这是「因为你刚做完这场而产生」的数字，可以动（§5.4）
   // 总容量一律取整：过千也不带小数（1000 以上写一位小数是 formatVolume 除以 1000 之后的写法，这里没除）
-  const volumeText = useCountUp(volume, { durationMs: 700, decimals: 0, disabled: !open || held });
+  const volumeText = useCountUp(volume, !open || held);
 
   useEffect(() => {
     if (!open) {

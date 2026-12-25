@@ -11,7 +11,7 @@ import { Language } from '../../types';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
 
-export const TIPS = {
+const TIPS = {
   /** A-11：做完一组没有单独的键，点组号就是 */
   setNumber: { cn: '点组号＝这一组做完了。', en: 'Tap a set number to mark that set done.' },
   /** A-11 / A-12：组行的 ≡ 把手 */
@@ -43,16 +43,16 @@ export function useTips() {
   return { unseen, mark };
 }
 
-/** 在动作发生之后说一次（toast），不占行流：返回的函数每次调用，没看过才说，说完记下 */
-export function useHintOnce(id: TipId): () => void {
+/** 就地新建器材 / 配件 / 细分之后说一次（toast），不占行流：返回的函数每次调用，没看过才说，说完记下 */
+export function useNewInPlaceHint(): () => void {
   const { lang } = useUserSettingsContext();
   const { toast } = useUiOverlay();
   const { unseen, mark } = useTips();
   return useCallback(() => {
-    if (!unseen(id)) return;
-    mark(id);
-    toast(lang === Language.CN ? TIPS[id].cn : TIPS[id].en, 'info');
-  }, [id, lang, mark, toast, unseen]);
+    if (!unseen('newInPlace')) return;
+    mark('newInPlace');
+    toast(lang === Language.CN ? TIPS.newInPlace.cn : TIPS.newInPlace.en, 'info');
+  }, [lang, mark, toast, unseen]);
 }
 
 /** 一条气泡：看过了就什么都不画。class 只管外边距（位置由调用处定） */

@@ -70,7 +70,7 @@ export function migrateGoal(raw: Goal): Goal {
  * 体重 / 每周场数的自动名随语言走：没自己改过名的目标 title 存空，显示时按当前语言现算（goalTitleOf）。
  * 存死的话切语言之后还是旧语言的字，还会被当成自己起的名字。
  */
-export function langAutoTitle(type: GoalType, lang: Language): string {
+function langAutoTitle(type: GoalType, lang: Language): string {
   return type === 'weight' ? String(translations.goalWeight[lang]) : type === 'frequency' ? String(translations.goalAutoFrequency[lang]) : '';
 }
 

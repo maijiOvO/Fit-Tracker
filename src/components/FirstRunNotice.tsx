@@ -101,5 +101,3 @@ export const FirstRunNotice: React.FC = () => {
     </Modal>
   );
 };
-
-export default FirstRunNotice;

@@ -143,7 +143,7 @@ export interface FinishBenchRow {
 }
 
 /** 快照过期了没有（写新快照时顺手清掉过期的） */
-export const finishBenchExpired = (row: Pick<FinishBenchRow, 'finishedAt'>, now: number): boolean => !(now - Date.parse(row.finishedAt) < RESUME_WINDOW_MS);
+const finishBenchExpired = (row: Pick<FinishBenchRow, 'finishedAt'>, now: number): boolean => !(now - Date.parse(row.finishedAt) < RESUME_WINDOW_MS);
 
 /**
  * 「继续这场」接回哪一份：快照的场 id 和 finishedAt 都和这条记录对得上、还没过期，动作接结束前的工作台，

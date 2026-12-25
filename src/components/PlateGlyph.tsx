@@ -18,7 +18,6 @@ import {
   SHORT_BAR_DEFAULT,
   barWeight,
   convert,
-  loadSide,
   plateLabel,
   plateSpec,
   type BarChoice,
@@ -52,12 +51,10 @@ function AnimatedStack({
   plates,
   plateUnit,
   display,
-  numbers,
 }: {
   plates: number[];
   plateUnit: PlateUnit;
   display: PlateUnit;
-  numbers?: boolean;
 }) {
   const seq = useRef(0);
   const [items, setItems] = useState<StackItem[]>(() => plates.map((w) => ({ w, key: seq.current++ })));
@@ -97,7 +94,7 @@ function AnimatedStack({
             style={{ ['--thick' as string]: s.thick, ['--dia' as string]: s.dia }}
           >
             {/* 每片都印（2026-10-20 用户定）：以前只有 450 mm 的大片印字，小片要对着说明栏猜 */}
-            {numbers && <b>{plateLabel(i.w, plateUnit, display)}</b>}
+            <b>{plateLabel(i.w, plateUnit, display)}</b>
           </i>
         );
       })}
@@ -136,7 +133,7 @@ function BarbellGlyph({
       {!machine && <span className="bar-collar" />}
       <span className="bar-sleeve" />
       <span className="bar-load">
-        <AnimatedStack plates={oneSide && side === 'l' ? [] : perSide} plateUnit={plateUnit} display={display} numbers />
+        <AnimatedStack plates={oneSide && side === 'l' ? [] : perSide} plateUnit={plateUnit} display={display} />
       </span>
     </span>
   );
@@ -165,8 +162,6 @@ function BarbellGlyph({
  * 插销 / 挂片、配重片的最轻一格与每格、挂片器械的空载、哑铃 / 壶铃 / 辅助的每档。没标馆的训练不传。
  */
 export interface MachineCtl {
-  /** 这场训练的馆：设置面段标题「在 X 的这一台」 */
-  gym: string;
   /** 库里是配重片或挂片式器械：可以在这个馆改成另一种 */
   canSwitch: boolean;
   onKind: (k: 'pin' | 'loaded') => void;
@@ -199,7 +194,7 @@ export interface MachineCtl {
   /** 挂片式器械的自重（馆的片子单位；null＝不知道）；counted＝算进记录（否则只做参考） */
   tare?: { value: number | null; onSet: (n: number | null) => void; counted: boolean; onCounted: (on: boolean) => void };
   /** 挂片式器械只有一边能挂（T 杠、地雷架）：总重＝一边的片 */
-  oneSide?: { on: boolean; onSet: (on: boolean) => void };
+  oneSide?: { onSet: (on: boolean) => void };
   /** 这一台的片子单位（配重片 / 哑铃 / 壶铃 / 固定杠铃）：格子按它算，整张卡也按它写（D1，见 useLoadRounder.cardUnitOf） */
   onUnit?: (u: PlateUnit) => void;
   /** 动作库里的形式（所有馆的默认）：「加重方式」行写明这一台是跟着它，还是改过 */
@@ -223,29 +218,30 @@ export interface MachineCtl {
  */
 const STACK_WIN = 9;
 
-export function PinStackGlyph({
+function PinStackGlyph({
   value,
   step,
-  start = 0,
-  end = 0,
+  start,
+  end,
   unit,
   label,
   rail,
-  addons = [],
+  addons,
 }: {
   value: number;
   step: number;
-  start?: number;
+  /** 最轻一格（和 value 同单位）；0＝没设 */
+  start: number;
   /** 最重一格（和 value 同单位）：摞子画到它为止，底下一道线；0＝不设限 */
-  end?: number;
+  end: number;
   /** 插销那格写的单位：这张卡的单位，即这台器械自己的单位（2026-11-13 用户定，顶栏切单位不再换它） */
-  unit?: PlateUnit;
-  /** 插销那格写的数（这张卡的单位）；不传＝value。value 按器械上印的单位定位插销 */
-  label?: number;
-  /** 刻度轨的拖动手势（useValueScrub）；不传＝没有轨。idle：轨照画但不接手势（这张卡上没有能改的组） */
-  rail?: { handlers: Record<string, unknown>; idle: boolean };
+  unit: PlateUnit;
+  /** 插销那格写的数（这张卡的单位）。value 按器械上印的单位定位插销 */
+  label: number;
+  /** 刻度轨的拖动手势（useValueScrub）；没有＝不画轨。idle：轨照画但不接手势（这张卡上没有能改的组） */
+  rail: { handlers: Record<string, unknown>; idle: boolean } | undefined;
   /** 这一下挂着的加片（每块的重量）：画成顶板上的小片。value 只是插销那一格，不含它们 */
-  addons?: number[];
+  addons: number[];
 }) {
   // 带起始的配重片（12.5 起、每格 5）：第 1 片就是最轻一格，往下每片 +一档
   const s0 = start > 0 ? start : 0;
@@ -286,8 +282,8 @@ export function PinStackGlyph({
       </span>
       {at > 0 && (
         <em className="pin-label">
-          {fmt1(label ?? value)}
-          {unit && <small>{unit === 'lbs' ? 'lb' : 'kg'}</small>}
+          {fmt1(label)}
+          <small>{unit === 'lbs' ? 'lb' : 'kg'}</small>
         </em>
       )}
       <span className="pin-pin" />
@@ -360,10 +356,9 @@ function FixedBarGlyph({ value, unit }: { value: number; unit: PlateUnit }) {
 
 /* ── 带符号负荷（自重）：负数画弹力带，正数挂腰片 ──────────────── */
 
-function SignedGlyph({ value, unit, plateUnit, belt: beltIn, isCn }: { value: number; unit: PlateUnit; plateUnit: PlateUnit; belt?: number[]; isCn: boolean }) {
+function SignedGlyph({ value, unit, plateUnit, belt, isCn }: { value: number; unit: PlateUnit; plateUnit: PlateUnit; belt: number[]; isCn: boolean }) {
   const span = unit === 'kg' ? 40 : 90;
   const pos = 50 + (Math.max(-span, Math.min(span, value)) / span) * 45;
-  const belt = value > 0 ? beltIn ?? loadSide(convert(value, unit, plateUnit), plateUnit).perSide : [];
   return (
     <div className="signed-glyph" aria-hidden>
       <div className="signed-axis">
@@ -382,7 +377,7 @@ function SignedGlyph({ value, unit, plateUnit, belt: beltIn, isCn }: { value: nu
           <span className="signed-belt">
             <span className="signed-chain" />
             <span className="belt-frame">
-              <AnimatedStack plates={belt} plateUnit={plateUnit} display={unit} numbers />
+              <AnimatedStack plates={belt} plateUnit={plateUnit} display={unit} />
             </span>
           </span>
         ) : null}
@@ -566,7 +561,6 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
           min={0.1}
           max={RIG_NUM_MAX}
           stepFn={presetFn}
-          steps={[1, 2, 3]}
           testId={testId}
           ariaLabel={label}
         />
@@ -701,7 +695,6 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
               min={lightest}
               max={loadCapD(gu, false)}
               stepFn={(v, d, m) => lightest + Math.max(0, Math.round((v - lightest) / ctx.inc) + d * m) * ctx.inc}
-              steps={[1, 2, 5]}
               placeholder="—"
               testId="stack-end"
               ariaLabel={isCn ? '最重一格' : 'Heaviest'}
@@ -815,7 +808,7 @@ export function MachineFace({ kind, unit, isCn, rounder, machine }: { kind: Load
                 allowEmpty
                 min={-toD(TARE_MAX)}
                 max={toD(TARE_MAX)}
-                steps={unit === 'kg' ? [0.5, 1, 2.5, 5] : [1, 2.5, 5, 10]}
+                steps={unit === 'kg' ? [0.5, 1] : [1, 2.5]}
                 placeholder="—"
                 testId="gym-tare"
                 ariaLabel={isCn ? '器械自重' : 'Machine weight'}
@@ -980,7 +973,7 @@ export function LoadHero({
     if (!addon?.on) setAddonOn!(true);
     onPick!(toD(r2(stack.pin + addEach * n)), addon?.on ? undefined : { holdFollow: true });
   };
-  const hasMachine = !!machine && (kind === 'pin' || kind === 'loaded' || kind === 'pair' || kind === 'bell' || kind === 'fixed' || kind === 'signed');
+  const hasMachine = !!machine;
   // 设置行一律在「动作设置」弹窗里（machine.slot），药丸只负责打开它
   const openFace = () => machine?.onOpen?.();
   // 有自己器材的（配重片 / 哑铃 / 壶铃 / 固定杠铃）药丸是一排台子（RigChips）；这里只剩挂片和辅助
@@ -1007,7 +1000,7 @@ export function LoadHero({
               onAdd={() => { machine.rigs!.onAdd(); openFace(); }}
             />
           ) : (
-            <button type="button" className="stack-tag" onClick={openFace} aria-expanded={false} data-testid="stack-chip">
+            <button type="button" className="stack-tag" onClick={openFace} aria-haspopup="dialog" data-testid="stack-chip">
               <svg viewBox="0 0 24 24" aria-hidden><path d="M4 20h4L19 9l-4-4L4 16v4z" /></svg>
               {pillText}
             </button>
@@ -1129,7 +1122,7 @@ export function LoadHero({
                 onCommit={n => n !== null && n >= 1 && n <= SHORT_BAR_MAX[shortU] && onBarChange({ kind: 'short', unit: shortU, weight: n })}
                 min={1}
                 max={SHORT_BAR_MAX[shortU]}
-                steps={shortU === 'kg' ? [0.5, 1, 2.5] : [1, 2, 5]}
+                steps={shortU === 'kg' ? [0.5, 1] : [1, 2]}
                 ariaLabel={isCn ? '短杠多重' : 'Short bar weight'}
                 inputClassName="bar-short-num"
               />

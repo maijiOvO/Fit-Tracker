@@ -18,7 +18,6 @@ export const LOCAL_LOSS_EVENT = 'fitlog:local-loss';
 export interface LocalLoss {
   /** 不见了的场数（上次确认过的本机训练数） */
   expected: number;
-  at: string;
 }
 
 const announce = () => {
@@ -33,7 +32,7 @@ export function recordLocalWorkouts(n: number): void {
 export function noteFreshDb(): void {
   const n = Number(storage.getItem(COUNT_KEY) || 0);
   if (!(n > 0)) return;
-  storage.setItem(LOSS_KEY, JSON.stringify({ expected: n, at: new Date().toISOString() }));
+  storage.setItem(LOSS_KEY, JSON.stringify({ expected: n }));
   announce();
 }
 

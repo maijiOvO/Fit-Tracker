@@ -42,7 +42,7 @@ import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useLongPress } from '../hooks/useLongPress';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { haptic, H } from '../utils/haptics';
-import { bestSetIn, type AltCombo, type LastHit } from '../utils/prefillSource';
+import { bestSetIn, type LastHit } from '../utils/prefillSource';
 import { LongPressAffordance } from './LongPressAffordance';
 import { ExerciseActionPanel } from './ExerciseActionPanel';
 import { EditPartsPanel } from './EditPartsPanel';
@@ -240,7 +240,7 @@ interface ExercisePickerSheetProps {
    */
   onPickExercise: (ex: ExerciseDefinition, variantId: string | undefined, altFrom: LastHit | undefined, warm: boolean) => void;
   /** 起过名的动作组合，按成员名铺开（altCombosFromItems）：竖栏最下面的「组合」栏列的就是它们。只有训练页传 */
-  altCombos?: Map<string, AltCombo[]>;
+  altCombos?: Map<string, LastHit[]>;
   /** 补加旧训练 / 补录：行上的「上次」只看这个时间之前的（同点行铺的底稿）；只有训练页传 */
   before?: string;
   /** 普通态里换了部位（部位标签，如 subChest）：训练名没手动改过时跟着改 */
@@ -306,7 +306,7 @@ interface Group {
 }
 /** 「组合」栏的一行。def＝点它时当「自己」的那个成员（其余成员由添加入口按清单带进来）；defs＝动作库里找得到的全部成员 */
 interface ComboRow {
-  c: AltCombo;
+  c: LastHit;
   def: ExerciseDefinition;
   defs: ExerciseDefinition[];
 }
@@ -1703,7 +1703,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
                 </div>
               </section>
             )}
-            {arranging && !axis && !q && visible.length === 0 && (
+            {emptyArrange && (
               <div className="picker-none" data-testid="picker-arrange-clear">{isCn ? '没有待整理的动作' : 'Nothing to arrange'}</div>
             )}
 
@@ -2016,5 +2016,3 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({
     </div>
   );
 };
-
-export default ExercisePickerSheet;

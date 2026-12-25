@@ -59,7 +59,7 @@ export interface ExerciseSearchEntry {
 export const normalizeSearch = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/['’‘＇`]/g, '');
 
 /** 搜索里不算数的分隔：空格、连字符、间隔号、下划线 */
-const flatSearch = (s: string) => s.toLowerCase().replace(/[\s\-‐–—·・_]/g, '');
+const flatSearch = (s: string) => s.replace(/[\s\-‐–—·・_]/g, '');
 
 /** 常见缩写 → 英文名里要出现的词（都小写、按词首字母对不上的那几个） */
 const ABBR: Record<string, string> = {
@@ -150,7 +150,7 @@ function scoreToken(entry: ExerciseSearchEntry, tok: string): number {
     // 复数可有可无：dips 找 Chest Dip
     const sing = flat.length > 3 && flat.endsWith('s') ? flat.slice(0, -1) : flat;
     if (entry.enFlat && (entry.enFlat.includes(flat) || entry.enFlat.includes(sing))) return 60;
-    if ((entry.enInitials ?? []).some(x => x.startsWith(flat))) return 58;
+    if (entry.enInitials.some(x => x.startsWith(flat))) return 58;
   }
   if (entry.py && entry.py.startsWith(tok)) return 62;
   if (entry.py && entry.py.includes(tok)) return 56;

@@ -44,9 +44,6 @@ interface Props {
   prDays: Set<string>;
 }
 
-/** 网格、连续周数与 heatmapData 的日键必须同一个函数（本地日期） */
-const ymd = localYmd;
-
 /** 天刻度收起时显示几周。「我的」页面里整张图太占纵向高度，只留 5 行。 */
 const COLLAPSED_WEEKS = 5;
 
@@ -140,14 +137,14 @@ export const ActivityHeatmap: React.FC<Props> = ({ days, lang, onJump, prDays })
       const w = new Date(d);
       w.setHours(0, 0, 0, 0);
       w.setDate(w.getDate() - dayOfWeekIndex(w));
-      return ymd(w);
+      return localYmd(w);
     };
     const weeks = new Set(days.filter(d => d.sessions > 0).map(d => weekOf(new Date(`${d.date}T12:00:00`))));
     let s = 0;
     const cursor = new Date(today);
     cursor.setDate(cursor.getDate() - dayOfWeekIndex(cursor));
-    if (!weeks.has(ymd(cursor))) cursor.setDate(cursor.getDate() - 7);
-    while (weeks.has(ymd(cursor))) {
+    if (!weeks.has(localYmd(cursor))) cursor.setDate(cursor.getDate() - 7);
+    while (weeks.has(localYmd(cursor))) {
       s += 1;
       cursor.setDate(cursor.getDate() - 7);
     }

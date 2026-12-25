@@ -3,7 +3,7 @@ import { storage } from '../../services/appStorage';
 import { isDemo } from '../../services/appEnv';
 
 export type ThemePreference = 'auto' | 'light' | 'dark';
-export type ResolvedTheme = 'light' | 'dark';
+type ResolvedTheme = 'light' | 'dark';
 /** 强调色五套（docs/design-plates.md §1），贴在 <html data-accent>；深色底也跟着换 */
 export type AccentPreference = 'teal' | 'rose' | 'violet' | 'orange' | 'sky';
 const ACCENTS: readonly AccentPreference[] = ['teal', 'rose', 'violet', 'orange', 'sky'];

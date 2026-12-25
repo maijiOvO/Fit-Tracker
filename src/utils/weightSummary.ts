@@ -7,7 +7,7 @@
  */
 import { KG_TO_LBS } from '../constants';
 
-export interface WeighIn {
+interface WeighIn {
   date: string;
   weight: number;
 }
@@ -15,13 +15,13 @@ export interface WeighIn {
 export function weightBaseline<T extends WeighIn>(
   entries: readonly T[],
   now: number = Date.now(),
-): { latest: T; baseline: T; count: number } | null {
+): { latest: T; baseline: T } | null {
   if (entries.length === 0) return null;
   const sorted = [...entries].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   const cutoff = now - 30 * 86400000;
   // sorted 是新→旧：第一条落在截止点之前的，就是「30 天前那一刻」最近的一次称重
   const baseline = sorted.find(e => new Date(e.date).getTime() <= cutoff) ?? sorted[sorted.length - 1];
-  return { latest: sorted[0], baseline, count: sorted.length };
+  return { latest: sorted[0], baseline };
 }
 
 /**
@@ -35,7 +35,7 @@ export function weightDelta<T extends WeighIn>(
   entries: readonly T[],
   unit: 'kg' | 'lbs',
   now: number = Date.now(),
-): { text: string; days: number; up: boolean } | null {
+): { text: string; days: number } | null {
   const s = weightBaseline(entries, now);
   if (!s || s.baseline === s.latest) return null;
   const DAY = 86400000;
@@ -47,6 +47,5 @@ export function weightDelta<T extends WeighIn>(
   return {
     text: r > 0 ? `+${r}` : r < 0 ? `${r}` : '0',
     days: Math.max(1, span),
-    up: r > 0,
   };
 }

@@ -309,18 +309,6 @@ export class FitLogDB {
     return this.commit(ids.map(id => ({ store: storeName, id: String(id), row: undefined })));
   }
 
-  clear(storeName: string): Promise<void> {
-    this.writesStarted++;
-    return undoJournal.track(undoJournal.recordReplace(storeName, []).then(() => this.guarded(() => this.rawClear(storeName))));
-  }
-
-  private async rawClear(storeName: string): Promise<void> {
-    const store = await this.getStore(storeName, 'readwrite');
-    const done = txDone(store.transaction);
-    store.clear();
-    return done;
-  }
-
   /**
    * 多表整表替换（恢复 / 导入 / 撤销 / 重置 / 同步拉取写本机用，上架审查 C60）：replace 里每张表 clear + 全部 put，
    * 外加 extra 里零散的写和删（回滚槽、写到一半的标记），全在**同一个** readwrite 事务里。
@@ -394,6 +382,5 @@ export const db = new FitLogDB();
 
 undoJournal.setIo({
   getRow: (store, id) => db.get(store, id),
-  getAllRows: store => db.getAll(store),
   writeRows: (ops, marks) => db.writeRows(ops, marks),
 });

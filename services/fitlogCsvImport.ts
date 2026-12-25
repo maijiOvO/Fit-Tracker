@@ -338,8 +338,6 @@ export interface DraftExercise {
 }
 
 export interface DraftWorkout {
-  /** 同场归组的键：时间原文 + 标题 */
-  key: string;
   /** 训练 id（finish 里按墙上时间排好）：imp_来源_yyyymmddTHHMM，同一分钟的第二场起加 _2、_3 */
   id: string;
   /** 文件里写的开始时间（年月日时分），id 用 */
@@ -612,7 +610,6 @@ function parseStrong(raw: string[], rows: string[][], delimiter: string): Parsed
     if (!w) {
       const dur = durIsSec ? readNum(r[iDur], ctx) : parseDurationText(r[iDur]);
       w = {
-        key,
         id: '',
         wall: start.wall,
         title,
@@ -708,7 +705,7 @@ function parseHevy(raw: string[], rows: string[][], delimiter: string): Parsed {
     let w = byKey.get(key);
     if (!w) {
       const end = parseDateCell(r[iEnd] ?? '', dateOrder)?.date ?? null;
-      w = { key, id: '', wall: start.wall, title, start: start.date, end, notes: (r[iDesc] ?? '').trim(), exercises: [] };
+      w = { id: '', wall: start.wall, title, start: start.date, end, notes: (r[iDesc] ?? '').trim(), exercises: [] };
       byKey.set(key, w);
     }
     const ex = exerciseIn(w, exName, (r[iSuperset] ?? '').trim() || null);
@@ -806,7 +803,6 @@ function parseFitlog(raw: string[], rows: string[][], delimiter: string): Parsed
       const dur = readNum(r[iDur], ctx);
       const gym = (r[iGym] ?? '').trim();
       w = {
-        key,
         id: '',
         wall: start.wall,
         title,

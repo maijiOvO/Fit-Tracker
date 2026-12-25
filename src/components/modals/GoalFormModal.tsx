@@ -266,7 +266,7 @@ export function GoalFormModal({
               // 每周场数：一周就七天
               max={draft.type === 'frequency' ? 14 : 1e5}
               decimals={load ? 2 : draft.type === 'measure' ? 1 : 0}
-              steps={load ? [1, 5, 10, 50] : [1, 2, 5, 10]}
+              steps={load ? [1, 5] : [1, 2]}
               placeholder={String(translations.target[lang])}
               ariaLabel={String(translations.target[lang])}
               fill

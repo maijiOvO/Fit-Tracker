@@ -70,7 +70,7 @@ export const WeightInputModal: React.FC<WeightInputModalProps> = ({
           min={bodyweightRangeD(unit)[0]}
           max={bodyweightRangeD(unit)[1]}
           decimals={1}
-          steps={[0.1, 0.5, 1, 5]}
+          steps={[0.1, 0.5]}
           placeholder="0.0"
           autoFocus
           ariaLabel={unitText(unit)}

@@ -16,8 +16,7 @@ interface ResetAccountModalProps {
   setResetConfirmText: (s: string) => void;
   isResetting: boolean;
   onClose: () => void;
-  /** confirm 按钮点击：内部会判断输入是否匹配 */
-  onConfirmRequested: () => void;
+  onConfirm: () => void;
 }
 
 export const ResetAccountModal: React.FC<ResetAccountModalProps> = ({
@@ -27,7 +26,7 @@ export const ResetAccountModal: React.FC<ResetAccountModalProps> = ({
   setResetConfirmText,
   isResetting,
   onClose,
-  onConfirmRequested,
+  onConfirm,
 }) => {
   const isCn = lang === Language.CN;
   const { currentWorkout } = useWorkoutContext();
@@ -44,7 +43,7 @@ export const ResetAccountModal: React.FC<ResetAccountModalProps> = ({
           cancelLabel={translations.resetCancel[lang]}
           confirmLabel={isResetting ? translations.resetInProgress[lang] : translations.resetConfirm[lang]}
           onCancel={onClose}
-          onConfirm={onConfirmRequested}
+          onConfirm={onConfirm}
           confirmDisabled={isResetting || !resetWordOk(resetConfirmText, lang)}
           danger
           confirmIcon={

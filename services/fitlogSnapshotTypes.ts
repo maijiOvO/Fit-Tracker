@@ -29,7 +29,6 @@ export interface FitlogSyncedPrefs {
     id: string;
     name: string;
     category: 'bodyPart' | 'equipment' | 'attachment' | 'region' | 'regionLayout';
-    parentCategory?: string;
     parentPart?: string;
     broadPart?: string;
     order?: string[];
@@ -37,8 +36,6 @@ export interface FitlogSyncedPrefs {
   }[];
   customExercises: ExerciseDefinition[];
   exerciseNotes: Record<string, string>;
-  /** @deprecated 休息计时器功能已移除，仅为兼容旧 snapshot 解析保留字段 */
-  restPrefs?: Record<string, number>;
   starredExercises: Record<string, number>;
   exerciseMetricConfigs: Record<string, string[]>;
   /**

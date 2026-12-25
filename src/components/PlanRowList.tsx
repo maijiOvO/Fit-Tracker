@@ -23,7 +23,7 @@ interface Props {
   onRemove: (row: ScheduledExercise) => void;
 }
 
-const PlanRowList: React.FC<Props> = ({ rows, gym, lang, unit, onRemove }) => {
+export const PlanRowList: React.FC<Props> = ({ rows, gym, lang, unit, onRemove }) => {
   // 计划里存的是排计划那天的名字；改过名后要显示现名
   const { resolveName, findExerciseDef, variantTag, isDeletedName, restoreLibraryExercise } = useExercisePrefs();
   const rounderFor = useLoadRounder();
@@ -46,7 +46,7 @@ const PlanRowList: React.FC<Props> = ({ rows, gym, lang, unit, onRemove }) => {
             <div className="flex items-center justify-between gap-2 text-small">
               <span className="flex items-baseline min-w-0">
                 <span className="text-primary truncate">
-                  {/* 动作组合的成员前面带 ⇄；做法标签在名字左边 */}
+                  {/* 动作组合的成员前面带 +；做法标签在名字左边 */}
                   {ex.altGroup && <span className="text-tertiary">+ </span>}
                   {variantTag(ex) && <span className="variant-tag">{variantTag(ex)}</span>}
                   {resolveName(ex.name)}
@@ -92,5 +92,3 @@ const PlanRowList: React.FC<Props> = ({ rows, gym, lang, unit, onRemove }) => {
     </ul>
   );
 };
-
-export default PlanRowList;

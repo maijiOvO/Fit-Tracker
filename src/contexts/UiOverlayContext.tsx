@@ -16,9 +16,9 @@ import { Modal, ModalFooter } from '../components/Modal';
 import { useBackClose } from '../hooks/useBackClose';
 import { isRepeatTap } from '../utils/tap';
 
-export type ToastVariant = 'success' | 'error' | 'info';
+type ToastVariant = 'success' | 'error' | 'info';
 
-export interface ConfirmOptions {
+interface ConfirmOptions {
   title?: string;
   message: string;
   confirmLabel?: string;
@@ -30,7 +30,6 @@ interface ToastItem {
   id: string;
   message: string;
   variant: ToastVariant;
-  expiresAt: number;
   /** 停留时长，喂给底边剩余时间线的 animation-duration（§5.3） */
   durationMs: number;
 }
@@ -90,9 +89,8 @@ export const UiOverlayProvider: React.FC<UiOverlayProviderProps> = ({
   const toast = useCallback((message: string, variant: ToastVariant = 'info') => {
     const id = `toast-${++toastIdRef.current}`;
     const durationMs = 3500;
-    const expiresAt = Date.now() + durationMs;
     // 同一句还挂着就换成新的这条，不叠两条一样的
-    setToasts(prev => [...prev.filter(t => t.message !== message).slice(-4), { id, message, variant, expiresAt, durationMs }]);
+    setToasts(prev => [...prev.filter(t => t.message !== message).slice(-4), { id, message, variant, durationMs }]);
     window.setTimeout(() => dismissToast(id), durationMs);
   }, [dismissToast]);
 

@@ -28,13 +28,13 @@ export function rememberCardFold(on: boolean): void {
 }
 
 /** 两指间距要变这么多才算捏合 / 张开 */
-export const PINCH_PX = 56;
+const PINCH_PX = 56;
 /** 两根手指各自都要顺着两指连线挪这么多：握手机的拇指、掌根搭在屏上不动，另一指在滚页面，间距一样在变 */
-export const PINCH_EACH_PX = 14;
+const PINCH_EACH_PX = 14;
 /** 第二指落下时第一指已经挪出这么远＝第一指在滚页面或拖东西，这一手不认 */
 export const PINCH_JOIN_PX = 10;
 
-export interface PinchTouch {
+interface PinchTouch {
   id: number;
   x: number;
   y: number;

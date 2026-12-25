@@ -72,7 +72,7 @@ interface GymPickerModalProps {
 
 const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
 /** 单位和片子不一样的有几档（缺的档跟片子走，不算） */
-const mixedCount = (g: GymProfile) => INC_ROWS.filter(k => g[k] && g[k]!.u !== g.plateUnit).length;
+const mixedCount = (g: GymProfile) => INC_ROWS.filter(k => g[k] && g[k].u !== g.plateUnit).length;
 
 export const GymPickerModal: React.FC<GymPickerModalProps> = ({
   open,
@@ -307,7 +307,6 @@ const GymAddon: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> =
             min={0.1}
             max={ADDON_EACH_MAX[u]}
             stepFn={listStepFn(RIG_STEPS)}
-            steps={[1, 2, 3]}
             allowEmpty
             placeholder="—"
             testId="gym-addon-each"
@@ -362,7 +361,7 @@ const SavedRigs: React.FC<{ gym: string; isCn: boolean; plateUnit: PlateUnit }> 
     <div className="gym-row">
       <span className="text-label text-secondary">{label}</span>
       <div className="gym-inc-stepper">
-        <ScrubNumber value={value} onCommit={n => n !== value && onCommit(n)} min={0.1} max={RIG_NUM_MAX} stepFn={presetFn} steps={[1, 2, 3]} testId={testId} ariaLabel={label} {...opts} />
+        <ScrubNumber value={value} onCommit={n => n !== value && onCommit(n)} min={0.1} max={RIG_NUM_MAX} stepFn={presetFn} testId={testId} ariaLabel={label} {...opts} />
         <small className="text-label text-tertiary">{ul(u)}</small>
       </div>
     </div>
@@ -632,7 +631,6 @@ function GymProfileForm({
           min={0.25}
           max={GYM_INC_MAX}
           stepFn={listStepFn(INC_CHOICES[incOf(key).u])}
-          steps={[1, 2, 4]}
           testId={`gym-inc-${key}`}
           ariaLabel={label}
         />
@@ -655,8 +653,7 @@ function GymProfileForm({
               max={RIG_NUM_MAX}
               // 空着时从 min 起拖：第一档落在一档本身（不是 0.1 + 一档）
               stepFn={(v, d, m) => (v < incOf(key).v - 1e-9 ? incOf(key).v : Math.max(incOf(key).v, v + d * m * incOf(key).v))}
-              steps={[1, 2, 4]}
-              placeholder={fmt(incOf(key).v)}
+                  placeholder={fmt(incOf(key).v)}
               testId={`gym-start-${key}`}
               ariaLabel={isCn ? `${label}最轻一格` : `${label} lightest`}
             />
@@ -866,7 +863,7 @@ function GymProfileForm({
               live
               min={0.05}
               max={customMax}
-              steps={cu === 'kg' ? [0.25, 0.5, 1, 2.5] : [0.5, 1, 2.5, 5]}
+              steps={cu === 'kg' ? [0.25, 0.5] : [0.5, 1]}
               placeholder={p.plateUnit === 'kg' ? '0.5' : '51'}
               ariaLabel={isCn ? '这片多重' : 'Plate weight'}
               testId="gym-custom-weight"

@@ -19,7 +19,7 @@ import type { LastHit } from './prefillSource';
 const NS = '/';
 
 /** 命名空间 id 的前半段（并入做法）；普通 id 原样返回 */
-export function variantHead(vid: string): string {
+function variantHead(vid: string): string {
   const i = vid.indexOf(NS);
   return i < 0 ? vid : vid.slice(0, i);
 }

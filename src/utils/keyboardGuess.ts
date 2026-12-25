@@ -3,7 +3,7 @@
  * 焦点只用来判断「这次变矮能不能算键盘」：宽度变了（转屏）或此刻没人在打字（分屏、拉矮窗口），
  * 就当成窗口尺寸变了，从当前高度重新记。打字时系统收起键盘、焦点还在输入框，照旧靠高度回升判收起（A9）。
  */
-export interface KeyboardBaseline {
+interface KeyboardBaseline {
   tallest: number;
   width: number;
 }

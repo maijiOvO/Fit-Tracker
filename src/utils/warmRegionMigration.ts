@@ -18,7 +18,7 @@ import type { ExerciseDefinition, ExerciseVariant } from '../../types';
 import type { CustomTag } from '../contexts/ExercisePrefsContext';
 
 /** 删掉的热身细分 → 它所属的部位 */
-export const WARM_REGION_PART: Record<string, string> = {
+const WARM_REGION_PART: Record<string, string> = {
   chestWarm: 'subChest',
   shWarm: 'subShoulder',
   backWarm: 'subBack',

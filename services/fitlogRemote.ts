@@ -196,7 +196,7 @@ async function remoteFetch(
     );
   }
 
-  return fetch(`${API_BASE_URL.replace(/\/$/, '')}${path}`, {
+  return fetch(`${API_BASE_URL}${path}`, {
     method,
     headers: {
       'Content-Type': 'application/json',

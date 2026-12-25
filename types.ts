@@ -7,10 +7,9 @@ export enum Language {
 export interface User {
   id: string;
   username: string;
-  avatarUrl?: string;
 }
 
-export type BodyweightMode = 'normal' | 'weighted' | 'assisted';
+type BodyweightMode = 'normal' | 'weighted' | 'assisted';
 export type ExerciseCategory = 'STRENGTH' | 'CARDIO' | 'FREE' | 'OTHER';
 
 /** 组和递减档都有的工作台标记：只服务进行中的训练，入册时剥掉（workbench.stripWorkbenchSet） */
@@ -35,8 +34,6 @@ interface WorkbenchFields {
   checkWeight?: boolean;
   /** 卡改成不带正负时收起来的号，改回带正负时还原（workbench.reghostForSign） */
   signWas?: BodyweightMode;
-  /** 改记到不带正负的动作时辅助的数写成 0，这里记着原来带符号的 kg；改回带正负的动作、数还是 0 就还原（workbench.moveSetToExercise） */
-  movedKg?: number;
 }
 
 export interface SetLog extends WorkbenchFields {
@@ -233,7 +230,7 @@ export interface ExerciseDefinition {
   region?: string;
   /**
    * 全部细分（2026-10-21 起多选：深蹲练股四也练臀），主细分在前。region 仍是主细分、照旧单独存：
-   * 旧版 APK、拖到细分都只认它。读的时候主细分以 region 为准，这里别的几个当次要细分
+   * 旧版 APK 只认它。读的时候主细分以 region 为准，这里别的几个当次要细分
    * （添加动作的细分格里只出现在主细分那一列，次要的能搜到）。没有 region＝未细分，这里不单独生效。
    * 见 src/utils/exerciseAttrs.ts regionList。
    */
@@ -404,7 +401,7 @@ export interface Goal {
 }
 
 // 工作集合的训练「来源」：来自训练计划时记录是否照计划完成
-export interface WorkoutFromSchedule {
+interface WorkoutFromSchedule {
   scheduleId: string;
 }
 
@@ -446,7 +443,7 @@ export interface ScheduledExercise {
 }
 
 /** 'template'：训练模板 —— 不属于哪一天（date 是空串）、没有完成与否，其余和计划同形，存在同一张表里（utils/planBench） */
-export type ScheduleStatus = 'planned' | 'completed' | 'skipped' | 'template';
+type ScheduleStatus = 'planned' | 'completed' | 'skipped' | 'template';
 
 export interface ScheduledWorkout {
   id: string;

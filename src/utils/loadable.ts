@@ -628,8 +628,8 @@ const PROBE = 0.006;
  * 不在格子上的第一下先落到那个方向最近能挂的重量（吃掉这一下）；在格子上就走 mult 档。
  * 片子组合不规则时（比如只有 20 和 25）按「能挂的下一个」走，不会落进挂不出来的数。
  */
-export function stepTo(kind: LoadKind, cur: number, dir: 1 | -1, mult: number, ctx: LoadCtx, opts: { min?: number } = {}): number {
-  const min = opts.min ?? (kind === 'signed' ? -Infinity : 0);
+export function stepTo(kind: LoadKind, cur: number, dir: 1 | -1, mult: number, ctx: LoadCtx): number {
+  const min = kind === 'signed' ? -Infinity : 0;
   const st = stepOf(kind, cur, ctx);
   if (st === null) return cur;
   const { lo, hi } = bracket(kind, cur, ctx);

@@ -11,7 +11,7 @@ import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { useNotSaved } from '../hooks/useSave';
 import { planBodyParts } from '../utils/planBench';
 import { keepScheduleView, monthOfKey, readScheduleView } from '../utils/scheduleFocus';
-import PlanRowList from './PlanRowList';
+import { PlanRowList } from './PlanRowList';
 import { haptic, H } from '../utils/haptics';
 import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
 import { dayOfWeekIndex, localYmd, rotateWeekdays } from '../utils/dateUtils';
@@ -77,8 +77,8 @@ function statusBadge(status: ScheduledWorkout['status'], lang: Language) {
   return { label: translations.schedulePlanned[lang], cls: 'bg-accent-soft text-accent' };
 }
 
-const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartScheduledSession, onEditPlan, onSaveAsTemplate }) => {
-  const { schedules, schedulesByDate, updateSchedule, deleteSchedule } = useScheduleContext();
+export const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartScheduledSession, onEditPlan, onSaveAsTemplate }) => {
+  const { schedulesByDate, updateSchedule, deleteSchedule } = useScheduleContext();
   const { getTagName, resolveName } = useExercisePrefs();
   const { confirmDelete } = useUiOverlay();
   const notSaved = useNotSaved();
@@ -484,13 +484,6 @@ const ScheduleView: React.FC<ScheduleViewProps> = ({ lang, unit, onStartSchedule
         )}
       </div>
 
-      {/* 仅订阅 schedules 用于让月历点呈现，本身无副作用 */}
-      <span className="sr-only" data-testid="schedule-count">
-        {schedules.length}
-      </span>
-
     </div>
   );
 };
-
-export default ScheduleView;

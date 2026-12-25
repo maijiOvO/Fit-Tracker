@@ -16,12 +16,10 @@ import { Modal } from './Modal';
 import { BodySection } from './body/BodySection';
 import type { BodyDetailKey } from './body/BodyDetailSheet';
 
-type HeatmapValue = HeatmapDay;
-
 interface ProfileTabProps {
   avatarUrl: string | undefined;
   lang: Language;
-  heatmapData: HeatmapValue[];
+  heatmapData: HeatmapDay[];
   /** 活跃度点读行的「看这天 / 周 / 月」：回首页按时间定位到那一天 */
   onPickDay: (ymd: string, scale: HeatScale) => void;
   onAvatarUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -53,7 +51,7 @@ interface ProfileTabProps {
   onOpenGyms: () => void;
 }
 
-export const ProfileTab: React.FC<ProfileTabProps> = ({
+const ProfileTab: React.FC<ProfileTabProps> = ({
   avatarUrl,
   lang,
   heatmapData,

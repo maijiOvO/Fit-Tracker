@@ -13,12 +13,11 @@ import { Language } from '../../types';
 import { FAN_PARTS, type BodyPartKey } from './BodyPartPicker';
 import { haptic, H } from '../utils/haptics';
 import { useBackClose } from '../hooks/useBackClose';
-
-type TabType = 'dashboard' | 'new' | 'plan' | 'profile';
+import type { ActiveTab } from '../hooks/useWorkoutMutations';
 
 interface TabNavigationProps {
-  activeTab: TabType;
-  onTabChange: (tab: TabType) => void;
+  activeTab: ActiveTab;
+  onTabChange: (tab: ActiveTab) => void;
   lang: Language;
   onStartWorkout: () => void;
   /** 有进行中的训练：FAB 是「回到训练」（不扇开印谱，点了直接回工作台） */
@@ -68,7 +67,7 @@ interface FanSeal {
   ly: number;
 }
 
-const TabNavigation: React.FC<TabNavigationProps> = ({
+export const TabNavigation: React.FC<TabNavigationProps> = ({
   activeTab,
   onTabChange,
   lang,
@@ -77,8 +76,6 @@ const TabNavigation: React.FC<TabNavigationProps> = ({
   resume = false,
 }) => {
   const isCn = lang === Language.CN;
-
-  const handleStartClick = () => onStartWorkout();
 
   /* ── 印谱扇开状态机 ── */
   const fabRef = useRef<HTMLButtonElement | null>(null);
@@ -156,7 +153,7 @@ const TabNavigation: React.FC<TabNavigationProps> = ({
         window.setTimeout(() => setInCount(c => Math.max(c, i + 1)), i * 32),
       );
     });
-  }, [lang, onStartWorkoutWithPart]);
+  }, [lang]);
 
   const pickHover = (x: number, y: number, list: FanSeal[]): number | null => {
     let best: number | null = null;
@@ -374,7 +371,7 @@ const TabNavigation: React.FC<TabNavigationProps> = ({
         {/* FAB：点按走原路径；长按印谱扇开。touch-action:none —— 56px 圆钮上没有滚动语义 */}
         <button
           ref={fabRef}
-          onClick={handleStartClick}
+          onClick={onStartWorkout}
           onClickCapture={onFabClickCapture}
           onPointerDown={resume ? undefined : onFabPointerDown}
           onPointerMove={onFabPointerMove}
@@ -387,9 +384,7 @@ const TabNavigation: React.FC<TabNavigationProps> = ({
               : isCn ? '开始训练' : 'Start workout'
           }
           style={{ touchAction: 'none' }}
-          className={`absolute left-[12.5%] -translate-x-1/2 -top-5 w-14 h-14 rounded-full text-on-accent bg-accent shadow-elevated ring-4 ring-base flex items-center justify-center active:scale-press-sm transition-transform ${
-            activeTab === 'new' ? 'opacity-90' : ''
-          }`}
+          className="absolute left-[12.5%] -translate-x-1/2 -top-5 w-14 h-14 rounded-full text-on-accent bg-accent shadow-elevated ring-4 ring-base flex items-center justify-center active:scale-press-sm transition-transform"
         >
           {resume ? <Play size={22} strokeWidth={2.5} className="ml-0.5 fill-current" /> : <Plus size={24} strokeWidth={2.5} />}
         </button>
@@ -397,5 +392,3 @@ const TabNavigation: React.FC<TabNavigationProps> = ({
     </nav>
   );
 };
-
-export default TabNavigation;

@@ -44,24 +44,37 @@ import type { GymProfile } from '../utils/loadable';
 import { absorbIntoResumed, planMergeIntoPrevious } from '../utils/sessionMerge';
 import { EDIT_DRAFT_ID, resumableEditDraft, type EditDraftRow } from '../../services/workbenchPersist';
 
-export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 /** 选好馆之后铺出新的一场（gyms：刚存的馆档案，context 还没刷新） */
-export type StartMaker = (gym: string | undefined, gyms?: Record<string, GymProfile>) => WorkoutSession;
+type StartMaker = (gym: string | undefined, gyms?: Record<string, GymProfile>) => WorkoutSession;
 /** 开练前检查过的结果：replaces＝新的一场要顶掉的那场进行中训练的 id（startAtGym 复查时只放行它） */
-export interface StartPlan {
+interface StartPlan {
   make: StartMaker;
   replaces: string | null;
 }
 export type ActiveTab = 'dashboard' | 'new' | 'plan' | 'profile';
 
-export interface UseWorkoutMutationsParams {
+/** 从动作库里点中的一条 */
+type PickedExercise = { id: string; name: { en: string; cn: string }; category?: ExerciseCategory };
+
+interface AddExerciseOpts {
+  /** 加进这个动作组合（动作组合卡的「添加动作」）：本场已经有这个动作的单独卡片就把那张并进来，已经在组里就不重复加 */
+  altGroup?: string | null;
+  /** 直接用这个做法（细分格里点的是某个做法的小卡） */
+  variantId?: string;
+  /** 加进热身区（从弹层的「热身」栏点的）：底稿抄上一次的热身卡，不连带组合 */
+  warm?: boolean;
+  /** 选动作列表「组合」栏里点的那个组合：整组加进来，ex 是组里当「自己」的那个成员。不传＝只加这一张 */
+  altFrom?: LastHit;
+  /** 真的新建了卡片才回调：本次建出的全部 id（含组合里的其他成员） */
+  onCreated?: (ids: string[]) => void;
+}
+
+interface UseWorkoutMutationsParams {
   setActiveTab: (tab: ActiveTab) => void;
   /** 返回当前的 previousTab（用于「返回」按钮回到来源页） */
   getPreviousTab: () => ActiveTab;
   /** 进入「编辑历史训练」时的副作用钩子；focusExerciseId：从纪录详情进来的，编辑页滚到这个动作 */
   onEnterEditWorkout?: (focusExerciseId?: string) => void;
-  /** 触发 persist（由 App.tsx 注入，避免循环依赖） */
-  onPersist?: () => void;
   /** 启动流程走完（useFitlogSync）：启动接回编辑草稿要等它，见那里的注释 */
   whenBooted: () => Promise<void>;
 }
@@ -88,7 +101,8 @@ export interface ColophonState {
 }
 
 export interface UseWorkoutMutationsResult {
-  saveStatus: SaveStatus;
+  /** 结束 / 保存正在写库 */
+  saving: boolean;
 
   editingWorkoutId: string | null;
   setEditingWorkoutId: React.Dispatch<React.SetStateAction<string | null>>;
@@ -160,15 +174,9 @@ export interface UseWorkoutMutationsResult {
   /** 切换一张卡的练法（第 8 条）；undefined＝标准 */
   switchExerciseVariant: (exerciseId: string, variantId: string | undefined, name?: string) => void;
   /**
-   * 添加动作到当前训练。opts.altGroup：加进这个动作组合（动作组合卡的「添加动作」）——
-   * 本场已经有这个动作的单独卡片就把那张并进来，已经在组里就不重复加。
-   * opts.variantId：直接用这个做法（细分格里点的是某个做法的小卡）。
-   * opts.warm：加进热身区（从弹层的「热身」栏点的）。
+   * 添加动作到当前训练
    */
-  addExerciseToWorkout: (
-    ex: { id: string; name: { en: string; cn: string }; category?: ExerciseCategory },
-    opts?: { altGroup?: string | null; variantId?: string; warm?: boolean; altFrom?: LastHit; onCreated?: (ids: string[]) => void },
-  ) => string;
+  addExerciseToWorkout: (ex: PickedExercise, opts?: AddExerciseOpts) => string;
   /** 拖动排序落定：from / to 是位置条的行号，拖过分界线就换区。byRow＝按动作排的那条（workbench.moveRow，能进出动作组合），否则按卡排（workbench.moveCard） */
   moveCard: (from: number, to: number, byRow: boolean) => void;
 }
@@ -177,7 +185,6 @@ export function useWorkoutMutations({
   setActiveTab,
   getPreviousTab,
   onEnterEditWorkout,
-  onPersist,
   whenBooted,
 }: UseWorkoutMutationsParams): UseWorkoutMutationsResult {
   const workoutCtx = useWorkoutContext();
@@ -209,7 +216,7 @@ export function useWorkoutMutations({
   const [comboAsk, setComboAsk] = useState<ReturnType<typeof unsavedCombos> | null>(null);
   const dismissColophon = useCallback(() => setColophon(null), []);
 
-  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  const [saving, setSaving] = useState(false);
   const [editingWorkoutId, setEditingWorkoutId] = useState<string | null>(null);
   /**
    * 排计划：训练页以计划模式打开，工作台上是计划铺成的卡（enterPlanEditing）。这是那份计划的草稿键，
@@ -416,9 +423,8 @@ export function useWorkoutMutations({
   const changeWorkoutDate = useCallback(
     (date: Date) => {
       setCurrentWorkout(p => (editingWorkoutId ? redateEdited(p, date, new Date()) : redateLiveSession(p, date)));
-      onPersist?.();
     },
-    [editingWorkoutId, onPersist, setCurrentWorkout],
+    [editingWorkoutId, setCurrentWorkout],
   );
 
   /**
@@ -508,28 +514,28 @@ export function useWorkoutMutations({
       // 连点两下：第二下落在第一下写库的空档里，新建的会再存出一份一模一样的。ref 同步挡住，按钮跟着置灰
       if (savingPlanRef.current) return;
       savingPlanRef.current = true;
-      setSaveStatus('saving');
+      setSaving(true);
       try {
         await savePlanRef.current(planDraftKey);
       } finally {
         savingPlanRef.current = false;
-        setSaveStatus('idle');
+        setSaving(false);
       }
       return;
     }
-    setSaveStatus('saving');
+    setSaving(true);
 
     try {
       // 只给新训练：编辑旧训练删光动作要落到下面那句去向提示（上架审查 C90）
       if (!editingWorkoutId && !bench.exercises?.length) {
-        setSaveStatus('idle');
+        setSaving(false);
         return;
       }
 
       const cleanedExercises = recordedExercises(bench.exercises);
 
       if (cleanedExercises.length === 0) {
-        setSaveStatus('idle');
+        setSaving(false);
         // 卡上一组有数的都没有：没有可入册的东西。编辑旧训练时只提示；新训练直接放弃这场（不留空场在库里）
         if (editingWorkoutId) {
           toast(isCn ? '没有组可保存；删整场请去时间线' : 'No sets left to save — delete the whole workout from the timeline', 'info');
@@ -544,7 +550,7 @@ export function useWorkoutMutations({
       // （edit-history-end-semantics：原先这里会把 finishedAt 改成现在，接着「继续刚才那场」就指向这场旧训练）
       if (editingWorkoutId) {
         await workoutCtx.saveEditedWorkout({ ...bench, title: recordedTitle(bench.title, isCn, bench.date), exercises: cleanedExercises });
-        setSaveStatus('idle');
+        setSaving(false);
         toast(isCn ? '已保存' : 'Saved', 'success');
         exitEditing();
         return;
@@ -610,17 +616,13 @@ export function useWorkoutMutations({
         vsLast,
       });
 
-      setSaveStatus('saved');
-
+      setSaving(false);
       // 换上别的 id 才放开结束写库期间的落盘闸（WorkoutContext finishingIdRef，上架审查 C94）
       workoutCtx.replaceWorkbench(workoutCtx.createNewWorkout());
       setActiveTab('dashboard');
       setEditingWorkoutId(null);
-      setTimeout(() => {
-        setSaveStatus('idle');
-      }, 1200);
     } catch (error) {
-      setSaveStatus('error');
+      setSaving(false);
       console.error('[useWorkoutMutations] 结束训练失败:', error);
       if (editingWorkoutId) notSaved(error);
       else toast(isCn ? '结束训练失败' : 'Failed to end workout', 'error');
@@ -629,7 +631,6 @@ export function useWorkoutMutations({
     currentWorkout,
     isCn,
     setActiveTab,
-    setCurrentWorkout,
     toast,
     workoutCtx,
     ctxFinishWorkout,
@@ -1043,7 +1044,6 @@ export function useWorkoutMutations({
         plan.map(pe => pe.name),
         workouts,
         resolveName,
-        liftKey,
         variantIdOf,
         n => findLast(n, null, undefined, preferGymFor(n, undefined, g)),
       ).map((p, i) => {
@@ -1109,7 +1109,7 @@ export function useWorkoutMutations({
         }),
       );
     },
-    [buildExercise, exerciseMetricConfigs, exerciseOverrides, findExerciseDef, findLast, getActiveMetrics, liftKey, pickSource, preferGymFor, resolveName, rounderFor, cardUnit, seedMetricsIfUnset, variantIdOf, variantsOf, workouts],
+    [buildExercise, exerciseMetricConfigs, exerciseOverrides, findExerciseDef, findLast, getActiveMetrics, pickSource, preferGymFor, resolveName, rounderFor, cardUnit, seedMetricsIfUnset, variantIdOf, variantsOf, workouts],
   );
   // 选馆弹层开着的时候可能改馆名、并馆：早先点开练时留下的闭包也要按最新的历史和档案铺
   const layPlanRef = useRef(layPlan);
@@ -1391,23 +1391,7 @@ export function useWorkoutMutations({
   const comboFullMsg = isCn ? `一个动作组合最多 ${COMBO_MAX} 个动作` : `A combo holds up to ${COMBO_MAX} exercises`;
 
   const addExerciseToWorkout = useCallback(
-    (
-      ex: {
-        id: string;
-        name: { en: string; cn: string };
-        category?: ExerciseCategory;
-      },
-      opts: {
-        altGroup?: string | null;
-        variantId?: string;
-        /** 加进热身区：底稿抄上一次的热身卡，不连带组合 */
-        warm?: boolean;
-        /** 选动作列表「组合」栏里点的那个组合：整组加进来，ex 是组里当「自己」的那个成员。不传＝只加这一张 */
-        altFrom?: LastHit;
-        /** 真的新建了卡片才回调：本次建出的全部 id（含组合里的其他成员） */
-        onCreated?: (ids: string[]) => void;
-      } = {},
-    ) => {
+    (ex: PickedExercise, opts: AddExerciseOpts = {}) => {
       // 旧训练和补录的场：动作时间落在那一场的时刻上，不是现在
       const pastSession = pastOnly(currentWorkout);
       const exerciseTime = pastSession ? currentWorkout.date : new Date().toISOString();
@@ -1442,7 +1426,6 @@ export function useWorkoutMutations({
             const members = list.filter(e => e.altGroup === gid).map(e => e.id);
             return { ...p, exercises: groupExercises(list, [...members, single.id]) };
           });
-          onPersist?.();
           return single.id;
         }
       }
@@ -1548,10 +1531,9 @@ export function useWorkoutMutations({
       });
 
       // 添加动作后立即触发 persist
-      onPersist?.();
       return newEx.id;
     },
-    [buildExercise, comboFullMsg, currentWorkout.date, currentWorkout.exercises, currentWorkout.gym, currentWorkout.id, editingWorkoutId, planDraftKey, scheduleCtx.templates, exerciseMetricConfigs, findExerciseDef, isCn, isDeletedName, lang, liftKey, onPersist, pickSource, preferGymFor, resolveName, seedMetricsIfUnset, setCurrentWorkout, toast, variantIdOf, workouts],
+    [buildExercise, comboFullMsg, currentWorkout.date, currentWorkout.exercises, currentWorkout.gym, currentWorkout.id, editingWorkoutId, planDraftKey, exerciseMetricConfigs, findExerciseDef, isCn, lang, liftKey, pickSource, preferGymFor, resolveName, seedMetricsIfUnset, setCurrentWorkout, toast, variantIdOf, workouts],
   );
 
   /**
@@ -1590,9 +1572,8 @@ export function useWorkoutMutations({
         });
         return { ...p, exercises };
       });
-      onPersist?.();
     },
-    [buildExercise, comboFullMsg, currentWorkout.exercises, editingWorkoutId, findLast, onPersist, planDraftKey, preferGymFor, setCurrentWorkout, toast, variantIdOf],
+    [buildExercise, comboFullMsg, currentWorkout.exercises, editingWorkoutId, findLast, planDraftKey, preferGymFor, setCurrentWorkout, toast, variantIdOf],
   );
 
   /**
@@ -1676,14 +1657,13 @@ export function useWorkoutMutations({
         copy[idx] = next;
         return { ...p, exercises: copy };
       });
-      onPersist?.();
     },
-    [editingWorkoutId, findLast, mergeAliasOf, onPersist, preferGymFor, resolveName, rounderFor, setCurrentWorkout, variantIdOf, variantsOf, signedLoadOf],
+    [findLast, mergeAliasOf, preferGymFor, resolveName, rounderFor, setCurrentWorkout, variantIdOf, variantsOf, signedLoadOf],
   );
 
   return {
     switchExerciseVariant,
-    saveStatus,
+    saving,
     editingWorkoutId,
     setEditingWorkoutId,
     hasUnsavedChanges,

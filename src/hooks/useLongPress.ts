@@ -61,7 +61,6 @@ export function useLongPress({ onLongPress, disabled = false }: Options): Result
   const timerRef = useRef<number | null>(null);
   const hintTimerRef = useRef<number | null>(null);
   const originRef = useRef<{ x: number; y: number } | null>(null);
-  const startedAtRef = useRef<number>(0);
   const cbRef = useRef(onLongPress);
   cbRef.current = onLongPress;
 
@@ -98,7 +97,6 @@ export function useLongPress({ onLongPress, disabled = false }: Options): Result
       if (disabled) return;
       cancel();
       originRef.current = { x: e.clientX, y: e.clientY };
-      startedAtRef.current = performance.now();
       setHinting(false);
       setPressing(true);
       timerRef.current = window.setTimeout(() => {

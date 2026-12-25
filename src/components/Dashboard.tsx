@@ -91,7 +91,7 @@ const Dashboard: React.FC<DashboardProps> = ({
   const [view, setView] = useState<DashboardView>(() => (storage.getItem(DASHBOARD_VIEW_KEY) === 'pr' ? 'pr' : 'timeline'));
   // 「按动作」的逐场数据：列表、详情、趋势图共用一份口径（见 utils/liftHistory；「我的」页也用同一个钩子）。
   // 「按时间」视图里只有开着的动作详情要它：没开就不算
-  const lifts = useLiftSummaries(workouts, view === 'pr' || (!!selectedPRProject && selectedPRProject !== '__WEIGHT__'));
+  const lifts = useLiftSummaries(workouts, view === 'pr' || !!selectedPRProject);
   // 「按动作」列表按部位分组：动作定义叠上覆盖层（改过的部位按改后的算），从库里删掉的动作历史还在、照样归组
   const { customExercises, exerciseOverrides, customTags } = prefs;
   const liftGroup = useMemo(() => {
@@ -162,7 +162,7 @@ const Dashboard: React.FC<DashboardProps> = ({
     return {
       value: formatBodyWeight(s.latest.weight, unit),
       delta: d?.text ?? null,
-      days: d?.days ?? 30,
+      days: d?.days,
       // 不是今天称的就写出是多久以前：卡上这个数看着像「现在」，两个月前的也一样
       ago: isToday(new Date(at)) ? null : agoLabel(at, lang === Language.CN),
     };

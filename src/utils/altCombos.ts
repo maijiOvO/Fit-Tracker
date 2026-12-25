@@ -6,8 +6,7 @@
  */
 import { isAltCombo, type AltComboEntry, type AltMember } from '../../services/appPrefs';
 import type { Exercise, ScheduledWorkout, WorkoutSession } from '../../types';
-import type { AltCombo } from './prefillSource';
-import { memberKeys } from './workbench';
+import type { LastHit } from './prefillSource';
 
 type Card = Pick<Exercise, 'name' | 'variantId' | 'variantName'>;
 type GroupCard = Card & Pick<Exercise, 'altName'>;
@@ -22,7 +21,7 @@ const comboSig = (members: AltMember[]) => members.map(keyOf).sort().join('\n');
  * 清单成员按现在的叫法和做法重认。成员的做法有三种：没写＝不分做法（手建的、2026-12-08 之前收的）；'' ＝标准；其余＝指定的做法。
  * 没写的留着不写，除非组里有同名成员（左右分记，只能靠做法分开）或者这个名字已经并进别的动作当了做法。同一个成员出现两次只留第一次。
  */
-export function comboMembers(
+function comboMembers(
   cards: Card[],
   resolveName: (n: string) => string,
   variantIdOf: (ex: Card) => string | undefined,
@@ -60,8 +59,8 @@ function sameMembers(a: AltMember[], b: AltMember[]): boolean {
   });
 }
 
-/** 一条新条目（手动新建 / 改成员 / 调顺序 / 收录）：键和值 */
-const comboEntry =(members: AltMember[], at: number, name?: string): [string, AltComboEntry] => [comboSig(members), { members, at, ...(name ? { name } : {}) }];
+/** 收录的一条新条目：键和值 */
+const comboEntry = (members: AltMember[], at: number, name?: string): [string, AltComboEntry] => [comboSig(members), { members, at, ...(name ? { name } : {}) }];
 
 /**
  * 把已结束的训练里起了名字的动作组合收进清单；没有要改的返回 null（调用方靠它不重复写）。
@@ -108,7 +107,7 @@ export function collectAltCombos(
       const had = out[sig];
       if (had && had.at >= at) continue;
       if (!entry.name) {
-        // 照旧模板练的、复制旧训练来的、连带进来的没名字条目：清单里起的名字留着。要去掉名字在清单里改
+        // 照旧模板练的、复制旧训练来的、连带进来的没名字条目：清单里起的名字留着
         if (had && !had.gone) put(sig, had.name ? { ...entry, name: had.name } : entry);
         else if (!had) for (const x of loose(entry.members, sig)) if (x.entry.at < at) put(x.sig, { ...out[x.sig], at });
         continue;
@@ -135,7 +134,7 @@ export function collectAltCombos(
 /**
  * 还在的搭配，最近的在前。成员按现在的叫法和做法重认一遍（和收录同一个口径）：动作改了名、并进了别的动作当做法，
  * 旧条目和新收录的会落到同一个签名上，留 at 大的（它是删除就不列）；重认之后不够两个不同成员的不列。
- * 同一时刻的两条留着的那条赢：调先后时旧键写成删除、新键写进去是同一刻（putAltCombo），撤销重打也是（restampAltCombos）。
+ * 同一时刻的两条留着的那条赢：撤销重打（restampAltCombos）会写出同一刻的删除和新条目，旧版本调先后存下的也是。
  * sig 是这条在清单里的键（改、删用）。
  */
 export function liveAltCombos(
@@ -332,15 +331,14 @@ export function hideAltCombosOf(list: List, members: AltMember[], name: string |
 /**
  * 组合铺成选动作那边认的样子（键：动作名；每个名字下最近的在前）。选动作列表按组合收回来列进「组合」栏，点一行整组加。
  * 成员是只有名字和做法的空卡（没有组、没有类型）：底稿和类型由调用方按它最近一次的记录、按动作库去取。
- * 同名组（左 ⇄ 右）在这个名字下只列一次，挂在排在前面的那个成员上。labelOf：调用方传 liftKey。
+ * 同名组（左 ⇄ 右）在这个名字下只列一次，挂在排在前面的那个成员上。
  * 只列起了名字的（2026-12-08 用户定）；动作库里删掉了的成员跳过，剩不到两个就不列。
  */
 export function altCombosFromItems(
   items: ComboItem[],
-  labelOf: (ex: Exercise) => string,
   isDeleted: (name: string) => boolean,
-): Map<string, AltCombo[]> {
-  const out = new Map<string, AltCombo[]>();
+): Map<string, LastHit[]> {
+  const out = new Map<string, LastHit[]>();
   for (const { key: sig, entry } of items) {
     if (!entry.name) continue;
     const members = entry.members.filter(m => !isDeleted(m.name));
@@ -358,12 +356,11 @@ export function altCombosFromItems(
       }),
     );
     const workout = { id: `combo:${sig}`, date: new Date(entry.at).toISOString(), exercises } as WorkoutSession;
-    const keys = memberKeys(exercises, e => e.name, labelOf);
     const listed = new Set<string>();
-    exercises.forEach((ex, i) => {
+    exercises.forEach(ex => {
       if (listed.has(ex.name)) return;
       listed.add(ex.name);
-      out.set(ex.name, [...(out.get(ex.name) ?? []), { ex, workout, mates: keys.filter((_, j) => j !== i) }]);
+      out.set(ex.name, [...(out.get(ex.name) ?? []), { ex, workout }]);
     });
   }
   return out;
@@ -376,18 +373,6 @@ export function dropAltCombo(list: List, sig: string, at: number): List {
 }
 
 /**
- * 改一条（成员或先后）：成员变了签名就变，旧签名留成删除、新签名写进去；只调先后签名不变，原地换。
- * sig 传 null＝新建。不够两个成员不写（写进去读的时候会被丢掉，旧的那条却已经标成删除）。
- * name：这一条的名字，空的＝没有名字（改成员、调先后时调用方把原来的名字传回来）。
- */
-export function putAltCombo(list: List, sig: string | null, members: AltMember[], at: number, name?: string): List {
-  if (members.length < 2) return list;
-  const [next, entry] = comboEntry(members, at, name?.trim());
-  const base = sig !== null && sig !== next ? dropAltCombo(list, sig, at) : list;
-  return { ...base, [next]: entry };
-}
-
-/**
  * 撤销 / 重做写回之后清单该是什么样（before＝写回前界面上那份，written＝写回后存储里那份）：
  * 先按训练历史收一遍再重打时刻。什么都不用改时返回 written 本身。
  */
@@ -395,12 +380,12 @@ export function recollectAfterUndo(
   before: List,
   written: List,
   /** 写回之后库里的训练（撤销「结束训练」时界面上那份还当它结束了） */
-  workouts: { written: WorkoutSession[] },
+  workouts: WorkoutSession[],
   resolveName: (n: string) => string,
   variantIdOf: (ex: Card) => string | undefined,
   at: number,
 ): List {
-  const collected = collectAltCombos(written, workouts.written, resolveName, variantIdOf) ?? written;
+  const collected = collectAltCombos(written, workouts, resolveName, variantIdOf) ?? written;
   return restampAltCombos(before, collected, at) ?? collected;
 }
 

@@ -28,7 +28,7 @@ import {
   type Resistance,
 } from '../utils/exerciseAttrs';
 import { RegionChooser, hasRegionSection } from './RegionChooser';
-import { useHintOnce } from './OnboardingTip';
+import { useNewInPlaceHint } from './OnboardingTip';
 
 export interface AttrValue {
   category: ExerciseCategory;
@@ -64,7 +64,7 @@ export type AttrRow = 'category' | RowKey;
 export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, variant, testId, rows, flat }) => {
   const { getTagName, customTags, equipmentIds, attachmentIds, addTag, regionsOf } = useExercisePrefs();
   const [open, setOpen] = useState<RowKey | null>(null);
-  const hintNewInPlace = useHintOnce('newInPlace');
+  const hintNewInPlace = useNewInPlaceHint();
   /** 就地新建器材（新动作用的器材库里还没有时，不用先退出去建）：名字 + 默认阻力 */
   const [newEquip, setNewEquip] = useState<{ name: string; res: Resistance } | null>(null);
   /** 就地新建配件：只要名字 */
@@ -97,9 +97,9 @@ export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, var
   };
 
   const following = !!variant && !value.equipment;
-  const eqForRes = following ? variant!.inherited.equipment : value.equipment;
+  const eqForRes = following ? variant.inherited.equipment : value.equipment;
   const resNow = following
-    ? variant!.inherited.resistance
+    ? variant.inherited.resistance
     : effectiveResistance(value.equipment, value.resistance, customTags);
   const resLocked = following || !resistanceSelectable(value.equipment);
   // 配件只对挂配重片的（龙门架、器械）有意义：别的器材不出这一行
@@ -221,7 +221,6 @@ export const ExerciseAttrFields: React.FC<Props> = ({ lang, value, onChange, var
               body: (
                 <RegionChooser
                   part={value.bodyPart}
-                  category={value.category}
                   value={value.regions}
                   onChange={rs => set({ regions: rs })}
                   lang={lang}

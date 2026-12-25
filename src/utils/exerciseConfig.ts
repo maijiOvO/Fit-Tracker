@@ -35,14 +35,6 @@ export function roundShown(metric: string, v: number): number {
 export const distAsShown = (metric: 'distance' | 'speed', v: number): number =>
   distFromDisplay(metric, roundShown(metric, distToDisplay(metric, v)));
 
-const DEFAULT_INSTANCE_CONFIG: NonNullable<Exercise['instanceConfig']> = { bodyweightMode: 'none' };
-
-function getExerciseConfig(
-  exercise: Exercise,
-): NonNullable<Exercise['instanceConfig']> {
-  return exercise.instanceConfig || DEFAULT_INSTANCE_CONFIG;
-}
-
 /**
  * 负重/辅助标记（合并了旧的实例级 + 组级双层 bodyweightMode）。
  * 旧数据里的 'bodyweight' 档等价于「标准」（纯自重 = 隐藏重量列，走指标配置）。
@@ -50,7 +42,7 @@ function getExerciseConfig(
 export type LoadMode = 'none' | 'weighted' | 'assisted';
 
 export function getLoadMode(exercise: Exercise): LoadMode {
-  const m = getExerciseConfig(exercise).bodyweightMode;
+  const m = exercise.instanceConfig?.bodyweightMode;
   return m === 'weighted' || m === 'assisted' ? m : 'none';
 }
 

@@ -38,8 +38,8 @@ export function useGymSwitch() {
     (
       w: WorkoutSession,
       gym: string | undefined,
-      gyms?: Record<string, GymProfile>,
-      repick = false,
+      gyms: Record<string, GymProfile> | undefined,
+      repick: boolean,
     ): WorkoutSession => ({
       ...w,
       exercises: (w.exercises ?? []).map((e, i) => {

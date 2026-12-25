@@ -18,6 +18,7 @@
  * - 日期和时间拆两列，Excel 才会把日期认成日期（拼在一起带 T 的 ISO 它当文本）。
  */
 import type { Exercise, SetLog, SubSetLog, WorkoutSession } from '../types';
+import { localYmd } from '../src/utils/dateUtils';
 import { signedKg } from '../src/utils/load';
 import { sessionDurationMin } from '../src/utils/sessionDuration';
 import { plateUnitOf } from '../src/utils/plates';
@@ -53,7 +54,7 @@ function localDate(iso: string | undefined): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  return localYmd(d);
 }
 function localTime(iso: string | undefined): string {
   if (!iso) return '';
@@ -157,7 +158,7 @@ function row(
     .join(h.decimalComma ? ';' : ',');
 }
 
-export function csvFileName(isCn: boolean, when = new Date()): string {
-  const d = `${when.getFullYear()}-${pad2(when.getMonth() + 1)}-${pad2(when.getDate())}`;
+export function csvFileName(isCn: boolean): string {
+  const d = localYmd(new Date());
   return isCn ? `fitlog-训练记录-${d}.csv` : `fitlog-workouts-${d}.csv`;
 }

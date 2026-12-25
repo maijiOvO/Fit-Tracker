@@ -117,37 +117,13 @@ export interface MetricDef {
 }
 export const METRIC_UNIT_MAX = 6;
 
-export type GymKind = 'pin' | 'loaded';
+type GymKind = 'pin' | 'loaded';
 
 /** 特别关注最多几个：三大项占 3 个，留 1 个给自己的重点动作 */
 export const MAX_FEATURED = 4;
 
 export const WEIGHT_STEP_OPTIONS = [1, 2.5, 5, 10] as const;
 export const DROP_STEP_OPTIONS = [2.5, 5, 10, 15] as const;
-
-/** 读取方一律经过这里拿默认值，AppPrefs 里只存用户改过的 */
-const APP_PREF_DEFAULTS = {
-  weightStep: 5,
-  dropStep: 5,
-  cardioMetrics: ['duration', 'distance'],
-  distUnit: 'km',
-  weekStart: 'mon',
-  gyms: {},
-  gymOverrides: {},
-  gymKinds: {},
-  gymNotes: {},
-  gymTares: {},
-  gymRigs: {},
-  gymRigPick: {},
-  gymAddons: {},
-  gymAddonPick: {},
-  followMetrics: [],
-  featuredMode: 'weight',
-  metricDefs: {},
-  altCombos: {},
-  goalOrder: [],
-  seenTips: {},
-} as const satisfies Omit<Required<AppPrefs>, 'unit' | 'lang' | 'featuredLifts'>;
 
 export type ResolvedAppPrefs = {
   weightStep: number;
@@ -255,10 +231,6 @@ function cleanGyms(raw: unknown): Record<string, GymProfile> {
   }
   return out;
 }
-function cleanOverrides(raw: unknown): Record<string, IncSpec> {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
-  return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([, c]) => isInc(c))) as Record<string, IncSpec>;
-}
 /** 台子列表：坏的那一台丢掉，别的照留 */
 function cleanRigs(raw: unknown): Record<string, Rig[]> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
@@ -298,7 +270,7 @@ export const isAltCombo = (v: unknown): v is AltComboEntry => {
   );
 };
 /** 挂片式器械的自重：v / u 同 IncSpec（可为 0 或负数）；counted＝算进记录（没有＝只做参考） */
-export interface TareSpec extends IncSpec {
+interface TareSpec extends IncSpec {
   counted?: boolean;
 }
 /** 器械自重的上限（按这一项自己的单位）：PlateGlyph 的自重框用同一个数，框里填得进的这里都留得住（上架审查 gap-3#5） */
@@ -306,21 +278,22 @@ export const TARE_MAX = 500;
 const isTare = (c: unknown): c is TareSpec =>
   !!c && typeof c === 'object' && Number.isFinite((c as IncSpec).v) && Math.abs((c as IncSpec).v) <= TARE_MAX && isUnit((c as IncSpec).u);
 
+/** 读取方一律经过这里拿默认值，AppPrefs 里只存用户改过的 */
 export function resolveAppPrefs(raw: AppPrefs | undefined): ResolvedAppPrefs {
   const num = (v: unknown, d: number) => (typeof v === 'number' && v > 0 ? v : d);
   // 11-30 前挂在形式上的加片先折成馆的（另一台没升级的设备同步过来的也走这里）
   const p = raw && foldAddons(raw);
   return {
-    weightStep: num(p?.weightStep, APP_PREF_DEFAULTS.weightStep),
-    dropStep: num(p?.dropStep, APP_PREF_DEFAULTS.dropStep),
+    weightStep: num(p?.weightStep, 5),
+    dropStep: num(p?.dropStep, 5),
     cardioMetrics:
       Array.isArray(p?.cardioMetrics) && p.cardioMetrics.length
         ? p.cardioMetrics
-        : [...APP_PREF_DEFAULTS.cardioMetrics],
+        : ['duration', 'distance'],
     distUnit: p?.distUnit === 'mi' ? 'mi' : 'km',
     weekStart: p?.weekStart === 'sun' ? 'sun' : 'mon',
     gyms: cleanGyms(p?.gyms),
-    gymOverrides: cleanOverrides(p?.gymOverrides),
+    gymOverrides: cleanKeyed(p?.gymOverrides, isInc),
     gymKinds: cleanKeyed(p?.gymKinds, isGymKind),
     gymNotes: cleanKeyed(p?.gymNotes, isText),
     gymTares: cleanKeyed(p?.gymTares, isTare),

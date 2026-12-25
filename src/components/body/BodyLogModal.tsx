@@ -123,7 +123,7 @@ export const BodyLogModal: React.FC<BodyLogModalProps> = ({ open, onClose }) => 
         min={weight ? bodyweightRangeD(unit)[0] : undefined}
         max={weight ? bodyweightRangeD(unit)[1] : undefined}
         decimals={1}
-        steps={[0.1, 0.5, 1, 5]}
+        steps={[0.1, 0.5]}
         // 占位写上次的数：照着它改，也看得出这一项上次是多少
         placeholder={last ?? '0.0'}
         ariaLabel={label}

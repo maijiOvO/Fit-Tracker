@@ -590,7 +590,7 @@ t('训练中关掉记录项：没改过的递减档一起清（重量连号和�
 t('添加组：照上一组的值，递减档只抄开着的项、换新 id、不带工作台标记；没有上一组就是一行空的', () => {
   const last = {
     id: 'L', weight: 60, reps: 8, plateUnit: 'lbs', seq: 5, touched: { weight: true }, prefillRef: { kg: 60, unit: 'kg' },
-    subSets: [{ id: 'Ld', weight: 50, reps: 6, plateUnit: 'lbs', want: 48, signWas: 'assisted', checkWeight: true, movedKg: -5, touched: { reps: true } }],
+    subSets: [{ id: 'Ld', weight: 50, reps: 6, plateUnit: 'lbs', want: 48, signWas: 'assisted', checkWeight: true, touched: { reps: true } }],
   };
   assert.deepEqual(W.V.nextSetFrom(last, 'n', ['weight'], 'kg', true), {
     id: 'n', weight: 60, reps: 0, plateUnit: 'kg', ghost: true, added: true, subSets: [{ id: 'n_sub0', weight: 50, reps: 0, plateUnit: 'kg' }],
@@ -937,7 +937,7 @@ t('默认片：kg 2.5–20、lb 2.5–45，kg 杠铃一下 5 kg', () => {
   assert.equal(L.stepOf('plates', 60, { unit: 'kg', plates: p.plates, bar: 20, inc: 5 }), 5);
 });
 
-t('细分多选：region 是主细分，regions 补次要的；拖到别的列换主细分', () => {
+t('细分多选：region 是主细分，regions 补次要的；「主练」把选中的提到最前', () => {
   const A = W.A;
   assert.deepEqual(A.regionList({ region: 'legQuad', regions: ['legQuad', 'legGlute'] }), ['legQuad', 'legGlute']);
   assert.deepEqual(A.regionList({ region: 'legGlute', regions: ['legQuad', 'legGlute'] }), ['legGlute', 'legQuad']); // 旧版 APK 只改了 region
@@ -946,8 +946,6 @@ t('细分多选：region 是主细分，regions 补次要的；拖到别的列�
   assert.deepEqual(A.regionsPatch(['a', 'b', 'a', '']), { region: 'a', regions: ['a', 'b'] });
   assert.deepEqual(A.regionsPatch([]), { region: '', regions: [] });
   assert.deepEqual(A.movePrimary(['legQuad', 'legGlute'], 'legGlute'), ['legGlute', 'legQuad']);
-  assert.deepEqual(A.movePrimary(['legQuad', 'legGlute'], 'legHam'), ['legHam', 'legGlute']); // 拖走＝不在原来那列
-  assert.deepEqual(A.movePrimary(['legQuad'], ''), []);
   assert.deepEqual(A.toggleRegion(['a'], 'b'), ['a', 'b']);
   assert.deepEqual(A.toggleRegion(['a', 'b'], 'a'), ['b']); // 去掉主细分，下一个顶上
   assert.deepEqual(A.toggleRegion(['a'], 'a'), ['a']); // 最后一个去不掉
@@ -1262,18 +1260,18 @@ t('组合里拖一组：换到别的动作的组之间只改先后；越过同�
   assert.equal(W.moveLineRow(exs, gid, 0, 9), exs, '落点不在线上：原样');
 });
 
-t('组合里的顺序：指针在最上面时书签画在线上第一组所属的动作；卡按线切段，每个动作的第一段带卡头、最后一段带页脚', () => {
+t('组合里的顺序：指针在最上面时书签画在线上第一组所属的动作；卡按线切段，每个动作的第一段带卡头', () => {
   // 防的错：线上第一组是第二个成员的，书签却画在第一个成员卡顶（没练的组跑到书签上面）；没有组的成员整张卡不见了
   let exs = pairAB();
   const gid = exs[0].altGroup;
   exs = W.moveLineRow(exs, gid, 3, 0); // B1 A1 A2 A3 B2
   assert.deepEqual(W.pointerSeam(exs), { exId: 'B', gap: 0 });
-  const segs = l => W.cardSegments(W.buildCards(l)[0], l).map(x => `${x.exId}${x.idxs.join('')}${x.head ? 'h' : ''}${x.foot ? 'f' : ''}`).join(' ');
-  assert.equal(segs(exs), 'B0h A012hf B1f');
-  assert.equal(segs(pairAB()), 'A012hf B01hf');
+  const segs = l => W.cardSegments(W.buildCards(l)[0], l).map(x => `${x.exId}${x.idxs.join('')}${x.head ? 'h' : ''}`).join(' ');
+  assert.equal(segs(exs), 'B0h A012h B1');
+  assert.equal(segs(pairAB()), 'A012h B01h');
   const empty = W.groupExercises([ex('A', [[1, 1]]), ex('B', [])], ['A', 'B']);
-  assert.equal(segs(empty), 'A0hf Bhf');
-  assert.equal(segs([ex('S', [[1, 1], [2, 2]])]), 'S01hf');
+  assert.equal(segs(empty), 'A0h Bh');
+  assert.equal(segs([ex('S', [[1, 1], [2, 2]])]), 'S01h');
 });
 
 t('组合里的顺序：没有先后号的练过的组按成员先后排；先后号不出组合、不进历史', () => {

@@ -30,7 +30,7 @@ export function subscribeLayers(listener: () => void): () => void {
 }
 
 /** 关最上面那一层；有可关的返回 true */
-export function closeTopLayer(): boolean {
+function closeTopLayer(): boolean {
   const top = stack[stack.length - 1];
   if (!top) return false;
   top.close();
@@ -42,7 +42,7 @@ export function blockBack(on: boolean): void {
   blocked = Math.max(0, blocked + (on ? 1 : -1));
 }
 
-export function isBackBlocked(): boolean {
+function isBackBlocked(): boolean {
   return blocked > 0;
 }
 

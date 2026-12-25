@@ -15,7 +15,7 @@ export function originTrail(from: number, to: number): { seam: number; end: numb
 export const CANCEL_PX = 10;
 /** 位置条的行距：手指挪这么多换一个位置。行多到一屏放不下时压到 MIN_PITCH_PX 为止 */
 export const PITCH_PX = 40;
-export const MIN_PITCH_PX = 26;
+const MIN_PITCH_PX = 26;
 /** 位置条离视口上下缘至少留这么多 */
 export const EDGE_PX = 16;
 /** 手指进到视口上下这么宽的边带，放不下的位置条就跟着滚 */

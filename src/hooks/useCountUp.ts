@@ -10,15 +10,10 @@
  */
 import { useEffect, useRef, useState } from 'react';
 
-interface Options {
-  durationMs?: number;
-  /** 小数位 */
-  decimals?: number;
-  /** 关掉滚动直接给终值（reduced-motion 或不该动的场合） */
-  disabled?: boolean;
-}
+const DURATION_MS = 700;
 
-export function useCountUp(to: number, { durationMs = 700, decimals = 0, disabled }: Options = {}) {
+/** 滚到 to 的整数读数。disabled：关掉滚动直接给终值（reduced-motion 或不该动的场合） */
+export function useCountUp(to: number, disabled: boolean): string {
   const [value, setValue] = useState(disabled ? to : 0);
   const rafRef = useRef<number | null>(null);
 
@@ -40,7 +35,7 @@ export function useCountUp(to: number, { durationMs = 700, decimals = 0, disable
     const delta = to;
     let done = false;
     const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / durationMs);
+      const t = Math.min(1, (now - start) / DURATION_MS);
       // easeOutCubic：末尾放缓，读数看得清
       const eased = 1 - Math.pow(1 - t, 3);
       setValue(delta * eased);
@@ -62,14 +57,14 @@ export function useCountUp(to: number, { durationMs = 700, decimals = 0, disable
     // 超过时长一点还没跑完就直接落终值 —— 宁可少一次动画，不能显示错的数。
     const guard = window.setTimeout(() => {
       if (!done) settle();
-    }, durationMs + 250);
+    }, DURATION_MS + 250);
 
     return () => {
       document.removeEventListener('visibilitychange', onHide);
       window.clearTimeout(guard);
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
-  }, [to, durationMs, disabled]);
+  }, [to, disabled]);
 
-  return decimals > 0 ? value.toFixed(decimals) : String(Math.round(value));
+  return String(Math.round(value));
 }

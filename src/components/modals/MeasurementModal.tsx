@@ -67,7 +67,7 @@ export const MeasurementModal: React.FC<MeasurementModalProps> = ({
               live
               rejectInvalid
               decimals={1}
-              steps={[0.1, 0.5, 1, 5]}
+              steps={[0.1, 0.5]}
               placeholder="0.0"
               ariaLabel={isCn ? '数值' : 'Value'}
               fill

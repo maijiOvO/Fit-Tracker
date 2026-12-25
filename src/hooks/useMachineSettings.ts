@@ -22,7 +22,7 @@ import { haptic, H } from '../utils/haptics';
 import { rigLabel, type MachineCtl } from '../components/PlateGlyph';
 
 /** 以前按动作单独设的那份，在台子列表里占的位置（不是存下来的 id） */
-export const OWN_RIG = '~own';
+const OWN_RIG = '~own';
 
 /** 重新取整前后重量一样（reRoundPending 对没变的组也给新对象）：一样就不写，免得白推一次更新 */
 function sameLoads(a: SetLog[], b: SetLog[]): boolean {
@@ -296,7 +296,6 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
     slotRef.current = slot;
     return gym && rounder && (kindKey || incKey)
       ? {
-          gym,
           canSwitch: !!kindKey,
           libKind: kindKey ? (loadInfo.libKind as 'pin' | 'loaded') : undefined,
           slot,
@@ -324,10 +323,10 @@ export function useMachineSettings(exercise: Exercise, gym: string | undefined, 
               }
             : undefined,
           tare: tareKey ? { value: tareG ?? null, onSet: saveTare, counted: tareCounted, onCounted: setTareCounted } : undefined,
-          oneSide: sideKey ? { on: !!rounder.ctx.oneSide, onSet: setOneSide } : undefined,
+          oneSide: sideKey ? { onSet: setOneSide } : undefined,
           onUnit: rigKey ? setMachineUnit : undefined,
         }
       : undefined;
   };
-  return { loadInfo, loadKind, gymKey, rounder, canSet, machineCtl };
+  return { loadKind, gymKey, rounder, canSet, machineCtl };
 }

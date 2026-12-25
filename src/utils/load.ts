@@ -7,7 +7,7 @@
  * 存储不动：weight 仍是非负的 kg，号记在组上的 bodyweightMode（'assisted' / 'weighted' / 'normal'）。
  * 旧数据只在动作实例上有 instanceConfig.bodyweightMode（整场一个号），组上没写时按它算 —— 不用迁移。
  */
-import type { Exercise, ExerciseDefinition, SetLog, SubSetLog, WorkoutSession } from '../../types';
+import type { Exercise, ExerciseDefinition, SetLog, WorkoutSession } from '../../types';
 import { layerAttrs, type Resistance } from './exerciseAttrs';
 import { getLoadMode } from './exerciseConfig';
 
@@ -215,7 +215,7 @@ export function clampBodyweightD(v: number, unit: Unit): number {
  */
 export function setVolumeKg(s: SetLog, ex?: Exercise | null): number {
   let v = Math.max(0, signedKg(s, ex)) * (Number(s.reps) || 0);
-  for (const sub of (s.subSets ?? []) as SubSetLog[]) {
+  for (const sub of s.subSets ?? []) {
     v += Math.max(0, signedKg(sub, ex, s)) * (Number(sub.reps) || 0);
   }
   return v;

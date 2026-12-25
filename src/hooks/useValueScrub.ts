@@ -22,8 +22,9 @@ import { boundDetent, nextScrubValue, scrubAccel, scrubFeel, scrubGate, scrubTie
 /** 每跨这么多像素落一档（首选项「滑动手感」，读的是模块缓存，每次移动取一下不费事） */
 const pxPerDetent = () => SCRUB_FEEL_PX[scrubFeel()];
 
-/** 档位表：慢拖一档、甩起来两档（门槛见 scrubFeel.scrubTier）。给了 stepFn 时是倍数，否则是加减的数 */
-export const SCRUB_TIERS = [1, 2];
+/** 档位表：慢拖用第一档、甩起来用第二档（门槛见 scrubFeel.scrubTier），只写一档＝不跳档。给了 stepFn 时是倍数，否则是加减的数 */
+export type ScrubSteps = [number] | [number, number];
+export const SCRUB_TIERS: ScrubSteps = [1, 2];
 
 /** 速度平滑系数。不平滑的话档位会在阈值边界反复横跳。 */
 const EMA = 0.7;
@@ -38,7 +39,7 @@ interface Options {
   /** 上限（重量的全站上限，loadCapD）；到顶和到下限一样：不震、不回调 */
   max?: number;
   /** 档位表，默认 SCRUB_TIERS；配重片刻度轨传 [1]（不跳档） */
-  steps?: number[];
+  steps?: ScrubSteps;
   disabled?: boolean;
   /**
    * 拖动方向，默认横向。配重片竖拖（纵向排布就竖着滑，heroScrubAxis），只挂在刻度轨上；组行格子一律横拖。

@@ -27,7 +27,7 @@ import { looseRows, newPlanId, newTemplate, planBodyParts, type PlanEntry } from
 import { ComboNameTaken, Panel, panelBtn } from './ComboFrame';
 import { LongPressAffordance } from './LongPressAffordance';
 import { NameEdit } from './NameEdit';
-import PlanRowList from './PlanRowList';
+import { PlanRowList } from './PlanRowList';
 import { ReorderStrip } from './ReorderStrip';
 import { removeTapOk } from '../utils/tap';
 
@@ -154,7 +154,7 @@ const ComboEditor: React.FC<{
   );
 };
 
-const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => {
+export const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => {
   const isCn = lang === Language.CN;
   const { changeAppPrefs } = useUserSettingsContext();
   const { templates, addSchedule, updateSchedule, deleteSchedule } = useScheduleContext();
@@ -346,5 +346,3 @@ const AltCombosView: React.FC<Props> = ({ lang, unit, onStart, onEditPlan }) => 
     </div>
   );
 };
-
-export default AltCombosView;

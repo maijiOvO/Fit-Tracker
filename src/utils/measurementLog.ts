@@ -48,18 +48,6 @@ export function latestByMetric(measurements: Measurement[]): MetricGlance[] {
 }
 
 /**
- * 一个指标画进图表的点：按日期排，只留和最新一条同单位的（cm 和 in 的点画在一根线上会连成锯齿，审查 C76）。
- * 和卡面 latestByMetric 的 delta 规则一致：单位不同的没法比。
- */
-export function metricSeries(measurements: Measurement[], name: string): { unit: string; points: Measurement[] } {
-  const sorted = measurements
-    .filter(m => m.name === name)
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  const unit = sorted[sorted.length - 1]?.unit ?? '';
-  return { unit, points: sorted.filter(m => sameUnit(m.unit, unit)) };
-}
-
-/**
  * 新记 / 改名时用的指标名：去掉首尾空白；已有同名的原样用；只差大小写的并到已有那个名字
  * （输入 waist 原来另起一项，和已有的 Waist 分成两张卡，审查 C79）
  */

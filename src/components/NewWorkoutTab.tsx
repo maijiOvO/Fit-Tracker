@@ -13,7 +13,6 @@ import {
   Flag,
   MapPin,
   Plus,
-  X,
   StickyNote,
 } from 'lucide-react';
 import {
@@ -89,7 +88,7 @@ import { NameEdit } from './NameEdit';
  */
 let keptPick: { workoutId: string; setId: string } | null = null;
 
-export interface NewWorkoutTabProps {
+interface NewWorkoutTabProps {
   lang: Language;
   unit: string;
   currentWorkout: WorkoutSession;
@@ -97,7 +96,8 @@ export interface NewWorkoutTabProps {
   setCurrentWorkout: React.Dispatch<React.SetStateAction<WorkoutSession>>;
   editingWorkoutId: string | null;
   hasUnsavedChanges: boolean;
-  saveStatus: 'idle' | 'saving' | 'saved' | 'error';
+  /** 正在写库：结束键不能再点 */
+  saving: boolean;
   exerciseNotes: Record<string, string>;
   getActiveMetrics: (name: string) => string[];
   resolveName: (name: string) => string;
@@ -106,26 +106,26 @@ export interface NewWorkoutTabProps {
   /** kg ⇄ lbs 显示切换（训练页隐藏了全局 AppHeader，入口在本页头部） */
   onToggleUnit: () => void;
   onOpenTimePicker: (exIdx: number, setIdx: number) => void;
-  /** 改动作的时间（卡头那个「12:13」）。以前它误开的是第 1 组的时长 */
-  onOpenExerciseTime?: (exId: string) => void;
+  /** 改动作的时间（卡头那个「12:13」）；排计划时没有。以前它误开的是第 1 组的时长 */
+  onOpenExerciseTime: ((exId: string) => void) | undefined;
   /** 底稿抄自哪一场（C2）：给卡头「参考 · 10/4」用 */
-  lastSessionFor?: (ex: Exercise) => { date: string; sets: SetLog[] } | null;
+  lastSessionFor: (ex: Exercise) => { date: string; sets: SetLog[] } | null;
   /** 训练中标 PB 用：这个动作以前做完的组 + 比法（utils/prRecords） */
-  prPoolFor?: (ex: Exercise) => PRPool;
+  prPoolFor: (ex: Exercise) => PRPool;
   /** 卡 ⋯ 里出不出「历史」：这个动作以前做过（编辑旧训练、排计划也出） */
   hasHistoryFor: (ex: Exercise) => boolean;
   onToggleNote: (name: string, gymKey?: string) => void;
   /** exIdx 用于在弹窗内修改该动作实例的负重/辅助标记；从动作库进来时不给（不显示那一节） */
   onOpenMetricModal: (name: string, exIdx?: number, focus?: 'gym') => void;
   /** 动作设置弹窗里「在 X」一段的挂载点，交给弹窗所属的那张卡 */
-  metricSlot?: { exIdx: number; el: HTMLElement | null } | null;
+  metricSlot: { exIdx: number; el: HTMLElement | null } | null;
   onDeleteExerciseFromSession: (exIdxs: number[]) => void;
   /** 打开日期时间选择器：编辑旧训练改日期；训练中改到过去＝补录 */
-  onChangeDate?: () => void;
+  onChangeDate: () => void;
   /** 打开场地选择器（§12.11）。编辑旧训练时同样可用 —— 那是补标历史的唯一入口。 */
-  onChangeGym?: () => void;
+  onChangeGym: () => void;
   /** 排的是还没存过的一份：页底那行写「丢弃草稿」 */
-  planNew?: boolean;
+  planNew: boolean;
 
   // ===== 添加动作弹层 =====
   pickerOpen: boolean;
@@ -135,9 +135,9 @@ export interface NewWorkoutTabProps {
    */
   onPickerOpenChange: (open: boolean, focusPart?: string | null, targetGroup?: string | null) => void;
   /** 这次弹层是「加到某个动作组合」：头部写「加到 X ⇄ Y」 */
-  pickerTargetLabel?: string | null;
+  pickerTargetLabel: string | null;
   /** 本次打开弹层要停在的部位栏，由 App 保管（FAB 印谱与页内印谱两条路共用） */
-  pickerFocusPart?: string | null;
+  pickerFocusPart: string | null;
   /** 小写显示名 -> 当前训练中出现次数（弹层「已添加」徽标） */
   addedCounts: Record<string, number>;
   /** 本次弹层会话累计添加数 */
@@ -146,7 +146,6 @@ export interface NewWorkoutTabProps {
   /** 拖动排序落定（位置条行号）：byRow＝按动作排的那条（workbench.moveRow），否则按卡排（workbench.moveCard） */
   onMoveCard: (from: number, to: number, byRow: boolean) => void;
   onCreateCustomExercise: (prefilled?: string, preset?: NewExercisePreset) => void;
-  /** 弹层动作面板里的「部位与器材」（转发到 App 层的弹窗） */
   /** 换练法（第 8 条） */
   onSwitchVariant: (exerciseId: string, variantId: string | undefined, name?: string) => void;
   onDeleteLibraryExercise: (id: string) => void;
@@ -157,16 +156,16 @@ export interface NewWorkoutTabProps {
    * §12.4：经由 FAB 印谱手势选了「⋯」（其他，自己命名）的那次训练 id。
    * 命中时不再问「今天练哪里」，并把焦点交给标题输入框。
    */
-  partPrechosenId?: string | null;
+  partPrechosenId: string | null;
   /**
    * 排计划（给了就是计划模式，这时 editingWorkoutId 是计划工作台的 id）：放弃这次没保存的改动。
    * 计划模式下组都是打算做的：点组号只选中、加的组保持待做、卡头只写排了几组；日期用能选将来的日期框，馆那一格放「放弃」。
    */
-  onDiscardPlan?: () => void;
+  onDiscardPlan: (() => void) | undefined;
   /** 进行中的训练「放弃这场」（记了组先确认） */
   onDiscardWorkout: () => void;
   /** 计划模式里排的是模板：不属于哪一天，日期那一格不给 */
-  template?: boolean;
+  template: boolean;
 }
 
 export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
@@ -176,7 +175,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   setCurrentWorkout,
   editingWorkoutId,
   hasUnsavedChanges,
-  saveStatus,
+  saving,
   exerciseNotes,
   getActiveMetrics,
   resolveName,
@@ -194,11 +193,11 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   onDeleteExerciseFromSession,
   onChangeDate,
   onChangeGym,
-  planNew = false,
+  planNew,
   pickerOpen,
   onPickerOpenChange,
-  pickerFocusPart = null,
-  pickerTargetLabel = null,
+  pickerFocusPart,
+  pickerTargetLabel,
   addedCounts,
   sessionAdded,
   onPickExercise,
@@ -208,13 +207,13 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   flashExerciseId,
   onFlashDone,
   onMoveCard,
-  partPrechosenId = null,
+  partPrechosenId,
   onDiscardPlan,
   onDiscardWorkout,
-  template = false,
+  template,
 }) => {
   const planMode = !!onDiscardPlan;
-  const isCn = lang === Language.CN;  const { signedLoadOf, liftKey, variantIdOf, variantTag, isDeletedName } = useExercisePrefs();
+  const isCn = lang === Language.CN;  const { signedLoadOf, variantIdOf, variantTag, isDeletedName } = useExercisePrefs();
   // 训练中改过日期的场（补录）：和编辑旧训练一样，只看那一场之前的
   const backdated = !editingWorkoutId && isBackdated(currentWorkout);
   // 补加旧训练 / 补录：选动作列表只看那一场之前的（交替搭配、行上的「上次」和点行铺的底稿同一个范围，审查 C102）
@@ -223,8 +222,8 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   // 选动作列表「组合」栏：计划页「动作组合」那一份列表（comboItems）
   const comboList = useComboItems();
   const altCombos = useMemo(
-    () => (pickerOpen ? altCombosFromItems(comboList, liftKey, isDeletedName) : undefined),
-    [pickerOpen, comboList, liftKey],
+    () => (pickerOpen ? altCombosFromItems(comboList, isDeletedName) : undefined),
+    [pickerOpen, comboList, isDeletedName],
   );
   const rounderFor = useLoadRounder();
   const cardUnit = useCardUnit();
@@ -756,9 +755,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
 
   // 结束键一行字、宽度固定在第四列。手机宽度下不带图标
   const finishText =
-    saveStatus === 'saving' ? (editingWorkoutId ? (isCn ? '保存中' : 'Saving') : isCn ? '结束中' : 'Ending')
-    : saveStatus === 'saved' ? (isCn ? '已结束' : 'Ended')
-    : saveStatus === 'error' ? (isCn ? '失败' : 'Failed')
+    saving ? (editingWorkoutId ? (isCn ? '保存中' : 'Saving') : isCn ? '结束中' : 'Ending')
     : planMode ? (template ? (isCn ? '保存组合' : 'Save') : isCn ? '保存计划' : 'Save plan')
     : editingWorkoutId ? (isCn ? '保存修改' : 'Save') : isCn ? '结束训练' : 'End workout';
 
@@ -817,30 +814,24 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
             // 只有一种情况先问：有没起名、也没存过的动作组合（UnsavedCombosPanel，2026-12-08）
             onClick={onSave}
             // 编辑旧训练只看改没改：动作删光也能点，点了说去哪删整场（上架审查 C90）
-            disabled={saveStatus === 'saving' || (editingWorkoutId ? !hasUnsavedChanges : !currentWorkout.exercises?.length)}
+            disabled={saving || (editingWorkoutId ? !hasUnsavedChanges : !currentWorkout.exercises?.length)}
             data-testid="finish-button"
             aria-label={finishText}
             className={`h-11 px-2 rounded-card font-bold text-small whitespace-nowrap flex items-center justify-center gap-2 transition-ui active:scale-press-sm ${
-              saveStatus === 'saving'
+              saving
                 ? 'bg-tertiary/30 text-tertiary cursor-not-allowed'
-                : saveStatus === 'saved'
-                  ? 'bg-success text-on-semantic'
-                  : saveStatus === 'error'
-                    ? 'bg-danger text-on-semantic'
-                    : (editingWorkoutId ? !hasUnsavedChanges : !currentWorkout.exercises?.length)
-                      ? 'bg-card/40 text-tertiary cursor-not-allowed'
-                      : editingWorkoutId
-                        ? 'bg-accent text-on-accent hover:opacity-90'
-                        // 训练中的「结束训练」用次要样式：这一屏的主操作是底部「添加动作」，
-                        // 两个实心按钮一上一下抢眼，结束反而比继续练更显眼（2026-10-22 界面审查）
-                        : 'bg-btn text-primary border border-divider [&>svg]:text-accent'
+                : (editingWorkoutId ? !hasUnsavedChanges : !currentWorkout.exercises?.length)
+                  ? 'bg-card/40 text-tertiary cursor-not-allowed'
+                  : editingWorkoutId
+                    ? 'bg-accent text-on-accent hover:opacity-90'
+                    // 训练中的「结束训练」用次要样式：这一屏的主操作是底部「添加动作」，
+                    // 两个实心按钮一上一下抢眼，结束反而比继续练更显眼（2026-10-22 界面审查）
+                    : 'bg-btn text-primary border border-divider [&>svg]:text-accent'
             }`}
           >
-            {saveStatus === 'saving' ? (
+            {saving ? (
               <div className="max-sm:hidden w-4 h-4 border-2 border-current/30 border-t-current rounded-full animate-spin" />
-            ) : saveStatus === 'error' ? (
-              <X size={16} strokeWidth={3} className="max-sm:hidden" />
-            ) : editingWorkoutId && saveStatus === 'idle' ? (
+            ) : editingWorkoutId ? (
               <Check size={16} strokeWidth={3} className="max-sm:hidden" />
             ) : (
               <Flag size={16} strokeWidth={3} className="max-sm:hidden" />
@@ -882,19 +873,17 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
             </button>
           ) : <span />}
           {/* §12.11 场地：占第二列，馆名太长就截断 */}
-          {onChangeGym ? (
-            <button
-              type="button"
-              onClick={onChangeGym}
-              className={`${headChip} min-w-0 !justify-start gap-1.5 px-3`}
-              title={translations.gymPickTitle[lang]}
-              aria-label={translations.gymPickTitle[lang]}
-              data-testid="gym-button"
-            >
-              <MapPin size={16} strokeWidth={1.75} className="flex-shrink-0 text-tertiary" />
-              <span className="truncate">{currentWorkout.gym || (isCn ? '选馆' : 'Gym')}</span>
-            </button>
-          ) : <span />}
+          <button
+            type="button"
+            onClick={onChangeGym}
+            className={`${headChip} min-w-0 !justify-start gap-1.5 px-3`}
+            title={translations.gymPickTitle[lang]}
+            aria-label={translations.gymPickTitle[lang]}
+            data-testid="gym-button"
+          >
+            <MapPin size={16} strokeWidth={1.75} className="flex-shrink-0 text-tertiary" />
+            <span className="truncate">{currentWorkout.gym || (isCn ? '选馆' : 'Gym')}</span>
+          </button>
           <button
             type="button"
             onClick={onToggleUnit}
@@ -1048,24 +1037,22 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
           const handleOf = (name: string, drag: typeof reorder, dragIdx: number) => {
             // 只有一张卡也能拖：拖过分区线换区
             const h = drag.handleProps(dragIdx);
-            return h
-              ? keep(
-                  `${name}|drag`,
-                  {
-                    handlers: {
-                      onPointerDown: cardFn(`${name}|drag.down`, h.onPointerDown),
-                      onPointerMove: cardFn(`${name}|drag.move`, h.onPointerMove),
-                      onPointerUp: cardFn(`${name}|drag.up`, h.onPointerUp),
-                      onPointerCancel: cardFn(`${name}|drag.cancel`, h.onPointerCancel),
-                      onContextMenu: cardFn(`${name}|drag.menu`, h.onContextMenu),
-                    },
-                    pressing: drag.pressingIdx === dragIdx,
-                    hinting: drag.hintingIdx === dragIdx,
-                    drawMs: drag.drawMs,
-                  },
-                  (a, b) => a.pressing === b.pressing && a.hinting === b.hinting && a.drawMs === b.drawMs,
-                )
-              : undefined;
+            return keep(
+              `${name}|drag`,
+              {
+                handlers: {
+                  onPointerDown: cardFn(`${name}|drag.down`, h.onPointerDown),
+                  onPointerMove: cardFn(`${name}|drag.move`, h.onPointerMove),
+                  onPointerUp: cardFn(`${name}|drag.up`, h.onPointerUp),
+                  onPointerCancel: cardFn(`${name}|drag.cancel`, h.onPointerCancel),
+                  onContextMenu: cardFn(`${name}|drag.menu`, h.onContextMenu),
+                },
+                pressing: drag.pressingIdx === dragIdx,
+                hinting: drag.hintingIdx === dragIdx,
+                drawMs: drag.drawMs,
+              },
+              (a, b) => a.pressing === b.pressing && a.hinting === b.hinting && a.drawMs === b.drawMs,
+            );
           };
           /**
            * 一张动作卡：单独的和组合里的是同一个组件、同一套接线。刊头长按拖的是这一个动作（按动作排，能拖进、拖出组合）。
@@ -1143,9 +1130,9 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
                   onOpenTimePicker={cardFn('openTimePicker', onOpenTimePicker)}
                   onOpenExerciseTime={cardFn(at('exTime'), onOpenExerciseTime ? () => onOpenExerciseTime(ex.id) : undefined)}
                   // 两个都按输入缓存（App.tsx）：同样的输入回同一个对象，memo 比得住
-                  lastSession={lastSessionFor ? lastSessionFor(ex) : null}
+                  lastSession={lastSessionFor(ex)}
                   // 编辑旧训练不判纪录（和结束训练时的 detectPRs 同一口径）
-                  prPool={!editingWorkoutId && prPoolFor ? prPoolFor(ex) : null}
+                  prPool={editingWorkoutId ? null : prPoolFor(ex)}
                   hasHistory={hasHistoryFor(ex)}
                   onToggleNote={cardFn('toggleNote', onToggleNote)}
                   onOpenMetricModal={cardFn(at('metric'), (name: string, focus?: 'gym') => onOpenMetricModal(name, exIdx, focus))}

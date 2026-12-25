@@ -8,7 +8,7 @@ import React, { useEffect, useState } from 'react';
  * 做成会自动消失的浮层而不是常驻横幅，是因为 App 的顶栏和底部标签栏
  * 都已占满 —— 常驻条会挤掉真实布局，让访客看到的不再是应用本来的样子。
  */
-export default function DemoBanner(): React.ReactElement | null {
+export function DemoBanner(): React.ReactElement | null {
   const [show, setShow] = useState(true);
 
   useEffect(() => {

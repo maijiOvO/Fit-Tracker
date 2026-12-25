@@ -39,7 +39,7 @@ const MODULES = {
   W: 'src/utils/workbench.ts', L: 'src/utils/loadable.ts', P: 'src/utils/plates.ts', LD: 'src/utils/liftDisplay.ts',
   LH: 'src/utils/liftHistory.ts', F: 'src/utils/format.ts', D: 'src/utils/dateUtils.ts', EC: 'src/utils/exerciseConfig.ts',
   LO: 'src/utils/load.ts', G: 'src/utils/gyms.ts', HM: 'src/utils/heatmapDays.ts', NI: 'src/utils/nameIndex.ts',
-  NS: 'src/utils/nameSegments.ts', PR: 'src/utils/prRecords.ts', PD: 'src/utils/prDetect.ts', PF: 'src/utils/prefillSource.ts',
+  PR: 'src/utils/prRecords.ts', PD: 'src/utils/prDetect.ts', PF: 'src/utils/prefillSource.ts',
   EA: 'src/utils/exerciseAttrs.ts', EO: 'src/utils/exerciseOverride.ts', ES: 'src/utils/exerciseSearch.ts', SF: 'src/utils/scrubFeel.ts',
   WS: 'src/utils/weightSummary.ts', CT: 'src/utils/cableTagMigration.ts', AC: 'src/utils/altCombos.ts', LI: 'src/utils/liftIdentity.ts',
   SW: 'src/utils/setWrite.ts', SV: 'src/utils/setValues.ts', SS: 'src/utils/setStep.ts', SM: 'src/utils/sessionMerge.ts',
@@ -997,7 +997,7 @@ async function directed(M, probe, need) {
   await probe('AC.组合', () => {
     const lib = libOf(M), ws = WORKOUTS.map(w => ({ ...w, exercises: w.exercises.map(e => ({ ...e, altGroup: 'x', altName: w.id === 'w2' ? '推拉' : undefined })) })).concat({ ...LIVE, status: 'completed', finishedAt: iso(0) });
     const list = M.AC.collectAltCombos(COMBOS, ws, nameOf, lib.variantIdOf), items = M.AC.comboItems(PLANS.slice(1), list, nameOf, lib.variantIdOf), sig = Object.keys(list)[0];
-    return [list, items, M.AC.liveAltCombos(list, nameOf, lib.variantIdOf), M.AC.comboTrainedAt(items, ws, nameOf, lib.variantIdOf), M.AC.dedupeComboNames(PLANS.slice(1), { ...list, z: { ...COMBOS.a, name: '胸背' } }, nameOf, lib.variantIdOf), M.AC.unsavedCombos(BENCH, items, nameOf, lib.variantIdOf), M.AC.frameItems(BENCH, nameOf, lib.variantIdOf), M.AC.comboNameClash(items, '胸背'), M.AC.dropAltCombo(list, sig, FIXED_NOW), M.AC.putAltCombo(list, sig, COMBOS.b.members, FIXED_NOW, '新名'), M.AC.hideAltCombosOf(list, COMBOS.a.members, undefined, FIXED_NOW), M.AC.restampAltCombos(COMBOS, list, FIXED_NOW), M.AC.recollectAfterUndo(COMBOS, list, { written: ws.slice(0, 3) }, nameOf, lib.variantIdOf, FIXED_NOW), M.PF.altCombosByName(ws, nameOf, () => '')];
+    return [list, items, M.AC.liveAltCombos(list, nameOf, lib.variantIdOf), M.AC.comboTrainedAt(items, ws, nameOf, lib.variantIdOf), M.AC.dedupeComboNames(PLANS.slice(1), { ...list, z: { ...COMBOS.a, name: '胸背' } }, nameOf, lib.variantIdOf), M.AC.unsavedCombos(BENCH, items, nameOf, lib.variantIdOf), M.AC.frameItems(BENCH, nameOf, lib.variantIdOf), M.AC.comboNameClash(items, '胸背'), M.AC.dropAltCombo(list, sig, FIXED_NOW), M.AC.hideAltCombosOf(list, COMBOS.a.members, undefined, FIXED_NOW), M.AC.restampAltCombos(COMBOS, list, FIXED_NOW), M.AC.recollectAfterUndo(COMBOS, list, ws.slice(0, 3), nameOf, lib.variantIdOf, FIXED_NOW)];
   });
 
   // ── 导入导出 ──

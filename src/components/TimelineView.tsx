@@ -18,7 +18,7 @@ import { readFinishMarks } from '../../services/finishMarks';
 import { Exercise, Language, SetLog, WorkoutSession } from '../../types';
 import { useLongPress } from '../hooks/useLongPress';
 import { LongPressAffordance } from './LongPressAffordance';
-import { plural } from '../utils/format';
+import { pad2, plural } from '../utils/format';
 import { armSwallow, disarmSwallow, newClickSwallow, takeSwallow } from '../utils/tap';
 import { dateFormat, dayOfWeekIndex, localYmd, monthDay } from '../utils/dateUtils';
 import { hasWorkSets, timelineHeadNames } from '../utils/workbench';
@@ -79,7 +79,7 @@ interface TimelineViewProps {
  * 周键：YYYY-Www。一周从哪天开始看首选项（默认周一）；周号取这一周里那个周一的 ISO 周号，
  * 所以周日开头时，周日归到它后面那个周一的周里。
  */
-function getISOWeekKey(date: Date): { key: string; label: string; start: Date; end: Date } {
+function getISOWeekKey(date: Date): { key: string; year: number; week: number; start: Date; end: Date } {
   const start = new Date(date);
   start.setDate(start.getDate() - dayOfWeekIndex(start));
   start.setHours(0, 0, 0, 0);
@@ -92,51 +92,40 @@ function getISOWeekKey(date: Date): { key: string; label: string; start: Date; e
   const dayNum = d.getUTCDay() || 7;
   d.setUTCDate(d.getUTCDate() + 4 - dayNum);
   const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-  const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  const week = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
   const year = d.getUTCFullYear();
 
-  return { key: `${year}-W${String(weekNo).padStart(2, '0')}`, label: `W${weekNo}`, start, end };
+  return { key: `${year}-W${pad2(week)}`, year, week, start, end };
 }
 
+/** 组的键按字符串倒排就是时间倒序。天粒度没有组头，不给文字 */
 function getGroupInfo(
   date: Date,
   granularity: TimelineGranularity,
   lang: Language,
-): { key: string; label: string; sortKey: string; sub?: string } {
+): { key: string; label: string; sub?: string } {
   const isCN = lang === Language.CN;
-  if (granularity === 'day') {
-    const y = date.getFullYear();
-    const m = date.getMonth() + 1;
-    const d = date.getDate();
-    const weekdayStr = dateFormat(isCN ? 'zh-CN' : 'en-US', { weekday: 'short' }).format(date);
-    const key = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    const label = isCN
-      ? `${m}月${d}日 · ${weekdayStr}`
-      : `${dateFormat('en-US', { month: 'short', day: 'numeric' }).format(date)} · ${weekdayStr}`;
-    return { key, label, sortKey: key };
-  }
+  if (granularity === 'day') return { key: localYmd(date), label: '' };
   if (granularity === 'week') {
-    const { key, start, end } = getISOWeekKey(date);
-    const weekNum = parseInt(key.split('W')[1], 10);
     // 年份跟周号走（ISO 周年）：12/30 – 1/5 那一周是下一年的第 1 周，原来写成「上一年 · 第 1 周」（审查 C）
-    const isoYear = key.slice(0, 4);
+    const { key, year, week, start, end } = getISOWeekKey(date);
     // 日期范围拆成副行：原来整串「2026年 · 第41周 (10/5 - 10/11)」挤在一行，
     // 375 宽下把右边「2 场 · 16 动作 · 47 组」压成每项两行（2026-10-22）
-    const label = isCN ? `${isoYear}年 · 第${weekNum}周` : `${isoYear} · Week ${weekNum}`;
-    return { key, label, sortKey: key, sub: `${monthDay(start, isCN)} – ${monthDay(end, isCN)}` };
+    const label = isCN ? `${year}年 · 第${week}周` : `${year} · Week ${week}`;
+    return { key, label, sub: `${monthDay(start, isCN)} – ${monthDay(end, isCN)}` };
   }
   if (granularity === 'month') {
     const y = date.getFullYear();
     const m = date.getMonth() + 1;
-    const key = `${y}-${String(m).padStart(2, '0')}`;
+    const key = `${y}-${pad2(m)}`;
     const label = isCN
       ? `${y}年${m}月`
       : dateFormat('en-US', { year: 'numeric', month: 'long' }).format(date);
-    return { key, label, sortKey: key };
+    return { key, label };
   }
   // year
   const y = date.getFullYear();
-  return { key: `${y}`, label: isCN ? `${y}年` : `${y}`, sortKey: `${y}` };
+  return { key: `${y}`, label: isCN ? `${y}年` : `${y}` };
 }
 
 interface SessionCardProps {
@@ -156,9 +145,8 @@ interface SessionCardProps {
   /** 前一场离得够近（12 小时内）、没跨馆时才给这一项：误结束拆开的两场才需要并 */
   canMerge: boolean;
   /**
-   * 合并态（天粒度且这一天只有一场）：组头已经被吃掉，日期改由卡片
-   * 最左边那一列承担。false 时保留原来那行完整日期（周/月/年粒度、
-   * 以及一天里有两场以上的情况仍然需要组头）。
+   * 天粒度：没有组头，日期由卡片最左边那一列承担（一天练了两场就是同一天并排两张卡）。
+   * false＝周 / 月 / 年粒度，卡上写那行完整日期。
    */
   merged: boolean;
 }
@@ -599,21 +587,18 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     const sorted = [...workouts].sort(
       (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
     );
-    const map = new Map<
-      string,
-      { label: string; sub?: string; sortKey: string; workouts: WorkoutSession[] }
-    >();
+    const map = new Map<string, { label: string; sub?: string; workouts: WorkoutSession[] }>();
     for (const w of sorted) {
       if (!w.date) continue;
       const info = getGroupInfo(new Date(w.date), granularity, lang);
       if (!map.has(info.key)) {
-        map.set(info.key, { label: info.label, sub: info.sub, sortKey: info.sortKey, workouts: [] });
+        map.set(info.key, { label: info.label, sub: info.sub, workouts: [] });
       }
       map.get(info.key)!.workouts.push(w);
     }
     return Array.from(map.entries())
       .map(([key, value]) => ({ key, ...value }))
-      .sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+      .sort((a, b) => b.key.localeCompare(a.key));
   }, [workouts, granularity, lang, weekStart]);
 
   // 分段渲染：组头的场数 / 组数照旧按整组算，只是卡片先挂前 limit 场；哨兵进视口（提前 800px）就续一段
@@ -713,7 +698,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     <div className={granularity === 'day' ? 'space-y-2' : 'space-y-5'}>
       {/* 分组列表。
           天粒度下一个组就是一天 —— 组头与卡片会把日期和计数各说两遍。所以天粒度
-          不要组头，日期由卡片最左边那一列承担，月份降级成一条轻标题（见 mergedGroup）。
+          不要组头，日期由卡片最左边那一列承担，月份降级成一条轻标题。
           一天练了两场也一样，就是同一天并排两张卡（2026-10-16 用户定：不另起一种样式）。
           周/月/年粒度仍然走原来的组头。 */}
       <div className={granularity === 'day' ? 'space-y-2' : 'space-y-5'}>
@@ -730,10 +715,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           0,
         );
         const isCollapsed = collapsedGroups.has(group.key);
-        const mergedGroup = granularity === 'day';
 
-        // 天粒度下段落（本周 / 某年某月）换了就起一条轻标题，不管下面是单场卡片还是一天多场的组头 ——
-        // 多场组头只说是哪天，不说属于哪一段，漏了标题，后面上周的卡会读成还在「本周」下面。
+        // 天粒度下段落（本周 / 某年某月）换了就起一条轻标题。
         // 本周的几场标「本周」（2026-10-15 用户定）：标「2026 年 10 月」会让人以为下面几张卡是同一天。
         const sectionOf = (d: Date) =>
           getISOWeekKey(d).key === thisWeek ? 'this-week' : `${d.getFullYear()}-${d.getMonth()}`;
@@ -754,7 +737,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           </div>
         );
 
-        if (mergedGroup) {
+        if (granularity === 'day') {
           return (
             <div key={group.key} className="space-y-2">
               {sectionTitle}
@@ -765,7 +748,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
 
         return (
           <div key={group.key} data-group className="space-y-2 scroll-mt-32">
-            {sectionTitle}
             {/* 组头：可折叠 */}
             <button
               type="button"

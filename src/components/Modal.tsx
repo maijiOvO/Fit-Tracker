@@ -10,7 +10,6 @@
  *             退场只用 opacity，不反向播 clip（那看起来像倒带）。
  *   sheet  —— 底部弹层，从下缘推上来。能点遮罩关的，整张也能下拉关（手势骨架在 useSheetSwipeClose）；
  *             不许误关的（dismissOnScrim=false）不画抓手条，免得抓手条暗示能拉。
- *   full   —— 整屏（动作库）。不透明底、无遮罩，内容区自己滚。
  *
  * 遮罩统一用 --scrim（墨色 45%），取代原先 bg-base/80 与 bg-black/45、/50 三种写法。
  * 遮罩上的模糊留着（背景静止，只付一次成本），但**模糊层与淡入层分离**——
@@ -33,9 +32,8 @@ import { useBackClose } from '../hooks/useBackClose';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { useSheetSwipeClose } from '../hooks/useSheetSwipeClose';
 
-export type ModalVariant = 'center' | 'sheet' | 'full';
 /** z 轴层级。语义常量见 tailwind.config.js 的 zIndex。 */
-export type ModalLayer = 'modal' | 'modal-2' | 'modal-3' | 'confirm';
+type ModalLayer = 'modal' | 'modal-2' | 'confirm';
 
 interface ModalProps {
   isOpen: boolean;
@@ -47,8 +45,8 @@ interface ModalProps {
   children: React.ReactNode;
   /** 底部操作区。用 <ModalFooter> 包一层以获得统一的取消/确认比例。 */
   footer?: React.ReactNode;
-  variant?: ModalVariant;
-  size?: 'sm' | 'md' | 'lg' | 'full';
+  variant?: 'center' | 'sheet';
+  size?: 'sm' | 'md' | 'full';
   layer?: ModalLayer;
   showCloseButton?: boolean;
   /** 点遮罩是否关闭。表单类弹窗填到一半被误关很恼人，可关掉。 */
@@ -63,14 +61,12 @@ interface ModalProps {
 const sizeStyles = {
   sm: 'max-w-sm',
   md: 'max-w-md',
-  lg: 'max-w-lg',
   full: 'max-w-2xl',
 };
 
 const layerClass: Record<ModalLayer, string> = {
   modal: 'z-modal',
   'modal-2': 'z-modal-2',
-  'modal-3': 'z-modal-3',
   // 确认框永远在最上：它可能是任何一层弹窗弹出来的
   confirm: 'z-confirm',
 };
@@ -111,7 +107,6 @@ export const Modal: React.FC<ModalProps> = ({
   }, [isOpen, onClose]);
 
   const isSheet = variant === 'sheet';
-  const isFull = variant === 'full';
   const swipe = isSheet && dismissOnScrim;
   const panelRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -129,48 +124,30 @@ export const Modal: React.FC<ModalProps> = ({
   // 调用方自己定了高度（成绩详情 92dvh、特别关注 85dvh）就用它的，不再叠一条 max-h 打架
   const capSheet = isSheet && !/(^|\s)(max-)?h-/.test(className);
 
-  const panelShell = isFull
-    ? 'relative w-full h-full bg-base flex flex-col'
-    : `relative w-full ${sizeStyles[size]} bg-card border border-divider shadow-overlay ${
-        // 底部弹层封顶 88dvh、里面自己滚：内容比屏幕高时（新建馆的档案表）原来整块往上长，
-        // 标题和第一行（馆名）顶出屏幕、压到状态栏底下，滚也滚不回来（2026-10-21 真机）
-        isSheet
-          ? `rounded-t-sheet border-b-0 flex flex-col${capSheet ? ' max-h-[88dvh]' : ''}`
-          : // 居中弹窗也封顶、内容区自己滚：日期选择器在矮屏上底部的「确定」被裁、又滚不动（审查 D14）
-            'rounded-card flex flex-col max-h-[calc(100dvh-3rem)]'
-      }`;
-  const panelAnim = leaving
-    ? isFull
-      ? 'anim-scrim-out'
-      : 'anim-panel-out'
-    : isFull
-      ? 'anim-fade'
-      : isSheet
-        ? 'anim-sheet-in'
-        : 'anim-paper-drop';
+  const panelShell = `relative w-full ${sizeStyles[size]} bg-card border border-divider shadow-overlay ${
+    // 底部弹层封顶 88dvh、里面自己滚：内容比屏幕高时（新建馆的档案表）原来整块往上长，
+    // 标题和第一行（馆名）顶出屏幕、压到状态栏底下，滚也滚不回来（2026-10-21 真机）
+    isSheet
+      ? `rounded-t-sheet border-b-0 flex flex-col${capSheet ? ' max-h-[88dvh]' : ''}`
+      : // 居中弹窗也封顶、内容区自己滚：日期选择器在矮屏上底部的「确定」被裁、又滚不动（审查 D14）
+        'rounded-card flex flex-col max-h-[calc(100dvh-3rem)]'
+  }`;
+  const panelAnim = leaving ? 'anim-panel-out' : isSheet ? 'anim-sheet-in' : 'anim-paper-drop';
 
   return createPortal(
     <div
       className={`fixed inset-0 ${layerClass[layer]} flex justify-center ${
-        isSheet ? 'items-end' : isFull ? '' : 'items-center p-6'
+        isSheet ? 'items-end' : 'items-center p-6'
       }`}
       // 退场那 180ms 里：面板不接点按（再点「确定」会再存一条，审查 C74），遮罩也不再调 onClose；
       // 根节点照旧铺满接住点按，不让它穿透到页面上。不用 inert：它会移走焦点，触发 ScrubNumber 的失焦提交
-      onClick={dismissOnScrim && !isFull && !leaving ? onClose : undefined}
+      onClick={dismissOnScrim && !leaving ? onClose : undefined}
       role="presentation"
       data-testid={testId}
     >
-      {/* 整屏变体自己就是不透明底，不需要遮罩，也就不必为它付模糊的代价 */}
-      {!isFull && (
-        <>
-          {/* 模糊层独立：与淡入层分开，避免淡入期间每帧重新模糊（§7.1） */}
-          <div className="absolute inset-0 backdrop-blur-md" aria-hidden />
-          <div
-            className={`absolute inset-0 bg-scrim ${leaving ? 'anim-scrim-out' : 'anim-fade'}`}
-            aria-hidden
-          />
-        </>
-      )}
+      {/* 模糊层独立：与淡入层分开，避免淡入期间每帧重新模糊（§7.1） */}
+      <div className="absolute inset-0 backdrop-blur-md" aria-hidden />
+      <div className={`absolute inset-0 bg-scrim ${leaving ? 'anim-scrim-out' : 'anim-fade'}`} aria-hidden />
 
       <div
         ref={panelRef}
@@ -193,9 +170,7 @@ export const Modal: React.FC<ModalProps> = ({
               isSheet
                 ? // 不画抓手条时标题直接顶着上沿，补回那段距离
                   `items-start flex-none ${swipe ? 'pt-1' : 'pt-5'}`
-                : isFull
-                  ? 'items-center py-3 border-b border-divider flex-shrink-0'
-                  : 'items-start pt-5 flex-none'
+                : 'items-start pt-5 flex-none'
             }`}
           >
             <div className="min-w-0">
@@ -222,11 +197,7 @@ export const Modal: React.FC<ModalProps> = ({
 
         <div
           ref={bodyRef}
-          className={
-            isFull
-              ? `flex-1 overflow-y-auto custom-scrollbar px-4 pt-4 pb-10 ${bodyClassName}`
-              : `px-5 ${title || showCloseButton ? 'pt-4' : 'pt-5'} ${footer ? '' : 'pb-5'} min-h-0 overflow-y-auto overscroll-contain custom-scrollbar ${bodyClassName}`
-          }
+          className={`px-5 ${title || showCloseButton ? 'pt-4' : 'pt-5'} ${footer ? '' : 'pb-5'} min-h-0 overflow-y-auto overscroll-contain custom-scrollbar ${bodyClassName}`}
         >
           {children}
         </div>
@@ -280,5 +251,3 @@ export const ModalFooter: React.FC<{
     </button>
   </div>
 );
-
-export default Modal;

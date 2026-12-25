@@ -346,7 +346,6 @@ export interface TrendPoint {
   pr: boolean;
   set?: SetRef | null;
   gym?: string;
-  workoutId?: string;
 }
 
 /**
@@ -375,7 +374,7 @@ export function trendPoints(sessions: LiftSession[], metric: string, dir: Metric
     const better = down ? v < best - 1e-6 : v > best + 1e-6;
     const pr = seen && dir !== 'none' && isRecordOn(s, metric, better);
     if (down ? v < best : v > best) best = v;
-    out.push({ ts: s.ts, val: v, best, pr, set: sessionMetricSet(s, metric), gym: s.gym, workoutId: s.workoutId });
+    out.push({ ts: s.ts, val: v, best, pr, set: sessionMetricSet(s, metric), gym: s.gym });
     seen = true;
   }
   return out;
@@ -420,7 +419,6 @@ export interface FeaturedStats {
   best: number;
   /** 决定纪录的那一组（重量 / 次数指标才有） */
   bestSet: SetRef | null;
-  bestTs: number;
   /** 第一次练这个动作时的值（起步） */
   first: number;
   firstTs: number;
@@ -439,7 +437,7 @@ export function featuredStats(lift: LiftSummary, metric: string): FeaturedStats 
   // 只记录不比的自建项没有「最好」：写最近一场的，不算涨跌、不报纪录（同列表右边的数）
   if (dir === 'none') {
     const last = pts[pts.length - 1];
-    return { metric, best: last.val!, bestSet: null, bestTs: last.ts, first: last.val!, firstTs: pts[0].ts, prCount: 0, lastPrTs: null, steps: [] };
+    return { metric, best: last.val!, bestSet: null, first: last.val!, firstTs: pts[0].ts, prCount: 0, lastPrTs: null, steps: [] };
   }
   let bestPt = pts[0];
   for (const p of pts) if (dir === 'down' ? p.val! < bestPt.val! : p.val! > bestPt.val!) bestPt = p;
@@ -448,7 +446,6 @@ export function featuredStats(lift: LiftSummary, metric: string): FeaturedStats 
     metric,
     best: bestPt.val!,
     bestSet: bestPt.set ?? null,
-    bestTs: bestPt.ts,
     first: pts[0].val!,
     firstTs: pts[0].ts,
     prCount: prs.length,

@@ -199,12 +199,10 @@ export interface FitlogBackupFile {
   snapshot: FitlogRemoteSnapshot;
 }
 
-/** 解析结果。legacy 为真时文件来自旧版导出，缺字段，调用方必须告诉用户。 */
+/** 解析结果。legacy 为真时文件来自旧版导出，没有 PR 纪录和训练计划（沿用当前值），调用方必须告诉用户。 */
 export interface ParsedBackup {
   snapshot: FitlogRemoteSnapshot;
   legacy: boolean;
-  /** 旧格式里完全没有、因而沿用当前值的字段，用于给用户看 */
-  missingFields: string[];
   counts: { workouts: number; weightLogs: number; goals: number; scheduledWorkouts: number };
   /** 形态不对、不会恢复的记录条数（确认时要说） */
   skipped: number;
@@ -417,7 +415,7 @@ const countsOf = (s: FitlogRemoteSnapshot, scheduled = s.scheduledWorkouts?.leng
  *
  * 旧格式没有 prs / scheduledWorkouts / 部分 prefs。**不能拿空数组去覆盖它们** ——
  * 那是拿「文件里没写」当成「用户想删掉」，会把 PR 和训练计划一起抹掉。
- * 这些字段沿用当前值，并通过 missingFields 交给 UI 明说。
+ * 这些字段沿用当前值，界面按 legacy 明说。
  */
 export function parseBackupFile(raw: string): ParsedBackup {
   let json: any;
@@ -441,7 +439,7 @@ export function parseBackupFile(raw: string): ParsedBackup {
     }
     if (!Array.isArray(s.workouts)) throw new BackupParseError('not-a-backup');
     const { snapshot, skipped } = normalizeSnapshot(s);
-    return { snapshot, legacy: false, missingFields: [], counts: countsOf(snapshot), skipped, exportedAt };
+    return { snapshot, legacy: false, counts: countsOf(snapshot), skipped, exportedAt };
   }
 
   // --- legacy ---
@@ -492,7 +490,7 @@ export function parseBackupFile(raw: string): ParsedBackup {
     customExerciseDefsFromDb: asArray<ExerciseDefinition>(st.customExercises),
     prefs,
   });
-  return { snapshot, legacy: true, missingFields: ['prs', 'scheduledWorkouts'], counts: countsOf(snapshot, 0), skipped, exportedAt };
+  return { snapshot, legacy: true, counts: countsOf(snapshot, 0), skipped, exportedAt };
 }
 
 // ============ 导入（覆盖） ============

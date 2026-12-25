@@ -129,7 +129,7 @@ interface Props {
   folded: boolean;
   onFold: (on: boolean) => void;
   /** 长按刊头拖整个组合（按卡排的位置条） */
-  dragHandle?: {
+  dragHandle: {
     handlers: React.DOMAttributes<HTMLElement>;
     pressing: boolean;
     hinting: boolean;
@@ -152,17 +152,15 @@ export const ComboFrame: React.FC<Props> = ({ name, count, done, total, plan, is
 
   return (
     <div className="combo-frame" data-testid="combo-frame">
-      <div className="combo-head relative touch-pan-y" {...(dragHandle?.handlers ?? {})}>
-        {dragHandle && (
-          <LongPressAffordance
-            active={dragHandle.pressing}
-            hint={dragHandle.hinting}
-            label={isCn ? '拖动整个组合' : 'Drag the combo'}
-            hintLabel={isCn ? '按住拖动整个组合' : 'Hold to move the combo'}
-            drawMs={dragHandle.drawMs}
-            placement="down"
-          />
-        )}
+      <div className="combo-head relative touch-pan-y" {...dragHandle.handlers}>
+        <LongPressAffordance
+          active={dragHandle.pressing}
+          hint={dragHandle.hinting}
+          label={isCn ? '拖动整个组合' : 'Drag the combo'}
+          hintLabel={isCn ? '按住拖动整个组合' : 'Hold to move the combo'}
+          drawMs={dragHandle.drawMs}
+          placement="down"
+        />
         <div className="min-w-0 flex-1">
           {/* 点名字＝起名 / 改名；按满拖整个组合（data-reorder-ok，见 useCardReorder 文件头） */}
           <button type="button" onClick={() => setNaming(true)} className="marginalia title-face block max-w-full truncate text-left text-lg text-primary" data-testid="combo-title" data-reorder-ok>

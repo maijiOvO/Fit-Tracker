@@ -183,7 +183,7 @@ export function combineVariants(
 /* ── 细分（2026-10-21 起多选，次要细分可以跨部位）── */
 
 /**
- * 一个动作 / 做法的全部细分，主细分在前。主细分以 region 为准（旧字段，拖到细分只改它），
+ * 一个动作 / 做法的全部细分，主细分在前。主细分以 region 为准（旧字段），
  * regions 里别的当次要细分；没有 region 就是未细分。
  * 主细分属于动作自己的部位（决定细分格里摆在哪一列）；次要细分可以是别的部位的
  * （硬拉：下背 + 臀 + 腿后侧，2026-10-21 用户定）。
@@ -218,15 +218,8 @@ export function regionsPatch(list: readonly string[]): { region: string; regions
   return { region: l[0] ?? '', regions: l };
 }
 
-/**
- * 拖到另一列（换主细分）：原来就是次要细分的提到最前；不是的顶替原来的主细分（拖走＝不在那一列了），
- * 次要的留着。拖回未细分＝全清。
- */
-export function movePrimary(list: readonly string[], target: string): string[] {
-  if (!target) return [];
-  if (list.includes(target)) return [target, ...list.filter(r => r !== target)];
-  return [target, ...list.slice(1)];
-}
+/** 「主练」按钮：把选中的一个提到最前（第一个就是主细分） */
+export const movePrimary = (list: readonly string[], target: string): string[] => [target, ...list.filter(r => r !== target)];
 
 /** 写入用：新字段 + 给旧版 APK 的镜像 */
 export function attrsPatch(equipment: string, resistance: Resistance | undefined) {

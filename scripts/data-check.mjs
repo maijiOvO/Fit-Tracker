@@ -2151,7 +2151,7 @@ await t('fitlog CSV 导入写库：自建记录项的定义（名字加单位）
   assert.deepEqual(S.readPrefsFromLocalStorage().appPrefs.metricDefs, { custom_RPE: { dir: 'none', unit: '分' } });
   assert.equal((await S.db.getAll('workouts')).length, 1);
   assert.ok(S.readPrefsFromLocalStorage().exerciseMetricConfigs['跑步机'].includes('custom_RPE'));
-  await S.db.clear('workouts');
+  await S.db.replaceStores([['workouts', []]]);
   const prefs = S.readPrefsFromLocalStorage();
   S.writePrefsToLocalStorage({ ...prefs, appPrefs: { ...prefs.appPrefs, metricDefs: { custom_RPE: { dir: 'down', unit: 'RPE' } } } });
   await S.addImportedRecords(mat(plan, { includeWarmups: true }), 'skip');

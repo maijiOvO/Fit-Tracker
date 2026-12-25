@@ -32,12 +32,9 @@ interface UserSettingsContextType {
   reloadLangUnit: () => void;
 
   weightEntries: WeightEntry[];
-  addWeightEntry: (entry: WeightEntry) => Promise<void>;
   deleteWeightEntry: (id: string) => Promise<void>;
 
   measurements: Measurement[];
-  addMeasurement: (measurement: Measurement) => Promise<void>;
-  deleteMeasurement: (id: string) => Promise<void>;
   reloadFromIndexedDb: () => Promise<void>;
 }
 
@@ -117,29 +114,9 @@ export const UserSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
     scheduleDebouncedFitlogPush();
   };
 
-  const addWeightEntry = async (entry: WeightEntry) => {
-    await db.save('weightLogs', entry);
-    setWeightEntries((prev) =>
-      [...prev, entry].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
-    );
-    scheduleDebouncedFitlogPush();
-  };
-
   const deleteWeightEntry = async (id: string) => {
     await db.delete('weightLogs', id);
     setWeightEntries((prev) => prev.filter((w) => w.id !== id));
-    scheduleDebouncedFitlogPush();
-  };
-
-  const addMeasurement = async (measurement: Measurement) => {
-    await db.save('custom_metrics', measurement);
-    await reloadFromIndexedDb();
-    scheduleDebouncedFitlogPush();
-  };
-
-  const deleteMeasurement = async (id: string) => {
-    await db.delete('custom_metrics', id);
-    setMeasurements((prev) => prev.filter((m) => m.id !== id));
     scheduleDebouncedFitlogPush();
   };
 
@@ -155,11 +132,8 @@ export const UserSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
         reloadAppPrefs,
         reloadLangUnit,
         weightEntries,
-        addWeightEntry,
         deleteWeightEntry,
         measurements,
-        addMeasurement,
-        deleteMeasurement,
         reloadFromIndexedDb,
       }}
     >

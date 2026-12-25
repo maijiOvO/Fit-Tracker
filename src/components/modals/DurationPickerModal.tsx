@@ -68,7 +68,7 @@ const Column: React.FC<{
           live
           min={0}
           max={col.max}
-          steps={[1, 5, 10]}
+          steps={[1, 5]}
           decimals={0}
           pad={2}
           inputMode="numeric"

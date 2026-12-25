@@ -16,9 +16,9 @@
 export type PlateUnit = 'kg' | 'lbs';
 export const KG_PER_LB = 0.45359237;
 
-export type PlateToken = 'red' | 'blue' | 'yellow' | 'green' | 'white' | 'chrome';
+type PlateToken = 'red' | 'blue' | 'yellow' | 'green' | 'white' | 'chrome';
 
-export interface PlateSpec {
+interface PlateSpec {
   /** 片子自己的标称重量（它所在单位下） */
   w: number;
   token: PlateToken;
@@ -88,7 +88,7 @@ export interface BarChoice {
   unit?: PlateUnit;
 }
 
-export interface BarGeometry {
+interface BarGeometry {
   /** 全长 mm */
   length: number;
   /** 两个内挡之间（握把段）mm */
@@ -160,45 +160,6 @@ export function cardSetsUnit(sets: readonly { weight?: number; plateUnit?: Plate
   const loaded = sets.find(s => Number(s.weight) > 0);
   if (loaded) return plateUnitOf(loaded, fallback);
   return sets.find(s => s.prefillRef)?.prefillRef?.unit ?? fallback;
-}
-
-/* ── 配片 ─────────────────────────────────────────────────────── */
-
-export interface Loadout {
-  /** 每边从里到外挂的片（片子自己的单位） */
-  perSide: number[];
-  /** 每边还差多少配不出来（片子单位）；0 = 刚好 */
-  remainder: number;
-  /** 比空杆还轻 */
-  underBar: boolean;
-}
-
-const round3 = (n: number) => Math.round(n * 1000) / 1000;
-
-/**
- * 贪心配片：从最重的开始挂，每种片不限数量。标准片组下贪心就是最优解。
- * 容差 0.05：公斤换磅（或反过来）带出来的浮点尾巴不算「配不出」。
- */
-export function loadSide(side: number, unit: PlateUnit, disabled: readonly number[] = []): Omit<Loadout, 'underBar'> {
-  const TOL = 0.05;
-  let r = round3(side);
-  const perSide: number[] = [];
-  for (const p of PLATE_SPECS[unit]) {
-    if (disabled.includes(p.w)) continue;
-    while (r >= p.w - TOL) {
-      perSide.push(p.w);
-      r = round3(r - p.w);
-    }
-  }
-  return { perSide, remainder: r < TOL ? 0 : r };
-}
-
-/** total、bar 都是 plateUnit 下的数 */
-export function loadBarbell(total: number, unit: PlateUnit, bar: number, disabled: readonly number[] = []): Loadout {
-  if (!(total > 0)) return { perSide: [], remainder: 0, underBar: false };
-  const side = (total - bar) / 2;
-  if (side < -0.05) return { perSide: [], remainder: 0, underBar: true };
-  return { ...loadSide(Math.max(0, side), unit, disabled), underBar: false };
 }
 
 /**

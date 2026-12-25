@@ -26,7 +26,7 @@ import { Modal } from '../Modal';
 import { NAME_MAX } from '../../utils/format';
 import { useExercisePrefs } from '../../contexts/ExercisePrefsContext';
 import { useUiOverlay } from '../../contexts/UiOverlayContext';
-import { useHintOnce } from '../OnboardingTip';
+import { useNewInPlaceHint } from '../OnboardingTip';
 
 interface VariantModalProps {
   open: boolean;
@@ -97,7 +97,7 @@ export const VariantModal: React.FC<VariantModalProps> = ({
   }
   // hook 都要在「没开就不画」之前调：弹窗常驻挂着，写在后面的话一打开 hook 就比上一次渲染多，整页报错（「换做法」一点就崩，2026-12-09 起）
   const { confirmDelete } = useUiOverlay();
-  const hintNewInPlace = useHintOnce('newInPlace');
+  const hintNewInPlace = useNewInPlaceHint();
   if (!open) return null;
 
   // 做法的细分只能在这个动作所在的部位里选（有氧 / 自由不分细分）
@@ -236,7 +236,7 @@ export const VariantModal: React.FC<VariantModalProps> = ({
           <span className={id ? '' : 'text-secondary'}>{name}</span>
           {id && (() => {
             const v = variants.find(x => x.id === id);
-            const own = v?.equipment || (v?.tags?.length && merged ? attrsOf(merged, v.id).equipment : '');
+            const own = variantAttrs(v)?.equipment;
             const bits = [...regionList(v).map(getTagName), own ? getTagName(own) : '', v?.attachment ? getTagName(v.attachment) : ''].filter(b => b && b !== name);
             return bits.length ? <span className="ml-auto text-xs font-medium text-tertiary truncate">{bits.join(' · ')}</span> : null;
           })()}
@@ -263,27 +263,25 @@ export const VariantModal: React.FC<VariantModalProps> = ({
           <PencilLine size={15} />
         </button>
         {id && (
-          <>
-            <button
-              type="button"
-              onClick={async () => {
-                const back = mergedSourcesOf(exerciseName, id).map(s => (isCn ? `「${s.name}」` : `"${s.name}"`)).join(isCn ? '' : ', ');
-                const ok = await confirmDelete({
-                  name,
-                  impact:
-                    (isCn ? '以前的记录还在。要找回来：在这里新建一个同名的做法。' : 'Your history stays. To bring it back, add a variant with the same name here.') +
-                    (back ? (isCn ? `\n并进它的${back}会拆回成独立动作。` : `\n${back} will be split back into separate exercises.`) : ''),
-                });
-                if (!ok) return;
-                onVariantRemoved?.(exerciseName, id);
-                removeVariant(exerciseName, id);
-              }}
-              className="w-11 flex items-center justify-center border-l border-divider text-secondary active:bg-card-hover"
-              aria-label={isCn ? `删除 ${name}` : `Delete ${name}`}
-            >
-              <Trash2 size={15} />
-            </button>
-          </>
+          <button
+            type="button"
+            onClick={async () => {
+              const back = mergedSourcesOf(exerciseName, id).map(s => (isCn ? `「${s.name}」` : `"${s.name}"`)).join(isCn ? '' : ', ');
+              const ok = await confirmDelete({
+                name,
+                impact:
+                  (isCn ? '以前的记录还在。要找回来：在这里新建一个同名的做法。' : 'Your history stays. To bring it back, add a variant with the same name here.') +
+                  (back ? (isCn ? `\n并进它的${back}会拆回成独立动作。` : `\n${back} will be split back into separate exercises.`) : ''),
+              });
+              if (!ok) return;
+              onVariantRemoved?.(exerciseName, id);
+              removeVariant(exerciseName, id);
+            }}
+            className="w-11 flex items-center justify-center border-l border-divider text-secondary active:bg-card-hover"
+            aria-label={isCn ? `删除 ${name}` : `Delete ${name}`}
+          >
+            <Trash2 size={15} />
+          </button>
         )}
       </div>
     );

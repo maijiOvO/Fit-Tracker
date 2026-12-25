@@ -12,7 +12,7 @@ import { useUserSettingsContext } from '../contexts/UserSettingsContext';
 import { useUiOverlay } from '../contexts/UiOverlayContext';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 
-export interface UseResetAccountResult {
+interface UseResetAccountResult {
   showResetAccountModal: boolean;
   setShowResetAccountModal: React.Dispatch<React.SetStateAction<boolean>>;
   resetConfirmText: string;
@@ -21,15 +21,7 @@ export interface UseResetAccountResult {
   handleResetAccount: () => Promise<void>;
 }
 
-export interface UseResetAccountParams {
-  setActiveTab: (tab: 'dashboard' | 'new' | 'plan' | 'profile') => void;
-  setEditingWorkoutId: (id: string | null) => void;
-}
-
-export function useResetAccount({
-  setActiveTab,
-  setEditingWorkoutId,
-}: UseResetAccountParams): UseResetAccountResult {
+export function useResetAccount(): UseResetAccountResult {
   const settingsCtx = useUserSettingsContext();
   const { toast } = useUiOverlay();
   const { discardWorkbenchWith } = useWorkoutContext();
@@ -48,10 +40,8 @@ export function useResetAccount({
       const pushed = await discardWorkbenchWith(resetAccount).finally(() => blockBack(false));
       markBackupBoundary();
 
+      // 先关：重载不是立刻生效，弹窗还开着的话确认键又能点，再重置一次会把撤销用的副本换成空的
       setShowResetAccountModal(false);
-      setResetConfirmText('');
-      setEditingWorkoutId(null);
-      setActiveTab('dashboard');
       setFlash(
         String(translations.resetSuccess[lang]) +
           (pushed === 'failed'
@@ -70,7 +60,7 @@ export function useResetAccount({
     } finally {
       setIsResetting(false);
     }
-  }, [discardWorkbenchWith, setActiveTab, setEditingWorkoutId, settingsCtx, toast]);
+  }, [discardWorkbenchWith, settingsCtx, toast]);
 
   return {
     showResetAccountModal,

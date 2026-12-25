@@ -103,7 +103,6 @@ export interface StateSource {
 /** 写回存储的底层通道（db.ts 注册行、appStorage.ts 注册键，不经过日志） */
 export interface RawIo {
   getRow: (store: string, id: string) => Promise<Row | undefined>;
-  getAllRows: (store: string) => Promise<Row[]>;
   /** 一批行在一个事务里写完（row＝undefined 表示删掉）：要么全写要么全不写 */
   writeRows: (ops: RowOp[], marks: TombstoneMark[]) => Promise<void>;
   getKey: (key: string) => string | null;
@@ -124,10 +123,8 @@ export interface UndoState {
 
 /** 撤销 / 重做之后发给界面的消息：重读哪些表、哪些状态源变了 */
 export interface UndoApplied {
-  direction: 'undo' | 'redo';
   /** done＝做完；failed＝写回没做成，这一步还在原栈；blocked＝读不到前像，整步撤不回，更早的历史已清掉 */
   outcome: 'done' | 'failed' | 'blocked';
-  label: string;
   stores: string[];
   keys: string[];
   /** 动到了墓碑（撤销删除） */
@@ -316,37 +313,6 @@ export const undoJournal = {
     return Promise.all(waits).then(() => undefined);
   },
 
-  /** 整表清空 / 替换：先读全表当前样子（返回的 promise 读完才 resolve，调用方等它再写） */
-  recordReplace(store: string, rows: readonly Row[]): Promise<void> {
-    const s = current;
-    if (!s || suppressed || !io || store === 'backups') return Promise.resolve();
-    queueMicrotask(notify);
-    let m = s.rows.get(store);
-    if (!m) s.rows.set(store, (m = new Map()));
-    const map = m;
-    const prior = [...map.values()].map(c => c.ready).filter(Boolean) as Promise<void>[];
-    const afterIds = new Map(rows.map(r => [String(r.id), r] as const));
-    const read = Promise.all(prior)
-      .then(() => io!.getAllRows(store))
-      .then(
-        all => {
-          const seen = new Set<string>();
-          for (const r of all) {
-            const id = String(r.id);
-            seen.add(id);
-            const c = map.get(id);
-            if (!c) map.set(id, { before: r, after: afterIds.get(id) });
-            else c.after = afterIds.get(id);
-          }
-          // 这一步里早先写进来、表里此刻已有的行上面处理过了；表里没有的（这一步新建又被清掉）after 也跟着清
-          for (const [id, c] of map) if (!seen.has(id)) c.after = afterIds.get(id);
-          for (const [id, r] of afterIds) if (!map.has(id)) map.set(id, { before: undefined, after: r });
-        },
-        err => console.warn('[undo] 读整表失败:', err),
-      );
-    return read;
-  },
-
   /** db.ts 删行时一起记的墓碑 */
   recordMarks(marks: TombstoneMark[]) {
     const s = current;
@@ -455,7 +421,7 @@ async function apply(direction: 'undo' | 'redo'): Promise<UndoApplied | null> {
   const from = direction === 'undo' ? undoStack : redoStack;
   const to = direction === 'undo' ? redoStack : undoStack;
   const gen = generation;
-  const out: UndoApplied = { direction, outcome: 'done', label: '', stores: [], keys: [], tombstones: false, sources: {} };
+  const out: UndoApplied = { outcome: 'done', stores: [], keys: [], tombstones: false, sources: {} };
   try {
     // 还在路上的写入（刚点的那一下的落盘）：等它们落下再收尾、写回
     try {
@@ -466,7 +432,6 @@ async function apply(direction: 'undo' | 'redo'): Promise<UndoApplied | null> {
     // 只看栈顶，不先弹：没做成时这一步原样留着。前像读回之后才判得出改没改（前后一样的整步丢掉，看下一步）
     let step: Step | undefined;
     while ((step = from[from.length - 1])) {
-      out.label = step.label;
       await withTimeout(Promise.all(readsOf(step)));
       if (gen !== generation) return null;
       prune(step);

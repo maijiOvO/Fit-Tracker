@@ -50,22 +50,19 @@ function makeEndLabel(lastIndex: number, color: string, textColor: string, fmt: 
  * recharts 把颜色当 SVG 属性写下去，SVG 属性不认 CSS 变量，
  * 所以这里必须在运行时把令牌读成实际值（规格 §6.5）。
  *
- * `dark` 参数不再用于选值，只作为主题切换时的重算依据：
- * 调用方传的是 useTheme().resolved，主题一变就重渲染、重读一次。
+ * 两张图各自留着 useTheme()：主题一变靠它重渲染、重读一次。
  */
-function chartPalette(_dark: boolean) {
+function chartPalette() {
   const cs = getComputedStyle(document.documentElement);
-  const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
-  const accent = v('--accent', '#16181B');
+  const v = (name: string) => cs.getPropertyValue(name).trim();
   return {
-    accent,
-    accentSoft: `color-mix(in srgb, ${accent} 18%, transparent)`,
-    tick: v('--text-tertiary', '#5E636A'),
-    axis: v('--divider', '#D5D8DC'),
-    tooltipBg: v('--bg-card', '#F7F7F8'),
-    tooltipBorder: v('--divider', '#D5D8DC'),
-    tooltipText: v('--text-primary', '#16181B'),
-    tooltipLabel: v('--text-tertiary', '#5E636A'),
+    accent: v('--accent'),
+    tick: v('--text-tertiary'),
+    axis: v('--divider'),
+    tooltipBg: v('--bg-card'),
+    tooltipBorder: v('--divider'),
+    tooltipText: v('--text-primary'),
+    tooltipLabel: v('--text-tertiary'),
   };
 }
 
@@ -214,8 +211,8 @@ interface LiftTrendChartProps {
  * 场地（§12.11）不再画虚线段 —— 没有连线了，换馆的点只是落在线下面，读数框里标着馆名。
  */
 export function LiftTrendChart({ lift, metric, label, win, bounds, onWindow, lang, unit }: LiftTrendChartProps) {
-  const { resolved } = useTheme();
-  const p = chartPalette(resolved === 'dark');
+  useTheme(); // 主题一变就重渲染，颜色重读
+  const p = chartPalette();
   const isCn = lang === Language.CN;
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -368,8 +365,8 @@ interface BodyTrendChartProps {
  * 有均线时每次的数退成小点、实线画 7 天平均：天天称的人看的是走向，不是某一天的波动。不画面积填充（渐变填充是塑料感的来源，§6.5）。
  */
 export function BodyTrendChart({ points, mean, win, bounds, onWindow, lang, unit, target }: BodyTrendChartProps) {
-  const { resolved } = useTheme();
-  const p = chartPalette(resolved === 'dark');
+  useTheme(); // 主题一变就重渲染，颜色重读
+  const p = chartPalette();
   const isCn = lang === Language.CN;
   const boxRef = useRef<HTMLDivElement>(null);
 

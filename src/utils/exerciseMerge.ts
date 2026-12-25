@@ -102,16 +102,12 @@ export function planAddVariant(
   builtinRemoved: ExerciseVariant[],
   name: string,
   newId: string,
-): { list: ExerciseVariant[]; tombstones: ExerciseVariant[]; id: string } {
-  const tomb = [...(tombstones ?? [])];
-  for (let i = tomb.length - 1; i >= 0; i--) {
-    if (!sameName(tomb[i].name, name)) continue;
-    const [back] = tomb.splice(i, 1);
-    return { list: [...own, back], tombstones: tomb, id: back.id };
-  }
+): { list: ExerciseVariant[]; id: string } {
+  const back = [...(tombstones ?? [])].reverse().find(v => sameName(v.name, name));
+  if (back) return { list: [...own, back], id: back.id };
   const builtin = builtinRemoved.find(v => sameName(v.name, name));
-  if (builtin) return { list: [...own, { ...builtin, name: '' }], tombstones: tomb, id: builtin.id };
-  return { list: [...own, { id: newId, name }], tombstones: tomb, id: newId };
+  if (builtin) return { list: [...own, { ...builtin, name: '' }], id: builtin.id };
+  return { list: [...own, { id: newId, name }], id: newId };
 }
 
 /** 拆回若干个并入的动作：一次算完，目标的 variantAliases 去掉它们全部的名字 */
@@ -157,8 +153,7 @@ export function planRemoveVariant(
   const after = planUnmerge(builtins, st, unmerged);
   const t = mergedDef(builtins, after, targetId);
   if (!t) return { state: st, unmerged: [] };
-  const raw = mergeOverride(rawDef(builtins, after, targetId)!, after.overrides[targetId]).variants ?? [];
-  return { state: withVariantsIn(builtins, after, targetId, raw.filter(v => v.id !== variantId)), unmerged };
+  return { state: withVariantsIn(builtins, after, targetId, (t.variants ?? []).filter(v => v.id !== variantId)), unmerged };
 }
 
 /**
@@ -314,8 +309,7 @@ export function planMerge(
   });
   // source 认得的全部名字（含曾用名、它自己并进来的旧名）都指向这个做法
   const aliases = { ...(t.variantAliases ?? {}), ...Object.fromEntries(mergeNamesOf(s).map(n => [n, vid])) };
-  const rawT = mergeOverride(rawDef(builtins, st, targetId)!, st.overrides[targetId]).variants ?? [];
-  let out = live ? st : withVariantsIn(builtins, st, targetId, [...rawT, variant]);
+  let out = live ? st : withVariantsIn(builtins, st, targetId, [...(t.variants ?? []), variant]);
   out = writeDef(out, targetId, { variantAliases: aliases });
   out = { ...out, overrides: { ...out.overrides, [sourceId]: { ...(out.overrides[sourceId] || {}), mergedInto: targetId, hidden: true } } };
   const known = new Set([...(t.variants ?? []), variant].map(v => v.id));
@@ -351,8 +345,7 @@ export function planAbsorb(
   const former = mergeNamesOf(s).filter(n => !tNames.includes(normalizeName(n)));
   const tIds = new Set((t.variants ?? []).map(v => v.id));
   const carried = (s.variants ?? []).filter(v => !tIds.has(v.id));
-  const rawT = mergeOverride(rawDef(builtins, st, targetId)!, st.overrides[targetId]).variants ?? [];
-  let out = carried.length ? withVariantsIn(builtins, st, targetId, [...rawT, ...carried]) : st;
+  let out = carried.length ? withVariantsIn(builtins, st, targetId, [...(t.variants ?? []), ...carried]) : st;
   const after = mergedDef(builtins, out, targetId)!;
   const tombIds = new Set((after.deletedVariants ?? []).map(v => v.id));
   const tombs = [...(after.deletedVariants ?? []), ...(s.deletedVariants ?? []).filter(v => !tombIds.has(v.id) && !tIds.has(v.id))];

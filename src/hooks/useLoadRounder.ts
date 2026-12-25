@@ -41,7 +41,7 @@ import {
 } from '../utils/loadable';
 import { EQ_MACHINE } from '../utils/exerciseAttrs';
 import type { ResolvedAppPrefs } from '../../services/appPrefs';
-import { fromSignedKg, setSign, signedKg, usesSignedLoad } from '../utils/load';
+import { fromSignedKg, signedKg, usesSignedLoad } from '../utils/load';
 import { setIsDraft } from '../utils/setValues';
 import { reghostForSign } from '../utils/workbench';
 
@@ -74,7 +74,7 @@ export interface ExRounder {
  * 返回 rounderFor(ex, gym)：
  *   - gym：这场训练记的馆（WorkoutSession.gym）；没标馆 / 没设过档案 → 标准片 + 常见档位
  */
-export type RounderFor = (
+type RounderFor = (
   ex: Exercise,
   gym: string | undefined,
   /** 刚存的馆档案（context 里的 appPrefs 还没刷新） */
@@ -320,7 +320,7 @@ function keepSubOrder(
       // 在片子单位里走一格（stepTo 的探测量盖得住换算带来的格子偏差）、存格子的精确 kg：
       // 原来按显示值探 0.001，kg 片显示成 lb 时探不出下一格，fromD 又会存成 34.9992 这类近似值（上架审查 C50）
       const prevD = r.toD(prevKg);
-      const cand = r.stepToD(prevD, dir as 1 | -1);
+      const cand = r.stepToD(prevD, dir);
       if (dir < 0 ? cand < prevD - 1e-6 : cand > prevD + 1e-6) {
         kg = r.kgOfD(cand);
         out = writeKg(sub, kg, r.signed);
@@ -473,6 +473,3 @@ export function snapUntouched(sets: SetLog[], ex: Exercise, r: ExRounder | null,
     return next;
   });
 }
-
-/** 一个带符号 kg 在这个动作上的号：带动后面时给 workbench 用 */
-export { setSign };

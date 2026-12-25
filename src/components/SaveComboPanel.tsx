@@ -8,7 +8,7 @@ import { Check } from 'lucide-react';
 import type { ScheduledExercise } from '../../types';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useComboItems } from '../hooks/useAltComboCollector';
-import { comboItems, comboNameClash } from '../utils/altCombos';
+import { cardMembers, comboNameClash } from '../utils/altCombos';
 import { newTemplate, planRev } from '../utils/planBench';
 import { ComboNameTaken, Panel } from './ComboFrame';
 import { NAME_MAX } from '../utils/format';
@@ -39,7 +39,7 @@ export const SaveComboPanel: React.FC<Props> = ({ isCn, title, notes, rows, onSa
   const taken = comboNameClash(
     items.filter(x => !x.tpl || planRev(x.tpl) !== planRev(draft)),
     name,
-    { members: comboItems([draft], {}, resolveName, variantIdOf)[0].entry.members, saving: true },
+    { members: cardMembers(picked.filter(r => !r.warm), resolveName, variantIdOf), saving: true },
   );
   const toggle = (i: number) =>
     setOff(prev => {

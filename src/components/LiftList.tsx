@@ -10,7 +10,7 @@ import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { LIFT_GROUP_ORDER } from '../utils/partGroup';
 import { Search, Star, X } from 'lucide-react';
 import { Language } from '../../types';
-import { E1RM, type LiftSummary, chartMetricsFor, gymChoices, latestGymView, metricBest, sessionMetric } from '../utils/liftHistory';
+import { type LiftSummary, chartMetricsFor, gymChoices, latestGymView, metricBest, sessionMetric } from '../utils/liftHistory';
 import { metricDirOf } from '../utils/exerciseConfig';
 import { agoHead, agoLabel, formatMetric, formatSet, gymLabel, metricUnit } from '../utils/liftDisplay';
 
@@ -170,11 +170,10 @@ export const LiftList: React.FC<LiftListProps> = ({
     if (lift.rule.tracksWeight && lift.best.weight?.set) {
       headline = formatSet(lift.best.weight.set, unit, lift.signed, isCn);
     } else {
-      const m = metric === E1RM ? 'weight' : metric;
       // 只记录不比的自建项没有「最好」：写最近一场的
-      const d = metricDirOf(m);
-      const v = d === 'none' ? sessionMetric(lift.sessions[lift.sessions.length - 1], m) : metricBest(lift.sessions, m, d)?.v;
-      headline = v != null ? formatMetric(m, v, unit) : '—';
+      const d = metricDirOf(metric);
+      const v = d === 'none' ? sessionMetric(lift.sessions[lift.sessions.length - 1], metric) : metricBest(lift.sessions, metric, d)?.v;
+      headline = v != null ? formatMetric(metric, v, unit) : '—';
     }
     const headUnit = lift.rule.tracksWeight && lift.best.weight
       ? (lift.signed && Math.round(lift.best.weight.value * 10) === 0 ? '' : unit)

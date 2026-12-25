@@ -18,14 +18,13 @@ import {
 } from '../../services/fitlogBackup';
 import { markBackupPending, pinNewerBackups } from '../../services/fitlogAutoBackup';
 import { collectLocalSnapshot } from '../../services/fitlogRemote';
-import type { ExportStatus } from './useExportData';
 import { backupParseErrorText, overwriteCompareText, overwriteFailedText, overwriteNote, overwriteTitle, setFlash, undoImportWarning, workbenchDropNote } from '../components/data/flash';
 import { blockBack } from './useBackClose';
 import { pickFile } from '../../services/fitlogPickFile';
 import { plural } from '../utils/format';
 
 export function useImportData(
-  setSyncStatus: (status: ExportStatus) => void,
+  setBusy: (busy: boolean) => void,
 ): () => Promise<void> {
   const settingsCtx = useUserSettingsContext();
   const { confirm, toast } = useUiOverlay();
@@ -76,7 +75,7 @@ export function useImportData(
     if (!go) return;
 
     try {
-      setSyncStatus('syncing');
+      setBusy(true);
       blockBack(true);
       const pushed = await discardWorkbenchWith(() => applyBackup(parsed)).finally(() => blockBack(false));
       await pinNewerBackups(parsed.exportedAt);
@@ -89,9 +88,9 @@ export function useImportData(
     } catch (error) {
       console.error('Import failed:', error);
       toast(overwriteFailedText(error, isCn, { cn: '导入', en: 'Import' }), 'error');
-      setSyncStatus('error');
+      setBusy(false);
     }
-  }, [confirm, currentWorkout, discardWorkbenchWith, setSyncStatus, settingsCtx, toast]);
+  }, [confirm, currentWorkout, discardWorkbenchWith, setBusy, settingsCtx, toast]);
 }
 
 /**

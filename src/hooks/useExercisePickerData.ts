@@ -29,7 +29,7 @@ import {
 
 export type PickerAxis = { kind: 'part' | 'cat'; v: string } | null;
 
-export interface ScoredExercise {
+interface ScoredExercise {
   ex: ExerciseDefinition;
   score: number;
   /**

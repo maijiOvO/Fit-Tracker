@@ -28,7 +28,6 @@ import {
   attrsPatch,
   defaultResistance,
   effectiveResistance,
-  movePrimary,
   regionList,
   regionsPatch,
   variantAttrs,
@@ -106,10 +105,9 @@ export interface CustomTag {
    * id 固定为 `regionLayout:<部位>`。放进 customTags 是为了不新增 prefs key（四处枚举）。
    */
   category: 'bodyPart' | 'equipment' | 'attachment' | 'region' | 'regionLayout';
-  parentCategory?: string;
   /** category='region' / 'regionLayout' 时：挂在哪个部位下（如 'subChest'） */
   parentPart?: string;
-  /** category='bodyPart'：这个自建部位归哪个内置部位（新建时必选；见 partGroupOf） */
+  /** category='bodyPart'：这个自建部位归哪个内置部位（没选过＝未归类；见 partGroupOf） */
   broadPart?: string;
   /** regionLayout：列的顺序（细分 id）；没列到的接在后面按默认。id 为 PART_ORDER_ID 的那条存部位顺序 */
   order?: string[];
@@ -145,10 +143,6 @@ interface ExercisePrefsContextValue {
   exerciseMetricConfigs: Record<string, string[]>;
   starredExercises: Record<string, number>;
   exerciseOverrides: Record<string, Partial<ExerciseDefinition>>;
-  tagRenameOverrides: Record<string, string>;
-
-  /** ============ Setters（保留少量直接写入，绝大多数操作走下方 actions） ============ */
-  setCustomTags: React.Dispatch<React.SetStateAction<CustomTag[]>>;
 
   /** ============ Helpers（纯函数） ============ */
   resolveName: (storedName: string) => string;
@@ -263,8 +257,8 @@ interface ExercisePrefsContextValue {
   ) => void;
   /** 返回 false = 没改成（同类标签重名：部位之间、器材之间、同一部位的细分之间，已 toast） */
   renameTag: (id: string, newName: string) => boolean;
-  /** 新建自建部位 / 器材，返回新 id；同类重名返回 null（已 toast）。部位带所属内置部位，器材带默认阻力 */
-  addTag: (category: 'bodyPart' | 'equipment' | 'attachment', name: string, extra?: { broadPart?: string; resistance?: Resistance }) => string | null;
+  /** 新建自建部位 / 器材，返回新 id；同类重名返回 null（已 toast）。器材带默认阻力；部位归哪个内置部位建完再用 setPartGroup 选 */
+  addTag: (category: 'bodyPart' | 'equipment' | 'attachment', name: string, extra?: { resistance?: Resistance }) => string | null;
   /** 改自建部位归哪个内置部位 */
   setPartGroup: (id: string, broadPart: string) => void;
   /** 改自建器材的默认阻力 */
@@ -689,7 +683,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   const attrsOf = useCallback(
     (ex: ExerciseDefinition, variantId?: string): ExerciseAttrs => {
       // 命名空间 id 按并入做法取；被删的做法按墓碑里删时的器材（utils/liftIdentity）
-      const v = variantEntryIn(variantId, withVariantNames(ex.variants), ex.deletedVariants);
+      const v = variantEntryIn(variantId, ex.variants, ex.deletedVariants);
       const own = variantAttrs(v);
       let equipment = own ? own.equipment : ex.equipment ?? '';
       let resistance = own ? own.resistance : ex.resistance;
@@ -703,7 +697,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const attachment = att && attachmentIds.includes(att) ? att : '';
       return { equipment, resistance: effectiveResistance(equipment, resistance, customTags), attachment };
     },
-    [attachmentIds, customTags, equipmentIds, withVariantNames],
+    [attachmentIds, customTags, equipmentIds],
   );
 
   // 按显示名查：原先直接拿传进来的名字查原键，中文下设的「跑步机 = 距离/时长/速度」
@@ -838,7 +832,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 
   /** 「记录哪些数」和首选项里列的自建项：定义过的和哪个动作开着的（只被已删除动作开着的不列） */
   const customMetricKeys = useMemo(() => {
-    const keys = [...new Set<string>([...Object.keys(appPrefs.metricDefs), ...(Object.values(exerciseMetricConfigs) as string[][]).flat()])].filter(k => k.startsWith('custom_'));
+    const keys = [...new Set<string>([...Object.keys(appPrefs.metricDefs), ...Object.values(exerciseMetricConfigs).flat()])].filter(k => k.startsWith('custom_'));
     return listedCustomMetrics(keys, exerciseMetricConfigs, isDeletedName);
   }, [appPrefs.metricDefs, exerciseMetricConfigs, isDeletedName]);
 
@@ -1018,7 +1012,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   );
 
   const addTag = useCallback(
-    (category: 'bodyPart' | 'equipment' | 'attachment', name: string, extra?: { broadPart?: string; resistance?: Resistance }): string | null => {
+    (category: 'bodyPart' | 'equipment' | 'attachment', name: string, extra?: { resistance?: Resistance }): string | null => {
       const n = name.trim();
       if (!n) return null;
       if (idsOfKind(category).some(t => getTagName(t) === n)) {
@@ -1026,12 +1020,11 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         return null;
       }
       const id = `ct_${Date.now()}`;
-      const { broadPart, resistance } = extra ?? {};
+      const resistance = extra?.resistance;
       const tag: CustomTag = {
         id,
         name: n,
         category,
-        ...(category === 'bodyPart' && broadPart ? { broadPart } : {}),
         ...(category === 'equipment' && resistance ? { resistance } : {}),
       };
       setCustomTags(prev => {
@@ -1837,8 +1830,6 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         rawVariantsOf(exerciseName).map(v => {
           if (v.id !== id) return v;
           const next: ExerciseVariant = { ...v, ...patch };
-          // 只给了主细分（拖到另一列）：按换主细分算，次要的留着
-          if ('region' in patch && !('regions' in patch)) Object.assign(next, regionsPatch(movePrimary(regionList(v), patch.region ?? '')));
           if (!next.region) delete next.region;
           // 做法只有一个细分就不写 regions（内置做法没有次要细分要盖）
           if (!next.region || (next.regions?.length ?? 0) < 2) delete next.regions;
@@ -1904,7 +1895,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const v = variantEntryIn(vid, merged.variants, merged.deletedVariants);
       return signedLoadIn(merged, variantAttrs(v), attrsOf(merged, vid).resistance);
     },
-    [attrsOf, exerciseOverrides, findExerciseDef, variantIdOf, withVariantNames],
+    [attrsOf, exerciseOverrides, findExerciseDef, variantIdOf],
   );
   signedLoadRef.current = signedLoadOf;
 
@@ -2009,16 +2000,6 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     [writeDefField],
   );
 
-  /** 此刻落在某一列的动作数（提示里说「N 个动作回到未细分」） */
-  const countInRegion = useCallback(
-    (id: string) =>
-      [...DEFAULT_EXERCISES, ...customExercises]
-        .map(d => mergeOverride(d, exerciseOverrides[d.id]))
-        .filter(d => d.region === id && !(exerciseOverrides[d.id] as { hidden?: boolean } | undefined)?.hidden)
-        .length,
-    [customExercises, exerciseOverrides],
-  );
-
   const restoreRegion = useCallback(
     (part: string, id: string) => {
       writeLayout(part, { hidden: (layoutOf(part)?.hidden ?? []).filter(h => h !== id) });
@@ -2032,7 +2013,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         void deleteTag(id); // 自建细分：删标签（确认在 deleteTag 里）
         return;
       }
-      const n = countInRegion(id);
+      const n = tagImpact(liveDefs, appPrefsNow().gymRigs, id, 'region').exercises;
       const name = getTagName(id);
       const cn = lang === Language.CN;
       const ok = await confirmDelete({
@@ -2048,7 +2029,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         'info',
       );
     },
-    [confirmDelete, countInRegion, deleteTag, getTagName, lang, layoutOf, toast, writeLayout],
+    [confirmDelete, deleteTag, getTagName, lang, layoutOf, liveDefs, toast, writeLayout],
   );
 
   // 内容没变就留住原来的对象：撤销 / 重做、同步重放没碰到首选项时，prefs 里各函数的身份不变，「按动作」的汇总不重算（审查 C36）
@@ -2073,8 +2054,6 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       exerciseMetricConfigs,
       starredExercises,
       exerciseOverrides,
-      tagRenameOverrides,
-      setCustomTags,
       resolveName,
       findExerciseDef,
       nameClashOf,
@@ -2157,7 +2136,6 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       exerciseMetricConfigs,
       starredExercises,
       exerciseOverrides,
-      tagRenameOverrides,
       resolveName,
       findExerciseDef,
       nameClashOf,

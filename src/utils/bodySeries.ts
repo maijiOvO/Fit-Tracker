@@ -7,7 +7,7 @@ import { KG_TO_LBS } from '../constants';
 import { parseWeight } from './format';
 import { clampBodyweightD } from './load';
 import { localYmd } from './dateUtils';
-import { metricSeries, moveToLocalDay, sameUnit } from './measurementLog';
+import { moveToLocalDay, sameUnit } from './measurementLog';
 
 const DAY = 86400000;
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -26,10 +26,16 @@ export function weightPoints(entries: readonly WeightEntry[], unit: 'kg' | 'lbs'
     .sort((a, b) => a.ts - b.ts);
 }
 
-/** 一项指标的点：只留和最新一条同单位的（口径同 metricSeries），从早到晚 */
+/**
+ * 一项指标的点：按日期从早到晚，只留和最新一条同单位的（cm 和 in 的点画在一根线上会连成锯齿，审查 C76）。
+ * 和卡面 latestByMetric 的 delta 规则一致：单位不同的没法比。
+ */
 export function metricPoints(measurements: Measurement[], name: string): { unit: string; points: BodyPoint[] } {
-  const s = metricSeries(measurements, name);
-  return { unit: s.unit, points: s.points.map(m => ({ id: m.id, ts: new Date(m.date).getTime(), v: m.value })) };
+  const sorted = measurements
+    .filter(m => m.name === name)
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  const unit = sorted[sorted.length - 1]?.unit ?? '';
+  return { unit, points: sorted.filter(m => sameUnit(m.unit, unit)).map(m => ({ id: m.id, ts: new Date(m.date).getTime(), v: m.value })) };
 }
 
 export interface WindowStats {

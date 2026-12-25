@@ -206,11 +206,10 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
     setVariantAttrs(name, v.id, nv.equipment, nv.resistance);
   };
 
-  const sectionHead = (title: string, note?: string, aside?: React.ReactNode) => (
+  const sectionHead = (title: string, note?: string) => (
     <div className="metric-sec-head">
       <b>{title}</b>
       {note && <small>{note}</small>}
-      {aside}
     </div>
   );
 
@@ -249,45 +248,43 @@ export const MetricSettingsModal: React.FC<MetricSettingsModalProps> = ({
         {/* 顶栏：改哪个做法，随内容滚时钉在上面。原来还有全局显示单位开关，和「这台的片子」挤在一张表里像是在给动作设单位，删了（2026-11-03 用户定），顶栏的 KG 按钮本来就在 */}
         {variants.length > 0 && (
           <div className="metric-topbar">
-            {variants.length > 0 && (
-              <div className="relative">
-                <button
-                  type="button"
-                  className="metric-variant-btn"
-                  onClick={() => setMenuOpen(o => !o)}
-                  aria-haspopup="listbox"
-                  aria-expanded={menuOpen}
-                  data-testid="settings-variant"
-                >
-                  <span className="text-tertiary font-normal">{isCn ? '做法' : 'Variant'}</span>
-                  {variantLabel(editingId)}
-                  <ChevronDown size={14} className="text-tertiary" />
-                </button>
-                {menuOpen && (
-                  <div role="listbox" className="metric-variant-menu anim-reveal">
-                    {[undefined, ...variants.map(x => x.id)].map(id => (
-                      <button
-                        key={id ?? ''}
-                        type="button"
-                        role="option"
-                        aria-selected={id === editingId}
-                        className={id === editingId ? 'is-on' : ''}
-                        onClick={() => {
-                          setEditing(id);
-                          setMenuOpen(false);
-                        }}
-                      >
-                        <Check size={14} className={id === editingId ? '' : 'invisible'} />
-                        {variantLabel(id)}
-                        {card && (card.variantId || undefined) === id && (
-                          <small>{isCn ? '卡片正用' : 'On the card'}</small>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+            <div className="relative">
+              <button
+                type="button"
+                className="metric-variant-btn"
+                onClick={() => setMenuOpen(o => !o)}
+                aria-haspopup="listbox"
+                aria-expanded={menuOpen}
+                data-testid="settings-variant"
+              >
+                <span className="text-tertiary font-normal">{isCn ? '做法' : 'Variant'}</span>
+                {variantLabel(editingId)}
+                <ChevronDown size={14} className="text-tertiary" />
+              </button>
+              {menuOpen && (
+                <div role="listbox" className="metric-variant-menu anim-reveal">
+                  {[undefined, ...variants.map(x => x.id)].map(id => (
+                    <button
+                      key={id ?? ''}
+                      type="button"
+                      role="option"
+                      aria-selected={id === editingId}
+                      className={id === editingId ? 'is-on' : ''}
+                      onClick={() => {
+                        setEditing(id);
+                        setMenuOpen(false);
+                      }}
+                    >
+                      <Check size={14} className={id === editingId ? '' : 'invisible'} />
+                      {variantLabel(id)}
+                      {card && (card.variantId || undefined) === id && (
+                        <small>{isCn ? '卡片正用' : 'On the card'}</small>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 

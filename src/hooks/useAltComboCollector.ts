@@ -92,7 +92,7 @@ export function useAltComboCollector(): void {
         rows => {
           if (turn !== latest) return;
           restoring.current = 0;
-          const next = recollectAfterUndo(before, written, { written: rows }, resolveName, variantIdOf, Date.now());
+          const next = recollectAfterUndo(before, written, rows, resolveName, variantIdOf, Date.now());
           if (next === written) return;
           // 系统写入，不记进读库期间可能新开的那一步
           void undoJournal.withoutJournal(async () => writeAltCombos(next));

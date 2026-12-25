@@ -14,7 +14,7 @@ import { Exercise, Language, SubSetLog, SetLog } from '../../types';
 import { ledgerCols, metricUnitLabel, LoadMode, distToDisplay, distFromDisplay } from '../utils/exerciseConfig';
 import { useLongPress, LONGPRESS_TOTAL_MS } from '../hooks/useLongPress';
 import { useTap } from '../hooks/useTap';
-import { useValueScrub } from '../hooks/useValueScrub';
+import { useValueScrub, type ScrubSteps } from '../hooks/useValueScrub';
 import { LongPressAffordance } from './LongPressAffordance';
 import { haptic, H } from '../utils/haptics';
 import type { SetUpdate } from '../utils/workbench';
@@ -24,7 +24,6 @@ import { KG_TO_LBS } from '../constants';
 import { heroScrubAxis, STACK_PITCH, STACK_ENGAGE_PX } from '../utils/scrubFeel';
 import { UserSettingsContext } from '../contexts/UserSettingsContext';
 import { appPrefsNow } from '../../services/appPrefs';
-import type { LoadKind } from '../hooks/useLoadKind';
 import type { ExRounder } from '../hooks/useLoadRounder';
 import { durationStep, DURATION_MAX } from '../utils/setStep';
 import { clockOf } from '../utils/liftDisplay';
@@ -33,8 +32,8 @@ import { afterRemoveTap, removeTapOk } from '../utils/tap';
 /**
  * 「杠铃片」§3 + 馆档案：拖一格多少，跟着「这个馆、这件器材」的一档走（交互只有一套，变的只是落点）。
  * 杠铃 / 挂片器械一格＝最小一对片；配重片、哑铃一格＝馆档案里的一档（或这个动作单独设的）。
- * 第一格先吸到那个方向最近能挂的重量（ExRounder.stepToD），之后一格一档，甩起来两档 / 四档。
- * 纯数字的动作（rounder 为 null）照旧 1/2/5/10。
+ * 第一格先吸到那个方向最近能挂的重量（ExRounder.stepToD），之后一格一档，甩起来一次两档。
+ * 纯数字的动作（rounder 为 null）一格 1、甩起来 2。
  * axis 只给顶部大图用：配重片的大图竖拖（heroScrubAxis，纵向排布就竖着滑，2026-10-21 用户纠正后改回）。
  * 组行的重量格一律横拖 —— 格子竖拖会和页面滚动抢手势（2026-10-18 审查后用户定）。
  */
@@ -42,7 +41,7 @@ export function weightScrubFor(
   rounder: ExRounder | null | undefined,
 ): {
   /** 不给＝默认档位表（useValueScrub.SCRUB_TIERS） */
-  steps?: number[];
+  steps?: ScrubSteps;
   axis: 'x' | 'y';
   stepFn?: (v: number, dir: 1 | -1, mult: number) => number;
   px?: number;
@@ -139,10 +138,8 @@ interface SetCapsuleProps {
    * 单位前的 + / − 可点，换号。传这张卡，不带正负的传 null（号怎么认见 setWrite.rowSign）
    */
   signedCard: Exercise | null;
-  /** 删一档递减：交给工作台做 */
+  /** 删一档递减：交给工作台做。只读历史视图不传（那里没有删的键） */
   onRemoveSub?: (subIdx: number) => void;
-  /** 「杠铃片」§3：这个动作的重量怎么画、怎么拖。不传＝纯数字（只读历史视图） */
-  loadKind?: LoadKind;
   /** 这一组破了历史纪录（单组最重）→ 铺镁粉、标 PB */
   isPR?: boolean;
   /**
@@ -343,11 +340,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
 
   const handleRemoveSubSet = (subIdx: number) => {
     haptic(H.tap);
-    if (onRemoveSub) {
-      onRemoveSub(subIdx);
-      return;
-    }
-    onUpdate({ subSets: subSets.filter((_, i) => i !== subIdx) });
+    onRemoveSub?.(subIdx);
   };
 
   // 长按组号＝加一档递减（§6.4，极低频动作）。轻点有了自己的意思（选中 + 挪指针），
@@ -656,7 +649,7 @@ export const SetCapsule: React.FC<SetCapsuleProps> = ({
               opts={{
                 value: scrubValue,
                 onChange: next => update({ [m]: distFromDisplay(m, next) }),
-                ...(fine ? { steps: [0.1, 1], grid: 0.1 } : {}),
+                ...(fine ? { steps: [0.1, 1] as ScrubSteps, grid: 0.1 } : {}),
               }}
             >
               {field}

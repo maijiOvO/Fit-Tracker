@@ -85,27 +85,6 @@ const isSameDay =(date1: Date, date2: Date): boolean => {
          date1.getFullYear() === date2.getFullYear();
 };
 
-// 格式化训练时间
-export const formatExerciseTime = (time: string, lang: string): { date: string; time: string } => {
-  if (!time) return { date: '', time: '' };
-  
-  const date = new Date(time);
-  
-  if (lang === 'cn') {
-    return {
-      date: date.toLocaleDateString('zh-CN'),
-      time: date.toLocaleTimeString('zh-CN', { 
-        hour: '2-digit', 
-        minute: '2-digit' 
-      })
-    };
-  } else {
-    return {
-      date: date.toLocaleDateString('en-US'),
-      time: date.toLocaleTimeString('en-US', { 
-        hour: '2-digit', 
-        minute: '2-digit' 
-      })
-    };
-  }
-};
+/** 训练时间只写时分 */
+export const formatExerciseTime = (time: string, isCn: boolean): string =>
+  new Date(time).toLocaleTimeString(isCn ? 'zh-CN' : 'en-US', { hour: '2-digit', minute: '2-digit' });

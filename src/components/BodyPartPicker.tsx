@@ -79,7 +79,6 @@ export const FAN_PARTS: {
   seal: string;
   latin: string;
   tk: keyof typeof translations;
-  bodyPart?: string;
   dashed?: boolean;
 }[] = [
   ...PARTS,
@@ -110,7 +109,7 @@ const Seal: React.FC<{ char: string; latin: string; isCn: boolean; dashed?: bool
   </span>
 );
 
-export interface BodyPartPickerProps {
+interface BodyPartPickerProps {
   lang: Language;
   /** 选中某个部位：把 label 当作训练名称填进去；bodyPart 给动作弹层定位到该部位 */
   onPick: (title: string, bodyPart: string) => void;

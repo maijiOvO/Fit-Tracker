@@ -15,13 +15,13 @@ import { memberKeys } from './workbench';
 export interface LastHit {
   ex: Exercise;
   workout: WorkoutSession;
-  /** findLastIn 收齐的这一场里同项目的全部卡（按卡序，ex 是第一张）；交替搭配（altCombosByName）没有 */
+  /** findLastIn 收齐的这一场里同项目的全部卡（按卡序，ex 是第一张）；动作组合那条路（findLastAltGroup）没有 */
   exs?: Exercise[];
   /** 这个做法自己没练过，借的是同一个动作别的做法最近一次的（liftIdentity.cardSourceFor、换做法）：只抄数，做法不跟它走 */
   borrowed?: boolean;
 }
 
-export type PrefillHit = LastHit & { exs: Exercise[] };
+type PrefillHit = LastHit & { exs: Exercise[] };
 
 /**
  * workouts 按时间新的在前（WorkoutContext 的顺序）。
@@ -88,66 +88,25 @@ export function isPristineDraftCard(sets: SetLog[] | undefined): boolean {
   return sets.every(setIsDraft);
 }
 
-/** 一个动作交替做过的一种搭配；mates＝同组其他成员（memberKeys 的口径：同名的带做法），按那场的先后 */
-export interface AltCombo extends LastHit {
-  mates: string[];
-}
-
 /** 那一场里和 hit.ex 同一个动作组合的全部成员，按卡序 */
 const groupOf = (hit: LastHit) => hit.workout.exercises.filter(e => e.altGroup === hit.ex.altGroup);
 
 /**
- * 每个动作交替做过的各种搭配（键：resolveName 后的名字）：最近的在前，成员相同的不管先后只留最近一次。
- * 只算同组还有别的成员、且这个动作有做完的组的。不分馆；成员按 workbench.memberKeys 认 —— 不同名的搭档关系跟馆和做法无关，
- * 同名的（§12.10 左右分记）带做法：[左,右] 和 [左,中] 是两种搭配，mates 写「哑铃弯举（右）」（审查 gap-4#2）。
- * labelOf：调用方传 liftKey。
- * 选动作列表的「组合」栏读的是动作组合清单（utils/altCombos）；这里只剩旧计划行推动作组合在用（findLastAltGroup → planRowPicks）。
- */
-export function altCombosByName(
-  workouts: WorkoutSession[],
-  resolveName: (n: string) => string,
-  labelOf: (ex: Exercise) => string,
-  skipWorkoutId?: string,
-  before?: string,
-): Map<string, AltCombo[]> {
-  const beforeMs = before ? new Date(before).getTime() : NaN;
-  const out = new Map<string, AltCombo[]>();
-  const seen = new Set<string>();
-  for (const w of workouts) {
-    if (skipWorkoutId && w.id === skipWorkoutId) continue;
-    if (Number.isFinite(beforeMs) && !(new Date(w.date).getTime() < beforeMs)) continue;
-    const groups = new Map<string, Exercise[]>();
-    for (const e of w.exercises) if (e.altGroup) groups.set(e.altGroup, [...(groups.get(e.altGroup) ?? []), e]);
-    for (const members of groups.values()) {
-      if (members.length < 2) continue;
-      const names = members.map(m => resolveName(m.name));
-      const keys = memberKeys(members, m => resolveName(m.name), labelOf);
-      const sig = [...keys].sort().join('\n');
-      members.forEach((ex, i) => {
-        // 按名字去重：同名组（左 ⇄ 右）在这个名字下只列一种搭配，取先做完组的那个成员
-        const key = `${names[i]}\n${sig}`;
-        if (seen.has(key) || !ex.sets?.some(s => !s.ghost)) return;
-        seen.add(key);
-        out.set(names[i], [...(out.get(names[i]) ?? []), { ex, workout: w, mates: keys.filter((_, j) => j !== i) }]);
-      });
-    }
-  }
-  return out;
-}
-
-/**
- * 这个动作最近一次**交替着做**的那场，给旧计划行推动作组合用（planRowPicks）。
+ * 这个动作最近一次**交替着做**的那场，给旧计划行推动作组合用（planRowPicks）：同组要有别的成员，这张卡要有做完的组。不分馆。
  * 只看上一次不够：上一次单练了、再按动作组合练时找不回搭档（2026-11-02 用户指出）。
  */
-export function findLastAltGroup(
-  workouts: WorkoutSession[],
-  resolveName: (n: string) => string,
-  labelOf: (ex: Exercise) => string,
-  exerciseName: string,
-  skipWorkoutId?: string,
-  before?: string,
-): LastHit | null {
-  return altCombosByName(workouts, resolveName, labelOf, skipWorkoutId, before).get(resolveName(exerciseName))?.[0] ?? null;
+export function findLastAltGroup(workouts: WorkoutSession[], resolveName: (n: string) => string, exerciseName: string): LastHit | null {
+  const name = resolveName(exerciseName);
+  for (const w of workouts) {
+    const size = new Map<string, number>();
+    for (const e of w.exercises) if (e.altGroup) size.set(e.altGroup, (size.get(e.altGroup) ?? 0) + 1);
+    // 几个组都算得上时，取先出现的那个组（组的先后按它第一张卡），组里取第一张
+    for (const [g, n] of size) {
+      const ex = n < 2 ? undefined : w.exercises.find(e => e.altGroup === g && resolveName(e.name) === name && e.sets?.some(s => !s.ghost));
+      if (ex) return { ex, workout: w };
+    }
+  }
+  return null;
 }
 
 /**
@@ -197,7 +156,6 @@ export function planRowPicks(
   names: string[],
   workouts: WorkoutSession[],
   resolveName: (n: string) => string,
-  labelOf: (ex: Exercise) => string,
   variantIdOf: (ex: Exercise) => string | undefined,
   lastOf: (name: string) => LastHit | null,
 ): { variantId?: string; group?: string }[] {
@@ -207,7 +165,7 @@ export function planRowPicks(
   const pickOf = <T>(xs: T[], k: number) => xs[Math.min(k, xs.length - 1)];
   // ① 每行对到旧组里的哪张卡
   const altRows = resolved.map((n, i) => {
-    const hit = findLastAltGroup(workouts, resolveName, labelOf, n);
+    const hit = findLastAltGroup(workouts, resolveName, n);
     if (!hit) return null;
     const members = groupOf(hit);
     const same = members.filter(m => resolveName(m.name) === n);
@@ -293,8 +251,7 @@ export function bestSetIn(cards: Exercise[], signed: boolean, metrics: string[])
 }
 
 /** 刊末页「比上次」的一行；key＝项目键（带做法，和 PB 牌同源） */
-export interface VsLastRow {
-  exId: string;
+interface VsLastRow {
   key: string;
   now: VsSet;
   last: VsSet;
@@ -333,7 +290,7 @@ export function vsLastSession(
     const last = hit ? bestOfCards(hit.exs ?? [hit.ex], signed, rule) : null;
     if (!now || !last) continue;
     const lg = hit!.workout.gym;
-    out.push({ exId: cards[0].id, key, now, last, ...(rule.machine && lg && lg !== o.gym ? { lastGym: lg } : {}) });
+    out.push({ key, now, last, ...(rule.machine && lg && lg !== o.gym ? { lastGym: lg } : {}) });
   }
   return out;
 }

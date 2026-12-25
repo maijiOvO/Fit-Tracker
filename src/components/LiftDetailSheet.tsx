@@ -292,10 +292,10 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
 
       <div className="mt-1.5">
         <Suspense fallback={<div className="h-[220px]" />}>
-          {metric && <LiftTrendChart lift={l} metric={metric} label={labelOf(metric)} win={win} bounds={bounds} onWindow={onWindow} lang={lang} unit={unit} />}
+          <LiftTrendChart lift={l} metric={metric} label={labelOf(metric)} win={win} bounds={bounds} onWindow={onWindow} lang={lang} unit={unit} />
         </Suspense>
         <p className="text-micro font-normal text-tertiary mt-1 leading-snug">
-          {!metric || hasBest(l, metric, dir)
+          {hasBest(l, metric, dir)
             ? isCn
               ? '线：历史最好 · 点：每场最好 · 实心：破纪录'
               : 'Line: all-time best · Dot: session best · Filled: PR'
@@ -353,10 +353,10 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
                             onClick={() => onEditExerciseTime(s.workoutId, s.exerciseId, new Date(s.exerciseTime!))}
                             className="px-2 py-0.5 rounded-chip bg-inset border border-divider font-mono text-secondary"
                           >
-                            {formatExerciseTime(s.exerciseTime, isCn ? 'cn' : 'en').time}
+                            {formatExerciseTime(s.exerciseTime, isCn)}
                           </button>
                         ) : (
-                          <span className="px-2 py-0.5 font-mono text-secondary">{formatExerciseTime(s.exerciseTime, isCn ? 'cn' : 'en').time}</span>
+                          <span className="px-2 py-0.5 font-mono text-secondary">{formatExerciseTime(s.exerciseTime, isCn)}</span>
                         ))}
                     </div>
                   )}

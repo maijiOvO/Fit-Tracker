@@ -5,7 +5,7 @@ type Tag = { id: string; category: string; broadPart?: string };
 
 /**
  * 部位归到哪个内置大类（胸 / 肩 / 背 / 臂 / 腿 / 核心 / 全身）：内置部位就是自己；
- * 自建部位看建的时候选的 broadPart。没选过（老数据）、选的不是内置部位、部位已被删 → ''，调用方当「其他」。
+ * 自建部位看它的归属 broadPart（整理态里选，setPartGroup）。没选过、选的不是内置部位、部位已被删 → ''，调用方当「其他」。
  */
 export const partGroupOf = (part: string, customTags: readonly Tag[]): string => {
   // 老数据里的部位 id 有小写的（effectivePart 也按不分大小写认）

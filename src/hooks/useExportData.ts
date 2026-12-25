@@ -14,10 +14,8 @@ import { backupFileName, buildBackupFile } from '../../services/fitlogBackup';
 import { saveBy, type SaveHow } from '../../services/fitlogSaveFile';
 import { saveOutcomeText } from '../components/data/flash';
 
-export type ExportStatus = 'idle' | 'syncing' | 'error';
-
 export function useExportData(
-  setSyncStatus: (status: ExportStatus) => void,
+  setBusy: (busy: boolean) => void,
 ): (how: SaveHow) => Promise<void> {
   const settingsCtx = useUserSettingsContext();
   const { toast } = useUiOverlay();
@@ -25,10 +23,10 @@ export function useExportData(
   return useCallback(async (how: SaveHow) => {
     const lang = settingsCtx.lang;
     try {
-      setSyncStatus('syncing');
+      setBusy(true);
       const file = await buildBackupFile();
       const outcome = await saveBy(how, backupFileName(), JSON.stringify(file));
-      setSyncStatus('idle');
+      setBusy(false);
       // 只有真的交出去了才报成功：取消分享、没报接收应用都不是「导出成功」，
       // 一律报成功就是又造一个假信号 —— 这条路正是这么坏过一次的
       const { message, variant } = saveOutcomeText(outcome.kind, lang === Language.CN, String(translations.exportSuccess[lang]));
@@ -36,7 +34,7 @@ export function useExportData(
     } catch (error) {
       console.error('Export failed:', error);
       toast(lang === Language.CN ? '导出失败' : 'Export failed', 'error');
-      setSyncStatus('error');
+      setBusy(false);
     }
-  }, [setSyncStatus, settingsCtx, toast]);
+  }, [setBusy, settingsCtx, toast]);
 }

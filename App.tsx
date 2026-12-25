@@ -37,7 +37,6 @@ import { switchDataEnv } from './services/fitlogRemoteSync';
 
 import {
   BODY_PARTS,
-  DEFAULT_EXERCISES,
   ExerciseCategory,
 } from './src/constants/exercises';
 import { attrsPatch, regionsPatch, type Resistance } from './src/utils/exerciseAttrs';
@@ -45,7 +44,7 @@ import { benchEndedText, hasDoneSets } from './src/utils/workbench';
 import { notSavedText, useNotSaved } from './src/hooks/useSave';
 import { BENCH_EXPIRED_EVENT } from './src/contexts/WorkoutContext';
 import { writeDuration } from './src/utils/setWrite';
-import { resetWordOk } from './src/utils/resetWord';
+import { ExercisePickerSheet } from './src/components/ExercisePickerSheet';
 import { usedGyms } from './src/utils/gyms';
 import { nameClashText, normalizeName, warmPartsFor } from './src/utils/nameIndex';
 import { sessionsBefore } from './src/utils/sessionDate';
@@ -55,7 +54,7 @@ import { metricDirOf } from './src/utils/exerciseConfig';
 import { isSignedLift, prSetsOf } from './src/utils/prRecords';
 import type { PRPool } from './src/components/ExerciseCard';
 
-import TabNavigation from './src/components/TabNavigation';
+import { TabNavigation } from './src/components/TabNavigation';
 import { bodyPartTagFor } from './src/components/BodyPartPicker';
 import { NewWorkoutTab } from './src/components/NewWorkoutTab';
 import { DateTimePicker } from './src/components/DateTimePicker';
@@ -119,14 +118,13 @@ import { BodyLogModal } from './src/components/body/BodyLogModal';
 import { useAvatarUpload } from './src/hooks/useAvatarUpload';
 import { useExportData } from './src/hooks/useExportData';
 import { useImportData } from './src/hooks/useImportData';
-import FirstRunNotice from './src/components/FirstRunNotice';
+import { FirstRunNotice } from './src/components/FirstRunNotice';
 import { DataSafetyHost } from './src/components/data/DataSafetyHost';
 import { useResetAccount } from './src/hooks/useResetAccount';
 import { useGymSwitch } from './src/hooks/useGymSwitch';
 import { useGymAdmin, type GymRun } from './src/hooks/useGymAdmin';
 import { remoteConfigErrorText } from './src/utils/remoteErrorText';
 import { useGymScopedPR } from './src/hooks/useLoadKind';
-import { storage } from './services/appStorage';
 import { WorkoutColophon } from './src/components/WorkoutColophon';
 import { createPortal } from 'react-dom';
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
@@ -135,9 +133,6 @@ import { handleHardwareBack } from './src/hooks/useBackClose';
 import { wantTimelineDay } from './src/utils/timelineFocus';
 
 const NO_ADDED_COUNTS: Record<string, number> = Object.create(null);
-const LibrarySheet = lazy(() =>
-  import('./src/components/ExercisePickerSheet').then(m => ({ default: m.ExercisePickerSheet })),
-);
 
 // 懒加载 Tab 组件
 const Dashboard = lazy(() => import('./src/components/Dashboard'));
@@ -228,7 +223,7 @@ const AppWithAuthShell: React.FC = () => {
   // ============== 训练页「添加动作」弹层 ==============
   /** 首选项「动作库与标签 ›」打开的那一个：只管动作库，一打开就是整理态 */
   const [librarySheetOpen, setLibrarySheetOpen] = useState(false);
-  /** 第一次打开才挂（懒加载），之后留着，关的时候才有退场动画 */
+  /** 第一次打开才挂，之后留着，关的时候才有退场动画 */
   const [libraryMounted, setLibraryMounted] = useState(false);
   useEffect(() => {
     if (librarySheetOpen) setLibraryMounted(true);
@@ -304,10 +299,10 @@ const AppWithAuthShell: React.FC = () => {
     useFitlogSync();
   useAltComboCollector();
   /** 导出 / 导入在忙：自己一个状态，不再借同步的（原来导出时首选项那一行会显示「同步中」，审查 B12） */
-  const [dataBusy, setDataBusy] = useState<'idle' | 'syncing' | 'error'>('idle');
+  const [dataBusy, setDataBusy] = useState(false);
 
   const {
-    saveStatus,
+    saving,
     editingWorkoutId,
     setEditingWorkoutId,
     hasUnsavedChanges,
@@ -351,7 +346,6 @@ const AppWithAuthShell: React.FC = () => {
     onEnterEditWorkout: focusId => {
       if (focusId) window.setTimeout(() => setFlashExerciseId(focusId), 150);
     },
-    onPersist: () => workoutCtx.persistCurrentWorkout(),
     whenBooted,
   });
 
@@ -560,7 +554,7 @@ const AppWithAuthShell: React.FC = () => {
     setResetConfirmText,
     isResetting,
     handleResetAccount,
-  } = useResetAccount({ setActiveTab, setEditingWorkoutId });
+  } = useResetAccount();
 
   const { heatmapData } = useExerciseStats();
 
@@ -742,40 +736,20 @@ const AppWithAuthShell: React.FC = () => {
       handleStartScheduledSession,
       handleDeleteExerciseRecord,
       openNewWeight,
-      handleExportData,
-      handleImportData,
       startAtGym,
       resumeWorkout,
       workouts,
-      setCurrentWorkout,
       workoutCtx,
-      setEditingWorkoutId,
-      setActiveTab,
-      inProgress,
       resumeOrStart,
       handleFinish,
       handleDiscardWorkout,
     ],
   );
 
-  const handleToggleLanguage = useCallback(() => {
-    const nextLang = lang === Language.CN ? Language.EN : Language.CN;
-    if (selectedPRProject) {
-      // 切换语言时把当前所选 PR 项目同步成另一语言的名字，保持高亮
-      const allDef = [...DEFAULT_EXERCISES, ...prefs.customExercises];
-      const def = allDef.find(d => {
-        const over = prefs.exerciseOverrides[d.id];
-        const nameInCurrentLang = over?.name?.[lang] || d.name[lang];
-        return nameInCurrentLang === selectedPRProject;
-      });
-      if (def) {
-        const nameInNextLang =
-          prefs.exerciseOverrides[def.id]?.name?.[nextLang] || def.name[nextLang];
-        setSelectedPRProject(nameInNextLang);
-      }
-    }
-    settingsCtx.changeLang(nextLang);
-  }, [lang, prefs.customExercises, prefs.exerciseOverrides, selectedPRProject, settingsCtx]);
+  const handleToggleLanguage = useCallback(
+    () => settingsCtx.changeLang(lang === Language.CN ? Language.EN : Language.CN),
+    [lang, settingsCtx],
+  );
 
   // 手动切单位 / 换馆：工作台上没做完的组按新单位 / 新馆的片子重新取整（同步回来的单位不走这里）
   const { switchUnit, switchGym } = useGymSwitch();
@@ -1222,31 +1196,13 @@ const AppWithAuthShell: React.FC = () => {
             toast(nameClashText(found, newExerciseName, lang), 'error');
             return;
           }
-          const currentCat = newExerciseCategory;
-          // 切类前先清理 customTag 的 parentCategory（保持原行为）
-          const selectedTagIds = [newExerciseEquip.equipment, newExerciseBodyPart].filter(Boolean);
-          prefs.setCustomTags(prevTags => {
-            const next = prevTags.map(tag => {
-              if (
-                selectedTagIds.includes(tag.id) &&
-                tag.parentCategory &&
-                tag.parentCategory !== currentCat
-              ) {
-                return { ...tag, parentCategory: undefined };
-              }
-              return tag;
-            });
-            storage.setItem('fitlog_custom_tags', JSON.stringify(next));
-            return next;
-          });
-
           const ex: ExerciseDefinition = {
             id: Date.now().toString(),
             name: { en: newExerciseName.trim(), cn: newExerciseName.trim() },
             bodyPart: newExerciseBodyPart,
             ...attrsPatch(newExerciseEquip.equipment, newExerciseEquip.resistance),
             ...(newExerciseEquip.attachment ? { attachment: newExerciseEquip.attachment } : {}),
-            category: currentCat,
+            category: newExerciseCategory,
             ...(newExerciseRegions.length ? regionsPatch(newExerciseRegions) : {}),
             // 热身栏里建的：挂在选的部位上（没选部位就全部部位），训练用途照留
             ...(newExerciseWarm ? { warmParts: warmPartsFor(newExerciseBodyPart, [...BODY_PARTS, ...prefs.customTags.filter(t => t.category === 'bodyPart').map(t => t.id)]) } : {}),
@@ -1313,7 +1269,7 @@ const AppWithAuthShell: React.FC = () => {
             setCurrentWorkout={setCurrentWorkout}
             editingWorkoutId={editingWorkoutId}
             hasUnsavedChanges={hasUnsavedChanges}
-            saveStatus={saveStatus}
+            saving={saving}
             exerciseNotes={prefs.exerciseNotes}
             resolveName={prefs.resolveName}
             getActiveMetrics={prefs.getActiveMetrics}
@@ -1403,7 +1359,7 @@ const AppWithAuthShell: React.FC = () => {
               syncStatus={syncStatus}
               lastSyncedAt={lastSyncedAt}
               pushState={pushState}
-              dataBusy={dataBusy === 'syncing'}
+              dataBusy={dataBusy}
               onSync={syncStatus === 'syncing' || !isRemoteConfigured() ? undefined : () => void performFullSync()}
               onExportData={handleExportData}
               onImportData={handleImportData}
@@ -1447,17 +1403,15 @@ const AppWithAuthShell: React.FC = () => {
       {comboAsk && <UnsavedCombosPanel isCn={isCn} combos={comboAsk} nameTaken={comboNameTaken} onFinish={names => void finishWithCombos(names)} onClose={closeComboAsk} fromWorkout={activeTab === 'new'} />}
 
       {libraryMounted && createPortal(
-        <Suspense fallback={null}>
-          <LibrarySheet
-            open={librarySheetOpen}
-            libraryOnly
-            onClose={() => setLibrarySheetOpen(false)}
-            addedCounts={NO_ADDED_COUNTS}
-            sessionAdded={0}
-            onPickExercise={() => {}}
-            {...libraryPickerHost}
-          />
-        </Suspense>,
+        <ExercisePickerSheet
+          open={librarySheetOpen}
+          libraryOnly
+          onClose={() => setLibrarySheetOpen(false)}
+          addedCounts={NO_ADDED_COUNTS}
+          sessionAdded={0}
+          onPickExercise={() => {}}
+          {...libraryPickerHost}
+        />,
         document.body,
       )}
 
@@ -1485,7 +1439,6 @@ const AppWithAuthShell: React.FC = () => {
         mapBench={fn => {
           setCurrentWorkout(fn);
           mapStashedBench(fn);
-          window.setTimeout(() => workoutCtx.persistCurrentWorkout(), 0);
         }}
       />
 
@@ -1530,16 +1483,7 @@ const AppWithAuthShell: React.FC = () => {
           setShowResetAccountModal(false);
           setResetConfirmText('');
         }}
-        onConfirmRequested={() => {
-          if (resetWordOk(resetConfirmText, lang)) {
-            handleResetAccount();
-          } else {
-            toast(
-              isCn ? '输入「重置」确认' : 'Type "RESET" to confirm',
-              'error',
-            );
-          }
-        }}
+        onConfirm={() => void handleResetAccount()}
       />
 
       {/* ============== 训练日期选择器 ============== */}

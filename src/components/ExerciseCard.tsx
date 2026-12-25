@@ -53,7 +53,7 @@ export interface PRPool {
  * 最大重量 / 估算 1RM / 次数纪录 / 单组容量，挑最硬的那一种；历史为空不算；器械只比同一个馆。
  * 一个项目至多标一行：破了那项纪录的那一组（同项目的几张卡合起来判，见 prRecords.recordAtAmong）。动作组合每个成员也按它判。
  */
-export function prSetIndex(exercise: Exercise, pool: PRPool | null | undefined): number {
+function prSetIndex(exercise: Exercise, pool: PRPool | null): number {
   if (!pool) return -1;
   const own = prSetsOf(exercise, pool.gym, pool.signed);
   // 比法在这里按历史 + 本场（这张卡和同项目别的卡）现定：本场头一回填距离，和刊末页一样改按距离 / 均速比（prRuleFor 的 sets）
@@ -80,45 +80,44 @@ interface ExerciseCardProps {
   onUpdateExercise: (exIdx: number, updates: Partial<Exercise>) => void;
   onDeleteExercise: (exIdx: number) => void;
   onOpenTimePicker: (exIdx: number, setIdx: number) => void;
-  /** 改这个动作的时间（卡头「12:13」）；不传则那行只显示不可点 */
+  /** 改这个动作的时间（卡头「12:13」）；排计划时不传（那时没有这一行） */
   onOpenExerciseTime?: () => void;
   /** 底稿抄自哪一场（C2，2026-10-11）：卡头「参考 · 10/4」，点开在卡内看那次的几组，不用离开工作台 */
-  lastSession?: { date: string; sets: SetLog[] } | null;
+  lastSession: { date: string; sets: SetLog[] } | null;
   /** 打开备注弹窗；gymKey：这个馆这个动作的键（标了馆的训练才有），弹窗多一栏本馆备注 */
   onToggleNote: (name: string, gymKey?: string) => void;
   /** focus 'gym'：打开后滚到「在 X · 只改这一台」那一段（大图上的小药丸进来） */
   onOpenMetricModal: (name: string, focus?: 'gym') => void;
   /** 动作设置弹窗开着、且开的正是这一张卡时，弹窗里「在 X」那一段的挂载点；这台器械的设置行 portal 进去 */
-  settingsSlot?: HTMLElement | null;
-  /** 改动作库里的名字（第 7 条）。动作不在库里（计划里手打的名字）时不传，菜单项不出现 */
-  /** 换练法（第 8 条）；undefined＝标准。不传则不出现练法入口 */
-  onSwitchVariant?: (variantId: string | undefined, name?: string) => void;
-  /** 删掉一个做法时：工作台上正用着它的卡当场回到标准（NewWorkoutTab 实现；计划编辑器里不传） */
-  onVariantRemoved?: (exerciseName: string, variantId: string) => void;
+  settingsSlot: HTMLElement | null;
+  /** 换练法（第 8 条）；undefined＝标准 */
+  onSwitchVariant: (variantId: string | undefined, name?: string) => void;
+  /** 删掉一个做法时：工作台上正用着它的卡当场回到标准（NewWorkoutTab 实现） */
+  onVariantRemoved: (exerciseName: string, variantId: string) => void;
   onSetUpdate: (exIdx: number, setIdx: number, updates: Partial<Exercise['sets'][0]>) => void;
   onAddSet: (exIdx: number) => void;
   onRemoveSet: (exIdx: number, setIdx: number) => void;
   /** 删一档递减（单击即删，不给撤销） */
-  onRemoveSubSet?: (exIdx: number, setIdx: number, subIdx: number) => void;
+  onRemoveSubSet: (exIdx: number, setIdx: number, subIdx: number) => void;
   /**
    * 指针（2026-10，原休息书签）落在本动作的第几条缝上（gap=0 是第一组之前，gap=k 是第 k 组之后）。
    * 全场唯一，所以绝大多数卡片拿到的是 null。指针以上＝做完或跳过。
    */
-  pointerGap?: number | null;
+  pointerGap: number | null;
   /** 书签被拖到别处（可能是别的卡）：cardKey + gap，交给工作台改状态 */
-  onMovePointer?: (cardKey: string, gap: number) => void;
+  onMovePointer: (cardKey: string, gap: number) => void;
   /** 选中的那一组（组号实心 + ±5） */
-  selectedSetId?: string | null;
+  selectedSetId: string | null;
   /** 点组号（选中 / 做完 / 退回由工作台判） */
-  onNumTap?: (setId: string) => void;
+  onNumTap: (setId: string) => void;
   /** 排计划：卡头不写几点做的、做完几组和容量（都还没发生），只写排了几组 */
-  plan?: boolean;
+  plan: boolean;
   /** 带正负的负荷（变体第二层）：这张卡按「辅助负、自重 0、负重正」记 */
-  signed?: boolean;
+  signed: boolean;
   /** 刊头「第 N 个」：按卡算（动作组合算一张） */
-  cardNo?: number;
-  /** 训练中标 PB（编辑旧训练不传） */
-  prPool?: PRPool | null;
+  cardNo: number;
+  /** 训练中标 PB（编辑旧训练是 null） */
+  prPool: PRPool | null;
   /** ⋯ 菜单里出「历史」：这个动作以前做过。和 prPool 无关：不判纪录的编辑旧训练、排计划也能看历史 */
   hasHistory: boolean;
   /** ⋯ 菜单：和…组合（同区只有一张别的卡时直接和它；更多时由调用方弹选卡面板）。不传则没有这一项 */
@@ -128,9 +127,9 @@ interface ExerciseCardProps {
   /** ⋯ 菜单：移出组合（这张卡在动作组合里才传）：带着自己的组变回单独一张卡，排在组合下面 */
   onLeaveGroup?: () => void;
   /** 这一场训练记的馆（WorkoutSession.gym）：± / 拖动 / 取整按这个馆的档案走 */
-  gym?: string;
+  gym: string | undefined;
   /** §12.7 长按刊头拖动排序：由 NewWorkoutTab 的 useCardReorder 下发，摊到刊头行上 */
-  dragHandle?: {
+  dragHandle: {
     handlers: React.DOMAttributes<HTMLElement>;
     pressing: boolean;
     hinting: boolean;
@@ -143,9 +142,9 @@ interface ExerciseCardProps {
    */
   segs?: { idxs: number[]; slot: HTMLElement | null }[];
   /** 组行的把手「≡」长按拖动改先后：正按着的是哪一组（进度线画在它的把手上）；done＝能拖的是练过的组（编辑练完的训练），否则是没练的 */
-  rowDrag?: { pressingSetId: string | null; drawMs: number; done: boolean };
+  rowDrag: { pressingSetId: string | null; drawMs: number; done: boolean };
   /** 动作组合的成员：字母和第几种成员色（workbench.memberMark）。卡头、各续段头是字母块，组区左缘一条同色竖带 */
-  member?: { letter: string; slot: number };
+  member: { letter: string; slot: number } | undefined;
   /** 这一页收起了没有（utils/cardFold，整页一个状态）；onFold＝切到另一种。卡上只用来画 ⋯ 菜单里那一项，收起的样子全在 index.css .cards-folded */
   folded: boolean;
   onFold: () => void;
@@ -191,7 +190,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   onDeleteExercise,
   onOpenTimePicker,
   onOpenExerciseTime,
-  lastSession = null,
+  lastSession,
   onToggleNote,
   onOpenMetricModal,
   settingsSlot,
@@ -201,12 +200,12 @@ export const ExerciseCard = React.memo(function ExerciseCard({
   onAddSet,
   onRemoveSet,
   onRemoveSubSet,
-  pointerGap = null,
+  pointerGap,
   onMovePointer,
-  selectedSetId = null,
+  selectedSetId,
   onNumTap,
-  plan = false,
-  signed = false,
+  plan,
+  signed,
   cardNo,
   prPool,
   hasHistory,
@@ -385,7 +384,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
       data-ex-name={member ? `${member.letter} · ${exerciseName}` : exerciseName}
       data-member-slot={member?.slot}
     >
-      {pointerGap === 0 && onMovePointer && (!idxs || idxs.includes(0) || !exercise.sets.length) && <RestBookmark lang={lang} onMove={onMovePointer} />}
+      {pointerGap === 0 && (!idxs || idxs.includes(0) || !exercise.sets.length) && <RestBookmark lang={lang} onMove={onMovePointer} />}
       {exercise.sets.map((set, setIdx) =>
         idxs && !idxs.includes(setIdx) ? null : (
         <React.Fragment key={set.id}>
@@ -401,21 +400,20 @@ export const ExerciseCard = React.memo(function ExerciseCard({
             lang={lang}
             onUpdate={updates => onSetUpdate(exIdx, setIdx, updates)}
             onRemove={() => onRemoveSet(exIdx, setIdx)}
-            onRemoveSub={onRemoveSubSet ? subIdx => onRemoveSubSet(exIdx, setIdx, subIdx) : undefined}
+            onRemoveSub={subIdx => onRemoveSubSet(exIdx, setIdx, subIdx)}
             // 书签落在第 k 条缝 → 它正下方那一行是第 k 组（下标 k）
             selected={selectedSetId === String(set.id)}
-            onNumTap={onNumTap ? () => onNumTap(String(set.id)) : undefined}
+            onNumTap={() => onNumTap(String(set.id))}
             signedCard={signed ? exercise : null}
             onDurationClick={() => handleDurationClick(setIdx)}
-            loadKind={loadKind}
             rounder={rounder}
             isPR={setIdx === prIdx}
-            drag={rowDrag && !set.ghost === rowDrag.done ? { pressing: rowDrag.pressingSetId === String(set.id), drawMs: rowDrag.drawMs } : undefined}
+            drag={!set.ghost === rowDrag.done ? { pressing: rowDrag.pressingSetId === String(set.id), drawMs: rowDrag.drawMs } : undefined}
             onAdd={setIdx === exercise.sets.length - 1 ? addSet : undefined}
           />
           {/* 缝在这一组的整块之后 —— 递减档全都在 SetCapsule 的 fragment 里，
               所以书签自然落在「递减做完」之后，而不是母行之后。 */}
-          {pointerGap === setIdx + 1 && onMovePointer && (
+          {pointerGap === setIdx + 1 && (
             <RestBookmark lang={lang} onMove={onMovePointer} />
           )}
         </React.Fragment>
@@ -458,18 +456,16 @@ export const ExerciseCard = React.memo(function ExerciseCard({
           热区里有按钮（⋯ 菜单），排序 hook 的 pointerdown 会自行跳过 button 目标。 */}
       <div
         className="masthead-rule relative px-3 pt-4 pb-2.5 touch-pan-y"
-        {...(dragHandle?.handlers ?? {})}
+        {...dragHandle.handlers}
       >
-        {dragHandle && (
-          <LongPressAffordance
-            active={dragHandle.pressing}
-            hint={dragHandle.hinting}
-            label={isCn ? '拖动排序' : 'Drag to reorder'}
-            hintLabel={isCn ? '按住拖动排序' : 'Hold to reorder'}
-            drawMs={dragHandle.drawMs}
-            placement="down"
-          />
-        )}
+        <LongPressAffordance
+          active={dragHandle.pressing}
+          hint={dragHandle.hinting}
+          label={isCn ? '拖动排序' : 'Drag to reorder'}
+          hintLabel={isCn ? '按住拖动排序' : 'Hold to reorder'}
+          drawMs={dragHandle.drawMs}
+          placement="down"
+        />
         {/* masthead-top / -menu / -meta / -count / -vol：这一页收起时刊头并成一行「名字 … 做法 组数 ⋯」（index.css） */}
         <div className="masthead-top flex items-baseline gap-3">
           <h3 className="title-face text-xl text-primary leading-tight flex-1 min-w-0 break-words">
@@ -511,7 +507,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
                   <StickyNote size={16} strokeWidth={1.75} className="text-tertiary" />
                   {hasNote ? (isCn ? '编辑备注' : 'Edit note') : isCn ? '添加备注' : 'Add note'}
                 </button>
-                {onSwitchVariant && hasDef && (
+                {hasDef && (
                   <button
                     type="button"
                     role="menuitem"
@@ -639,7 +635,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
             <span className="text-label font-bold text-tertiary" data-testid="deleted-mark">{isCn ? '已删除' : 'Deleted'}</span>
           )}
           {/* 做法（变体第一层）：这个动作有不止一种做法时常驻，点开换。热区用 tap-44 补 */}
-          {onSwitchVariant && variantName && (
+          {variantName && (
             <button
               type="button"
               onClick={() => setVariantOpen(true)}
@@ -649,22 +645,17 @@ export const ExerciseCard = React.memo(function ExerciseCard({
               {variantName}
             </button>
           )}
-            {!plan && exercise.exerciseTime &&
-              (onOpenExerciseTime ? (
-                <button
-                  type="button"
-                  onClick={onOpenExerciseTime}
-                  className="marginalia font-mono text-label text-secondary tabular-nums"
-                  aria-label={isCn ? '改动作时间' : 'Change exercise time'}
-                  data-testid="exercise-time"
-                >
-                  {formatExerciseTime(exercise.exerciseTime, isCn ? 'cn' : 'en').time}
-                </button>
-              ) : (
-                <span className="font-mono text-label text-tertiary tabular-nums">
-                  {formatExerciseTime(exercise.exerciseTime, isCn ? 'cn' : 'en').time}
-                </span>
-              ))}
+          {!plan && exercise.exerciseTime && (
+            <button
+              type="button"
+              onClick={onOpenExerciseTime}
+              className="marginalia font-mono text-label text-secondary tabular-nums"
+              aria-label={isCn ? '改动作时间' : 'Change exercise time'}
+              data-testid="exercise-time"
+            >
+              {formatExerciseTime(exercise.exerciseTime, isCn)}
+            </button>
+          )}
           {lastSession && (
             <button
               type="button"
@@ -684,7 +675,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
           )}
           <span className="masthead-count ml-auto font-mono text-label text-tertiary tabular-nums whitespace-nowrap">
             {/* 组合里的卡头有字母块，不再写「第 N 个」 */}
-            {!member && <>{isCn ? `第${cardNo ?? exIdx + 1}个` : `#${cardNo ?? exIdx + 1}`} · </>}
+            {!member && <>{isCn ? `第${cardNo}个` : `#${cardNo}`} · </>}
             <span className="text-primary font-semibold">{plan ? plannedCount : realSetCount}</span>
             {!plan && ghostSetCount > 0 && <span className="text-tertiary">/{plannedCount}</span>}
             {/* 有分母时按分母定单复数（"1/4 sets"），没分母时还按原来的分子 */}
@@ -786,17 +777,15 @@ export const ExerciseCard = React.memo(function ExerciseCard({
 
       {paper(tails.length ? segs![0].idxs : undefined)}
 
-      {onSwitchVariant && (
-        <VariantModal
-          open={variantOpen}
-          lang={lang}
-          exerciseName={exercise.name}
-          currentVariantId={variantIdOf(exercise)}
-          onSelect={onSwitchVariant}
-          onVariantRemoved={onVariantRemoved}
-          onClose={() => setVariantOpen(false)}
-        />
-      )}
+      <VariantModal
+        open={variantOpen}
+        lang={lang}
+        exerciseName={exercise.name}
+        currentVariantId={variantIdOf(exercise)}
+        onSelect={onSwitchVariant}
+        onVariantRemoved={onVariantRemoved}
+        onClose={() => setVariantOpen(false)}
+      />
 
       {historyMounted && <ExerciseHistorySheet exercise={exercise} open={historyOpen} onClose={() => setHistoryOpen(false)} />}
 

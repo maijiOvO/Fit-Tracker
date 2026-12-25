@@ -57,17 +57,17 @@ interface DetectParams {
   editingWorkoutId: string | null;
   resolveName: (name: string) => string;
   /**
-   * 项目键（第 8 条）：同一动作的不同练法各算各的纪录。不传＝按现名（旧行为）。
+   * 项目键（第 8 条）：同一动作的不同练法各算各的纪录。
    * 印上写的也是它（「高位下拉（宽握）」）。
    */
-  keyOf?: (ex: { name: string; variantId?: string; variantName?: string }) => string;
+  keyOf: (ex: { name: string; variantId?: string; variantName?: string }) => string;
   /** 没有重量这一项的（自重类）按最多次数比 */
   getActiveMetrics: (name: string) => string[];
   unitLabel: string;
-  /** 这条记录按带正负的负荷记吗（辅助负、自重 0、负重正）；不传＝都不是 */
-  isSigned?: (ex: Exercise) => boolean;
-  /** 器械类（配重片 / 挂片）的纪录只在同一个馆里比（useGymScopedPR）；不传＝都跨馆比 */
-  gymScoped?: (ex: Exercise) => boolean;
+  /** 这条记录按带正负的负荷记吗（辅助负、自重 0、负重正） */
+  isSigned: (ex: Exercise) => boolean;
+  /** 器械类（配重片 / 挂片）的纪录只在同一个馆里比（useGymScopedPR） */
+  gymScoped: (ex: Exercise) => boolean;
 }
 
 export function detectPRs({
@@ -81,7 +81,6 @@ export function detectPRs({
   isSigned,
   gymScoped,
 }: DetectParams): PRResult {
-  const key = keyOf ?? ((e: { name: string }) => resolveName(e.name));
   // 在改历史，语义混乱，不触发
   if (editingWorkoutId !== null) return { stamps: [], extraCount: 0 };
 
@@ -89,17 +88,17 @@ export function detectPRs({
 
   const groups = new Map<string, Exercise[]>();
   for (const ex of session.exercises ?? []) {
-    const name = key(ex).trim();
+    const name = keyOf(ex).trim();
     if (name) groups.set(name, [...(groups.get(name) ?? []), ex]);
   }
   for (const [name, cards] of groups) {
     const ex = cards[0];
-    const pastCards = history.flatMap(w => (w.exercises ?? []).filter(e => key(e).trim() === name).map(e => ({ e, gym: w.gym })));
-    const signed = !!isSigned && isSignedLift([...cards, ...pastCards.map(p => p.e)], isSigned);
+    const pastCards = history.flatMap(w => (w.exercises ?? []).filter(e => keyOf(e).trim() === name).map(e => ({ e, gym: w.gym })));
+    const signed = isSignedLift([...cards, ...pastCards.map(p => p.e)], isSigned);
     const past: PRSet[] = pastCards.flatMap(p => prSetsOf(p.e, p.gym, signed));
     const cur = cards.flatMap(c => prSetsOf(c, session.gym, signed));
     // 动作设置按动作共享，不分练法
-    const rule = prRuleFor(getActiveMetrics(resolveName(ex.name)), signed, !!gymScoped?.(ex), [...past, ...cur]);
+    const rule = prRuleFor(getActiveMetrics(resolveName(ex.name)), signed, gymScoped(ex), [...past, ...cur]);
     const top = findRecords(rule, past, cur, session.gym)[0];
     if (!top) continue;
     hits.push({

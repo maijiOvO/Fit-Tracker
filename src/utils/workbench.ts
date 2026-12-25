@@ -270,7 +270,7 @@ export function insertDoneCards(base: Exercise[], incoming: Exercise[]): Exercis
   return [...base.slice(0, at), ...incoming, ...base.slice(at)];
 }
 
-const byId = (exs: Exercise[]) => new Map<string, Exercise>(exs.map(e => [e.id, e] as [string, Exercise]));
+const byId = (exs: Exercise[]) => new Map(exs.map(e => [e.id, e]));
 
 const membersOf = (card: WorkbenchCard, exs: Exercise[]): Exercise[] => {
   const m = byId(exs);
@@ -286,7 +286,7 @@ const rankOf = (s: SetLog, done: boolean): number | undefined => (done ? s.seq :
 
 /** 按「第几个轮到哪个动作」（动作 id 的排列）取出这一截的组 */
 function takeRows(members: Exercise[], turns: string[], done: boolean): RowRef[] {
-  const queue = new Map(members.map(ex => [ex.id, ex.sets.filter(s => inPart(s, done))] as [string, SetLog[]]));
+  const queue = new Map(members.map(ex => [ex.id, ex.sets.filter(s => inPart(s, done))]));
   const taken = new Map<string, number>();
   return turns.map(id => {
     const k = taken.get(id) ?? 0;
@@ -320,7 +320,7 @@ function turnsOf(members: Exercise[], done: boolean): string[] {
 
 /** 轮换着排：从 after（刚做完的那个动作）的下一个成员起，一轮一轮，没组了的跳过 */
 function altTurns(members: Exercise[], after: string | undefined, done: boolean): string[] {
-  const left = new Map(members.map(ex => [ex.id, ex.sets.filter(s => inPart(s, done)).length] as [string, number]));
+  const left = new Map(members.map(ex => [ex.id, ex.sets.filter(s => inPart(s, done)).length]));
   let ids = members.map(ex => ex.id);
   const cut = after ? ids.indexOf(after) : -1;
   if (cut >= 0) ids = [...ids.slice(cut + 1), ...ids.slice(0, cut + 1)];
@@ -346,7 +346,7 @@ function cardRows(card: WorkbenchCard, exs: Exercise[]): RowRef[] {
 
 /** 把组合里一截的组按 line 的先后写回去：各动作 sets 里这一截的那几格按线上的先后重排（数跟着走），并记下先后号 */
 function writeLine(exs: Exercise[], card: WorkbenchCard, line: RowRef[], done: boolean): Exercise[] {
-  const at = new Map(line.map((r, i) => [`${r.exId}|${r.setId}`, i] as [string, number]));
+  const at = new Map(line.map((r, i) => [`${r.exId}|${r.setId}`, i]));
   const ids = new Set(card.exIds);
   return exs.map(e => {
     if (!ids.has(e.id)) return e;
@@ -424,9 +424,8 @@ export interface CardSegment {
   exId: string;
   /** 这一段画这个动作 sets 里的哪几组（下标） */
   idxs: number[];
-  /** 这个动作的第一段（带完整卡头）/ 最后一段（带页脚） */
+  /** 这个动作的第一段（带完整卡头） */
   head: boolean;
-  foot: boolean;
 }
 
 /** 一张卡按行序切成的段：连着做的同一个动作一段。单个动作就是一段；组合里一个组都没有的成员也占一段（卡头和「添加组」得有地方放） */
@@ -437,14 +436,10 @@ export function cardSegments(card: WorkbenchCard, exs: Exercise[]): CardSegment[
     const idx = m.get(r.exId)!.sets.findIndex(s => String(s.id) === r.setId);
     const last = segs[segs.length - 1];
     if (last?.exId === r.exId) last.idxs.push(idx);
-    else segs.push({ exId: r.exId, idxs: [idx], head: false, foot: false });
+    else segs.push({ exId: r.exId, idxs: [idx], head: false });
   }
-  for (const id of card.exIds) if (!segs.some(s => s.exId === id)) segs.push({ exId: id, idxs: [], head: false, foot: false });
-  for (const id of card.exIds) {
-    const own = segs.filter(s => s.exId === id);
-    own[0].head = true;
-    own[own.length - 1].foot = true;
-  }
+  for (const id of card.exIds) if (!segs.some(s => s.exId === id)) segs.push({ exId: id, idxs: [], head: false });
+  for (const id of card.exIds) segs.find(s => s.exId === id)!.head = true;
   return segs;
 }
 
@@ -1118,7 +1113,7 @@ export function editKey(w: WorkoutSession): string {
  * 现在词和日期都由 lang 决定。标题是存进库里的数据，之后不再随语言切换而变，
  * 这符合「记下来的就是当时那句」的直觉。
  */
-export function defaultWorkoutTitle(isCn: boolean, now: Date = new Date()): string {
+function defaultWorkoutTitle(isCn: boolean, now: Date = new Date()): string {
   return isCn
     ? `训练 ${now.toLocaleDateString('zh-CN')}`
     : `Workout ${now.toLocaleDateString('en-US', {
@@ -1176,10 +1171,9 @@ export function settledSession(w: WorkoutSession, lastChange: number, opts: { is
   return { ...rec, status: 'completed', finishedAt: new Date(lastChange).toISOString(), updatedAt: new Date().toISOString() };
 }
 
-/** 结束训练：剥掉工作台标记；只剩一个成员的动作组合拆掉 */
 /** 剥掉组和递减档共有的工作台标记（types.WorkbenchFields） */
 function stripFields<T extends SetLog | SubSetLog>(x: T) {
-  const { prefillRef: _pr, draftAuto: _da, checkWeight: _cw, want: _wa, movedKg: _mk, signWas: _sw, ...rest } = x;
+  const { prefillRef: _pr, draftAuto: _da, checkWeight: _cw, want: _wa, signWas: _sw, ...rest } = x;
   return rest;
 }
 

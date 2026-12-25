@@ -190,7 +190,7 @@ export function useExportCsv(): { exportCsv: (target: SaveHow | 'folder') => Pro
           }
           const w = await writeText(folder, name, text, 'text/csv');
           const back = await readText(w.uri);
-          if (back.replace(/^﻿/, '') !== text.replace(/^﻿/, '')) {
+          if (back !== text.replace(/^﻿/, '')) {
             toast(isCn ? 'CSV 写入校验失败' : 'CSV failed verification after writing', 'error');
             return;
           }

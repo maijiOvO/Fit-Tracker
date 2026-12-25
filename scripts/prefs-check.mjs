@@ -65,8 +65,6 @@ const t = (name, fn) => {
 };
 
 const S = P.PREFS_SENTINEL;
-const skip = new Set(Object.keys(P.NOT_ROUND_TRIPPED));
-const without = obj => Object.fromEntries(Object.entries(obj).filter(([k]) => !skip.has(k)));
 /** 一份「空的」本机 prefs：没打过任何时间戳 */
 const empty = () => P.readPrefsFromLocalStorage();
 
@@ -74,18 +72,18 @@ console.log('prefs-check');
 
 t('每个 key 写进本机再读回来，原样不变', () => {
   P.writePrefsToLocalStorage(S);
-  assert.deepEqual(without(P.readPrefsFromLocalStorage()), without(S));
+  assert.deepEqual(P.readPrefsFromLocalStorage(), S);
 });
 
 t('跟一份空的合并（本机是哨兵）：每个 key 原样留下', () => {
   P.writePrefsToLocalStorage(S);
   const local = P.readPrefsFromLocalStorage();
   mem.clear();
-  assert.deepEqual(without(P.mergeFitlogPrefs(local, empty())), without(S));
+  assert.deepEqual(P.mergeFitlogPrefs(local, empty()), S);
 });
 
 t('跟一份空的合并（远端是哨兵）：每个 key 都拿到', () => {
-  assert.deepEqual(without(P.mergeFitlogPrefs(empty(), S)), without(S));
+  assert.deepEqual(P.mergeFitlogPrefs(empty(), S), S);
 });
 
 t('单位：本机刚切过（appPrefs 新），远端整块 prefs 更新但 appPrefs 旧 —— 不被翻回去', () => {
