@@ -14,7 +14,7 @@ import { VariantModal } from './modals/VariantModal';
 import { Exercise, Language, SetLog } from '../../types';
 import { clockText, monthDay } from '../utils/dateUtils';
 import { SetCapsule, weightScrubFor } from './SetCapsule';
-import { formatLoad, markTouched, restoreKgOf, restoreUpdate, rowSign, scrubRange, shownWeight, signedLoadText, snapOthers, weightFromShown } from '../utils/setWrite';
+import { formatLoad, markTouched, restoreKgOf, restoreUpdate, rowSign, scrubRange, shownWeight, snapOthers, weightFromShown } from '../utils/setWrite';
 import { useValueScrub } from '../hooks/useValueScrub';
 import { LongPressAffordance } from './LongPressAffordance';
 import { RestBookmark } from './RestBookmark';
@@ -35,7 +35,7 @@ import { useBackClose } from '../hooks/useBackClose';
 import { useMenuDismiss } from '../hooks/useMenuDismiss';
 import { ExerciseHistorySheet } from './LiftDetailSheet';
 import { CardMenu, CardMenuItem, revealMenu } from './CardMenu';
-import { lastSetLine, metricLabel } from '../utils/liftDisplay';
+import { lastSetLine, metricLabel, signedLoadText } from '../utils/liftDisplay';
 
 
 /** 训练中标 PB 要的东西：这个动作以前做完的每一组（带那场的馆）+ 比法要的记录项 / 带号 / 器械 + 今天的馆 */

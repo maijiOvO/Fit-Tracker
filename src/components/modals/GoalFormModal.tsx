@@ -23,7 +23,7 @@ import {
 } from '../../utils/goalProgress';
 import { H, haptic } from '../../utils/haptics';
 import { E1RM, latestGymView, type LiftSummary } from '../../utils/liftHistory';
-import { formatLoad, metricLabel, trimNum } from '../../utils/liftDisplay';
+import { loadText, metricLabel, trimNum } from '../../utils/liftDisplay';
 import { latestByMetric, sameUnit } from '../../utils/measurementLog';
 import { Modal, ModalFooter } from '../Modal';
 import { Seg } from '../prefsRows';
@@ -282,7 +282,7 @@ export function GoalFormModal({
         {current != null && (
           <p className="font-mono text-label text-tertiary tabular-nums" data-testid="goal-now">
             {/* 带号的动作 0 写成「自重」，后面不跟单位 */}
-            {translations.goalNow[lang]} {signedWeight ? formatLoad(current, unit, true, isCn) : trimNum(current * f)} {signedWeight && current === 0 ? '' : unitLabel}
+            {translations.goalNow[lang]} {signedWeight ? loadText(current, unit, true, isCn) : trimNum(current * f)} {signedWeight && current === 0 ? '' : unitLabel}
           </p>
         )}
         {goal && (

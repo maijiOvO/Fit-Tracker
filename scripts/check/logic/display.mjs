@@ -5,12 +5,17 @@ import { L } from './_env.mjs';
 
 // 防的错（规则 9）：卡面、底栏、换算小字各写一份 ± 号或缩写；英文单位 lbs / lb 混着写
 t('带正负的重量用文字写：辅助 / 负重 / 自重，不用 ± 号；磅一律写 lb（内部值仍是 lbs）', () => {
-  assert.equal(L.SW.signedLoadText(-30, true, 'kg'), '辅助 30 kg');
-  assert.equal(L.SW.signedLoadText(10, true, 'kg'), '负重 10 kg');
-  assert.equal(L.SW.signedLoadText(0, true, 'kg'), '自重');
-  assert.equal(L.SW.signedLoadText(-66.14, false, 'lbs'), 'Assisted 66.14 lb');
-  assert.equal(L.SW.signedLoadText(22.5, false), 'Weighted 22.5');
-  assert.equal(L.SW.signedLoadText(0, false, 'lbs'), 'Bodyweight');
+  assert.equal(L.LDS.signedLoadText(-30, true, 'kg'), '辅助 30 kg');
+  assert.equal(L.LDS.signedLoadText(10, true, 'kg'), '负重 10 kg');
+  assert.equal(L.LDS.signedLoadText(0, true, 'kg'), '自重');
+  assert.equal(L.LDS.signedLoadText(-66.14, false, 'lbs'), 'Assisted 66.14 lb');
+  assert.equal(L.LDS.signedLoadText(22.5, false), 'Weighted 22.5');
+  assert.equal(L.LDS.signedLoadText(0, false, 'lbs'), 'Bodyweight');
+  // 防：回看各页（列表、详情、特别关注、目标、上次）另写一份 −30 / +10
+  assert.equal(L.LDS.formatSet({ kg: -30, reps: 8 }, 'kg', true, true), '辅助 30×8');
+  assert.equal(L.LDS.formatSet({ kg: 10, reps: 5 }, 'lbs', true, false), 'Weighted 22×5');
+  assert.equal(L.LDS.loadText(0, 'kg', true, true), '自重');
+  assert.equal(L.LDS.loadText(-20, 'kg', false, true), '-20', '不带正负的照原样');
   assert.equal(L.metricUnitLabel('weight', 'kg', true, 'assisted'), 'kg');
   assert.equal(L.metricUnitLabel('weight', 'lbs', false), 'lb');
   assert.equal(L.LDS.metricUnit('weight', 'lbs'), 'lb');

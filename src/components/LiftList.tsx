@@ -231,7 +231,7 @@ export const LiftList: React.FC<LiftListProps> = ({
               {lift.sessions.length} {isCn ? '场' : lift.sessions.length === 1 ? 'session' : 'sessions'}
             </span>
           </span>
-          <span className="w-[76px] flex-shrink-0 text-right">
+          <span className="min-w-[76px] flex-shrink-0 text-right whitespace-nowrap">
             <span className="block font-mono font-semibold text-primary tabular-nums leading-tight">{headline}</span>
             {headUnit && <span className="block text-micro font-normal text-tertiary leading-tight">{headUnit}</span>}
           </span>

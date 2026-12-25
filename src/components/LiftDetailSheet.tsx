@@ -26,7 +26,7 @@ import {
 } from '../utils/liftHistory';
 import { metricDirOf } from '../utils/exerciseConfig';
 import { usesSignedLoad } from '../utils/load';
-import { formatLoad, formatMetric, formatSet, gymLabel, metricLabel, metricUnit, toDisplay, trimNum, recordLabel } from '../utils/liftDisplay';
+import { loadText, formatMetric, formatSet, gymLabel, metricLabel, metricUnit, toDisplay, trimNum, recordLabel } from '../utils/liftDisplay';
 import { E1RM_MAX_REPS } from '../utils/prRecords';
 import { plural, unitText } from '../utils/format';
 import { clockText, shortDate } from '../utils/dateUtils';
@@ -340,7 +340,7 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
                       {s.gym && <span className="px-2 py-0.5 rounded-chip bg-inset text-secondary">{s.gym}</span>}
                       {s.fromSchedule && (
                         <span className="px-2 py-0.5 rounded-chip bg-accent-soft text-accent font-medium">
-                          {translations.planBadgeFaithful[lang]}
+                          {translations.planBadge[lang]}
                         </span>
                       )}
                       {s.exerciseTime &&
@@ -377,7 +377,7 @@ export const LiftDetailSheet: React.FC<LiftDetailSheetProps> = ({
                     <p className="text-xs text-tertiary">
                       {metricLabel(E1RM, lang)} {trimNum(toDisplay(E1RM, s.e1rm.value, unit))} {unitText(unit)}
                       <span className="mx-1">·</span>
-                      {formatLoad(s.e1rm.kg, unit, false, isCn)}×{s.e1rm.reps}
+                      {loadText(s.e1rm.kg, unit, false, isCn)}×{s.e1rm.reps}
                     </p>
                   )}
                   {onEditWorkout && onDeleteRecord && (

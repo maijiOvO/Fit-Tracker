@@ -75,13 +75,25 @@ export function formatMetric(metric: string, v: number, unit: 'kg' | 'lbs'): str
 }
 
 /**
- * 负荷的写法。带号的动作：+10 / −20 / 自重；普通动作：90。
+ * 带正负的重量用文字写，不用 ± 号（2026-12-08 用户定）：负＝辅助、正＝负重、0＝自重。卡面、底栏、换算小字、导入确认页、回看各页共用。
+ * sign 只看正负。
  */
-export function formatLoad(kg: number, unit: 'kg' | 'lbs', signed: boolean, isCn: boolean): string {
+export const loadWord = (sign: number, isCn: boolean): string =>
+  sign < 0 ? (isCn ? '辅助' : 'Assisted') : sign > 0 ? (isCn ? '负重' : 'Weighted') : isCn ? '自重' : 'Bodyweight';
+
+/** shown＝显示单位下的带符号数：「辅助 30 kg」。不给 unit 就不带单位 */
+export function signedLoadText(shown: number, isCn: boolean, unit?: string): string {
+  if (!shown) return loadWord(0, isCn);
+  return `${loadWord(shown, isCn)} ${Math.abs(shown)}${unit ? ` ${unitText(unit)}` : ''}`;
+}
+
+/**
+ * 负荷的写法。带正负的动作用文字：「辅助 20」「负重 10」「自重」（和训练卡同一个 signedLoadText）；普通动作：90。
+ * 图的纵轴不走这里，仍是带号的数
+ */
+export function loadText(kg: number, unit: 'kg' | 'lbs', signed: boolean, isCn: boolean): string {
   const v = trimNum(kgToShown(kg, unit));
-  if (!signed) return v;
-  if (Number(v) === 0) return isCn ? '自重' : 'BW';
-  return kg > 0 ? `+${v}` : `−${v.replace('-', '')}`;
+  return signed ? signedLoadText(Number(v), isCn) : v;
 }
 
 /**
@@ -90,7 +102,7 @@ export function formatLoad(kg: number, unit: 'kg' | 'lbs', signed: boolean, isCn
  */
 export function formatSet(set: SetRef, unit: 'kg' | 'lbs', signed: boolean, isCn: boolean, tracksWeight = true): string {
   if (!tracksWeight) return set.reps > 0 ? `${set.reps} ${isCn ? '次' : plural(set.reps, 'rep')}` : '';
-  const load = formatLoad(set.kg, unit, signed, isCn);
+  const load = loadText(set.kg, unit, signed, isCn);
   return set.reps > 0 ? `${load}×${set.reps}` : load;
 }
 

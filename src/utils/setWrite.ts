@@ -27,19 +27,6 @@ export function altLoadLabel(kg: number, cardUnit: string, shownUnit: PlateUnit,
 }
 
 /**
- * 带正负的重量用文字写，不用 ± 号（2026-12-08 用户定）：负＝辅助、正＝负重、0＝自重。卡面、底栏、换算小字、导入确认页共用。
- * sign 只看正负。
- */
-export const loadWord = (sign: number, isCn: boolean): string =>
-  sign < 0 ? (isCn ? '辅助' : 'Assisted') : sign > 0 ? (isCn ? '负重' : 'Weighted') : isCn ? '自重' : 'Bodyweight';
-
-/** shown＝显示单位下的带符号数：「辅助 30 kg」。不给 unit 就不带单位 */
-export function signedLoadText(shown: number, isCn: boolean, unit?: string): string {
-  if (!shown) return loadWord(0, isCn);
-  return `${loadWord(shown, isCn)} ${Math.abs(shown)}${unit ? ` ${unitText(unit)}` : ''}`;
-}
-
-/**
  * 一组（或它的一档递减，给 parent）的号，组行、操作条、大图共用：写了辅助 / 负重按它；没写的，递减档跟母组、
  * 母组往卡上找（0 的组沿用上一组，workbench.carrySign）。signedCard：带正负的卡；不带正负传 null，一律正数。
  */

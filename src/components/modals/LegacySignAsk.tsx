@@ -12,7 +12,7 @@ import { useUiOverlay } from '../../contexts/UiOverlayContext';
 import { useWorkoutContext } from '../../contexts/WorkoutContext';
 import { useSave } from '../../hooks/useSave';
 import { signLegacySets } from '../../utils/load';
-import { loadWord } from '../../utils/setWrite';
+import { loadWord } from '../../utils/liftDisplay';
 import { plural } from '../../utils/format';
 import { panelBtn } from '../Panel';
 import { Modal } from '../Modal';

@@ -1,3 +1,4 @@
+import { translations } from '../../translations';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
@@ -357,7 +358,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
             </h4>
             {w.fromSchedule && (
               <span className="flex-none text-micro px-1.5 py-0.5 rounded-chip font-bold bg-accent-soft text-accent">
-                {isCN ? '按计划' : 'Planned'}
+                {translations.planBadge[isCN ? 'cn' : 'en']}
               </span>
             )}
             {/* §12.11 场地。没标过的（新增字段之前的历史）什么都不显示 —— 不编。

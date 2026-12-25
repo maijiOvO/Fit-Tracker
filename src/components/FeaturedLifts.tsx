@@ -29,7 +29,7 @@ import {
 } from '../utils/liftHistory';
 import { E1RM_MAX_REPS } from '../utils/prRecords';
 import { metricDirOf, roundShown } from '../utils/exerciseConfig';
-import { agoLabel, formatLoad, formatMetric, formatSet, formatShown, gymLabel, metricLabel, metricUnit, toDisplay, trimNum } from '../utils/liftDisplay';
+import { agoLabel, loadText, formatMetric, formatSet, formatShown, gymLabel, metricLabel, metricUnit, toDisplay, trimNum } from '../utils/liftDisplay';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { shortDate } from '../utils/dateUtils';
 import { plural, unitText } from '../utils/format';
@@ -207,7 +207,7 @@ export const FeaturedLifts: React.FC<FeaturedLiftsProps> = ({
         const gain = Math.abs(roundShown(stats.metric, toDisplay(stats.metric, stats.best, unit)) - roundShown(stats.metric, toDisplay(stats.metric, stats.first, unit)));
         const hot = stats.lastPrTs != null && Date.now() - stats.lastPrTs <= HOT_DAYS * DAY;
         const big = isLoad
-          ? formatLoad(stats.best, unit, lift.signed, isCn)
+          ? loadText(stats.best, unit, lift.signed, isCn)
           : formatMetric(stats.metric, stats.best, unit);
         // 大数后面的小字：重量写「kg ×5」，次数写「次」，距离 / 速度写单位，其余写指标名（原来写成「1800 时长」「3.1 距离」）
         // 估算 1RM 后面带上它是从哪一组推出来的（「kg · 85×8」），知道这个数的来历
@@ -218,7 +218,7 @@ export const FeaturedLifts: React.FC<FeaturedLiftsProps> = ({
           : stats.metric === 'reps'
             ? (isCn ? '次' : plural(stats.best, 'rep'))
             : metricUnit(stats.metric, unit) || metricLabel(stats.metric, lang);
-        const firstLabel = isLoad ? formatLoad(stats.first, unit, lift.signed, isCn) : formatMetric(stats.metric, stats.first, unit);
+        const firstLabel = isLoad ? loadText(stats.first, unit, lift.signed, isCn) : formatMetric(stats.metric, stats.first, unit);
         const gainUnit = stats.metric === 'reps' ? (isCn ? '次' : plural(gain, 'rep')) : metricUnit(stats.metric, unit);
         // gain 已是显示单位：时长写「+5:00」，距离「+0.5 km」
         const gainLabel = `${metricDirOf(stats.metric) === 'down' ? '−' : '+'}${formatShown(stats.metric, gain)}${gainUnit ? ` ${gainUnit}` : ''}`;

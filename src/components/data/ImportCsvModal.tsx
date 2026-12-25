@@ -35,7 +35,7 @@ import { blockBack } from '../../hooks/useBackClose';
 import { fullDate } from '../../utils/dateUtils';
 import { Seg } from '../prefsRows';
 import { plural, unitText } from '../../utils/format';
-import { loadWord, signedLoadText } from '../../utils/setWrite';
+import { loadWord, signedLoadText } from '../../utils/liftDisplay';
 
 const SOURCE_NAME = { strong: 'Strong', hevy: 'Hevy', fitlog: 'fitlog' } as const;
 const BAD_ENCODING: [string, string] = ['文件编码不是 UTF-8，请另存为 CSV UTF-8 再导入', "This file isn't UTF-8. Save it as CSV UTF-8, then import again"];

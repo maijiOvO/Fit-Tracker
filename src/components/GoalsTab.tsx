@@ -11,7 +11,7 @@ import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 import { useToday } from '../hooks/useToday';
 import { goalMetricsFor, goalMetricsForUnlogged, goalProgress, goalTitleOf, goalView, liftKeyForPick, orderGoals, progressBase, type GoalView } from '../utils/goalProgress';
 import type { LiftSummary } from '../utils/liftHistory';
-import { formatLoad, gymLabel, metricLabel, toDisplay, trimNum } from '../utils/liftDisplay';
+import { loadText, gymLabel, metricLabel, toDisplay, trimNum } from '../utils/liftDisplay';
 import { LongPressAffordance } from './LongPressAffordance';
 import { GoalFormModal, goalMetricLabel, goalTypeLabel } from './modals/GoalFormModal';
 import { ReorderStrip } from './ReorderStrip';
@@ -239,7 +239,7 @@ function shownOf(
   if (g.type !== 'weight' && g.type !== 'strength') return { ...plain(''), start: null };
   // 要重设的目标照它建时的写法（辅助 / 自重）写出来
   const signed = (!!v.resign || (v.lift ? v.lift.signed : unloggedSigned)) && g.metric === 'weight';
-  const fmt = (kg: number, digits: number) => (signed ? formatLoad(kg, unit, true, isCn) : trimNum(toDisplay('weight', kg, unit), digits));
+  const fmt = (kg: number, digits: number) => (signed ? loadText(kg, unit, true, isCn) : trimNum(toDisplay('weight', kg, unit), digits));
   return {
     current: v.current == null ? null : fmt(v.current, 1),
     target: fmt(g.targetValue, 2),

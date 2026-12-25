@@ -33,8 +33,7 @@ import { RIG_NUM_MAX, SHORT_BAR_MAX, loadCapD } from '../utils/load';
 import { NameEdit } from './NameEdit';
 import { r2, unitText } from '../utils/format';
 import { GymSeg, UnitSeg } from './GymSeg';
-import { trimNum } from '../utils/liftDisplay';
-import { loadWord, signedLoadText } from '../utils/setWrite';
+import { loadWord, signedLoadText, trimNum } from '../utils/liftDisplay';
 
 
 /** 加片常见 1.25：保留两位 */

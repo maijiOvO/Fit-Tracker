@@ -26,7 +26,7 @@ export const translations = {
   scheduleMarkSkipped: { en: 'Mark as skipped', cn: '标为已跳过' },
   scheduleNoExercises: { en: 'No exercises yet', cn: '还没有动作' },
   scheduleViewSwitch: { en: 'View', cn: '视图' },
-  planBadgeFaithful: { en: 'From plan', cn: '来自计划' },
+  planBadge: { en: 'Planned', cn: '按计划' },
   weight: { en: 'Weight', cn: '重量' },
   reps: { en: 'Reps', cn: '次数' },
   subChest: { en: 'Chest', cn: '胸部' },

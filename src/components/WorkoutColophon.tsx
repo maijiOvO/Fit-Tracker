@@ -212,7 +212,7 @@ export const WorkoutColophon: React.FC<Props> = ({ data, lang, onDone }) => {
                 {/* 次数纪录接在两个数后面，写量词；别的写种类名 */}
                 {s.kind === 'reps' ? (isCn ? '次' : plural(s.next, 'rep')) : recordLabel(s.kind, lang)}
                 {s.kind === 'reps' ? atLoad(s, isCn, u) : isMetricKind(s.kind) ? cardioUnit(s.kind) : s.unitLabel ? ` ${u}` : ''}
-                {s.kind === 'reps' && s.prev <= 0 && (isCn ? ' · 新纪录' : ' · new record')}
+                {s.kind === 'reps' && s.prev <= 0 && (isCn ? ' · 新纪录' : ' · PR')}
               </span>
             </div>
           ))}

@@ -18,13 +18,13 @@ import { LongPressAffordance } from './LongPressAffordance';
 import { haptic, H } from '../utils/haptics';
 import type { SetUpdate } from '../utils/workbench';
 import { unitText, pad2, secondsToHMS, kgToShown, r2 } from '../utils/format';
-import { altLoadLabel, formatLoad, loadWord, markTouched, nextSubSet, restoreKgOf, rowSign, scrubRange, shownWeight, signedLoadText, typedValue, typedWeight, weightFromShown } from '../utils/setWrite';
+import { altLoadLabel, formatLoad, markTouched, nextSubSet, restoreKgOf, rowSign, scrubRange, shownWeight, typedValue, typedWeight, weightFromShown } from '../utils/setWrite';
 import { heroScrubAxis, STACK_PITCH, STACK_ENGAGE_PX } from '../utils/scrubFeel';
 import { UserSettingsContext } from '../contexts/UserSettingsContext';
 import { appPrefsNow } from '../../services/appPrefs';
 import type { ExRounder } from '../hooks/useLoadRounder';
 import { durationStep, DURATION_MAX } from '../utils/setStep';
-import { clockOf, metricLabel, trimNum } from '../utils/liftDisplay';
+import { clockOf, loadWord, metricLabel, signedLoadText, trimNum } from '../utils/liftDisplay';
 import { focusNextOnEnter, selectOnFocus } from '../utils/inputKeys';
 import { afterRemoveTap, removeTapOk } from '../utils/tap';
 

@@ -12,12 +12,11 @@ import { Language, type Exercise, type ExerciseCategory, type ScheduledExercise,
 import { FITLOG_SOLO_USER_ID } from '../../services/fitlogSolo';
 import { roundPrefill, type ExRounder } from '../hooks/useLoadRounder';
 import { unitText } from './format';
-import { formatMetric, metricLabel, metricUnit, toDisplay, trimNum } from './liftDisplay';
+import { formatMetric, loadWord, metricLabel, metricUnit, signedLoadText, toDisplay, trimNum } from './liftDisplay';
 import { fromSignedKg, planSummary, setSign, signedKg } from './load';
 import { plateSide } from './loadable';
 import { plateUnitOf } from './plates';
 import { isValueKey, toGhostSets } from './setValues';
-import { loadWord, signedLoadText } from './setWrite';
 import { stripWorkbenchSet, userTitle } from './workbench';
 
 /** 一组里算「排了什么」的东西：非零的值、单位、正负号；递减档的重量 / 次数 / 正负号 */
