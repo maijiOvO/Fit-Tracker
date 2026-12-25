@@ -45,6 +45,7 @@ grep -ril "<关键词>" G:\我的云端硬盘\DevNotes
 - **先 grep 再手写**：日期走 `src/utils/dateUtils`，换算只用 `KG_TO_LBS` / `KG_PER_LB`，补零用 `format.pad2`；`src/utils`、`services` 里有的不写第二份。
 - **防御只写在数据进来的那一层**（IndexedDB / 远端 / 文件 / CSV）；门面（`storage`、`haptic`、`db`）内部不抛，调用方不再包 try/catch，类型非空的值不写 `?.`。
 - **纯转发不写**：函数体只有 `return other(...)` 就直接用 `other`；删一个读取处时顺手 grep 它的传入处，两头一起删。
+- **注释写原因和日期**，不写审查编号（查不到出处的编号等于没写）。
 - **注释跟代码一起改**：改一段代码先读它头上的注释；不用 `void x` 压 `noUnusedLocals`；仓库没有 eslint，别写 `eslint-disable`。
 - **字体收哪些字由清单固定**：`scripts/charset-base.txt` 只增不减，新文案的字由扫描自动收进来；删带中文的代码或注释不用再核对，只有删的字不在清单里（建清单之后才加的）又想给用户起的名字留着，才把它补进清单。
 - **删任何防御前先查 DevNotes**：`sw.js`、`fontGuard`、`appEnv`、同步、备份里的判断多半在防记过的坑，删了就在原处写一行为什么现在不需要。

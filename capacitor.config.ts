@@ -5,7 +5,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
  *
  * 门控不是洁癖：server.url 一旦漏进正式包，App 离开数据线就是纯白屏 ——
  * WebView 死等一个永远连不上的 localhost:3000，不报错、不回落到本地资源，
- * 从界面上完全看不出发生了什么。deploy-android.ps1 里有一道闸门复查这件事。
+ * 从界面上完全看不出发生了什么。build-apk.ps1 里有一道闸门复查这件事。
  *
  * 用 localhost 而不是局域网 IP：配套的 `adb reverse tcp:3000 tcp:3000`
  * 把手机的 localhost:3000 反向隧道到本机，因此

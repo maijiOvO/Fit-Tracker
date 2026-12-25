@@ -1,5 +1,5 @@
 ﻿# 跑 gradle 之前的两件事：定好 JAVA_HOME；在调用方的输出管道之外先把 Gradle 守护进程拉起来。
-# 由 build-apk / deploy-android / live-android 点引用，先 Use-JavaHome 再 Start-GradleDaemonDetached。
+# 由 build-apk / live-android 点引用，先 Use-JavaHome 再 Start-GradleDaemonDetached。
 
 # 这台机器没独立装 JDK，用 Android Studio 自带的那个（JDK 21）。找不到就结束调用方脚本（退出码 1）。
 function Use-JavaHome {

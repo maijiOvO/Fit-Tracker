@@ -93,8 +93,7 @@ android {
      *
      * ⚠️ 变体只管原生层。web 产物是 `npx cap sync` 写进 src/main/assets/public 的，
      *    **两个变体共用同一份**，谁最后同步就是谁 —— gradle 这层拦不住配错。
-     *    拦它的是打包脚本里的构建戳闸门（dist/fitlog-build-env.json 必须匹配变体），
-     *    沿用 scripts/deploy-android.ps1 里已经验证过的那道闸。
+     *    拦它的是 scripts/build-apk.ps1 里的构建戳闸门（dist/fitlog-build-env.json 必须匹配变体）。
      */
     flavorDimensions = ["distribution"]
     productFlavors {

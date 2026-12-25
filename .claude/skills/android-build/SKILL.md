@@ -5,7 +5,7 @@ description: 把 fitlog 装到安卓手机上验证 —— 选路（静态包 / 
 
 # 装到安卓手机上
 
-打包链路已经是脚本了 —— `scripts/deploy-android.ps1`（静态包）和 `scripts/live-android.ps1`
+打包链路已经是脚本了 —— `scripts/gym-ship.ps1`（正式包，里面走 `build-apk.ps1`）和 `scripts/live-android.ps1`
 （live reload），里面有三道闸门：环境戳、live 残留、隧道残留。
 
 **别绕过脚本手敲 `npx cap sync` + `gradlew`。** 闸门挡的正是那几种「构建全绿、装上去也能开，
@@ -18,15 +18,14 @@ description: 把 fitlog 装到安卓手机上验证 —— 选路（静态包 / 
 
 | 想干什么 | 跑 |
 |---|---|
-| 要个离开数据线也能用的包（默认） | `npm run android` |
+| 把当前代码装进手机上的正式 App（默认） | `npm run android`：下载页上的包已是当前代码就直接装，不是就先跑 `gym:ship` 打包发布，再装同一个包 |
 | 调界面，想改代码手机上秒刷 | `npm run android:live`（另一个终端得跑着 `npm run dev`）。装的是独立包名的测试包，和正式版并存；数据环境锁 prod，别拿它造假数据 |
 | 拔插过数据线，live 不刷新了 | `npm run android:live -- -TunnelOnly` |
 | 不插线（adb 走 tailscale），之后各条照常 | `npm run android:connect`（手机重启后要插一次线再跑） |
 | 不占手机屏幕，在电脑窗口里操作 App | `npm run android:screen`（虚拟屏，关窗口 App 一起退） |
-| APK 没变，只想重装一遍 | `npm run android:reinstall` |
 | 要造假数据 / 不想碰真实记录 | **单机版测试包**，见第 5 节末「独立测试包」（已没有 `android:dev`，见下） |
-| 手机上是正式签名包，想真机试一个分支 | **同上，单机版测试包**，和正式版并存；别卸正式版去装 `npm run android` 的 debug 包 |
-| 把当前代码装进正式 App | 设好 `GYM_NOTE` 跑 `npm run gym:ship`（打 personal 正式包并换掉内网下载页上的包），再 `adb install -r` 同一个 APK 覆盖，不卸载 |
+| 手机上是正式签名包，想真机试一个分支 | **同上，单机版测试包**，和正式版并存；别卸正式版去装 debug 包 |
+| 同上，但下载页的改动说明要自己写 | 设好 `GYM_NOTE` 跑 `npm run gym:ship`，再 `npm run android`（`npm run android` 自己打包时用提交标题当说明） |
 
 用户不在电脑旁（人在健身房、手机没插线）要装新版：走 `gym-hotfix` skill，`npm run gym:ship` 把包发到 tailnet 下载页。
 
@@ -37,7 +36,7 @@ description: 把 fitlog 装到安卓手机上验证 —— 选路（静态包 / 
 手机没连上线时照样发布，把下载页地址给用户，让他在手机上下载覆盖安装。
 测试包（soloDebug / live）不是正式 App，不动下载页。
 
-`npm run android` 打的是 **prod 数据环境**的静态包，连 NAS 真实数据。
+`npm run android` 装的是 **prod 数据环境**的正式包，连 NAS 真实数据。
 
 ⚠️ **原来的 `android:dev` 装到手机上照样是 prod、照样连真实 NAS。** 构建戳是 dev，但运行时
 `services/appEnv.ts` 的 `isEnvLocked()` 对任何原生 App 都返回 true（2026-08-27 起），
@@ -45,7 +44,7 @@ description: 把 fitlog 装到安卓手机上验证 —— 选路（静态包 / 
 2026-10-20 备份验证时据此往「dev 包」里灌了 4 场假训练，差一点推进真实数据（及时 force-stop，NAS 核对未污染）。
 **要在手机上造假数据，只能用没有 INTERNET 权限的 solo 测试包。**
 
-所以 `android:dev` 已经删了，`deploy-android.ps1 -Dev` 会直接报错并指到这里。原生 App 锁 prod 是故意的，
+所以没有 `android:dev`。原生 App 锁 prod 是故意的，
 不开「戳成 dev 就放行」的口子 —— 理由写在 `services/appEnv.ts` 文件头。
 
 手机平时不插线也能装机验证：adb 走 tailscale（`scripts/phone-connect.ps1`），预检里 `adb devices` 没设备就先跑 `npm run android:connect`。
@@ -69,12 +68,12 @@ adb 不在 PATH 上，用全路径：`$adb = "$env:LOCALAPPDATA\Android\Sdk\plat
 1. **设备在不在** —— `& $adb devices`，要看到一行以 `device` 结尾。
    没有：先跑 `npm run android:connect`（无线，adb 走 tailscale）。还连不上多半是手机重启过或 Tailscale 没开，
    插上线再跑一次；插着线也没有，就看「开发者选项 → USB 调试」开了吗、弹的「允许调试」点了吗。
-   （没设备也能出 APK，只是装不上；`deploy-android.ps1` 会把文件路径打出来。）
+   （没设备也能出 APK，只是装不上；`npm run gym:ship` 照样发布到下载页。）
 2. **当前是不是 live 态** —— `& $adb reverse --list`，出现 `tcp:3000` 说明隧道还在，
    多半正在 live 开发。这时要装静态包，先跟用户确认（见上面的反模式）。
 3. **`CAP_LIVE_RELOAD` 有没有残留** —— 看 `$env:CAP_LIVE_RELOAD`。
-   非空时跑 `npm run android` 会打出带 `server.url` 的包。`deploy-android.ps1` 的闸门会拦住并
-   报错，但提前清掉能省一整轮构建：`$env:CAP_LIVE_RELOAD = $null`
+   非空时 `cap sync` 会写进 `server.url`。`gym:ship` 会先清掉它、`build-apk.ps1` 的闸门再查一遍；
+   手敲命令之前自己清：`$env:CAP_LIVE_RELOAD = $null`
 
 ## 3. 失败对照表
 

@@ -1,5 +1,5 @@
 ﻿# adb 装机的公共部分：认哪台手机、装 APK、装不上时说人话。
-# 由 deploy-android / live-android / phone-connect / phone-install-latest / phone-gray-diag 点引用。
+# 由 live-android / phone-connect / phone-install-latest 点引用。
 #
 # 选好一台之后，对它的 adb 调用一律带 -s：线插着、无线也连着时是两台设备，不带就报 more than one device。
 #

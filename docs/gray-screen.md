@@ -8,7 +8,7 @@
 
 原生壳一直往本机写诊断日志（`DiagLog`）。灰屏时**按一下音量键**（任何时候都记一笔并截一张窗口图），再随便戳几下屏幕（回来后 2 分钟内的触摸和返回键都会记下），该清后台就清。
 回前台后头几秒和每次探测都会自动截窗口缩略图，不按标记也能看出哪一刻是单色的。
-事后在首选项「复制最近的诊断日志」（最近 800 行进剪贴板，直接贴给电脑那头）或「导出诊断日志」（整份存到 Google Drive），自用版才有。在电脑上读：
+事后在首选项「复制最近的诊断日志」（最近 800 行进剪贴板，直接贴给电脑那头）或「导出诊断日志」（整份存到 Google Drive）。自用版才有：单机版不写盘。在电脑上读：
 
 ```powershell
 node scripts\diag-read.mjs <fitlog-diag-*.txt>
@@ -57,17 +57,11 @@ adb shell "input swipe 30 2455 30 2455 4000 & sleep 1.5; input keyevent 26; wait
 
 1. **先别清后台，也别杀 App。** 看一眼此刻的时间，之后对 logcat 用。
 2. **按一下安卓返回键**，记下结果：立刻恢复 → 偏向 A；没反应或要等很久 → 偏向 B。只按一下，再按会退出页面。
-3. **插线，在仓库根目录依次跑两个脚本。** 第一个不依赖 WebView 调试，正式包也能跑；第二个是 CDP 探针，只对 debug / 测试包有效，正式包会直接告诉你连不上。
+3. **插线，把 logcat 存下来**，和 App 里导出的诊断日志一起发到对话里，附上第 2 步的结果：
 
 ```powershell
-.\scripts\phone-gray-diag.ps1
+adb logcat -d -b all -v threadtime | Out-File -Encoding utf8 test-artifacts\gray.log
 ```
 
-```powershell
-node scripts\phone-webview-probe.mjs
-```
-
-把 `test-artifacts\gray-<时间戳>.log`、`gray-<时间戳>-probe.json` 和两个脚本的终端输出一起发到对话里，附上第 2 步的结果。
-
-原生壳里有看门狗（`MainActivity`，logcat tag `FitlogWebView`，`phone-gray-diag.ps1` 会把它算作高价值行）：每次解锁回来记一行 `frame after resume: NNms`；6 秒没出帧记 `no frame 6000ms after resume` → `terminate render process` → `render process gone`，随后页面重载、进行中的训练接回。
+原生壳里有看门狗（`MainActivity`，logcat tag `FitlogWebView`）：每次解锁回来记一行 `frame after resume: NNms`；6 秒没出帧记 `no frame 6000ms after resume` → `terminate render process` → `render process gone`，随后页面重载、进行中的训练接回。
 读法：灰屏时日志里有 `frame after resume` 且毫秒数正常 → 网页照常在画，问题在窗口 / 合成那一层，看门狗管不到；有 `no frame` 但没恢复 → 看 `rescued within` / `no render process handle` 那几行（60 秒内只救一次，API 29 以下拿不到渲染进程）。
