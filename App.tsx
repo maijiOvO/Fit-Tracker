@@ -338,6 +338,7 @@ const AppWithAuthShell: React.FC = () => {
     addExerciseToWorkout,
     moveCard,
     switchExerciseVariant,
+    releaseVariant,
     deleteExercises,
   } = useWorkoutMutations({
     setActiveTab,
@@ -1320,6 +1321,7 @@ const AppWithAuthShell: React.FC = () => {
             onChangeGym={() => setShowGymPicker(true)}
             planNew={planNew}
             onDiscardPlan={discardPlanEditing}
+            onVariantRemoved={releaseVariant}
             onDeleteExerciseFromSession={deleteExercises}
           />
         )}
@@ -1410,6 +1412,7 @@ const AppWithAuthShell: React.FC = () => {
           addedCounts={NO_ADDED_COUNTS}
           sessionAdded={0}
           onPickExercise={() => {}}
+          onVariantRemoved={releaseVariant}
           {...libraryPickerHost}
         />,
         document.body,

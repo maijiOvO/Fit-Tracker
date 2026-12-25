@@ -285,8 +285,8 @@ interface ExercisePickerSheetProps {
   };
   // ===== 动作面板里打开的弹窗（复用 App 层同一批弹窗） =====
   onDeleteExercise: (id: string) => void;
-  /** 删掉一个做法时：工作台上正用着它的卡当场回到标准（NewWorkoutTab 实现；计划编辑器里不传） */
-  onVariantRemoved?: (exerciseName: string, variantId: string) => void;
+  /** 删掉一个做法时：工作台上正用着它的卡当场回到标准（useWorkoutMutations.releaseVariant） */
+  onVariantRemoved: (exerciseName: string, variantId: string) => void;
   onOpenNote: (name: string) => void;
   onOpenMetrics: (name: string) => void;
 }

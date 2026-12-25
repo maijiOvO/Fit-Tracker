@@ -160,6 +160,8 @@ export interface UseWorkoutMutationsResult {
   /** 存成一个动作组合：名字和行是确认面板里定下的。没存上返回 false（面板留着，起的名字还在） */
   saveAsTemplate: (src: { title?: string; notes?: string; gym?: string }, rows: ScheduledExercise[]) => Promise<boolean>;
   mode: BenchMode;
+  /** 删掉一个做法时：还没练完的卡回到标准（见实现处） */
+  releaseVariant: (exerciseName: string, variantId: string) => void;
 
   /** 把一场已结束的训练接回工作台（时间线「继续这场」） */
   resumeWorkout: (w: WorkoutSession) => Promise<void>;
@@ -1579,87 +1581,107 @@ export function useWorkoutMutations({
    * 这个做法从没练过 → 借这个动作最近一次的那几组（不分做法），标「确认一下重量」。
    * 已经有做完 / 改过的组：只换标签，不动组。
    */
-  const switchExerciseVariant = useCallback(
-    (exerciseId: string, variantId: string | undefined, name?: string) => {
-      setCurrentWorkout((p: WorkoutSession) => {
-        const exs = p.exercises ?? [];
-        const idx = exs.findIndex(e => e.id === exerciseId);
-        if (idx < 0) return p;
-        const ex = exs[idx];
-        // 卡名是并入别名：名字一并换成目标现名，不然选「标准」也会被别名认回并入的做法（审查 gap-2#1①）
-        const cardName = switchedCardIdentity(ex, variantId, mergeAliasOf, resolveName).name;
-        if ((variantIdOf(ex) || undefined) === (variantId || undefined)) {
-          if (cardName === ex.name) return p;
-          const copy = [...exs];
-          copy[idx] = { ...ex, name: cardName, ...(variantId ? { variantId } : {}) };
-          return { ...p, exercises: copy };
-        }
-        const variantName = variantId
-          ? name || variantsOf(ex.name).find(v => v.id === variantId)?.name
-          : undefined;
-        /**
-         * 2026-10-18（馆档案）：做完的、改过的组不动；没动过的底稿按新做法上一次的组重填（做法可能换了器材：
-         * 杠铃 → 哑铃，原来的数没法用）。新做法没练过：全是底稿 → 借这个动作最近一次的那几组、标「确认一下重量」
-         * （2026-12-07 用户定，一律借；哪种做法都没练过才是一行空的待做）；
-         * 已经有做完 / 改过的 → 剩下的底稿留着，按新做法的器材取整。
-         * 卡上有做完 / 改过的行时组数不变（上架审查 C43：原来把新做法上次多出来的组接在后面，结束时作为有数的底稿入册；
-         * 新做法比卡短也不删行）。「改过」含速度 / 自定义项、手加过 / 删过组、计划目标（setValues.setIsDraft）。
-         */
-        const kept = ex.sets.filter(st => !setIsDraft(st));
-        const nextEx = { ...ex, name: cardName, ...(variantId ? { variantId } : { variantId: undefined }) } as Exercise;
-        const r = rounderFor(nextEx, p.gym);
-        let sets = ex.sets;
-        let prefillFrom: string | undefined = ex.prefillFrom;
-        let prefillGym: string | undefined = ex.prefillGym;
-        let prefillIds: string[] | undefined = ex.prefillIds;
-        const lastOf = (vid: string | null) =>
-          findLast(ex.name, vid, p.id, preferGymFor(ex.name, variantId, p.gym), historyCutoff(p, mode), !!ex.warm);
-        const own = lastOf(variantId ?? '');
-        // 新做法没练过、卡上全是底稿：借这个动作最近一次的（不分做法），标「确认一下重量」
-        const lent = !own && !kept.length;
-        const hit = own ?? (lent ? lastOf(null) : null);
-        const stamp = Date.now();
-        if (hit) {
-          // 做完 / 改过的组留在原来的位置（审查 A6：原来全挪到最前面），其余位置换成新做法上一次同位置的那组（refillDraft）
-          // 新做法上一场这个项目的全部卡合起来（同 buildExercise）
-          // 借来的先标 checkWeight 再取整：roundPrefill 对它一律就近取整、不留「上次」参考
-          const ghosts = toGhostSets(hit.exs.flatMap(e => signedSetsOf(e) ?? []), `${stamp}`, getActiveMetrics(ex.name), usesSignedLoad(nextEx, signedLoadOf(nextEx)));
-          const fill = roundPrefill(lent ? ghosts.map(st => ({ ...st, checkWeight: true })) : ghosts, { ...nextEx, prefillGym: hit.workout.gym }, r, p.gym);
-          // 新做法比卡短时多出来的底稿行照留，按新器材取整（refillDraft 不删短）
-          const old = new Set(ex.sets);
-          sets = refillDraft(ex.sets, fill).map(st => (r && old.has(st) && setIsDraft(st) ? snapForNewVariant([st], nextEx, r)[0] : st));
-          if (!sets.length) sets = [{ id: `${stamp}`, weight: 0, reps: 0, ghost: true }];
-          prefillFrom = hit.workout.date;
-          prefillGym = hit.workout.gym;
-          prefillIds = hit.exs.map(e => e.id);
-        } else if (!kept.length) {
-          sets = [{ id: `${stamp}`, weight: 0, reps: 0, ghost: true }];
-          prefillFrom = undefined;
-          prefillGym = undefined;
-          prefillIds = undefined;
-        } else if (r) {
-          sets = snapForNewVariant(ex.sets, nextEx, r);
-        }
-        const { variantId: _v, variantName: _n, prefillFrom: _pf, prefillGym: _pg, prefillIds: _pi, ...rest } = ex;
-        const next: Exercise = {
-          ...rest,
-          name: cardName,
-          ...(variantId ? { variantId, variantName } : {}),
-          ...(prefillFrom ? { prefillFrom } : {}),
-          ...(prefillFrom && prefillGym ? { prefillGym } : {}),
-          ...(prefillFrom && prefillIds?.length ? { prefillIds } : {}),
-          sets,
-        };
+  const switchVariantOn = useCallback(
+    (p: WorkoutSession, exerciseId: string, variantId: string | undefined, name: string | undefined, at: BenchMode): WorkoutSession => {
+      const exs = p.exercises ?? [];
+      const idx = exs.findIndex(e => e.id === exerciseId);
+      if (idx < 0) return p;
+      const ex = exs[idx];
+      // 卡名是并入别名：名字一并换成目标现名，不然选「标准」也会被别名认回并入的做法（审查 gap-2#1①）
+      const cardName = switchedCardIdentity(ex, variantId, mergeAliasOf, resolveName).name;
+      if ((variantIdOf(ex) || undefined) === (variantId || undefined)) {
+        if (cardName === ex.name) return p;
         const copy = [...exs];
-        copy[idx] = next;
+        copy[idx] = { ...ex, name: cardName, ...(variantId ? { variantId } : {}) };
         return { ...p, exercises: copy };
-      });
+      }
+      const variantName = variantId
+        ? name || variantsOf(ex.name).find(v => v.id === variantId)?.name
+        : undefined;
+      /**
+       * 2026-10-18（馆档案）：做完的、改过的组不动；没动过的底稿按新做法上一次的组重填（做法可能换了器材：
+       * 杠铃 → 哑铃，原来的数没法用）。新做法没练过：全是底稿 → 借这个动作最近一次的那几组、标「确认一下重量」
+       * （2026-12-07 用户定，一律借；哪种做法都没练过才是一行空的待做）；
+       * 已经有做完 / 改过的 → 剩下的底稿留着，按新做法的器材取整。
+       * 卡上有做完 / 改过的行时组数不变（上架审查 C43：原来把新做法上次多出来的组接在后面，结束时作为有数的底稿入册；
+       * 新做法比卡短也不删行）。「改过」含速度 / 自定义项、手加过 / 删过组、计划目标（setValues.setIsDraft）。
+       */
+      const kept = ex.sets.filter(st => !setIsDraft(st));
+      const nextEx = { ...ex, name: cardName, ...(variantId ? { variantId } : { variantId: undefined }) } as Exercise;
+      const r = rounderFor(nextEx, p.gym);
+      let sets = ex.sets;
+      let prefillFrom: string | undefined = ex.prefillFrom;
+      let prefillGym: string | undefined = ex.prefillGym;
+      let prefillIds: string[] | undefined = ex.prefillIds;
+      const lastOf = (vid: string | null) =>
+        findLast(ex.name, vid, p.id, preferGymFor(ex.name, variantId, p.gym), historyCutoff(p, at), !!ex.warm);
+      const own = lastOf(variantId ?? '');
+      // 新做法没练过、卡上全是底稿：借这个动作最近一次的（不分做法），标「确认一下重量」
+      const lent = !own && !kept.length;
+      const hit = own ?? (lent ? lastOf(null) : null);
+      const stamp = Date.now();
+      if (hit) {
+        // 做完 / 改过的组留在原来的位置（审查 A6：原来全挪到最前面），其余位置换成新做法上一次同位置的那组（refillDraft）
+        // 新做法上一场这个项目的全部卡合起来（同 buildExercise）
+        // 借来的先标 checkWeight 再取整：roundPrefill 对它一律就近取整、不留「上次」参考
+        const ghosts = toGhostSets(hit.exs.flatMap(e => signedSetsOf(e) ?? []), `${stamp}`, getActiveMetrics(ex.name), usesSignedLoad(nextEx, signedLoadOf(nextEx)));
+        const fill = roundPrefill(lent ? ghosts.map(st => ({ ...st, checkWeight: true })) : ghosts, { ...nextEx, prefillGym: hit.workout.gym }, r, p.gym);
+        // 新做法比卡短时多出来的底稿行照留，按新器材取整（refillDraft 不删短）
+        const old = new Set(ex.sets);
+        sets = refillDraft(ex.sets, fill).map(st => (r && old.has(st) && setIsDraft(st) ? snapForNewVariant([st], nextEx, r)[0] : st));
+        if (!sets.length) sets = [{ id: `${stamp}`, weight: 0, reps: 0, ghost: true }];
+        prefillFrom = hit.workout.date;
+        prefillGym = hit.workout.gym;
+        prefillIds = hit.exs.map(e => e.id);
+      } else if (!kept.length) {
+        sets = [{ id: `${stamp}`, weight: 0, reps: 0, ghost: true }];
+        prefillFrom = undefined;
+        prefillGym = undefined;
+        prefillIds = undefined;
+      } else if (r) {
+        sets = snapForNewVariant(ex.sets, nextEx, r);
+      }
+      const { variantId: _v, variantName: _n, prefillFrom: _pf, prefillGym: _pg, prefillIds: _pi, ...rest } = ex;
+      const next: Exercise = {
+        ...rest,
+        name: cardName,
+        ...(variantId ? { variantId, variantName } : {}),
+        ...(prefillFrom ? { prefillFrom } : {}),
+        ...(prefillFrom && prefillGym ? { prefillGym } : {}),
+        ...(prefillFrom && prefillIds?.length ? { prefillIds } : {}),
+        sets,
+      };
+      const copy = [...exs];
+      copy[idx] = next;
+      return { ...p, exercises: copy };
     },
-    [findLast, mergeAliasOf, mode, preferGymFor, resolveName, rounderFor, setCurrentWorkout, variantIdOf, variantsOf, signedLoadOf],
+    [findLast, mergeAliasOf, preferGymFor, resolveName, rounderFor, variantIdOf, variantsOf, signedLoadOf],
   );
+
+  const switchExerciseVariant = useCallback(
+    (exerciseId: string, variantId: string | undefined, name?: string) =>
+      setCurrentWorkout(p => switchVariantOn(p, exerciseId, variantId, name, mode)),
+    [mode, setCurrentWorkout, switchVariantOn],
+  );
+
+  /**
+   * 动作库或卡片做法弹窗里删掉一个做法（审查 gap-2#4）：还没练完的卡当场回到标准，和卡片自己弹窗里点「标准」一样；
+   * 放在一边的那场也一起改。编辑旧训练不动：那是记录，留着原来的做法（标签从删除记录里取名字），和别的历史一样。
+   * 只看卡上写明的 variantId：靠并入别名认出的卡不用管 —— 删并入做法会先拆回，那些卡自己就回到了原来的动作。
+   */
+  const releaseVariant = (exerciseName: string, variantId: string) => {
+    const target = resolveName(exerciseName);
+    const release = (w: WorkoutSession, at: BenchMode) =>
+      (w.exercises ?? [])
+        .filter(ex => ex.variantId === variantId && resolveName(ex.name) === target)
+        .reduce((p, ex) => switchVariantOn(p, ex.id, undefined, undefined, at), w);
+    if (mode !== 'edit') setCurrentWorkout(w => release(w, mode));
+    mapStashedBench(w => release(w, 'live'));
+  };
 
   return {
     switchExerciseVariant,
+    releaseVariant,
     saving,
     editingWorkoutId,
     setEditingWorkoutId,

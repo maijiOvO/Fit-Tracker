@@ -216,6 +216,7 @@ export function GoalsTab({ lang }: { lang: Language }) {
             sessionAdded={0}
             onCreateCustomExercise={noop}
             onDeleteExercise={noop}
+            onVariantRemoved={noop}
             onOpenNote={noop}
             onOpenMetrics={noop}
           />,

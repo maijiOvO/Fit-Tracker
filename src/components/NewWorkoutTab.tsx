@@ -163,6 +163,7 @@ interface NewWorkoutTabProps {
    * 这时组都是打算做的：点组号只选中、加的组保持待做、卡头只写排了几组；日期用能选将来的日期框，馆那一格放「放弃」。
    */
   onDiscardPlan: () => void;
+  onVariantRemoved: (exerciseName: string, variantId: string) => void;
   /** 进行中的训练「放弃这场」（记了组先确认） */
   onDiscardWorkout: () => void;
 }
@@ -208,6 +209,7 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
   onMoveCard,
   partPrechosenId,
   onDiscardPlan,
+  onVariantRemoved,
   onDiscardWorkout,
 }) => {
   const live = mode === 'live';
@@ -391,17 +393,6 @@ export const NewWorkoutTab: React.FC<NewWorkoutTabProps> = ({
     box.f = f;
     return f ? (box.stable as F) : undefined;
   }
-  /**
-   * 动作库或卡片做法弹窗里删掉一个做法（审查 gap-2#4）：工作台上记着这个做法的卡当场回到标准
-   * （和卡片自己弹窗里点「标准」一样：标签、画法、取整、「这一台」四处一致）。
-   * 只看卡上写明的 variantId：靠并入别名认出的卡不用管 —— 删并入做法会先拆回，那些卡自己就回到了原来的动作。
-   */
-  const onVariantRemoved = (exerciseName: string, variantId: string) => {
-    const target = resolveName(exerciseName);
-    for (const ex of currentWorkout.exercises ?? []) {
-      if (ex.variantId === variantId && resolveName(ex.name) === target) onSwitchVariant(ex.id, undefined);
-    }
-  };
   /** 每次渲染新建、内容常常没变的对象 / 数组（拖动柄）：和上一次一样就还给上一次那个 */
   const keptVals = useRef(new Map<string, unknown>());
   const keep = <T,>(name: string, v: T, same: (a: T, b: T) => boolean): T => {

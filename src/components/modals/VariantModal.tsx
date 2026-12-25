@@ -40,8 +40,8 @@ interface VariantModalProps {
   onClose: () => void;
   /** 只管理，不选（动作库入口） */
   manage?: boolean;
-  /** 删掉一个做法时：工作台上正用着它的卡当场回到标准（NewWorkoutTab 实现；计划编辑器里不传） */
-  onVariantRemoved?: (exerciseName: string, variantId: string) => void;
+  /** 删掉一个做法时：工作台上正用着它的卡当场回到标准（useWorkoutMutations.releaseVariant） */
+  onVariantRemoved: (exerciseName: string, variantId: string) => void;
 }
 
 const SUGGEST_CN = ['宽握', '窄握', '反握', '对握', 'V 把', '单侧', '暂停'];
@@ -274,7 +274,7 @@ export const VariantModal: React.FC<VariantModalProps> = ({
                   (back ? (isCn ? `\n并进它的${back}会拆回成独立动作。` : `\n${back} will be split back into separate exercises.`) : ''),
               });
               if (!ok) return;
-              onVariantRemoved?.(exerciseName, id);
+              onVariantRemoved(exerciseName, id);
               removeVariant(exerciseName, id);
             }}
             className="w-11 flex items-center justify-center border-l border-divider text-secondary active:bg-card-hover"
