@@ -3286,6 +3286,35 @@ t('默认单位（G-04）：存过的照用；单机发行版第一次打开看�
   }
 });
 
+t('默认距离单位和每周起始日：单机版没存过看系统地区，两张地区表和重量的不同；存过照用；推断值不写回', () => {
+  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const lang = l => Object.defineProperty(globalThis, 'navigator', { value: { language: l }, configurable: true });
+  const pick = p => {
+    const r = L.AP.resolveAppPrefs(p);
+    return [r.distUnit, r.weekStart];
+  };
+  localStorage.clear();
+  try {
+    globalThis.__logicEnv.VITE_FITLOG_SOLO = 'true';
+    for (const [l, want] of [['en-US', ['mi', 'sun']], ['en-GB', ['mi', 'mon']], ['en-CA', ['km', 'sun']], ['ja-JP', ['km', 'sun']], ['zh-Hant-TW', ['km', 'sun']], ['my-MM', ['km', 'mon']], ['zh-CN', ['km', 'mon']], ['de-DE', ['km', 'mon']], ['en', ['km', 'mon']], ['', ['km', 'mon']]]) {
+      lang(l);
+      assert.deepEqual(pick(undefined), want, `solo、没存过、${l || '没有地区'}`);
+    }
+    lang('en-US');
+    assert.deepEqual(pick({ distUnit: 'km', weekStart: 'mon' }), ['km', 'mon'], '存过就用存的');
+    L.AP.invalidateAppPrefsCache();
+    assert.equal(L.AP.appPrefsNow().distUnit, 'mi');
+    assert.equal(L.storage.getItem('fitlog_app_prefs'), null, '推断的不写回存储');
+    delete globalThis.__logicEnv.VITE_FITLOG_SOLO;
+    assert.deepEqual(pick(undefined), ['km', 'mon'], '自用版不推断');
+  } finally {
+    delete globalThis.__logicEnv.VITE_FITLOG_SOLO;
+    Object.defineProperty(globalThis, 'navigator', nav);
+    localStorage.clear();
+    L.AP.invalidateAppPrefsCache();
+  }
+});
+
 // ── 后台推送失败的提示（审查 E1）：没网时一次离线期间只报一次，推上去之后再失败才再报；配置错误每次都报 ──
 t('推送失败提示：网络类失败在推成功前只报一次；403 / 409 / env-guard 每次都报', () => {
   const R = L.FS.shouldAnnouncePushFailure;
