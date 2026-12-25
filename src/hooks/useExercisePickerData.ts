@@ -10,7 +10,8 @@
 import { useMemo } from 'react';
 import { useExercisePrefs } from '../contexts/ExercisePrefsContext';
 import { useUserSettingsContext } from '../contexts/UserSettingsContext';
-import { DEFAULT_EXERCISES } from '../constants/exercises';
+import { BODY_REGIONS } from '../constants/exercises';
+import { builtinsFor } from '../utils/builtinLibrary';
 import { regionList, variantAttrs } from '../utils/exerciseAttrs';
 import type { Exercise, ExerciseDefinition, WorkoutSession } from '../../types';
 import type { LiftSession, LiftSummary } from '../utils/liftHistory';
@@ -37,13 +38,19 @@ interface ScoredExercise {
   variant?: { id: string; name: string };
 }
 
+/**
+ * 算不算练这个部位：有细分的内置部位只算力量动作 —— 跑步机不算腿部，它在「有氧」里（2026-12-25 用户定）。
+ * 没有细分的（全身、自建部位）什么类别都算。部位栏、「全部」的部位组、角标和个数都按它
+ */
+export function trainsPart(ex: ExerciseDefinition, part: string): boolean {
+  if ((ex.bodyPart || '').toLowerCase() !== part.toLowerCase()) return false;
+  return (ex.category || 'STRENGTH') === 'STRENGTH' || !Object.entries(BODY_REGIONS).some(([p, r]) => r.length > 0 && p.toLowerCase() === part.toLowerCase());
+}
+
 export function matchAxis(ex: ExerciseDefinition, axis: PickerAxis): boolean {
   if (!axis) return true;
-  if (axis.kind === 'part') {
-    // 热身用途挂在这个部位的也算（手臂绕环没有训练部位，但在胸部、肩部的热身里）
-    const v = axis.v.toLowerCase();
-    return (ex.bodyPart || '').toLowerCase() === v || (ex.warmParts ?? []).some(p => p.toLowerCase() === v);
-  }
+  // 热身用途挂在这个部位的也算（手臂绕环没有训练部位，但在胸部、肩部的热身里）
+  if (axis.kind === 'part') return trainsPart(ex, axis.v) || (ex.warmParts ?? []).some(p => p.toLowerCase() === axis.v.toLowerCase());
   return (ex.category || 'STRENGTH') === axis.v;
 }
 
@@ -153,7 +160,6 @@ export function useExercisePickerData({
     getTagName,
     effectiveRegions,
     effectivePart,
-    regionsOf,
     equipmentIds,
     withVariantNames,
   } = useExercisePrefs();
@@ -161,7 +167,7 @@ export function useExercisePickerData({
 
   /** 覆盖合并后的完整动作库（含已删除＝隐藏的） */
   const library = useMemo(() => {
-    return [...DEFAULT_EXERCISES, ...customExercises]
+    return [...builtinsFor(customExercises, exerciseOverrides), ...customExercises]
       .map(ex => {
         const m = mergeOverride(ex, exerciseOverrides[ex.id]);
         // 内置做法 name 留空（显示器材名）：卡片、搜索都拿得到名字
@@ -250,12 +256,7 @@ export function useExercisePickerData({
    * 器材是手动点的筛选，照旧生效。
    */
   const searching = tokens.length > 0;
-  /** 选了有细分的部位、且没在搜索：细分组里只摆力量动作（有氧不进细分）；热身组什么类别都行（跑步机热身） */
-  const boardPart =
-    !searching && axis?.kind === 'part' && regionsOf(axis.v).length > 0 ? axis.v : null;
-  const inScope = (ex: ExerciseDefinition) =>
-    (searching || matchAxis(ex, axis)) &&
-    (!boardPart || (ex.category || 'STRENGTH') === 'STRENGTH' || (ex.warmParts ?? []).some(p => p.toLowerCase() === boardPart.toLowerCase()));
+  const inScope = (ex: ExerciseDefinition) => searching || matchAxis(ex, axis);
 
   /** 器材 chip 候选：内置器材 + 自建器材 */
   const equipIds = equipmentIds;
@@ -263,7 +264,7 @@ export function useExercisePickerData({
 
   const results = useMemo(
     () => scored.filter(r => inScope(r.ex) && matchEquips(r.ex, activeEquips)),
-    [scored, axis, activeEquips, searching, boardPart],
+    [scored, axis, activeEquips, searching],
   );
   /**
    * 搜索时被器材筛选挡掉的：原来逐字同名的动作被挡住时还给「新建」，照做被拒「已经有了」或建出重复的自建动作。
@@ -271,7 +272,7 @@ export function useExercisePickerData({
    */
   const blocked = useMemo(
     () => (searching && activeEquips.size ? scored.filter(r => inScope(r.ex) && !matchEquips(r.ex, activeEquips)) : []),
-    [scored, axis, activeEquips, searching, boardPart],
+    [scored, axis, activeEquips, searching],
   );
 
   const equipCounts = useMemo(() => {
@@ -290,14 +291,14 @@ export function useExercisePickerData({
       }
     }
     return counts;
-  }, [scored, axis, equipIds, searching, boardPart]);
+  }, [scored, axis, equipIds, searching]);
 
   /** `part:<lowercase id>` / `cat:<CATEGORY>` → 在器材+搜索约束下是否有结果 */
   const axisAvailable = useMemo(() => {
     const avail = new Set<string>();
     for (const { ex } of scored) {
       if (!matchEquips(ex, activeEquips)) continue;
-      if (ex.bodyPart) avail.add('part:' + ex.bodyPart.toLowerCase());
+      if (ex.bodyPart && trainsPart(ex, ex.bodyPart)) avail.add('part:' + ex.bodyPart.toLowerCase());
       for (const p of ex.warmParts ?? []) avail.add('part:' + p.toLowerCase());
       avail.add('cat:' + (ex.category || 'STRENGTH'));
     }

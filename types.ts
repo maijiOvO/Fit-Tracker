@@ -291,11 +291,6 @@ export interface ExerciseDefinition {
    */
   hidden?: boolean;
   category?: ExerciseCategory;
-  
-  // 内置动作的特殊属性
-  exerciseConfig?: {
-    bodyweightType: 'none' | 'bodyweight' | 'assisted' | 'weighted'; // 自重类型
-  };
 }
 
 export interface WorkoutSession {

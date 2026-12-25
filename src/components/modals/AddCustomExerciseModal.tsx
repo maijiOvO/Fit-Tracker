@@ -147,7 +147,7 @@ export const AddCustomExerciseModal: React.FC<AddCustomExerciseModalProps> = ({ 
     const found = prefs.nameClashOf(name);
     const clash = found?.def;
     // 撞上的是删掉（隐藏）的动作：把它恢复出来接着用，历史、PR 都还挂在它身上（hidden-builtin-name-locked）
-    if (clash && found.kind !== 'label' && prefs.exerciseOverrides[clash.id]?.hidden) {
+    if (clash && prefs.exerciseOverrides[clash.id]?.hidden) {
       prefs.restoreLibraryExercise(clash.id);
       const restored = mergeOverride(clash, { ...prefs.exerciseOverrides[clash.id], hidden: false });
       onCreated(restored, warm);

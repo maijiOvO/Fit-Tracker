@@ -647,8 +647,8 @@ t('馆档案 · 「存的台」只列器材还在的键：已删器材的键（�
       assert.equal(signedOf({ ...builtin(id), equipment: 'tagMachine' }), false, `${id} 改器材`);
     }
     assert.equal(signedOf(builtin('pu_weighted'), { equipment: 'tagMachine', resistance: 'stack' }), false, '辅助器械做法');
-    // 从没写过器材的旧自建动作：定义上的自重类型照认
-    assert.equal(signedOf({ id: 'c', name: { cn: 'x', en: 'x' }, exerciseConfig: { bodyweightType: 'assisted' } }), true);
+    // 改成无器材（不计重）也不带：内置定义上另存过一份「自重类型」，俯卧撑改完还带、悬垂举腿不带
+    for (const id of ['chest_dip', 'pushup', 'pu_weighted']) assert.equal(signedOf({ ...builtin(id), equipment: '', resistance: 'none' }), false, `${id} 无器材`);
   });
 
   // 防：卡上旧的「负重」标记压过阻力（加重引体的器械做法照样带号）；反过来把旧的辅助当成加重

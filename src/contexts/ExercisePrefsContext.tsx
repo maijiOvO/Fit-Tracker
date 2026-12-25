@@ -18,7 +18,7 @@ import React, {
 } from 'react';
 import { ExerciseDefinition, ExerciseVariant, Language } from '../../types';
 import { nextTagOverrides, systemTagName, systemTagNames } from '../utils/tagRename';
-import { BODY_PARTS, BODY_REGIONS, DEFAULT_EXERCISES } from '../constants/exercises';
+import { BODY_PARTS, BODY_REGIONS } from '../constants/exercises';
 import { signedLoadIn } from '../utils/load';
 import { bindDefs, bindLabels, bindNames, variantNamer } from '../utils/bindLibrary';
 import { mergedName } from '../utils/exerciseOverride';
@@ -34,6 +34,7 @@ import {
   type Resistance,
 } from '../utils/exerciseAttrs';
 import { migratePrefs } from '../utils/prefsMigration';
+import { builtinsFor } from '../utils/builtinLibrary';
 import { byDisplayName, findNameClash, nameClashText, rawKeysIn, type NameClash } from '../utils/nameIndex';
 import { fallbackMetricsOf, initialMetricsOf, listedCustomMetrics } from '../utils/metricDefaults';
 import { variantEntryIn } from '../utils/liftIdentity';
@@ -419,7 +420,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   /** ====================== Helpers ====================== */
 
   // 读取口径（utils/bindLibrary）：defs 只跟动作库走，names 加语言，下面的 bindLabels 再加标签名
-  const defs = useMemo(() => bindDefs(DEFAULT_EXERCISES, customExercises, exerciseOverrides), [customExercises, exerciseOverrides]);
+  const builtins = useMemo(() => builtinsFor(customExercises, exerciseOverrides), [customExercises, exerciseOverrides]);
+  const defs = useMemo(() => bindDefs(builtins, customExercises, exerciseOverrides), [builtins, customExercises, exerciseOverrides]);
   const { nameIndex, findDef: findExerciseDef, merge, mergedDefOf, mergedDefById, rawVariantsOf, mergeAliasOf, isMergeAlias, variantIdOf } = defs;
   const names = useMemo(() => bindNames(defs, lang), [defs, lang]);
   const { resolveName, standardNameOf } = names;
@@ -441,7 +443,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       findNameClash(
         {
           index: nameIndex,
-          builtins: DEFAULT_EXERCISES,
+          builtins,
           customs: customExercises,
           overrides: exerciseOverrides,
           tagNames: tagNamesBoth,
@@ -777,7 +779,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       signEditRef.current = signedLoadRef.current;
       const isCustom = customExercises.some(c => c.id === exerciseId);
       // 有记录又没配过记录项的动作，改类型之前先按旧类型落定：没配置时记录项跟类型现算，不落定历史就按新类型重读
-      const def = [...DEFAULT_EXERCISES, ...customExercises].find(d => d.id === exerciseId);
+      const def = [...builtins, ...customExercises].find(d => d.id === exerciseId);
       const before = def && merge(def);
       if (before && recorded && (before.category || 'STRENGTH') !== (a.category || 'STRENGTH')) {
         const name = def.name.cn || def.name.en;
@@ -903,7 +905,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 
   const displayNameOf = useCallback(
     (exId: string) => {
-      const def = [...DEFAULT_EXERCISES, ...customExercises].find(d => d.id === exId);
+      const def = [...builtins, ...customExercises].find(d => d.id === exId);
       return def ? mergedName(def, exerciseOverrides[exId])[lang] : '';
     },
     [customExercises, exerciseOverrides, lang],
@@ -970,7 +972,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   const unmergeExercise = useCallback(
     (sourceId: string) => {
       if (!exerciseOverrides[sourceId]?.mergedInto) return;
-      commitLib(planUnmerge(DEFAULT_EXERCISES, libState, [sourceId]));
+      commitLib(planUnmerge(builtins, libState, [sourceId]));
       unmergeToast([sourceId], { cn: '', en: '' });
     },
     [commitLib, exerciseOverrides, libState, unmergeToast],
@@ -978,8 +980,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
 
   /** 已成孤儿的并入（做法被删了、来源还挂着 mergedInto）：「已删除」托盘列出它们，恢复走拆回 */
   const orphanMerges = useMemo(() => {
-    const ids = new Set(orphanMergesIn(DEFAULT_EXERCISES, libState));
-    return [...DEFAULT_EXERCISES, ...customExercises].filter(d => ids.has(d.id)).map(merge);
+    const ids = new Set(orphanMergesIn(builtins, libState));
+    return [...builtins, ...customExercises].filter(d => ids.has(d.id)).map(merge);
   }, [customExercises, libState, merge]);
 
   const restoreLibraryExercise = useCallback(
@@ -1044,7 +1046,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   const renameExercise = useCallback(
     (exerciseId: string, newName: string): boolean => {
       const next = newName.trim();
-      const def = [...DEFAULT_EXERCISES, ...customExercises].find(d => d.id === exerciseId);
+      const def = [...builtins, ...customExercises].find(d => d.id === exerciseId);
       if (!def || !next) return false;
       const current = exerciseOverrides[exerciseId] || {};
       const oldName = mergedName(def, current)[lang];
@@ -1054,7 +1056,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       if (clash) {
         // 撞上的是已删除的动作：当成同一个动作接回来，不提示；其余照旧拒绝
         const gone = clash.kind === 'current' ? merge(clash.def) : null;
-        const plan = gone?.hidden && !gone.mergedInto ? planAbsorb(DEFAULT_EXERCISES, libState, exerciseId, clash.def.id) : null;
+        const plan = gone?.hidden && !gone.mergedInto ? planAbsorb(builtins, libState, exerciseId, clash.def.id) : null;
         if (!plan) {
           toast(nameClashText(clash, next, lang), 'error');
           return false;
@@ -1137,14 +1139,14 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   const writeVariants = useCallback(
     (exerciseName: string, next: ExerciseVariant[]) => {
       const def = findExerciseDef(exerciseName);
-      if (def) commitLib(withVariantsIn(DEFAULT_EXERCISES, libState, def.id, next));
+      if (def) commitLib(withVariantsIn(builtins, libState, def.id, next));
     },
     [commitLib, findExerciseDef, libState],
   );
 
   /** 不在表上、记录还按名字认的做法（原样，name 可能是空的） */
   const goneRawOf = useCallback(
-    (def: ExerciseDefinition) => goneVariantsOf(DEFAULT_EXERCISES, merge(def)),
+    (def: ExerciseDefinition) => goneVariantsOf(builtins, merge(def)),
     [merge],
   );
   /** 「动作名（做法名）」撞了别的动作：给出那个标签 */
@@ -1196,7 +1198,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   /** 在用的动作（合并覆盖层、没隐藏、没并走） */
   const liveDefs = useMemo(
     () =>
-      [...DEFAULT_EXERCISES, ...customExercises]
+      [...builtins, ...customExercises]
         .filter(d => !exerciseOverrides[d.id]?.hidden && !exerciseOverrides[d.id]?.mergedInto)
         .map(merge),
     [customExercises, exerciseOverrides, merge],
@@ -1275,7 +1277,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const kind = kindOfTag(id);
       const gear =
         kind === 'equipment' || kind === 'attachment'
-          ? planTagRenamed(DEFAULT_EXERCISES, libState, id, name, list =>
+          ? planTagRenamed(builtins, libState, id, name, list =>
               (list ?? []).map(v => ({ ...v, name: variantShownName(v, tag => (tag.toLowerCase() === id.toLowerCase() ? name : getTagName(tag))) || v.id })),
             )
           : undefined;
@@ -1416,7 +1418,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
         danger: true,
       });
       if (!ok) return false;
-      const { state, moves } = planMergeEquipment(DEFAULT_EXERCISES, libState, from, to, kind, getTagName, customTags);
+      const { state, moves } = planMergeEquipment(builtins, libState, from, to, kind, getTagName, customTags);
       commitLib(state, moves);
       // 馆里按器材存的台跟着并过去；配件不影响重量，没有台
       if (kind === 'equipment') {
@@ -1486,7 +1488,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const uses = namedVariants.find(x => x.name === from)?.uses;
       if (!n || !uses?.length) return false;
       if (n === from) return true;
-      const r = planRenameVariantsNamed(DEFAULT_EXERCISES, libState, uses, n, withVariantNames, (defId, v) => {
+      const r = planRenameVariantsNamed(builtins, libState, uses, n, withVariantNames, (defId, v) => {
         const d = liveDefs.find(x => x.id === defId);
         return d && variantLabelTaken(d, v);
       });
@@ -1552,7 +1554,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     (exerciseName: string, id: string) => {
       const def = findExerciseDef(exerciseName);
       if (!def || !variantsOf(exerciseName).some(v => v.id === id)) return;
-      const { state, unmerged } = planRemoveVariant(DEFAULT_EXERCISES, libState, def.id, id);
+      const { state, unmerged } = planRemoveVariant(builtins, libState, def.id, id);
       commitLib(state);
       unmergeToast(unmerged, { cn: '，做法已删', en: '; the variant is deleted' });
     },
@@ -1592,8 +1594,8 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
       const v = variantsOf(exerciseName).find(x => x.id === id);
       if (!def || !v) return false;
       const next = into
-        ? planFoldVariantInto(DEFAULT_EXERCISES, libState, def.id, id, into)
-        : planFoldVariant(DEFAULT_EXERCISES, libState, def.id, id, v.name);
+        ? planFoldVariantInto(builtins, libState, def.id, id, into)
+        : planFoldVariant(builtins, libState, def.id, id, v.name);
       if (!next) return false;
       const cn = lang === Language.CN;
       const target = into ? variantsOf(exerciseName).find(x => x.id === into)!.name : standardNameOf(exerciseName);
@@ -1686,7 +1688,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
   const mergeExerciseInto = useCallback(
     (sourceId: string, targetId: string): boolean => {
       const cn = lang === Language.CN;
-      const plan = planMerge(DEFAULT_EXERCISES, libState, sourceId, targetId, {
+      const plan = planMerge(builtins, libState, sourceId, targetId, {
         lang: cn ? 'cn' : 'en',
         named: withVariantNames,
         newId: `v_${Date.now()}`,
@@ -1708,7 +1710,7 @@ export const ExercisePrefsProvider: React.FC<{ children: ReactNode }> = ({
     (exerciseName: string, variantId: string) => {
       const def = findExerciseDef(exerciseName);
       if (!def) return [];
-      return mergedSourcesIn(DEFAULT_EXERCISES, libState, def.id, variantId).map(id => ({ id, name: displayNameOf(id) }));
+      return mergedSourcesIn(builtins, libState, def.id, variantId).map(id => ({ id, name: displayNameOf(id) }));
     },
     [displayNameOf, findExerciseDef, libState],
   );

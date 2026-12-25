@@ -37,21 +37,21 @@ export const INITIAL_METRICS: Readonly<Record<string, readonly string[]>> = {
  */
 const BASE_EXERCISES: ExerciseDefinition[] = [
   // === 胸部 (Chest) ===
-  { id: 'bp_barbell', name: { en: 'Barbell Bench Press', cn: '杠铃平板卧推' }, bodyPart: 'subChest', equipment: 'tagBarbell', category: 'STRENGTH', exerciseConfig: { bodyweightType: 'none' } },
-  { id: 'bp_incline_barbell', name: { en: 'Incline Barbell Bench Press', cn: '上斜杠铃卧推' }, aliases: ['杠铃上斜卧推'], bodyPart: 'subChest', equipment: 'tagBarbell', category: 'STRENGTH', exerciseConfig: { bodyweightType: 'none' } },
+  { id: 'bp_barbell', name: { en: 'Barbell Bench Press', cn: '杠铃平板卧推' }, bodyPart: 'subChest', equipment: 'tagBarbell', category: 'STRENGTH' },
+  { id: 'bp_incline_barbell', name: { en: 'Incline Barbell Bench Press', cn: '上斜杠铃卧推' }, aliases: ['杠铃上斜卧推'], bodyPart: 'subChest', equipment: 'tagBarbell', category: 'STRENGTH' },
   { id: 'bp_dumbbell', name: { en: 'Dumbbell Bench Press', cn: '哑铃平板卧推' }, bodyPart: 'subChest', equipment: 'tagDumbbell', category: 'STRENGTH' },
   { id: 'bp_incline_dumbbell', name: { en: 'Incline Dumbbell Bench Press', cn: '上斜哑铃卧推' }, aliases: ['哑铃上斜卧推'], bodyPart: 'subChest', equipment: 'tagDumbbell', category: 'STRENGTH' },
   { id: 'fly_cable', name: { en: 'Cable Fly', cn: '绳索夹胸' }, bodyPart: 'subChest', equipment: 'tagCable', category: 'STRENGTH' },
   { id: 'press_machine_chest', name: { en: 'Machine Chest Press', cn: '器械推胸' }, bodyPart: 'subChest', equipment: 'tagMachine', category: 'STRENGTH' },
-  { id: 'chest_dip', name: { en: 'Chest Dip', cn: '胸部双杠臂屈伸' }, bodyPart: 'subChest', equipment: 'tagBodyweight', category: 'STRENGTH', exerciseConfig: { bodyweightType: 'bodyweight' } },
-  { id: 'pushup', name: { en: 'Push-ups', cn: '俯卧撑' }, bodyPart: 'subChest', equipment: 'tagBodyweight', category: 'STRENGTH', exerciseConfig: { bodyweightType: 'bodyweight' } },
+  { id: 'chest_dip', name: { en: 'Chest Dip', cn: '胸部双杠臂屈伸' }, bodyPart: 'subChest', equipment: 'tagBodyweight', category: 'STRENGTH' },
+  { id: 'pushup', name: { en: 'Push-ups', cn: '俯卧撑' }, bodyPart: 'subChest', equipment: 'tagBodyweight', category: 'STRENGTH' },
   
   // === 背部 (Back) ===
   { id: 'dl_barbell', name: { en: 'Deadlift', cn: '硬拉' }, bodyPart: 'subBack', equipment: 'tagBarbell', category: 'STRENGTH' },
   { id: 'row_barbell', name: { en: 'Barbell Row', cn: '杠铃划船' }, bodyPart: 'subBack', equipment: 'tagBarbell', category: 'STRENGTH' },
   { id: 'lat_pulldown', name: { en: 'Lat Pulldown', cn: '高位下拉' }, bodyPart: 'subBack', equipment: 'tagCable', category: 'STRENGTH' },
   { id: 'row_seated_cable', name: { en: 'Seated Cable Row', cn: '坐姿划船' }, bodyPart: 'subBack', equipment: 'tagCable', category: 'STRENGTH' },
-  { id: 'pu_weighted', name: { en: 'Weighted Pull-up', cn: '加重引体向上' }, bodyPart: 'subBack', equipment: 'tagBodyweight', category: 'STRENGTH', exerciseConfig: { bodyweightType: 'weighted' } },
+  { id: 'pu_weighted', name: { en: 'Weighted Pull-up', cn: '加重引体向上' }, bodyPart: 'subBack', equipment: 'tagBodyweight', category: 'STRENGTH' },
   { id: 'single_arm_db_row', name: { en: 'Single Arm Dumbbell Row', cn: '哑铃单臂划船' }, bodyPart: 'subBack', equipment: 'tagDumbbell', category: 'STRENGTH' },
   { id: 'tbar_row', name: { en: 'T-Bar Row', cn: 'T杠划船' }, bodyPart: 'subBack', equipment: 'tagMachine', resistance: 'plates', category: 'STRENGTH' },
   { id: 'hyperextension', name: { en: 'Hyperextension', cn: '山羊挺身' }, bodyPart: 'subBack', equipment: 'tagMachine', resistance: 'bodyweight', category: 'STRENGTH' },
@@ -66,7 +66,7 @@ const BASE_EXERCISES: ExerciseDefinition[] = [
   { id: 'front_raise_db', name: { en: 'Dumbbell Front Raise', cn: '哑铃前平举' }, bodyPart: 'subShoulder', equipment: 'tagDumbbell', category: 'STRENGTH' },
   
   // === 腿部 (Legs) ===
-  { id: 'sq_barbell', name: { en: 'Barbell Squat', cn: '深蹲' }, bodyPart: 'subLegs', equipment: 'tagBarbell', category: 'STRENGTH', exerciseConfig: { bodyweightType: 'none' } },
+  { id: 'sq_barbell', name: { en: 'Barbell Squat', cn: '深蹲' }, bodyPart: 'subLegs', equipment: 'tagBarbell', category: 'STRENGTH' },
   { id: 'goblet_squat', name: { en: 'Goblet Squat', cn: '高杯深蹲' }, bodyPart: 'subLegs', equipment: 'tagDumbbell', category: 'STRENGTH' },
   { id: 'leg_press', name: { en: 'Leg Press', cn: '倒蹬/腿举' }, bodyPart: 'subLegs', equipment: 'tagMachine', resistance: 'plates', category: 'STRENGTH' },
   { id: 'leg_extension', name: { en: 'Leg Extension', cn: '腿屈伸' }, bodyPart: 'subLegs', equipment: 'tagMachine', category: 'STRENGTH' },
@@ -103,8 +103,6 @@ const BASE_EXERCISES: ExerciseDefinition[] = [
 
   // === 2026-10 补充（部位细分）===
   // 换做法就换列的（上斜/下斜、低位/高位绳索、宽距）是独立动作；只换手感的归「做法」。
-  // 已和用户的自建动作去过重：蝴蝶机夹胸、直臂下压、器械内收/外展、上斜器械推胸、反向蝴蝶机、
-  // 绳索弯举、器械侧平举、器械划船 这 9 个用户已有自建的，没有加进来。
   { id: 'bp_incline_smith', name: { en: "Incline Smith Machine Press", cn: '上斜史密斯卧推' }, bodyPart: 'subChest', equipment: 'tagMachine', resistance: 'plates', category: 'STRENGTH' },
   { id: 'fly_cable_low', name: { en: "Low-to-High Cable Fly", cn: '低位绳索夹胸' }, bodyPart: 'subChest', equipment: 'tagCable', category: 'STRENGTH' },
   { id: 'fly_incline_db', name: { en: "Incline Dumbbell Fly", cn: '上斜哑铃飞鸟' }, bodyPart: 'subChest', equipment: 'tagDumbbell', category: 'STRENGTH' },
@@ -150,7 +148,31 @@ const BASE_EXERCISES: ExerciseDefinition[] = [
   { id: 'yoga_flow', name: { en: 'Yoga', cn: '瑜伽' }, bodyPart: 'subFullBody', equipment: 'tagBodyweight', category: 'FREE' },
   { id: 'stretch_all', name: { en: 'Stretching', cn: '拉伸' }, bodyPart: 'subFullBody', equipment: 'tagBodyweight', category: 'FREE' },
   { id: 'hiit_session', name: { en: 'HIIT', cn: '高强度间歇训练' }, bodyPart: 'subFullBody', equipment: 'tagBodyweight', category: 'FREE' },
+
+  // === 后补的常见动作：用户可能早就自建过同名的，见 LATE_BUILTINS ===
+  { id: 'fly_pec_deck', name: { en: 'Pec Deck Fly', cn: '蝴蝶机夹胸' }, bodyPart: 'subChest', equipment: 'tagMachine', category: 'STRENGTH' },
+  { id: 'press_machine_incline', name: { en: 'Incline Machine Press', cn: '上斜器械推胸' }, bodyPart: 'subChest', equipment: 'tagMachine', category: 'STRENGTH' },
+  { id: 'row_machine', name: { en: 'Machine Row', cn: '器械划船' }, bodyPart: 'subBack', equipment: 'tagMachine', category: 'STRENGTH' },
+  { id: 'pulldown_straight_arm', name: { en: 'Straight-Arm Pulldown', cn: '直臂下压' }, bodyPart: 'subBack', equipment: 'tagCable', category: 'STRENGTH' },
+  { id: 'rear_fly_machine', name: { en: 'Reverse Pec Deck', cn: '反向蝴蝶机' }, bodyPart: 'subShoulder', equipment: 'tagMachine', category: 'STRENGTH' },
+  { id: 'lat_raise_machine', name: { en: 'Machine Lateral Raise', cn: '器械侧平举' }, bodyPart: 'subShoulder', equipment: 'tagMachine', category: 'STRENGTH' },
+  { id: 'cu_cable', name: { en: 'Cable Curl', cn: '绳索弯举' }, bodyPart: 'subArms', equipment: 'tagCable', category: 'STRENGTH' },
+  { id: 'hip_adduction', name: { en: 'Hip Adduction Machine', cn: '器械内收' }, bodyPart: 'subLegs', equipment: 'tagMachine', category: 'STRENGTH' },
+  { id: 'hip_abduction', name: { en: 'Hip Abduction Machine', cn: '器械外展' }, bodyPart: 'subLegs', equipment: 'tagMachine', category: 'STRENGTH' },
 ];
+
+/** 后补进来的内置动作：撞上用户在用的名字就让位（utils/builtinLibrary.builtinsFor）。以后再补内置动作也列进来 */
+export const LATE_BUILTINS: ReadonlySet<string> = new Set([
+  'fly_pec_deck',
+  'press_machine_incline',
+  'row_machine',
+  'pulldown_straight_arm',
+  'rear_fly_machine',
+  'lat_raise_machine',
+  'cu_cable',
+  'hip_adduction',
+  'hip_abduction',
+]);
 
 /**
  * 部位细分：每个部位下面再分一层，添加动作弹层按细分分列摆动作。
@@ -249,6 +271,15 @@ export const REGION_OF: Record<string, string> = {
   side_bend_db: 'coreObl',
   side_plank: 'coreStab',
   dead_bug: 'coreStab',
+  fly_pec_deck: 'chestMid',
+  press_machine_incline: 'chestUpper',
+  row_machine: 'backMid',
+  pulldown_straight_arm: 'backLats',
+  rear_fly_machine: 'shRear',
+  lat_raise_machine: 'shSide',
+  cu_cable: 'armBi',
+  hip_adduction: 'legAdd',
+  hip_abduction: 'legGlute',
 };
 
 /**
@@ -306,6 +337,10 @@ export const REGIONS_ALSO: Record<string, string[]> = {
   cu_hammer: ['armFore'],
   reverse_curl: ['armBi'],
   farmer_walk: ['backTraps', 'coreStab'],
+  // 后补的
+  press_machine_incline: ['chestMid', 'shFront', 'armTri'],
+  row_machine: ['backLats', 'shRear', 'armBi'],
+  rear_fly_machine: ['backMid'],
 };
 
 /**

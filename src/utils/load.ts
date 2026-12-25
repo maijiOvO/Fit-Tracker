@@ -8,7 +8,7 @@
  * 旧数据只在动作实例上有 instanceConfig.bodyweightMode（整场一个号），组上没写时按它算 —— 不用迁移。
  */
 import type { Exercise, ExerciseDefinition, SetLog, WorkoutSession } from '../../types';
-import { layerAttrs, type Resistance } from './exerciseAttrs';
+import type { Resistance } from './exerciseAttrs';
 import { getLoadMode } from './exerciseConfig';
 
 type AnySet = Pick<SetLog, 'weight' | 'bodyweightMode'>;
@@ -44,10 +44,7 @@ export function signedLoadIn(def: ExerciseDefinition, own: unknown, resistance: 
   if (own) return resistance === 'bodyweight';
   // 跟动作走：旧的「负荷记法」开关拨过的照旧（读时兼容，不写迁移；在动作设置里改器材 / 阻力时清掉）
   if (typeof def.signedLoad === 'boolean') return def.signedLoad;
-  if (resistance === 'bodyweight') return true;
-  // 定义上的自重类型只给从没选过器材的（旧自建动作）当默认
-  const bt = def.exerciseConfig?.bodyweightType;
-  return !!bt && bt !== 'none' && !layerAttrs(def)?.equipment;
+  return resistance === 'bodyweight';
 }
 
 /**

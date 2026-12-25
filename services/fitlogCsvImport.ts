@@ -30,6 +30,7 @@
 import type { Exercise, ExerciseDefinition, ExerciseVariant, SetLog, SubSetLog, WorkoutSession } from '../types';
 import { CSV_COLUMNS } from './fitlogCsvExport';
 import { DEFAULT_EXERCISES } from '../src/constants/exercises';
+import { builtinsFor } from '../src/utils/builtinLibrary';
 import { mergeOverride } from '../src/utils/exerciseOverride';
 import { buildNameIndex, ownValue } from '../src/utils/nameIndex';
 import { foldedIdIn } from '../src/utils/liftIdentity';
@@ -1054,8 +1055,9 @@ export function importLookup(
   customExercises: ExerciseDefinition[],
   exerciseOverrides: Record<string, Partial<ExerciseDefinition>>,
 ): { defs: ExerciseDefinition[]; findByName: (name: string) => ExerciseDefinition | undefined } {
-  const all = [...DEFAULT_EXERCISES, ...customExercises];
-  const index = buildNameIndex(DEFAULT_EXERCISES, customExercises, exerciseOverrides);
+  const builtins = builtinsFor(customExercises, exerciseOverrides);
+  const all = [...builtins, ...customExercises];
+  const index = buildNameIndex(builtins, customExercises, exerciseOverrides);
   const merged = all.filter(d => exerciseOverrides[d.id]?.mergedInto);
   const ownNames = (d: ExerciseDefinition) => {
     const m = mergeOverride(d, exerciseOverrides[d.id]);

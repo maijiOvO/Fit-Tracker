@@ -32,7 +32,7 @@ import { useDoneWorkouts, useLiftSummaries } from '../hooks/useLiftSummaries';
 import { normalizeSearch } from '../utils/exerciseSearch';
 import { mergeOverride } from '../utils/exerciseOverride';
 import { normalizeName } from '../utils/nameIndex';
-import { useExercisePickerData, PickerAxis, matchAxis, rowLastSession, browseRank, isWarmOnly, matchEquips } from '../hooks/useExercisePickerData';
+import { useExercisePickerData, PickerAxis, matchAxis, rowLastSession, browseRank, isWarmOnly, trainsPart, matchEquips } from '../hooks/useExercisePickerData';
 import { useWorkoutContext } from '../contexts/WorkoutContext';
 import { useGymScopedPR } from '../hooks/useLoadKind';
 import { EQ_BARBELL, type Resistance } from '../utils/exerciseAttrs';
@@ -500,7 +500,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
         ...axisChips.map(chip => ({
           key: chip.kind + chip.v,
           title: axisLabel(chip),
-          items: rows(byRank(train.filter(ex => (chip.kind === 'part' ? (ex.bodyPart || '').toLowerCase() === chip.v.toLowerCase() : (ex.category || 'STRENGTH') === chip.v)))),
+          items: rows(byRank(train.filter(ex => (chip.kind === 'part' ? trainsPart(ex, chip.v) : (ex.category || 'STRENGTH') === chip.v)))),
         })),
         { key: 'nopart', title: isCn ? '未分部位' : 'No part', items: rows(noPart.filter(ex => inResults.has(ex.id) && !isWarmOnly(ex))) },
       ];
@@ -511,7 +511,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
     const lower = part.toLowerCase();
     const all = results.map(r => r.ex);
     const warm: Group = { key: 'warm', title: isCn ? '热身' : 'Warm-up', items: items(byRank(all.filter(ex => warmPartsOf(ex).includes(lower)))) };
-    const train = all.filter(ex => !isWarmOnly(ex) && (ex.bodyPart || '').toLowerCase() === lower);
+    const train = all.filter(ex => !isWarmOnly(ex) && trainsPart(ex, part));
     const regs = regionsOf(part);
     if (!regs.length) return [warm, { key: 'all', title: axisLabel(axis), items: rows(byRank(train)) }];
     const regIds = new Set(regs.map(r => r.id));
@@ -520,14 +520,14 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
     return [
       warm,
       ...regs.map(({ id }) => {
-        const main = byRank(train.filter(ex => isStrength(ex) && effectiveRegion(ex) === id));
+        const main = byRank(train.filter(ex => effectiveRegion(ex) === id));
         const mainIds = new Set(main.map(ex => ex.id));
         // 母行在别的组、做法带这个细分的（「高位下拉 · V 把」在中背）：单独一行落在这一组
         const variants = train.flatMap(ex => (mainIds.has(ex.id) ? [] : (ex.variants ?? []).filter(v => v.region === id && equipOk(ex, v.id)).map(v => ({ ex, v }))));
         const also = byRank(pool.filter(ex => effectiveRegions(ex).indexOf(id) > 0));
         return { key: id, title: getTagName(id), region: true, items: [...rows(main, r => r !== id && regIds.has(r)), ...variants, ...also.map(ex => ({ ex, also: true }))] };
       }),
-      { key: 'un', title: isCn ? '未细分' : 'Unassigned', items: rows(byRank(train.filter(ex => !isStrength(ex) || !effectiveRegion(ex))), r => regIds.has(r)), todo: true },
+      { key: 'un', title: isCn ? '未细分' : 'Unassigned', items: rows(byRank(train.filter(ex => !effectiveRegion(ex))), r => regIds.has(r)), todo: true },
     ];
   }, [q, axis, arranging, results, flatGroup, starredGroup, recentGroup, merged, noPart, deleted, axisChips, equips, rank, variantHitOf, attrsOf, regionsOf, effectiveRegion, effectiveRegions, effectivePart, getTagName, isCn, pickOne]);
 
@@ -666,6 +666,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
     const tail = warm ? ` · ${warm}` : '';
     if (!part) return isStrength(ex) ? <><span className="text-warning font-semibold">{isCn ? '未分部位' : 'No part'}</span>{tail}</> : axisLabel({ kind: 'cat', v: ex.category || 'FREE' });
     const regs = effectiveRegions(ex);
+    if (!trainsPart(ex, part)) return axisLabel({ kind: 'cat', v: ex.category || 'FREE' }) + tail;
     if (!regionsOf(part).length || !isStrength(ex)) return getTagName(part) + tail;
     if (!regs.length) return <>{getTagName(part)} · <span className="text-warning font-semibold">{isCn ? '未细分' : 'Unassigned'}</span>{tail}</>;
     const [main, ...rest] = regs;
@@ -885,7 +886,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
   const addedInPart = (part: string) => {
     const lower = part.toLowerCase();
     return merged.reduce((n, ex) => {
-      if ((ex.bodyPart || '').toLowerCase() !== lower && !warmPartsOf(ex).includes(lower)) return n;
+      if (!trainsPart(ex, part) && !warmPartsOf(ex).includes(lower)) return n;
       return n + (addedCounts[resolveName(ex.name[lang]).toLowerCase()] || 0);
     }, 0);
   };
@@ -951,7 +952,7 @@ export const ExercisePickerSheet: React.FC<ExercisePickerSheetProps> = ({ open, 
   const menuEx = menuFor ? byId.get(menuFor) : undefined;
   const countPart = (id: string) => {
     const lower = id.toLowerCase();
-    return merged.filter(ex => (ex.bodyPart || '').toLowerCase() === lower || warmPartsOf(ex).includes(lower)).length;
+    return merged.filter(ex => trainsPart(ex, id) || warmPartsOf(ex).includes(lower)).length;
   };
   const countRegion = (id: string) => merged.filter(ex => effectiveRegions(ex).includes(id)).length;
 

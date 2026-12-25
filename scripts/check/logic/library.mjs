@@ -412,3 +412,30 @@ t('跨部位多选：自己部位的排前面，主细分永远是自己部位�
   assert.deepEqual(A.toggleRegion(['backLower', 'backLats', 'legGlute'], 'backLower', own), ['backLats', 'legGlute']);
   assert.deepEqual(A.toggleRegion(['backLower', 'legGlute'], 'legGlute', own), ['backLower']);
 });
+
+// 防：补内置动作时和用户早就自建的同名，历史、做法、馆设置整批换到内置那个头上
+t('后补的内置动作撞上用户在用的名字就不放进来：现名、原名、并走的旧名、删掉的都算；没撞的照放', () => {
+  const custom = (id, name) => ({ id, name: { cn: name, en: name }, bodyPart: 'subChest', category: 'STRENGTH' });
+  const lateIn = (customs, overrides = {}) => L.builtinsFor(customs, overrides).filter(d => L.LATE_BUILTINS.has(d.id)).map(d => d.id);
+  const ownerOf = (name, customs, overrides = {}) => L.buildNameIndex(L.builtinsFor(customs, overrides), customs, overrides).get(name)?.id;
+  assert.equal(L.builtinsFor([], {}), L.DEFAULT_EXERCISES);
+  const mine = [custom('1', '蝴蝶机夹胸')];
+  assert.equal(ownerOf('蝴蝶机夹胸', mine), '1');
+  assert.equal(lateIn(mine).length, L.LATE_BUILTINS.size - 1);
+  assert.equal(ownerOf('蝴蝶机夹胸', mine, { 1: { name: { cn: '夹胸甲', en: '夹胸甲' } } }), '1', '改过名，旧记录还叫原名');
+  assert.equal(ownerOf('蝴蝶机夹胸', mine, { 1: { hidden: true } }), '1', '删掉的');
+  assert.equal(ownerOf('蝴蝶机夹胸', mine, { 1: { mergedInto: 'fly_cable' } }), 'fly_cable', '并进别的动作的');
+  assert.equal(ownerOf('器械划船', [], { row_barbell: { name: { cn: '器械划船', en: 'Row X' } } }), 'row_barbell', '内置改成这个名字的');
+  assert.ok(!lateIn([custom('2', 'machine  ROW')]).includes('row_machine'), '只差大小写和空格');
+  assert.ok(lateIn([custom('3', '反向蝴蝶机甲')]).includes('rear_fly_machine'));
+});
+
+// 防：「全部」页把跑步机算进腿部，点进腿部栏却没有
+t('选动作的部位：有细分的部位只算力量动作，全身照旧什么都算；拿来热身的仍在那个部位', () => {
+  const inPart = (id, v, extra) => L.matchAxis({ ...L.DEFAULT_EXERCISES.find(d => d.id === id), ...extra }, { kind: 'part', v });
+  assert.equal(inPart('bike_stat', 'subLegs'), false);
+  assert.equal(inPart('rower', 'subBack'), false);
+  assert.equal(inPart('sq_barbell', 'subLegs'), true);
+  assert.equal(inPart('swim', 'subFullBody'), true);
+  assert.equal(inPart('bike_stat', 'subLegs', { warmParts: ['subLegs'] }), true);
+});

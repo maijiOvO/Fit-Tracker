@@ -33,6 +33,8 @@ const HOOK_DEFS = [
   { id: 'row', name: { cn: '划船机', en: 'Row' } },
   { id: 'fly', name: { cn: '夹胸机', en: 'Fly' } },
   { id: 'bench', name: { cn: '卧推', en: 'Bench' }, barbell: true },
+  { id: 'roll', name: { cn: '泡沫轴', en: 'Roll' }, category: 'FREE' },
+  { id: 'yoga', name: { cn: '瑜伽', en: 'Yoga' }, category: 'FREE' },
 ].map(d => ({ category: 'STRENGTH', bodyPart: 'subChest', tags: [], variants: [], ...d }));
 /** 工作台上是 bench、历史是 workouts（新的在前）的一套 hook。editing＝编辑旧训练；editingId 可以换成编辑组合的那种 id */
 function hookRig({ workouts, bench, editing = false, editingId = bench.id }) {
@@ -41,6 +43,7 @@ function hookRig({ workouts, bench, editing = false, editingId = bench.id }) {
   const rig = {
     bench,
     toasts: [],
+    seeds: [],
     useState: init => {
       const i = at++;
       slots[i] ??= { v: typeof init === 'function' ? init() : init };
@@ -56,7 +59,7 @@ function hookRig({ workouts, bench, editing = false, editingId = bench.id }) {
       variantIdOf: e => e.variantId || undefined,
       liftKey: e => (e.variantId ? `${e.name}（${e.variantName ?? e.variantId}）` : e.name),
       getActiveMetrics: () => ['weight', 'reps'], signedLoadOf: () => false, mergeAliasOf: () => undefined, isDeletedName: () => false,
-      seedMetricsIfUnset() {}, barOf: () => undefined,
+      seedMetricsIfUnset: (name, metrics) => rig.seeds.push([name, metrics]), barOf: () => undefined,
       attrsOf: d => (d.barbell ? { equipment: 'tagBarbell', resistance: 'plates' } : { equipment: 'tagMachine', resistance: 'stack' }),
     },
     useUserSettingsContext: { unit: 'kg', lang: L.Language.CN, appPrefs: { gyms: {}, gymOverrides: {}, gymKinds: {}, gymTares: {}, gymRigs: {}, gymRigPick: {}, gymAddons: {}, gymAddonPick: {} } },
@@ -78,6 +81,7 @@ function hookRig({ workouts, bench, editing = false, editingId = bench.id }) {
   return {
     get bench() { return rig.bench; },
     toasts: rig.toasts,
+    seeds: rig.seeds,
     mutations,
     add: (name, opts) => mutations().addExerciseToWorkout(defOf(name), opts),
     copy: async (id, gym) => (await mutations().handleCopyWorkoutToToday(id)).make(gym),
@@ -203,6 +207,12 @@ await t('整组加入 · 每个成员都用组合里写明的做法，不看它�
   assert.deepEqual(rows(['推胸机', 'narrow'], ['划船机']), [['推胸机', 'narrow', 40], ['划船机', '', 0]]);
   assert.deepEqual(rows(['划船机'], ['推胸机']), [['划船机', '', 0], ['推胸机', '', 70]]);
   assert.deepEqual(rows(['划船机'], ['推胸机', 'gone']), [['划船机', '', 0], ['推胸机', '', 70]]);
+});
+await t('整组加入 · 每个新成员都种下第一次的记录项，不只第一个', async () => {
+  // 防的错：组合里第二个计时动作落回重量 × 次数，和单独加、从计划开练不一样
+  const rig = hookRig({ workouts: [], bench: hBench([]) });
+  addCombo(rig, [['泡沫轴'], ['推胸机'], ['瑜伽']]);
+  assert.deepEqual(rig.seeds, [['泡沫轴', ['duration']], ['瑜伽', ['duration']]]);
 });
 await t('整组加入 · 成员本场都有时并现成的单卡、不多建一张；热身卡和别的组里的不并，再点一次是再加一整组', async () => {
   // 防的错：每个成员本场都有过，就拿第一个成员当「自己」再建一张，单卡留在外面、组里多一张重复的

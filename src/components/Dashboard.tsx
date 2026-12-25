@@ -14,7 +14,7 @@ import { type LiftSummary } from '../utils/liftHistory';
 import { liftGroupOf } from '../utils/partGroup';
 import { usesSignedLoad } from '../utils/load';
 import { mergeOverride } from '../utils/exerciseOverride';
-import { DEFAULT_EXERCISES } from '../constants/exercises';
+import { builtinsFor } from '../utils/builtinLibrary';
 import { LiftList } from './LiftList';
 import { FeaturedLifts } from './FeaturedLifts';
 import { dropResume, LiftDetailSheet } from './LiftDetailSheet';
@@ -98,7 +98,7 @@ const Dashboard: React.FC<DashboardProps> = ({
   // 「按动作」列表按部位分组：动作定义叠上覆盖层（改过的部位按改后的算），从库里删掉的动作历史还在、照样归组
   const { customExercises, exerciseOverrides, customTags } = prefs;
   const defOf = useMemo(() => {
-    const defs = new Map([...DEFAULT_EXERCISES, ...customExercises].map(d => [d.id, d]));
+    const defs = new Map([...builtinsFor(customExercises, exerciseOverrides), ...customExercises].map(d => [d.id, d]));
     return (id: string) => {
       const d = defs.get(id);
       return d && mergeOverride(d, exerciseOverrides[id]);

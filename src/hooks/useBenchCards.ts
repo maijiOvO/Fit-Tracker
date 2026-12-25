@@ -162,7 +162,6 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
     (combo: NamedCombo) => {
       const bench = currentWorkout.exercises;
       const names = combo.members.map(m => resolveName(m.name));
-      const has = (n: string) => bench.some(e => resolveName(e.name) === n);
       const tag = { altGroup: newGroupId(), altName: combo.name };
       const built = new Set<string>();
       const cards = combo.members.map((m, i) => {
@@ -175,8 +174,7 @@ export function useBenchCards(mode: BenchMode, mapStashedBench: (fn: (w: Workout
         const raw = findExerciseDef(m.name);
         const def = raw && mergeOverride(raw, exerciseOverrides[raw.id]);
         const card = newCard({ name: m.name, variantId: vid }, def?.category);
-        // 默认记录项只给本场没出现过的第一个成员写
-        if (def && names.findIndex(n => !has(n)) === i) seedFirstMetrics(def, m.name);
+        if (def) seedFirstMetrics(def, m.name);
         built.add(card.id);
         return { ...card, ...tag };
       });
