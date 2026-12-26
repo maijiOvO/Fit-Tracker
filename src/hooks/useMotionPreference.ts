@@ -16,6 +16,7 @@ import { useCallback, useEffect, useState } from 'react';
 /** auto = 跟随系统；on = 强制减弱；off = 强制保留动效 */
 export type MotionPreference = 'auto' | 'on' | 'off';
 
+/** 有意直接用 localStorage、不走 storage 门面，原因同 utils/deviceSetting：换了键名，已装用户的开关会回到默认 */
 const KEY = 'fitlog_reduced_motion';
 
 function read(): MotionPreference {

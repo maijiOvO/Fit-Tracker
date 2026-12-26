@@ -49,4 +49,5 @@ grep -ril "<关键词>" G:\我的云端硬盘\DevNotes
 - **注释跟代码一起改**：改一段代码先读它头上的注释；不用 `void x` 压 `noUnusedLocals`；仓库没有 eslint，别写 `eslint-disable`。
 - **字体收哪些字由清单固定**：`scripts/charset-base.txt` 只增不减，新文案的字由扫描自动收进来；删带中文的代码或注释不用再核对，只有删的字不在清单里（建清单之后才加的）又想给用户起的名字留着，才把它补进清单。
 - **删任何防御前先查 DevNotes**：`sw.js`、`fontGuard`、`appEnv`、同步、备份里的判断多半在防记过的坑，删了就在原处写一行为什么现在不需要。
+- **补内置动作要列进 `LATE_BUILTINS`**（`src/constants/exercises.ts`）：用户可能早就自建过同名的，撞上时内置的让位，不列就会多出一个、历史分成两份。
 - **纯逻辑先有最下层用例，大改后跑对照**：取整 / 合并 / 排序 / 纪录判定进 `scripts/*-check.mjs` 并先见过红；多文件重构用 `scripts/diff/`（见其 README）比主仓与分支。

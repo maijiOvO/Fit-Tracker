@@ -192,6 +192,11 @@ $v = (Select-String -Path android\app\build.gradle -Pattern 'versionName "(.+)"'
 $v = (Select-String -Path android\app\build.gradle -Pattern 'versionName "(.+)"').Matches[0].Groups[1].Value; gh release view "v$v" --repo maijiOvO/Fit-Tracker --json assets -q '.assets[] | .name + "  " + .digest'
 ```
 
+发行说明除了这一版的改动，还要带上这些（写进某一版发出去之后，就从这里删掉）：
+
+- **默认单位会变**：没手动选过的用户，美国等地区的距离从 km 变成 mi，每周起始日变成周日；在首选项里能改回来。
+- **已知问题**，都只涉及旧版本留下的数据，定了不修：v1.2.0 以前在磅单位下排的计划重量、记的英里距离，以及 v1.0.1 给器械动作标的「辅助」，这三处会读错。
+
 ### 6. 发布
 
 在 GitHub 页面上点，或 `gh release edit <tag> --draft=false`。**这一下自己点** ——

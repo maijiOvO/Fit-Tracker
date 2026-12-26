@@ -648,6 +648,8 @@ export async function collectLocalSnapshot(): Promise<FitlogRemoteSnapshot> {
   const goals = await db.getAll<Goal>('goals');
   const weightLogs = await db.getAll<WeightEntry>('weightLogs');
   const customMetrics = await db.getAll<Measurement>('custom_metrics');
+  // prs 和 customExercises 两张表没人写（纪录现算，自建动作在首选项里），看着多余也别删，库里的空表也留着：
+  // 旧版 App 拉取和恢复时直接遍历这两个键，缺了就报错（2026-12-24 查过 v1.0.1）
   const prs = await db.getAll<PRRecord>('prs');
   const customExerciseDefsFromDb = await db.getAll<ExerciseDefinition>('customExercises');
   const scheduledWorkouts = await db.getAll<ScheduledWorkout>('scheduledWorkouts');
